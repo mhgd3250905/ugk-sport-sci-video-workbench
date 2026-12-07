@@ -117,8 +117,11 @@ npm_config_cache           → <cacheRoot>/npm
 YARN_CACHE_FOLDER / HF_HOME / TORCH_HOME / UV_CACHE_DIR → <cacheRoot>/…
 ```
 
-不修改系统或用户环境变量，只影响工作台自己的子进程。**非 Windows** 平台默认落
-`~/.vwb/{projects,cache}`，且不做盘符拦截（盘符判定用 `path.win32`，只在 Windows 生效）。
+不修改系统或用户环境变量，只影响工作台自己的子进程。同时强制 `PYTHONUTF8=1` /
+`PYTHONIOENCODING=utf-8`——中文 Windows 上 python 默认用 GBK 读文件，而 TEMPLATE 里
+10 个脚本、约 20 处 `open()` 没写 encoding，不设这两个变量会直接 `UnicodeDecodeError`。
+**非 Windows** 平台默认落 `~/.vwb/{projects,cache}`，且不做盘符拦截（盘符判定用
+`path.win32`，只在 Windows 生效）。
 
 ### 5.2 时间一律 Asia/Shanghai（+08:00）
 

@@ -59,6 +59,8 @@ test('childEnv 把缓存类变量全部改写进 cacheRoot，并注入 VWB_*', (
     }
     assert.equal(env.PATH, '/usr/bin', '必须保留父进程 PATH')
     assert.equal(env.VWB_CACHE_ROOT, roots.cacheRoot)
+    assert.equal(env.PYTHONUTF8, '1', '中文 Windows 上必须强制 python 用 UTF-8 读文件')
+    assert.equal(env.PYTHONIOENCODING, 'utf-8')
   } finally {
     cleanTempDir(base)
   }

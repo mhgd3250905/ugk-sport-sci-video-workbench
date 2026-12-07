@@ -118,6 +118,11 @@ export function childEnv(baseEnv = process.env, roots) {
   env.VWB_CACHE_ROOT = roots.cacheRoot
   env.VWB_PLAYWRIGHT_BROWSERS_PATH = roots.playwrightBrowsersPath
   env.PYTHONPYCACHEPREFIX = join(roots.cacheRoot, 'pycache')
+  // 中文 Windows 上 python 默认用 GBK 读文件：TEMPLATE 里的 10 个脚本、约 20 处
+  // open() 没写 encoding，不设这两个变量会直接 UnicodeDecodeError（实测见
+  // docs/_research/scripts-run.md 第 1 条）。设成 UTF-8 一条全解。
+  env.PYTHONUTF8 = '1'
+  env.PYTHONIOENCODING = 'utf-8'
   return env
 }
 
