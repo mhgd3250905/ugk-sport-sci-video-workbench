@@ -112,9 +112,9 @@ export async function saveCopy(project, lines, options = {}) {
     },
     { note: options.note ?? '保存文案新版本' },
   )
-  // 文案有内容即进入"待确认"，等开哥定稿
+  // 文案是确认点：有内容即进入"待确认"，等开哥定稿
   if (project.stage('copy').state !== 'done') {
-    project.setStage('copy', { state: 'needs_review', lastError: null })
+    project.completeStage('copy')
   }
   project.recordHistory({
     action: 'run',

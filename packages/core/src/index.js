@@ -27,7 +27,7 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
-export { CHECKS, STAGES, checkById, checksForStage, stageById, stageGroups } from './stages/index.js'
+export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {
   BANNED,
   WARNINGS,

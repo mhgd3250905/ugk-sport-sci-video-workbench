@@ -266,15 +266,11 @@ export default function BoardPage({ slug, onBack, onProjectUpdated, pushToast })
     <div className="vwb-page">
       <div className="vwb-board">
         <section className="vwb-board-head" aria-label="项目头">
+          {/* 期号/标题/返回已经在顶部项目条（ProjectTabs）里了，这里只保留看板自己的东西：
+              进度条、当前阶段、路径、状态计数 + 刷新。 */}
           <div className="vwb-board-title-row">
             <div className="vwb-board-heading">
-              <button type="button" className="vwb-btn vwb-btn--sm" onClick={onBack}>
-                <Icon name="left" size={12} />
-                项目列表
-              </button>
-              <span className="vwb-ep">{project.episode || '未编号'}</span>
-              <h2>{project.title}</h2>
-              {project.slug ? <span className="vwb-chip vwb-mono">{project.slug}</span> : null}
+              <h2>阶段看板</h2>
             </div>
             <div className="vwb-board-actions">
               <button

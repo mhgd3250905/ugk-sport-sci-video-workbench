@@ -220,8 +220,10 @@ export async function saveStoryboard(project, rows, options = {}) {
     },
     { note: options.note ?? '保存分镜新版本' },
   )
+  // 分镜表**不是确认点**：保存即视为完成（缺素材由界面红条与检查兜，
+  // 不需要开哥逐次点头；否则会出现"待确认但没有按钮"的死角）。
   if (project.stage('storyboard').state !== 'done') {
-    project.setStage('storyboard', { state: 'needs_review', lastError: null })
+    project.completeStage('storyboard')
   }
   project.recordHistory({
     action: 'run',
