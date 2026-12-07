@@ -49,6 +49,27 @@ export {
 } from './brief.js'
 export { defaultTemplateDir, seedFromTemplate } from './seed.js'
 export {
+  DEFAULT_PAUSE,
+  VOICE_PRESETS,
+  cleanSpokenText,
+  computePeaks,
+  planVoice,
+  readVoice,
+  synthesizeVoice,
+  voiceFileOf,
+} from './voice.js'
+export {
+  DEFAULT_FPS,
+  DEFAULT_PAUSE_SEC,
+  analyzeTimeline,
+  attachPeaks,
+  buildTimeline,
+  normalizeScenes,
+  readTimeline,
+  saveTimeline,
+} from './timeline.js'
+export { assetsReport, scanAssets } from './assets.js'
+export {
   buildPrompt,
   fillPrompt,
   loadPrompt,

@@ -288,6 +288,89 @@ test('模型：没有凭据时状态不可用，动作清单仍在，调用给�
   }
 })
 
+// ── W4：配音 / 时间线 / 素材 / 媒体 ──────────────────────────────────────
+
+test('配音：还没配时给出计划与待配数，入队后能在队列里看到', async () => {
+  const ctx = makeService('voice')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+
+    const before = ctx.service.getVoice(slug)
+    assert.equal(before.voice.version, null)
+    assert.equal(before.voice.complete, false)
+    assert.ok(before.plan.todo.length >= 10, `EP.05 应有 10+ 句待配，实际 ${before.plan.todo.length}`)
+    assert.equal(before.plan.voice, 'zh-CN-YunjianNeural')
+    assert.equal(before.plan.rate, '+6%')
+
+    const started = ctx.service.startVoice(slug)
+    assert.equal(started.queued, true)
+    assert.ok(started.job.id)
+    assert.equal(started.job.stage, 'voice')
+    assert.match(started.job.label, /配音/)
+
+    const queue = ctx.service.getQueue()
+    assert.equal(queue.summary.total >= 1, true)
+    assert.ok(queue.jobs.some((job) => job.id === started.job.id))
+    assert.ok(queue.jobs.every((job) => typeof job.seq === 'number'), '任务要带 seq')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('时间线：没有配音时重建给中文错误；素材页能列出缺口', async () => {
+  const ctx = makeService('timeline-assets')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+
+    await assert.rejects(() => ctx.service.buildTimelineDoc(slug), /还没有配音/)
+
+    const timeline = ctx.service.getTimeline(slug)
+    assert.equal(timeline.timeline.version, null)
+    assert.deepEqual(timeline.timeline.scenes, [])
+
+    // 素材：模板分镜要求的素材盘上都没有 → missing 非空，且结构完整
+    const assets = ctx.service.getAssets(slug)
+    assert.equal(assets.assets.total, 0)
+    assert.ok(Array.isArray(assets.assets.checks))
+    assert.ok(assets.assets.checks.length >= 10)
+    assert.ok(assets.assets.missing.length >= 1)
+    assert.equal(assets.assets.ok, false)
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('媒体路径：项目外/绝对路径/.. 一律拒绝，项目内有文件才放行', async () => {
+  const ctx = makeService('media')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+
+    assert.throws(() => ctx.service.resolveMedia(slug, '../secret.txt'), /非法的媒体路径/)
+    assert.throws(() => ctx.service.resolveMedia(slug, 'a/../../b.wav'), /非法的媒体路径/)
+    assert.throws(() => ctx.service.resolveMedia(slug, '/etc/passwd'), /非法的媒体路径/)
+    assert.throws(() => ctx.service.resolveMedia(slug, ''), /非法的媒体路径/)
+    assert.throws(() => ctx.service.resolveMedia(slug, 'nope.wav'), /文件不存在/)
+
+    const { mkdirSync, writeFileSync } = fsHelpers()
+    mkdirSync(join(created.project.dir, 'assets'), { recursive: true })
+    writeFileSync(join(created.project.dir, 'assets', 'ok.wav'), 'x')
+    const resolved = ctx.service.resolveMedia(slug, 'assets/ok.wav')
+    assert.ok(resolved.file.endsWith('ok.wav'))
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+function fsHelpers() {
+  return { mkdirSync: fsMkdir, writeFileSync: fsWrite }
+}
+
+const fsMkdir = (await import('node:fs')).mkdirSync
+const fsWrite = (await import('node:fs')).writeFileSync
+
 test('模型：未知动作被拒绝（没配模型时先报模型不可用，属预期）', async () => {
   const ctx = makeService('model-unknown')
   try {

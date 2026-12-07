@@ -11,10 +11,30 @@
  * 所以「GET 列表 + POST 新建」必须合并成一个 handler 内部分派，不能注册两次
  * （W2 首次安装就是因为这个报 `duplicate exact route`）。
  */
+import { createReadStream } from 'node:fs'
+import { extname } from 'node:path'
 
 const PREFIX = '/video-workbench'
 const MAX_BODY_BYTES = 256 * 1024
 const BAD_BODY = Symbol('bad-body')
+
+/** 媒体类型（预览用，够用就好）。 */
+const MEDIA_TYPES = Object.freeze({
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+})
 
 /** 路由表，导出给 Client 端共享（避免两边写错字符串）。 */
 export const ROUTES = Object.freeze({
@@ -23,6 +43,8 @@ export const ROUTES = Object.freeze({
   settings: `${PREFIX}/settings`,
   doctor: `${PREFIX}/doctor`,
   model: `${PREFIX}/model`,
+  queue: `${PREFIX}/queue`,
+  media: `${PREFIX}/media`,
 })
 
 /**
@@ -156,6 +178,43 @@ function registerOn(ctx, webServer, { service, logger }) {
 
   register('exact', ROUTES.model, endpoint({ GET: () => service.modelStatus() }), 'GET model')
 
+  register('exact', ROUTES.queue, endpoint({ GET: () => service.getQueue() }), 'GET queue')
+
+  // 媒体字节流：<audio>/<video> 直接当 src 用，所以要原样吐字节而不是 JSON。
+  register(
+    'exact',
+    ROUTES.media,
+    async (req, res) => {
+      if (rejected(req, res)) return
+      if (req.method !== 'GET') {
+        res.statusCode = 405
+        res.setHeader('allow', 'GET')
+        res.end()
+        return
+      }
+      try {
+        const url = new URL(String(req.url), 'http://localhost')
+        const { file } = service.resolveMedia(url.searchParams.get('project') ?? '', url.searchParams.get('rel') ?? '')
+        const type = MEDIA_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'
+        res.statusCode = 200
+        res.setHeader('content-type', type)
+        res.setHeader('cache-control', 'no-store')
+        const stream = createReadStream(file)
+        stream.on('error', () => {
+          try {
+            res.end()
+          } catch {
+            /* 已断开 */
+          }
+        })
+        stream.pipe(res)
+      } catch (error) {
+        sendFailure(res, error, logger)
+      }
+    },
+    'GET media',
+  )
+
   // ── /projects/<slug>/…（prefix 只注册一次，内部按 method + 尾段分派）─────
   register(
     'prefix',
@@ -190,6 +249,14 @@ function registerOn(ctx, webServer, { service, logger }) {
               ...service.copyDiff(slug, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''),
             })
           }
+          if (action === 'voice') return sendJson(res, 200, { ok: true, ...service.getVoice(slug) })
+          if (action === 'timeline') {
+            return sendJson(res, 200, {
+              ok: true,
+              ...service.getTimeline(slug, { buckets: url.searchParams.get('buckets') }),
+            })
+          }
+          if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
           if (action === 'storyboard') {
             return sendJson(res, 200, { ok: true, ...service.getStoryboard(slug) })
           }
@@ -224,6 +291,16 @@ function registerOn(ctx, webServer, { service, logger }) {
           return sendJson(res, 200, {
             ok: true,
             ...(await service.saveStoryboardDoc(slug, body.rows, body.note)),
+          })
+        }
+        if (action === 'voice') {
+          return sendJson(res, 200, { ok: true, ...service.startVoice(slug, body) })
+        }
+        if (action === 'timeline') {
+          if (body.mode === 'build') return sendJson(res, 200, { ok: true, ...(await service.buildTimelineDoc(slug)) })
+          return sendJson(res, 200, {
+            ok: true,
+            ...(await service.saveTimelineDoc(slug, body.scenes, body.note)),
           })
         }
         if (action === 'model') {
@@ -278,8 +355,7 @@ function isJsonRequest(req) {
   return essence === 'application/json'
 }
 
-async function readBoundedBody(req) {
-  const chunks = []
+async function readBoundedBody(req) {  const chunks = []
   let size = 0
   for await (const chunk of req) {
     size += chunk.byteLength

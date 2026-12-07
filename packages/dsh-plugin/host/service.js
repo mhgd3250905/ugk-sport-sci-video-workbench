@@ -6,6 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { core } from './core.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
 
@@ -417,6 +418,129 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
+    // ── 配音 / 时间线 / 素材（W4）────────────────────────────────────────
+
+    /** 配音现状 + 计划（谁已配、谁要重配）。 */
+    getVoice(slug) {
+      const project = resolveProject(slug)
+      return { voice: voiceDoc(project), plan: core.planVoice(project) }
+    },
+
+    /**
+     * 开始配音：不占 HTTP 请求，丢进持久队列由 CLI 跑（W5 的渲染也走这条路）。
+     * @param {string} slug
+     * @param {{force?: boolean}} [options]
+     */
+    startVoice(slug, options = {}) {
+      const project = resolveProject(slug)
+      const plan = core.planVoice(project)
+      if (plan.todo.length === 0 && !options.force) {
+        return { queued: false, reason: '所有句子都已配好，无需重配。', plan }
+      }
+      const queue = queueOf(roots)
+      const job = queue.enqueue({
+        label: `配音 ${project.slug}（${plan.todo.length} 句）`,
+        kind: 'stage',
+        stage: 'voice',
+        projectSlug: project.slug,
+        projectDir: project.dir,
+        timeoutMs: 30 * 60 * 1000,
+        command: {
+          file: settings.nodePath || process.execPath,
+          args: [cliPath(), 'voice', project.dir, '--root', roots.projectsRoot],
+          cwd: project.dir,
+        },
+      })
+      return { queued: true, job: jobView(job), plan }
+    },
+
+    /** 队列现状（界面轮询用）。 */
+    getQueue() {
+      const queue = queueOf(roots)
+      queue.recover()
+      return {
+        summary: queue.summary(),
+        jobs: queue.list().slice(-40).reverse().map(jobView),
+      }
+    },
+
+    /** 时间线 + 每段波形峰值。 */
+    getTimeline(slug, options = {}) {
+      const project = resolveProject(slug)
+      const timeline = core.readTimeline(project)
+      const buckets = Number(options.buckets) > 0 ? Number(options.buckets) : 160
+      return {
+        timeline: {
+          ...timeline,
+          scenes: core.attachPeaks(project, timeline.scenes, { buckets }),
+        },
+      }
+    },
+
+    /** 按当前配音重建时间线并保存新版本。 */
+    async buildTimelineDoc(slug) {
+      const project = resolveProject(slug)
+      const built = core.buildTimeline(project)
+      const saved = await core.saveTimeline(project, built.scenes, { note: '工作台按配音重建' })
+      const fresh = core.Project.load(project.dir)
+      const timeline = core.readTimeline(fresh)
+      return {
+        built: saved.version,
+        timeline: {
+          ...timeline,
+          scenes: core.attachPeaks(fresh, timeline.scenes, { buckets: 160 }),
+        },
+      }
+    },
+
+    /** 保存拖拽后的时间线（新版本）。 */
+    async saveTimelineDoc(slug, scenes, note) {
+      const project = resolveProject(slug)
+      await core.saveTimeline(project, scenes ?? [], { note: note ?? '工作台拖动后保存' })
+      const fresh = core.Project.load(project.dir)
+      const timeline = core.readTimeline(fresh)
+      return {
+        timeline: {
+          ...timeline,
+          scenes: core.attachPeaks(fresh, timeline.scenes, { buckets: 160 }),
+        },
+      }
+    },
+
+    /** 素材清单与对账。 */
+    getAssets(slug) {
+      const project = resolveProject(slug)
+      const report = core.assetsReport(project)
+      return {
+        assets: {
+          ...report,
+          items: report.items.map((item) => ({
+            ...item,
+            url: `/video-workbench/media?project=${encodeURIComponent(project.slug)}&rel=${encodeURIComponent(item.rel)}`,
+          })),
+        },
+      }
+    },
+
+    /**
+     * 把项目内的相对路径解析成绝对路径（媒体预览用）。
+     * 只允许项目目录内的文件，挡住 `..` 与绝对路径。
+     * @param {string} slug
+     * @param {string} rel
+     */
+    resolveMedia(slug, rel) {
+      const project = resolveProject(slug)
+      const raw = String(rel ?? '').replace(/\\/g, '/')
+      if (raw === '' || raw.includes('..') || raw.startsWith('/')) {
+        throw new Error('非法的媒体路径。')
+      }
+      const file = join(project.dir, raw)
+      const normalized = join(project.dir, '.')
+      if (!file.startsWith(normalized)) throw new Error('非法的媒体路径。')
+      if (!existsSync(file)) throw new Error(`文件不存在：${raw}`)
+      return { file, slug: project.slug }
+    },
+
     getSettings() {
       return { settings }
     },
@@ -507,6 +631,67 @@ function nextVersionNumber(project, stageId) {
   const ids = core.listVersionIds(project, stageId)
   const max = ids.reduce((acc, id) => Math.max(acc, Number(id.slice(1))), 0)
   return max + 1
+}
+
+/** 当前配音 → 界面契约。 */
+function voiceDoc(project) {
+  const voice = core.readVoice(project)
+  const plan = core.planVoice(project)
+  const updatedAt = project.stage('voice').updatedAt
+  return {
+    version: voice.version,
+    voice: voice.voice,
+    rate: voice.rate,
+    pitch: voice.pitch,
+    complete: voice.complete,
+    totalSeconds: voice.totalSeconds,
+    updatedAtLabel: updatedAt ? core.formatShanghaiShort(updatedAt) : '',
+    lines: voice.lines.map((line) => ({
+      index: line.index,
+      key: line.key,
+      text: line.text,
+      silent: line.silent,
+      durationSeconds: line.durationSeconds,
+      fileExists: line.fileExists,
+      status: line.status,
+      needRender: (plan.todo.find((item) => item.key === line.key) ?? null) !== null,
+      url: line.file
+        ? `/video-workbench/media?project=${encodeURIComponent(project.slug)}&rel=${encodeURIComponent(`stages/voice/${voice.version}/${line.file.replace(/\\/g, '/')}`)}`
+        : null,
+    })),
+    pending: plan.todo.length,
+  }
+}
+
+/** 队列任务 → 界面契约。 */
+function jobView(job) {
+  return {
+    id: job.id,
+    seq: job.seq ?? null,
+    label: job.label,
+    stage: job.stage ?? null,
+    kind: job.kind ?? 'command',
+    status: job.status,
+    attempts: job.attempts,
+    progress: job.progress ?? null,
+    startedAt: job.startedAt ?? null,
+    finishedAt: job.finishedAt ?? null,
+    startedAtLabel: job.startedAt ? core.formatShanghaiShort(job.startedAt) : '',
+    finishedAtLabel: job.finishedAt ? core.formatShanghaiShort(job.finishedAt) : '',
+    exitSummary: job.exitSummary
+      ? { code: job.exitSummary.code, durationMs: job.exitSummary.durationMs, stdoutTail: job.exitSummary.stdoutTail }
+      : null,
+  }
+}
+
+/** 按当前 settings 拿队列实例（同一个队列根）。 */
+function queueOf(roots) {
+  return new core.Queue({ dir: join(roots.projectsRoot, '.queue'), roots })
+}
+
+/** core CLI 的绝对路径（配音/渲染这类活由 CLI 子进程跑）。 */
+function cliPath() {
+  return fileURLToPath(new URL('../../core/bin/vwb.js', import.meta.url))
 }
 
 /** EP 号建议：现有最大 +1。 */

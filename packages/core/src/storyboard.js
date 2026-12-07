@@ -317,10 +317,17 @@ function parseTimeRange(value) {
 function extractAssetId(value) {
   const text = String(value ?? '')
   if (text === '') return ''
+  // 1) 反引号里的 id 最可信（模板里常写成「可选替换槽：`hook-handstand`」）
   const code = /`([^`]+)`/.exec(text)
   if (code) return code[1].trim()
+  // 2) 否则取第一段，并去掉「现成：」前缀与后面紧跟的说明（如 af-q34（带 keypoints））
   const first = text.split(/[，,；;、\s]/).find((part) => part.trim() !== '')
-  return (first ?? '').replace(/^现成[:：]?/, '').trim().slice(0, 60)
+  if (!first) return ''
+  return first
+    .replace(/^现成[:：]?/, '')
+    .split(/[（(]/)[0]
+    .trim()
+    .slice(0, 60)
 }
 
 function escapeCell(value) {

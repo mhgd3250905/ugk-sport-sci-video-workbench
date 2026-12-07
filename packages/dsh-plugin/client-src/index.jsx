@@ -15,12 +15,17 @@ import React from 'react'
 import styles from './styles.css'
 import App from './App.jsx'
 import SlotBoundary from './SlotBoundary.jsx'
+import MediaPreviewTab from './MediaPreviewTab.jsx'
+import { setMedia } from './mediaStore.js'
 
-export const inject = ['slots', 'layout']
+export const inject = ['slots', 'layout', 'sidebarRight', 'sidebarRightTabs']
 
 /** 侧栏入口 id 必须与 main 面板 key 完全一致，侧栏才会把这个面板打开。 */
 const PANEL_ID = 'pose-video'
 const PANEL_LABEL = '出片工作台'
+
+/** 右栏「媒体预览」页签的类型 id（也是 body 注册的 key）。 */
+const MEDIA_TAB_ID = '@local/dsh-video-workbench/media'
 
 /** 属于工作台的 hash 路由：命中就把面板选出来。 */
 const WORKBENCH_HASH = /^#\/(projects|settings|p\/)/
@@ -65,8 +70,39 @@ export function apply(ctx) {
     return () => element.remove()
   })
 
-  /** 把 hash 深链翻译成"打开工作台面板"。 */
-  const syncPanelWithHash = () => {
+  // ── 右栏「媒体预览」页签 ─────────────────────────────────────────────
+  // 类型 + body 都在这里注册；页面通过 openMedia(payload) 打开它。
+  ctx.effect(() => {
+    try {
+      return ctx.sidebarRightTabs.register({
+        id: MEDIA_TAB_ID,
+        kind: 'vwb-media',
+        title: () => '媒体预览',
+      })
+    } catch (error) {
+      console.error('[video-workbench] 注册右栏媒体预览类型失败', error)
+      return () => {}
+    }
+  }, 'video-workbench: media tab type')
+
+  ctx.slots.inject('sidebar.right.pane.tab', () =>
+    ctx.slots.register({ name: 'sidebar.right.pane.tab', key: MEDIA_TAB_ID }, MediaPreviewTab),
+  )
+
+  /**
+   * 打开右栏预览。
+   * @param {{project?: string, rel?: string, kind?: string, title?: string}} payload
+   */
+  const openMedia = (payload) => {
+    setMedia(payload)
+    try {
+      ctx.sidebarRight.openTab('vwb-media')
+    } catch (error) {
+      console.error('[video-workbench] 打开右栏预览失败', error)
+    }
+  }
+
+  /** 把 hash 深链翻译成"打开工作台面板"。 */  const syncPanelWithHash = () => {
     const hash = window.location.hash || ''
     if (!WORKBENCH_HASH.test(hash)) return
     // 注意：Cordis 客户端里访问没在 inject 里声明的服务会直接抛
@@ -113,7 +149,7 @@ export function apply(ctx) {
       { name: 'main', key: PANEL_ID },
       () => (
         <SlotBoundary name={PANEL_LABEL}>
-          <App />
+          <App openMedia={openMedia} />
         </SlotBoundary>
       ),
     ),
