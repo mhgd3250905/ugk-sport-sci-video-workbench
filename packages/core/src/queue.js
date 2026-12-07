@@ -77,7 +77,11 @@ export class Queue {
   // ── 读 ────────────────────────────────────────────────────────────────
 
   /**
-   * 所有任务，按创建时间升序。
+   * 所有任务，按**创建顺序**（单调 seq）升序。
+   *
+   * 为什么不用 createdAt：同一毫秒内创建的两个任务，ISO 时间戳完全相同，
+   * 排序会退化成文件系统返回顺序，队列就不是先进先出了。seq 是入队时分配的
+   * 单调递增整数，跨重启也能续（取磁盘上最大值 +1）。
    * @returns {any[]}
    */
   list() {
@@ -89,7 +93,22 @@ export class Queue {
       const job = readJson(join(this.jobsDir, name), null)
       if (job?.id) jobs.push(job)
     }
-    return jobs.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    return jobs.sort((a, b) => {
+      const left = Number.isFinite(a.seq) ? a.seq : Number.MAX_SAFE_INTEGER
+      const right = Number.isFinite(b.seq) ? b.seq : Number.MAX_SAFE_INTEGER
+      if (left !== right) return left - right
+      return String(a.createdAt).localeCompare(String(b.createdAt))
+    })
+  }
+
+  /** 下一个 seq：以磁盘上最大值为准（旧任务没有 seq 就忽略）。 */
+  nextSeq() {
+    let max = 0
+    for (const job of this.list()) {
+      const seq = Number(job.seq)
+      if (Number.isFinite(seq) && seq > max) max = seq
+    }
+    return max + 1
   }
 
   /** @param {string} id */
@@ -122,6 +141,7 @@ export class Queue {
     const createdAt = nowIso()
     const job = {
       id,
+      seq: this.nextSeq(),
       kind,
       label: input.label,
       stage: input.stage ?? null,
@@ -179,6 +199,7 @@ export class Queue {
   refreshIndex() {
     const jobs = this.list().map((job) => ({
       id: job.id,
+      seq: job.seq ?? null,
       status: job.status,
       kind: job.kind,
       label: job.label,

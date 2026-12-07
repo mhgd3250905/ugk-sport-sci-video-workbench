@@ -213,6 +213,59 @@ test('drain 一次跑完所有排队任务，且顺序先进先出', async () =>
   }
 })
 
+test('seq 单调递增：同一毫秒入队也严格先进先出', () => {
+  const root = makeTempDir('queue-seq')
+  try {
+    const queue = newQueue(root)
+    // 连续入队（大概率落在同一毫秒），createdAt 可能完全相同
+    const ids = ['a', 'b', 'c', 'd'].map(
+      (label) => queue.enqueue({ label, command: { file: NODE, args: ['-e', '0'] } }).id,
+    )
+    const listed = queue.list()
+    assert.deepEqual(
+      listed.map((job) => job.id),
+      ids,
+      'list 必须按入队顺序返回',
+    )
+    assert.deepEqual(
+      listed.map((job) => job.seq),
+      [1, 2, 3, 4],
+      'seq 必须严格递增',
+    )
+    // 索引里也带 seq，UI/CLI 排序同源
+    const index = JSON.parse(readFileSync(join(root, '.queue', 'queue.json'), 'utf8'))
+    assert.deepEqual(
+      index.jobs.map((job) => job.seq),
+      [1, 2, 3, 4],
+    )
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('seq 跨重启续号：从磁盘最大值 +1，且旧任务（无 seq）排在新任务之后', () => {
+  const root = makeTempDir('queue-seq-restart')
+  try {
+    const first = newQueue(root)
+    first.enqueue({ label: 'x', command: { file: NODE, args: ['-e', '0'] } })
+    first.enqueue({ label: 'y', command: { file: NODE, args: ['-e', '0'] } })
+
+    // 模拟"旧版本写下的任务"：没有 seq 字段
+    const legacy = first.enqueue({ label: 'legacy', command: { file: NODE, args: ['-e', '0'] } })
+    first.update(legacy.id, { seq: undefined })
+
+    // 新进程（新 Queue 实例）读同一个目录
+    const second = newQueue(root)
+    const next = second.enqueue({ label: 'z', command: { file: NODE, args: ['-e', '0'] } })
+    assert.equal(next.seq, 3, '应从盘上最大 seq(2) 续到 3')
+
+    const listed = second.list()
+    assert.equal(listed[listed.length - 1].id, legacy.id, '没有 seq 的旧任务排最后')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
 async function waitUntil(predicate, timeoutMs) {
   const startedAt = Date.now()
   while (Date.now() - startedAt < timeoutMs) {
