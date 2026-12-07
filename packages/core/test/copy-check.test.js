@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkCopy, countChars, loadMarkdownLines, renderCopyReport } from '../src/stages/copy-check.js'
+import { checkCopy, countChars, detectDemoActions, loadMarkdownLines, renderCopyReport } from '../src/stages/copy-check.js'
 
 /** 测试临时目录统一落 E 盘。 */
 const SCRATCH = process.env.VWB_TEST_ROOT ?? 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests'
@@ -25,13 +25,35 @@ test('计字：汉字按字、英文单词与数字串各算 1、标点与切点
   assert.equal(countChars("don't"), 1)
 })
 
-test('EP.05 示例文案自检通过，且字数与估算时长符合手册口径', () => {
+test('EP.05 示例文案自检通过，且字数/示范动作/估算时长符合手册口径', () => {
   const result = checkCopy(EP05)
   assert.equal(result.ok, true)
-  // 309 字 / 61.8s 口播 + 12 句停顿 + 3s Tag ≈ 69.0s
+  // 309 字 / 61.8s 口播 + 12 句停顿 4.2s + Tag 3s + 示范动作 3 个 × 2.5s = 76.5s
   assert.equal(result.totals.chars, 309)
   assert.equal(result.totals.spokenLines, 12)
-  assert.ok(Math.abs(result.totals.estimatedSeconds - 69.0) < 0.5, `估算 ${result.totals.estimatedSeconds}`)
+  assert.equal(result.totals.demoActions, 3, 'EP.05 应自动识别出 ex1/ex2/ex3 三个示范动作')
+  assert.equal(result.totals.demoSeconds, 7.5)
+  assert.ok(
+    Math.abs(result.totals.estimatedSeconds - 76.5) < 0.5,
+    `估算 ${result.totals.estimatedSeconds} 应约等于 76.5`,
+  )
+})
+
+test('示范动作自动识别 exN / demo*，也支持手工覆盖', () => {
+  const lines = [
+    { key: 'hook', text: '开场' },
+    { key: 'ex1', text: '第一个动作' },
+    { key: 'ex2', text: '第二个动作' },
+    { key: 'demo-a', text: '示范' },
+    { key: 'outro', text: '收尾' },
+  ]
+  assert.equal(detectDemoActions(lines), 3)
+  const auto = checkCopy(lines)
+  assert.equal(auto.totals.demoActions, 3)
+  assert.equal(auto.totals.demoSeconds, 7.5)
+  const manual = checkCopy(lines, { demoActions: 0 })
+  assert.equal(manual.totals.demoActions, 0)
+  assert.ok(manual.totals.estimatedSeconds < auto.totals.estimatedSeconds)
 })
 
 test('出现硬禁词即 FAIL，并指出是哪个词', () => {

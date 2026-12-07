@@ -127,6 +127,97 @@ export class Project {
     return { counts, total: STAGES.length, done: counts.done }
   }
 
+  /**
+   * 记一条历史。history 是开哥确认点的审计线索：
+   * 谁在什么时候、把哪个阶段的哪个版本、通过还是退回、为什么。
+   *
+   * @param {{action: 'approve'|'reject'|'import'|'seed'|'run'|'note', stage: string, version?: string|null, note?: string, by?: string}} entry
+   */
+  recordHistory(entry) {
+    const list = Array.isArray(this.data.history) ? this.data.history : []
+    list.push({
+      at: nowIso(),
+      action: entry.action,
+      stage: entry.stage,
+      version: entry.version ?? null,
+      note: entry.note ?? '',
+      by: entry.by ?? 'hark',
+    })
+    // 只留最近 500 条，避免 project.json 无限膨胀
+    this.data.history = list.slice(-500)
+    this.data.updatedAt = nowIso()
+    return this.data.history[this.data.history.length - 1]
+  }
+
+  /**
+   * 开哥确认点「通过」：阶段 → 已定。
+   * 允许从 needs_review / running / failed 通过；已定再通过是幂等。
+   *
+   * @param {string} stageId
+   * @param {{note?: string, by?: string, version?: string|null}} [options]
+   */
+  approve(stageId, options = {}) {
+    const record = this.stage(stageId)
+    if (record.state === 'done') {
+      const last = this.recordHistory({
+        action: 'approve',
+        stage: stageId,
+        version: options.version ?? record.version,
+        note: options.note ?? '重复通过（幂等）',
+        by: options.by,
+      })
+      this.save()
+      return { changed: false, state: 'done', history: last }
+    }
+    if (record.state === 'todo') {
+      throw new Error(`阶段「${stageId}」还没开始，不能通过（先产出内容再确认）`)
+    }
+    const version = options.version ?? record.version
+    this.setStage(stageId, { state: 'done', lastError: null })
+    const last = this.recordHistory({
+      action: 'approve',
+      stage: stageId,
+      version,
+      note: options.note ?? '',
+      by: options.by,
+    })
+    this.save()
+    return { changed: true, state: 'done', history: last }
+  }
+
+  /**
+   * 开哥确认点「退回」：阶段 → 进行中（HANDBOOK 0.3：提修改意见 = 回到进行中，版本号 +1）。
+   * 下一次产出自然会拿到新版本号（版本永远不覆盖）。
+   *
+   * @param {string} stageId
+   * @param {{note?: string, by?: string}} [options]
+   */
+  reject(stageId, options = {}) {
+    const record = this.stage(stageId)
+    if (record.state === 'todo') {
+      throw new Error(`阶段「${stageId}」还没开始，没有可退回的内容`)
+    }
+    if (!options.note || String(options.note).trim() === '') {
+      throw new Error('退回必须写原因（--note），否则下一轮不知道要改什么')
+    }
+    this.setStage(stageId, { state: 'running', lastError: null, note: String(options.note).trim() })
+    const last = this.recordHistory({
+      action: 'reject',
+      stage: stageId,
+      version: record.version,
+      note: String(options.note).trim(),
+      by: options.by,
+    })
+    this.save()
+    return { changed: true, state: 'running', history: last }
+  }
+
+  /** 最近的历史（看板/CLI history 命令用）。 */
+  recentHistory(limit = 20) {
+    const list = Array.isArray(this.data.history) ? this.data.history : []
+    return list.slice(-limit).reverse()
+  }
+
   save() {
     this.data.updatedAt = nowIso()
     writeJson(this.file, this.data)
@@ -201,6 +292,7 @@ export class Project {
         audio: { codec: 'aac', bitrate: '192k', sampleRate: 48000, lufs: -14 },
       },
       currentVersion: {},
+      history: [],
       stages,
     }
 
@@ -240,6 +332,8 @@ export class Project {
             }
           }
         }
+        // 旧项目没有 history：补一个空数组，不伪造历史
+        if (!Array.isArray(data.history)) data.history = []
         return new Project(data, candidate)
       }
     }

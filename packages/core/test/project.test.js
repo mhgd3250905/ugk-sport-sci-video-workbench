@@ -107,3 +107,77 @@ test('summary / nextStage：按状态汇总，下一个是第一个非 done', ()
     cleanTempDir(root)
   }
 })
+
+test('approve：待确认 → 已定，并写 history；已定再通过是幂等', () => {
+  const root = makeTempDir('project-approve')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    project.setStage('brief', { state: 'needs_review', version: 'v001' })
+
+    const result = project.approve('brief', { note: '可以，就按这个', by: '开哥' })
+    assert.equal(result.changed, true)
+    assert.equal(project.stage('brief').state, 'done')
+    assert.equal(project.data.history.length, 1)
+    assert.equal(project.data.history[0].action, 'approve')
+    assert.equal(project.data.history[0].stage, 'brief')
+    assert.equal(project.data.history[0].version, 'v001')
+    assert.equal(project.data.history[0].by, '开哥')
+
+    const again = project.approve('brief', {})
+    assert.equal(again.changed, false)
+    assert.equal(project.data.history.length, 2, '幂等也要留痕')
+    assert.equal(project.stage('brief').state, 'done')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('approve：还没开始的阶段不能通过', () => {
+  const root = makeTempDir('project-approve-todo')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    assert.throws(() => project.approve('copy', {}), /还没开始/)
+    assert.equal(project.data.history.length, 0)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('reject：退回进行中 + 必须写原因 + 记 history', () => {
+  const root = makeTempDir('project-reject')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    project.setStage('brief', { state: 'done' })
+    project.setStage('copy', { state: 'needs_review', version: 'v002' })
+
+    assert.throws(() => project.reject('copy', {}), /必须写原因/)
+
+    const result = project.reject('copy', { note: '第二句太书面', by: '开哥' })
+    assert.equal(result.changed, true)
+    assert.equal(project.stage('copy').state, 'running')
+    assert.equal(project.stage('copy').note, '第二句太书面')
+    assert.equal(project.data.history[0].action, 'reject')
+    assert.equal(project.data.history[0].note, '第二句太书面')
+
+    // 退回后 nextStage 会停在 copy，等新版产出
+    assert.equal(project.nextStage().id, 'copy')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('history 有上限，取最近 N 条倒序', () => {
+  const root = makeTempDir('project-history')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    for (let index = 0; index < 8; index += 1) {
+      project.recordHistory({ action: 'note', stage: 'copy', note: `第 ${index} 条` })
+    }
+    const recent = project.recentHistory(3)
+    assert.equal(recent.length, 3)
+    assert.equal(recent[0].note, '第 7 条', '最新在前')
+    assert.equal(project.data.history.length, 8)
+  } finally {
+    cleanTempDir(root)
+  }
+})

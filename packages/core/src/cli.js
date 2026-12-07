@@ -8,13 +8,15 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statfsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { nowIso, stamp, writeJson } from './atomic.js'
+import { nowIso, writeJson } from './atomic.js'
+import { writeBrief } from './brief.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
 import { Project, STATE_LABEL, slugify } from './project.js'
 import { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
+import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
 import { createVersion, listVersionIds, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
 
@@ -29,9 +31,15 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   new <slug>              新建一期项目
       --title <标题>       中文标题
       --episode <EP.NN>    期号
-      --from-template [目录]  从 TEMPLATE 播种文案/分镜（默认仓库 TEMPLATE/）
+      --from-template [目录]  从 TEMPLATE 播种文案/分镜/选题三件套（默认仓库 TEMPLATE/）
   list                    列出所有项目
   status [<项目>]         看项目各阶段状态
+  brief <项目>            写/补登选题三件套（生成 brief 新版本）
+      --audience <受众> --thesis <论点> --hook <钩子> --app <片尾App>
+      [--structure <结构>] [--research <资料出处>] [--note <备注>]
+  approve <阶段> [<项目>]  开哥确认点「通过」→ 已定（--note 备注）
+  reject <阶段> [<项目>]   开哥确认点「退回」→ 进行中（--note 必填，说明要改什么）
+  history [<项目>]        最近的确认/退回记录（--limit N）
   run <目标> [<项目>]     跑一个阶段或检查（W1 可用：copy-check）
   import <阶段> <路径>    把外部文件/目录导入为某阶段的新版本
   set-current <阶段> <版本>  切换某阶段的当前版本（不删不覆盖）
@@ -41,6 +49,8 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
       cancel <id> | resume <id> | recover
   doctor                  本机环境自检（python / ffmpeg / Chromium / 磁盘 / 缓存重定向）
   export [<项目>]         导出一份项目快照（给接手的人或归档）
+
+时间口径：所有显示的时间都是 Asia/Shanghai（+08:00）。
 
 通用参数：
   --root <目录>   项目根（默认 E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/projects）
@@ -98,6 +108,14 @@ export async function main(argv, io = {}) {
         return cmdList(roots, { out, json })
       case 'status':
         return cmdStatus(positionals, roots, { out, json })
+      case 'brief':
+        return await cmdBrief(positionals, flags, roots, { out, json })
+      case 'approve':
+        return cmdApprove(positionals, flags, roots, { out, json })
+      case 'reject':
+        return cmdReject(positionals, flags, roots, { out, json })
+      case 'history':
+        return cmdHistory(positionals, flags, roots, { out, json })
       case 'run':
         return await cmdRun(positionals, roots, { out, err, json })
       case 'import':
@@ -215,6 +233,7 @@ function cmdStatus(positionals, roots, { out, json }) {
 
   out(`${project.data.episode || project.slug} ${project.data.title}`)
   out(`目录：${project.dir}`)
+  out(`更新时间：${formatShanghaiShort(project.data.updatedAt)}`)
   out(`进度：${summary.done}/${summary.total} 已定 · 待确认 ${summary.counts.needs_review} · 失败 ${summary.counts.failed}`)
   out('')
   for (const group of stageGroups()) {
@@ -236,7 +255,130 @@ function cmdStatus(positionals, roots, { out, json }) {
     const runnable = next.checks.filter((check) => IMPLEMENTATIONS[check])
     if (runnable.length) out(`可先跑检查：vwb run ${runnable[0]} ${project.slug}`)
   }
+  const recent = project.recentHistory(3)
+  if (recent.length) {
+    out('')
+    out('最近确认：')
+    for (const entry of recent) {
+      out(`  ${formatShanghaiShort(entry.at)}  ${entry.action === 'approve' ? '通过' : entry.action === 'reject' ? '退回' : entry.action}  ${entry.stage}${entry.note ? ` · ${entry.note}` : ''}`)
+    }
+  }
   return 0
+}
+
+/**
+ * 写/补登选题三件套。
+ * @param {string[]} positionals
+ * @param {Record<string, any>} flags
+ * @param {ReturnType<typeof resolveRoots>} roots
+ * @param {{out: (line: string) => void, json: boolean}} io
+ */
+async function cmdBrief(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0] ?? flags.project, roots)
+  const fields = {
+    audience: flags.audience ?? '',
+    thesis: flags.thesis ?? '',
+    hook: flags.hook ?? '',
+    app: flags.app ?? '',
+    structure: flags.structure ?? '',
+    research: flags.research ?? '',
+  }
+  const hasAny = Object.values(fields).some((value) => String(value).trim() !== '')
+  if (!hasAny) {
+    throw new Error(
+      '至少要给一个字段：--audience / --thesis / --hook / --app（其余可留空，之后再补登）',
+    )
+  }
+  const result = await writeBrief(project, fields, {
+    note: flags.note ?? 'CLI 写入选题三件套',
+    generator: 'vwb brief',
+  })
+  project.recordHistory({
+    action: 'run',
+    stage: 'brief',
+    version: result.version,
+    note: `brief ${result.version}`,
+  })
+  project.save()
+
+  if (json) {
+    out(JSON.stringify({ ok: true, stage: 'brief', version: result.version, checks: result.checks, dir: result.dir }, null, 2))
+    return 0
+  }
+  out(`✓ 已写入选题三件套 ${result.version}：${result.dir}`)
+  out('')
+  out(result.markdown.split('\n').slice(0, 9).join('\n'))
+  out('')
+  out(
+    `自动验收：受众 ${mark(result.checks.audience)} · 论点 ${mark(result.checks.thesis)} · 钩子 ${mark(
+      result.checks.hook,
+    )} · 片尾App ${mark(result.checks.app)} · 资料出处 ${mark(result.checks.research)}`,
+  )
+  out(`阶段「brief」→ ${STATE_LABEL[project.stage('brief').state]}（确认后跑 vwb approve brief）`)
+  return 0
+}
+
+/**
+ * 开哥确认点：通过。
+ */
+function cmdApprove(positionals, flags, roots, { out, json }) {
+  const [stageId, projectArg] = positionals
+  if (!stageId) throw new Error('用法：vwb approve <阶段> [<项目>] [--note 备注]')
+  const project = resolveProject(projectArg, roots)
+  if (!project.hasStage(stageId)) throw new Error(`没有阶段：${stageId}`)
+  const result = project.approve(stageId, { note: flags.note, by: flags.by ?? '开哥' })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ ${stageId} → ${STATE_LABEL.done}（${flags.note ?? '无备注'}）`)
+  out(`  ${formatShanghaiFull(result.history.at)} 已记入 history`)
+  return 0
+}
+
+/**
+ * 开哥确认点：退回。
+ */
+function cmdReject(positionals, flags, roots, { out, json }) {
+  const [stageId, projectArg] = positionals
+  if (!stageId) throw new Error('用法：vwb reject <阶段> [<项目>] --note "要改什么"')
+  const project = resolveProject(projectArg, roots)
+  if (!project.hasStage(stageId)) throw new Error(`没有阶段：${stageId}`)
+  const result = project.reject(stageId, { note: flags.note, by: flags.by ?? '开哥' })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ ${stageId} → ${STATE_LABEL.running}（退回：${flags.note}）`)
+  out('  下一次产出会自动 +1 版本；旧版本保留。')
+  return 0
+}
+
+/**
+ * 最近的确认/退回记录。
+ */
+function cmdHistory(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const limit = flags.limit ? Number(flags.limit) : 20
+  const list = project.recentHistory(limit)
+  if (json) {
+    out(JSON.stringify({ ok: true, project: project.slug, history: list }, null, 2))
+    return 0
+  }
+  if (list.length === 0) {
+    out('还没有确认记录。')
+    return 0
+  }
+  out(`${project.data.episode || project.slug} ${project.data.title} · 最近 ${list.length} 条`)
+  for (const entry of list) {
+    const action = { approve: '通过', reject: '退回', run: '执行', import: '导入', seed: '播种', note: '备注' }[entry.action] ?? entry.action
+    out(`  ${formatShanghaiShort(entry.at)}  ${pad(action, 6)}${pad(entry.stage, 14)}${pad(entry.version ?? '-', 8)}${entry.note ?? ''}`)
+  }
+  return 0
+}
+
+function mark(value) {
+  return value ? '✓' : '✗'
 }
 
 async function cmdRun(positionals, roots, { out, err, json }) {
@@ -483,7 +625,7 @@ function cmdDoctor(roots, { out, json }) {
 
 function cmdExport(positionals, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
-  const target = join(project.dir, 'out', 'exports', `${project.slug}-${stamp()}`)
+  const target = join(project.dir, 'out', 'exports', `${project.slug}-${stampShanghai()}`)
   mkdirSync(target, { recursive: true })
   let files = 0
   let bytes = 0

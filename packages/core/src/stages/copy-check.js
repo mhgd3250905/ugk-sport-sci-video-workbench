@@ -12,6 +12,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { formatShanghaiFull } from '../time.js'
 
 /** 硬禁词：出现即 FAIL（医疗/疗效类，平台审核 + 开哥规定）。 */
 export const BANNED = Object.freeze([
@@ -46,8 +47,21 @@ export const DEFAULT_OPTIONS = Object.freeze({
   tag: 3,
   maxChars: 410,
   pause: 0.35,
+  demoChars: 0,
   maxLineChars: 45,
+  /** 每个示范动作额外占用的秒数（HANDBOOK 阶段 2：示范动作 +2–3 s/个）。 */
+  demoSec: 2.5,
+  /** 示范动作个数；null = 从 lines 的 key 自动识别（ex1/ex2/… 或 demo*）。 */
+  demoActions: null,
 })
+
+/**
+ * 自动识别示范动作条数：key 形如 `ex1`、`ex2`、`demo-a`。
+ * @param {{key: string, silent?: number|null}[]} lines
+ */
+export function detectDemoActions(lines) {
+  return lines.filter((line) => /^(ex|demo)[-_]?\d*/i.test(String(line.key ?? ''))).length
+}
 
 /**
  * 计字。与 python 版完全一致：
@@ -138,7 +152,13 @@ export function checkCopy(lines, options = {}) {
     rows.push({ key: line.key, chars, seconds, problems, silent: null })
   }
 
-  const estimatedSeconds = spokenSeconds + spokenLines * opts.pause + opts.tag
+  const demoActions =
+    opts.demoActions === null || opts.demoActions === undefined
+      ? detectDemoActions(lines)
+      : Math.max(0, Math.trunc(Number(opts.demoActions) || 0))
+
+  const estimatedSeconds =
+    spokenSeconds + spokenLines * opts.pause + opts.tag + demoActions * opts.demoSec
   if (totalChars > opts.maxChars) {
     failed = true
   }
@@ -150,10 +170,13 @@ export function checkCopy(lines, options = {}) {
     ok: !failed,
     options: opts,
     rows,
+    demoActions,
     totals: {
       chars: totalChars,
       spokenLines,
+      demoActions,
       spokenSeconds: round1(spokenSeconds),
+      demoSeconds: round1(demoActions * opts.demoSec),
       estimatedSeconds: round1(estimatedSeconds),
       overChars: Math.max(0, totalChars - opts.maxChars),
       overSeconds: round1(Math.max(0, estimatedSeconds - opts.maxSec)),
@@ -185,7 +208,8 @@ export function renderCopyReport(result) {
   out.push('')
   out.push(
     `合计 ${totals.chars} 字，口播 ≈ ${totals.spokenSeconds.toFixed(1)} s，` +
-      `加停顿与 Tag 估算总长 ≈ ${totals.estimatedSeconds.toFixed(1)} s` +
+      `加停顿、示范动作 ${totals.demoActions} 个 × ${options.demoSec} s、Tag ${options.tag} s，` +
+      `估算总长 ≈ ${totals.estimatedSeconds.toFixed(1)} s` +
       `（上限 ${options.maxSec} s，字数上限 ${options.maxChars}）`,
   )
   if (totals.overChars > 0) out.push(`超字数 ${totals.overChars} 字：先删研究/引用段`)
@@ -201,8 +225,8 @@ export function renderCopyReportMarkdown(result, meta) {
     '',
     `- 项目：${meta.project ?? ''}`,
     `- 输入：${meta.input ?? ''}`,
-    `- 时间：${new Date().toISOString()}`,
-    `- 参数：CPS ${result.options.cps}、上限 ${result.options.maxSec}s / ${result.options.maxChars} 字、Tag ${result.options.tag}s、停顿 ${result.options.pause}s`,
+    `- 时间：${formatShanghaiFull()}`,
+    `- 参数：CPS ${result.options.cps}、上限 ${result.options.maxSec}s / ${result.options.maxChars} 字、Tag ${result.options.tag}s、停顿 ${result.options.pause}s、示范动作 ${result.options.demoSec}s/个`,
     '',
     `**结论：${result.ok ? 'PASS' : 'FAIL'}**`,
     '',
@@ -219,6 +243,7 @@ export function renderCopyReportMarkdown(result, meta) {
   lines.push('')
   lines.push(
     `合计 ${result.totals.chars} 字，口播 ≈ ${result.totals.spokenSeconds.toFixed(1)} s，` +
+      `示范动作 ${result.totals.demoActions} 个（+${result.totals.demoSeconds.toFixed(1)} s），` +
       `估算总长 ≈ ${result.totals.estimatedSeconds.toFixed(1)} s。`,
   )
   if (result.totals.overChars > 0) lines.push(`- 超字数：${result.totals.overChars} 字`)

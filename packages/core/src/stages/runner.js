@@ -6,7 +6,8 @@
  * "该阶段将在 W4 提供"。
  */
 import { join } from 'node:path'
-import { nowIso, writeJson, writeText } from '../atomic.js'
+import { writeJson, writeText } from '../atomic.js'
+import { formatShanghaiFull, stampShanghai } from '../time.js'
 import { checkById, stageById } from './index.js'
 import {
   checkCopy,
@@ -100,14 +101,14 @@ export async function runCopyCheck(ctx) {
   const lines = loadCopyFile(input)
   const result = checkCopy(lines, options)
 
-  const runStamp = nowIso().replace(/[:.]/g, '-')
+  const runStamp = stampShanghai()
   const outDir = join(project.dir, 'stages', 'copy', 'checks', runStamp)
   const reportJson = join(outDir, 'report.json')
   const reportMd = join(outDir, 'report.md')
   writeJson(reportJson, {
     target: 'copy-check',
     ok: result.ok,
-    createdAt: nowIso(),
+    createdAt: formatShanghaiFull(),
     input,
     version: project.stage('copy').version,
     options: result.options,

@@ -1,11 +1,16 @@
 /**
  * 从 TEMPLATE 起一期项目。
  *
- * 目的：让 `vwb new --from-template` 一条命令就能得到一个能立刻跑自检的项目，
- * 而不是空目录。对应 HANDBOOK 阶段 5「工程搭建」的第一步。
+ * 目的：让 `vwb new --from-template` 一条命令就能得到一个能立刻跑自检、能看懂
+ * 阶段链路的项目，而不是空目录。对应 HANDBOOK 阶段 5「工程搭建」的第一步。
+ *
+ * W1 审核第 5 条：EP.05 播种要**带上 brief**（选题三件套），否则新项目的第一个
+ * 阶段永远是空的。
  */
 import { cpSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { deriveBriefFromTemplate, writeBrief } from './brief.js'
+import { loadJsonLines } from './stages/copy-check.js'
 import { createVersion } from './versions.js'
 
 /**
@@ -21,6 +26,7 @@ export function defaultTemplateDir(coreDir = new URL('.', import.meta.url).pathn
  * 把模板里的内容播种成项目的初始版本。
  *
  * 只搬「内容类」文件：
+ *  - brief（由 episode.json + 文案首句自动起草）→ stage brief v001
  *  - TEMPLATE/src/lines/*.json        → stage copy       v001/lines/*.json
  *  - TEMPLATE/src/storyboard.md       → stage storyboard v001/storyboard.md
  *  工程骨架（index.html/episode.json/scripts）留到阶段 5 的 scaffold 再复制，
@@ -36,11 +42,21 @@ export async function seedFromTemplate(project, options = {}) {
     throw new Error(`模板目录不存在：${srcDir}`)
   }
 
-  /** @type {{stage: string, version: string, files: number}[]} */
+  /** @type {{stage: string, version: string, files: number, note?: string}[]} */
   const seeded = []
 
   const linesDir = join(srcDir, 'lines')
+  /** @type {{key: string, text: string, silent: number|null}[]} */
+  let lines = []
   if (existsSync(linesDir)) {
+    const jsonFiles = readdirSync(linesDir).filter((name) => name.endsWith('.json')).sort()
+    if (jsonFiles.length > 0) {
+      try {
+        lines = loadJsonLines(join(linesDir, jsonFiles[0]))
+      } catch {
+        lines = []
+      }
+    }
     const result = await createVersion(
       project,
       'copy',
@@ -53,6 +69,23 @@ export async function seedFromTemplate(project, options = {}) {
     project.setStage('copy', { note: '从模板播种（EP 示例文案）' })
     project.save()
     seeded.push({ stage: 'copy', version: result.id, files })
+  }
+
+  // brief 放在 copy 之后播种：它的钩子从文案首句来
+  const briefFields = deriveBriefFromTemplate({ templateDir, lines })
+  if (briefFields.episode || briefFields.title || briefFields.hook) {
+    const brief = await writeBrief(project, briefFields, {
+      note: '从模板自动起草选题三件套',
+      generator: briefFields.generator,
+    })
+    project.recordHistory({ action: 'seed', stage: 'brief', version: brief.version, note: '自动起草' })
+    project.save()
+    seeded.push({
+      stage: 'brief',
+      version: brief.version,
+      files: 1,
+      note: brief.checks.all ? '字段齐全' : '自动草稿：受众/资料出处待补',
+    })
   }
 
   const storyboard = join(srcDir, 'storyboard.md')

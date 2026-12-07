@@ -64,14 +64,23 @@ packages/core/
 ## 4. 常用命令
 
 ```bash
-# 从仓库模板起一期（会自动播种 EP 示例文案与分镜）
+# 从仓库模板起一期（会自动播种选题三件套 / EP 示例文案 / 分镜）
 vwb new ep05 --title "手腕训练" --episode EP.05 --from-template
 
 # 看 14 个阶段的状态、阻塞原因、下一个该干什么
 vwb status ep05
 
+# 选题三件套：直接写 / 补登（会自动生成新版本，旧版不动）
+vwb brief ep05 --audience "练 1–2 年的 bboy" --thesis "手腕扛全身重量" \
+               --hook "你的手腕可能一直没练过" --app "手腕训练助手"
+
 # 跑文案自检（字数 / 估算时长 / 禁词 / 风格）
 vwb run copy-check ep05
+
+# 开哥确认点：通过 → 已定；退回 → 进行中（必须写原因）
+vwb approve brief --note "可以，按这个来"
+vwb reject copy --note "第二句太书面，改口语"
+vwb history ep05                 # 最近 20 条通过/退回/执行记录
 
 # 导入一版新文案（自动成为 v002，旧版不动）
 vwb import copy script-v2-lines.md ep05
@@ -94,9 +103,9 @@ vwb export ep05
 
 ---
 
-## 5. 三条铁律（代码里已落地，测试里已覆盖）
+## 5. 四条铁律（代码里已落地，测试里已覆盖）
 
-### 5.1 C 盘一字节都不写
+### 5.1 C 盘一字节都不写（Windows）
 
 `env.js` 在**每次 spawn 子进程**时注入：
 
@@ -108,13 +117,20 @@ npm_config_cache           → <cacheRoot>/npm
 YARN_CACHE_FOLDER / HF_HOME / TORCH_HOME / UV_CACHE_DIR → <cacheRoot>/…
 ```
 
-不修改系统或用户环境变量，只影响工作台自己的子进程。
+不修改系统或用户环境变量，只影响工作台自己的子进程。**非 Windows** 平台默认落
+`~/.vwb/{projects,cache}`，且不做盘符拦截（盘符判定用 `path.win32`，只在 Windows 生效）。
 
-### 5.2 永不覆盖旧版
+### 5.2 时间一律 Asia/Shanghai（+08:00）
+
+`src/time.js` 是唯一口径：CLI、检查报告、看板、队列列表都按 +08:00 显示；
+`project.json` 内部仍存 ISO UTC（`createdAt`/`history[].at`），换机器、换时区都不乱。
+目录名（检查批次、导出快照）也用上海时间戳。
+
+### 5.3 永不覆盖旧版
 
 任何阶段产出都走 `createVersion()`：扫描磁盘上已有的 `vNNN`，取最大 +1，新目录写入，`current` 只挪指针。手工塞进 `v007` 后下次自动是 `v008`。
 
-### 5.3 重任务全局串行、可中断续跑
+### 5.4 重任务全局串行、可中断续跑
 
 队列用 `runner.lock` 保证同一时刻只有一个 runner；每个任务 1s 心跳；进程被杀后下次 `recover()` 把心跳过期的任务标成 `interrupted`，`resume` 即可续跑。`ctx.jobs`（DSH 侧的 jobs 面板）将来只用来**显示**这里的进度，真状态以磁盘为准。
 
@@ -125,11 +141,12 @@ YARN_CACHE_FOLDER / HF_HOME / TORCH_HOME / UV_CACHE_DIR → <cacheRoot>/…
 与 `TEMPLATE/tools/check_copy.py` 完全一致（python 仍是权威口径，改动要两边同步）：
 
 - 计字：汉字 1 字；英文单词/数字串 1 字；标点与 `|` `^` 不计。
-- 时长：`口播秒 = 字数 / CPS(5)`，总长 = 口播 + 每句 0.35 s + 片尾 Tag(3 s)。
+- 时长：`口播秒 = 字数 / CPS(5)`，总长 = 口播 + 每句 0.35 s + **示范动作数 × 2.5 s** + 片尾 Tag(3 s)。
+  - 示范动作数默认从 lines 的 key 自动识别（`ex1`/`ex2`/… 或 `demo*`），也可 `--demo-actions N`、`--demo-sec S` 覆盖。
 - 预算：总长 ≤ 90 s，全稿 ≤ 410 字；单句 > 45 字提示拆句。
 - 硬禁词 25 个（医疗/疗效类）出现即 FAIL；软警告 17 类只提示。
 
-EP.05 示例：309 字 / 口播 61.8 s / 估算 69.0 s → PASS。
+EP.05 示例：309 字 / 口播 61.8 s / 示范动作 3 个（+7.5 s）/ 估算 76.5 s → PASS。
 
 ---
 
