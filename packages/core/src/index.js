@@ -69,6 +69,7 @@ export {
   modelTextToLines,
   normalizeLines,
   readCopy,
+  readCopyVersion,
   saveCopy as saveCopyVersion,
 } from './copy.js'
 export {
@@ -78,6 +79,7 @@ export {
   normalizeRows as normalizeStoryboardRows,
   parseStoryboardMarkdown,
   readStoryboard,
+  readStoryboardVersion,
   renderStoryboardMarkdown,
   saveStoryboard as saveStoryboardVersion,
 } from './storyboard.js'

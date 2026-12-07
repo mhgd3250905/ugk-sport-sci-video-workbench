@@ -159,6 +159,23 @@ export function listCopyVersions(project) {
 }
 
 /**
+ * 读指定版本的文案（历史只读用；不改变"当前版本"指针）。
+ * @param {import('./project.js').Project} project
+ * @param {string} versionId
+ * @param {{lang?: string}} [options]
+ */
+export function readCopyVersion(project, versionId, options = {}) {
+  const lang = options.lang ?? DEFAULT_LANG
+  const ids = listVersionIds(project, 'copy')
+  if (!ids.includes(versionId)) throw new Error(`没有这个文案版本：${versionId}`)
+  const file = join(project.dir, 'stages', 'copy', versionId, 'lines', `${lang}.json`)
+  const raw = readJson(file, null) ?? readJson(join(project.dir, 'stages', 'copy', versionId, 'lines', 'zh.json'), null) ?? []
+  const lines = normalizeLines(raw)
+  const { metrics, problems } = analyzeCopy(lines)
+  return { version: versionId, lang, lines, metrics, problems }
+}
+
+/**
  * 逐句对比两个版本。
  * @param {import('./project.js').Project} project
  * @param {string} fromId
