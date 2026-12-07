@@ -23,6 +23,9 @@
     "build:preview": "node build.mjs --preview",
     "test": "node --test"
   },
+  "dependencies": {
+    "@ugk/vwb-core": "workspace:*"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

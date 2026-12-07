@@ -1,28 +1,62 @@
 /**
  * 出片工作台 · App
  *
- * 视图：项目列表 / 一期看板 / 设置 / 新建向导（向导是列表的子页面，不算独立导航项）。
- * 选中项目放在 useState 里；数据全部来自 /video-workbench/*（mock 模式下走 dev/mock.js）。
- * 每个页面各自包一层 ErrorBoundary：一页崩了不白屏，也不影响其他页。
+ * 视图由 hash 决定（契约 §4）：
+ *   #/projects         项目列表
+ *   #/p/<slug>         看板（= #/p/<slug>/board）
+ *   #/p/<slug>/copy    文案编辑器
+ *   #/p/<slug>/storyboard 分镜表
+ *   #/settings         设置
+ *
+ * 只监听 `hashchange`，切视图就改 `window.location.hash`；无效 hash 用 replaceState 回落
+ * 到 #/projects。刷新保持、浏览器前进/后退都走浏览器自己的历史。
+ * 新建向导不是契约里的独立路由，属于项目列表的子页面，用内部状态表示。
+ *
+ * 数据全部来自 /video-workbench/*（mock 模式下走 dev/mock.js）；每个页面各包 ErrorBoundary。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from './api.js'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Icon from './components/Icons.jsx'
-import EmptyState from './components/EmptyState.jsx'
 import { ToastViewport } from './components/Toast.jsx'
+import ProjectTabs from './components/ProjectTabs.jsx'
 import ProjectListPage from './pages/ProjectList.jsx'
 import WizardPage from './pages/WizardPage.jsx'
 import BoardPage from './pages/BoardPage.jsx'
+import CopyEditorPage from './pages/CopyEditorPage.jsx'
+import StoryboardPage from './pages/StoryboardPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 
 const MOCK = api.isMockMode()
 
-const NAV = [
-  { key: 'list', label: '项目列表', icon: 'film' },
-  { key: 'board', label: '看板', icon: 'spark' },
-  { key: 'settings', label: '设置', icon: 'settings' },
-]
+const DEFAULT_ROUTE = { name: 'projects' }
+
+const TABS = new Set(['board', 'copy', 'storyboard'])
+
+/** hash → 路由对象；不认识的返回 null（调用方回落到 #/projects）。 */
+function readRoute() {
+  const raw = String(typeof window !== 'undefined' ? window.location.hash : '').replace(/^#/, '')
+  const segments = raw.split('/').filter(Boolean)
+  if (segments.length === 0) return { ...DEFAULT_ROUTE }
+  if (segments.length === 1 && segments[0] === 'projects') return { ...DEFAULT_ROUTE }
+  if (segments.length === 1 && segments[0] === 'settings') return { name: 'settings' }
+  if (segments[0] === 'p' && segments[1]) {
+    const slug = decodeURIComponent(segments[1])
+    const tab = segments[2] ?? 'board'
+    if (TABS.has(tab) && segments.length <= 3) {
+      return { name: 'project', slug, tab }
+    }
+  }
+  return null
+}
+
+/** 路由对象 → hash（看板用短形式 #/p/<slug>，和契约一致）。 */
+function hashOf(route) {
+  if (!route || route.name === 'projects') return '#/projects'
+  if (route.name === 'settings') return '#/settings'
+  const base = `#/p/${encodeURIComponent(route.slug)}`
+  return route.tab && route.tab !== 'board' ? `${base}/${route.tab}` : base
+}
 
 /** 从 ProjectDetail 里挑出 ProjectBrief 字段，避免把 stages 塞回项目列表。 */
 function briefFrom(project) {
@@ -50,8 +84,8 @@ function suggestEpisode(projects) {
 }
 
 export default function App() {
-  const [view, setView] = useState('list')
-  const [selectedSlug, setSelectedSlug] = useState('')
+  const [route, setRoute] = useState(() => readRoute() ?? { ...DEFAULT_ROUTE })
+  const [wizardOpen, setWizardOpen] = useState(false)
   const [boot, setBoot] = useState({ status: 'loading', data: null, error: '' })
   const [projects, setProjects] = useState([])
   const [toasts, setToasts] = useState([])
@@ -88,6 +122,35 @@ export default function App() {
     [],
   )
 
+  // ── hash 路由：只监听 hashchange；无效 hash 回落 #/projects ─────────────
+  useEffect(() => {
+    const sync = () => {
+      const next = readRoute()
+      if (!next) {
+        window.history.replaceState(null, '', '#/projects')
+        setRoute({ ...DEFAULT_ROUTE })
+      } else {
+        setRoute(next)
+      }
+      setWizardOpen(false)
+    }
+    window.addEventListener('hashchange', sync)
+    if (!readRoute()) window.history.replaceState(null, '', '#/projects')
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  const navigate = useCallback((next) => {
+    if (!next) return
+    const hash = hashOf(next)
+    if (window.location.hash === hash) {
+      // 已经是这个页面：不写历史，但保证状态同步（比如看板当前也是短 hash）。
+      setRoute(next.name === 'project' ? { ...next } : next)
+      setWizardOpen(false)
+      return
+    }
+    window.location.hash = hash
+  }, [])
+
   const loadBootstrap = useCallback(async () => {
     setBoot((current) => ({ ...current, status: 'loading', error: '' }))
     try {
@@ -104,30 +167,11 @@ export default function App() {
     loadBootstrap()
   }, [loadBootstrap])
 
-  const refreshProjects = useCallback(async () => {
-    try {
-      const data = await api.listProjects()
-      setProjects(Array.isArray(data.projects) ? data.projects : [])
-    } catch (cause) {
-      pushToast?.(
-        `项目列表刷新失败：${cause instanceof Error ? cause.message : String(cause)}`,
-        'warn',
-      )
-    }
-  }, [pushToast])
-
-  const openProject = useCallback((project) => {
-    const slug = typeof project === 'string' ? project : project?.slug
-    if (!slug) return
-    setSelectedSlug(slug)
-    setView('board')
-  }, [])
-
   const handleCreated = useCallback(
     async (result) => {
       const project = result?.project
-      if (project?.slug) setSelectedSlug(project.slug)
-      setView('board')
+      setWizardOpen(false)
+      if (project?.slug) navigate({ name: 'project', slug: project.slug, tab: 'board' })
       // 列表在后台刷新；失败也不该挡住进看板。
       try {
         const data = await api.listProjects()
@@ -140,7 +184,7 @@ export default function App() {
         'ok',
       )
     },
-    [pushToast],
+    [navigate, pushToast],
   )
 
   const handleProjectUpdated = useCallback((project) => {
@@ -160,85 +204,51 @@ export default function App() {
     if (boot.status === 'error') loadBootstrap()
   }, [boot.status, loadBootstrap])
 
-  const selectedProject = projects.find((project) => project.slug === selectedSlug) ?? null
-  const navKey = view === 'new' ? 'list' : view
-  const pageLabel =
-    view === 'list'
-      ? '项目列表'
-      : view === 'board'
-        ? '阶段看板'
-        : view === 'settings'
-          ? '设置'
-          : '新建一期'
+  const openProject = useCallback(
+    (project) => {
+      const slug = typeof project === 'string' ? project : project?.slug
+      if (!slug) return
+      navigate({ name: 'project', slug, tab: 'board' })
+    },
+    [navigate],
+  )
 
-  const pageKey = `${view}:${selectedSlug}:${boundaryRetry}`
+  const selectedSlug = route.name === 'project' ? route.slug : ''
+  const selectedProject = projects.find((project) => project.slug === selectedSlug) ?? null
+  const navKey =
+    route.name === 'settings' ? 'settings' : route.name === 'project' ? 'board' : 'list'
+  const pageLabel =
+    route.name === 'projects'
+      ? wizardOpen
+        ? '新建一期'
+        : '项目列表'
+      : route.name === 'settings'
+        ? '设置'
+        : route.tab === 'copy'
+          ? '文案编辑器'
+          : route.tab === 'storyboard'
+            ? '分镜表'
+            : '阶段看板'
+  const pageKey = `${route.name}:${route.name === 'project' ? `${route.slug}:${route.tab}` : ''}:${
+    wizardOpen ? 'new' : ''
+  }:${boundaryRetry}`
 
   let content
-  if (view === 'list') {
-    content = (
-      <ProjectListPage
-        projects={projects}
-        loading={boot.status === 'loading'}
-        error={boot.status === 'error' ? boot.error : ''}
-        selectedSlug={selectedSlug}
-        onRetry={loadBootstrap}
-        onOpenProject={openProject}
-        onNewProject={() => setView('new')}
-      />
-    )
-  } else if (view === 'new') {
-    const defaults = {
-      projectsRoot: boot.data?.defaults?.projectsRoot ?? '',
-      episode:
-        projects.length > 0
-          ? suggestEpisode(projects)
-          : boot.data?.defaults?.episode ?? suggestEpisode(projects),
-    }
-    content = (
+  if (route.name === 'projects') {
+    content = wizardOpen ? (
       <WizardPage
-        defaults={defaults}
+        defaults={{
+          projectsRoot: boot.data?.defaults?.projectsRoot ?? '',
+          episode:
+            projects.length > 0
+              ? suggestEpisode(projects)
+              : boot.data?.defaults?.episode ?? suggestEpisode(projects),
+        }}
         projects={projects}
-        onCancel={() => setView('list')}
+        onCancel={() => setWizardOpen(false)}
         onCreated={handleCreated}
       />
-    )
-  } else if (view === 'settings') {
-    content = <SettingsPage pushToast={pushToast} />
-  } else if (view === 'board') {
-    content = selectedSlug ? (
-      <BoardPage
-        key={selectedSlug}
-        slug={selectedSlug}
-        onBack={() => setView('list')}
-        onProjectUpdated={handleProjectUpdated}
-        pushToast={pushToast}
-      />
     ) : (
-      <div className="vwb-page">
-        <div className="vwb-page-head">
-          <div>
-            <h2 className="vwb-page-title">阶段看板</h2>
-            <p className="vwb-page-sub">还没有选择一期。</p>
-          </div>
-        </div>
-        <EmptyState
-          icon="film"
-          title="先选一期"
-          text="去项目列表点一张卡片，就能看到这期 14 个阶段的状态、阻塞原因和待开哥确认的按钮。"
-          actions={
-            <button
-              type="button"
-              className="vwb-btn vwb-btn--primary"
-              onClick={() => setView('list')}
-            >
-              去项目列表
-            </button>
-          }
-        />
-      </div>
-    )
-  } else {
-    content = (
       <ProjectListPage
         projects={projects}
         loading={boot.status === 'loading'}
@@ -246,13 +256,41 @@ export default function App() {
         selectedSlug={selectedSlug}
         onRetry={loadBootstrap}
         onOpenProject={openProject}
-        onNewProject={() => setView('new')}
+        onNewProject={() => setWizardOpen(true)}
       />
+    )
+  } else if (route.name === 'settings') {
+    content = <SettingsPage pushToast={pushToast} />
+  } else {
+    content = (
+      <>
+        <ProjectTabs
+          slug={route.slug}
+          tab={route.tab}
+          project={selectedProject}
+          onNavigate={navigate}
+        />
+        <ErrorBoundary key={pageKey} label={pageLabel} onRetry={handleBoundaryRetry}>
+          {route.tab === 'copy' ? (
+            <CopyEditorPage key={route.slug} slug={route.slug} pushToast={pushToast} />
+          ) : route.tab === 'storyboard' ? (
+            <StoryboardPage key={route.slug} slug={route.slug} pushToast={pushToast} />
+          ) : (
+            <BoardPage
+              key={route.slug}
+              slug={route.slug}
+              onBack={() => navigate({ name: 'projects' })}
+              onProjectUpdated={handleProjectUpdated}
+              pushToast={pushToast}
+            />
+          )}
+        </ErrorBoundary>
+      </>
     )
   }
 
   return (
-    <div className="vwb-app" data-view={view}>
+    <div className="vwb-app" data-view={pageLabel}>
       <header className="vwb-topbar">
         <div className="vwb-brand">
           <span className="vwb-brand-mark" aria-hidden="true">
@@ -265,23 +303,43 @@ export default function App() {
         </div>
 
         <nav className="vwb-nav" role="tablist" aria-label="工作台视图">
-          {NAV.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              className="vwb-nav-btn"
-              aria-selected={navKey === item.key}
-              aria-controls="vwb-main"
-              onClick={() => setView(item.key)}
-            >
-              <Icon name={item.icon} size={13} />
-              {item.label}
-              {item.key === 'board' && selectedProject ? (
-                <span className="vwb-nav-chip">{selectedProject.episode || '看板'}</span>
-              ) : null}
-            </button>
-          ))}
+          <button
+            type="button"
+            role="tab"
+            className="vwb-nav-btn"
+            aria-selected={navKey === 'list'}
+            aria-controls="vwb-main"
+            onClick={() => navigate({ name: 'projects' })}
+          >
+            <Icon name="film" size={13} />
+            项目列表
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="vwb-nav-btn"
+            aria-selected={navKey === 'board'}
+            aria-controls="vwb-main"
+            onClick={() =>
+              navigate(selectedSlug ? { name: 'project', slug: selectedSlug, tab: 'board' } : { name: 'projects' })
+            }
+            title={selectedSlug ? `打开 ${selectedSlug} 的看板` : '先在项目列表里选一期'}
+          >
+            <Icon name="spark" size={13} />
+            看板
+            {selectedProject ? <span className="vwb-nav-chip">{selectedProject.episode || '看板'}</span> : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="vwb-nav-btn"
+            aria-selected={navKey === 'settings'}
+            aria-controls="vwb-main"
+            onClick={() => navigate({ name: 'settings' })}
+          >
+            <Icon name="settings" size={13} />
+            设置
+          </button>
         </nav>
 
         <div className="vwb-topbar-actions">
@@ -293,8 +351,11 @@ export default function App() {
           <button
             type="button"
             className="vwb-btn vwb-btn--primary"
-            onClick={() => setView('new')}
-            disabled={view === 'new'}
+            onClick={() => {
+              navigate({ name: 'projects' })
+              setWizardOpen(true)
+            }}
+            disabled={wizardOpen}
           >
             <Icon name="plus" size={14} />
             新建一期
@@ -302,7 +363,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="vwb-main" id="vwb-main" role="tabpanel" aria-label={pageLabel}>
+      <main className="vwb-main" id="vwb-main" aria-label={pageLabel}>
         <ErrorBoundary key={pageKey} label={pageLabel} onRetry={handleBoundaryRetry}>
           {content}
         </ErrorBoundary>

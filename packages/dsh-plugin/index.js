@@ -3,28 +3,84 @@
  *
  * 职责刻意保持很小（薄适配）：
  *  1. 从 Config 里拿根目录与默认设置；
- *  2. 注册 `/video-workbench/*` HTTP 路由（已过 connection 信任围栏）；
- *  3. 把所有业务逻辑委托给 `packages/core`（纯 Node，不依赖 DSH）。
+ *  2. 若宿主有 `ctx.llm`，把模型接进 core（工作台里用的就是开哥当前选的模型）；
+ *  3. 注册 `/video-workbench/*` HTTP 路由（已过 connection 信任围栏）；
+ *  4. 把所有业务逻辑委托给 `packages/core`（纯 Node，不依赖 DSH）。
  *
  * 之所以不在这里写业务：开哥要「以后别的模型也能接手」，所以任何能跑 Node 的
  * 环境都应该能用 `vwb` CLI 做完一期；插件只是把同一套 core 暴露成界面。
  */
+import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
 
 export const name = 'video-workbench'
 
 /**
+ * 把宿主模型接进 core 的 provider-agnostic 入口。
+ *
+ * 流式 chunk 的形状在不同 DSH 版本里可能略有差异，所以这里按「类型含 text 才收」
+ * 的宽松策略累积；拿不到 `llm` 或模型选择时安静跳过（界面会显示"未配置模型"，
+ * CLI 侧仍可用环境变量里的 key 走 HTTP）。
+ *
+ * @param {object} ctx
+ * @param {Console} logger
+ * @returns {() => void}
+ */
+function installModelAdapter(ctx, logger) {
+  const llm = ctx.get?.('llm')
+  if (!llm) {
+    logger.info?.('video-workbench: 宿主没有 llm 服务，模型阶段只在有环境变量 key 时可用。')
+    return () => {}
+  }
+  let selection = null
+  try {
+    selection = ctx.get?.('agentDefaultModel')?.currentSelection?.() ?? null
+  } catch {
+    selection = null
+  }
+  if (!selection?.provider || !selection?.model) {
+    logger.info?.('video-workbench: 读不到默认模型选择，模型阶段回退到环境变量 key。')
+    return () => {}
+  }
+
+  return core.registerModelAdapter({
+    name: 'dsh',
+    model: selection.model,
+    async complete({ messages, maxTokens, signal }) {
+      /** @type {string[]} */
+      const parts = []
+      const stream = llm.stream({
+        provider: selection.provider,
+        model: selection.model,
+        messages,
+        maxTokens,
+        signal,
+      })
+      for await (const chunk of stream) {
+        const type = String(chunk?.type ?? '')
+        // 只要正文；reasoning / tool-call-delta / usage / finish 都跳过
+        if (type !== '' && !type.includes('text')) continue
+        const text = chunk?.text ?? chunk?.delta ?? chunk?.content
+        if (typeof text === 'string' && text !== '') parts.push(text)
+      }
+      return { text: parts.join(''), model: selection.model }
+    },
+  })
+}
+
+/**
  * @param {import('@deepseek-ai/cordis').Context} ctx
- * @param {{projectsRoot?: string, cacheRoot?: string, workbenchVersion?: string}} [config]
+ * @param {{projectsRoot?: string, cacheRoot?: string}} [config]
  */
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
   const service = createService({ config, logger })
 
+  ctx.effect(() => installModelAdapter(ctx, logger), 'video-workbench: model adapter')
   registerRoutes(ctx, { service, logger })
 
   logger.info(
-    `video-workbench: 已挂载 /video-workbench/*（项目根 ${service.roots.projectsRoot}，core 版本 ${service.coreVersion}）`,
+    `video-workbench: 已挂载 /video-workbench/*（项目根 ${service.roots.projectsRoot}，core ${service.coreVersion}）`,
   )
 }

@@ -59,6 +59,15 @@ export function appendText(file, text) {
   return file
 }
 
+/** 读文本，缺失返回空串（用于解析人写的 Markdown）。 */
+export function readFileSyncText(file) {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 /** 生成短 id（8 位十六进制）。 */
 export function shortId() {
   return createHash('sha1').update(`${Date.now()}:${Math.random()}`).digest('hex').slice(0, 8)

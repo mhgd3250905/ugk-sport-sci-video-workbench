@@ -17,11 +17,6 @@
     "build:plugin": "node packages/dsh-plugin/build.mjs",
     "preview:plugin": "node packages/dsh-plugin/build.mjs --preview"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
-  },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "react": "^19.3.1",

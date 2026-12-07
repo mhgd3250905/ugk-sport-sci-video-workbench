@@ -1,107 +1,132 @@
-# 插件 UI 契约（W2）
+# W3 新增契约（文案编辑器 / 分镜表 / 模型阶段）
 
-Client 端与 Host 端之间只有这一份契约。改契约要同时改 `host/routes.js` 与这里。
+在 W2 契约基础上追加。只列增量，未列的沿用 W2。
 
 ## 1. 数据形状
 
 ```ts
-type Counts = { todo: number; running: number; needs_review: number; done: number; failed: number }
+type CopyLine = { key: string; text: string; silent?: number | null }
 
-type ProjectBrief = {
-  slug: string            // 目录名，小写短横线
-  title: string
-  episode: string         // 'EP.05'
-  createdAt: string       // ISO
-  updatedAt: string
-  progress: { done: number; total: number; counts: Counts }
-  nextStage: { id: string; title: string } | null
+type CopyMetrics = {
+  chars: number                 // 计字（汉字 1、英文词/数字 1）
+  lines: number
+  silentLines: number
+  spokenSeconds: number
+  demoActions: number
+  demoSec: number
+  estimatedSeconds: number
+  maxSec: number                // 90
+  maxChars: number              // 410
+  ok: boolean
+  overChars: number
+  overSeconds: number
 }
 
-type StageView = {
-  id: string              // 'brief' | 'copy' | 'storyboard' | ... 共 14 个
-  order: number           // 1..14
-  title: string           // 中文名
-  group: string           // '内容' | '素材' | '声音' | '画面' | '产出' | '收尾'
-  gate: boolean           // 是否 🛑 开哥确认点
-  state: 'todo' | 'running' | 'needs_review' | 'done' | 'failed'
-  stateLabel: string      // '待定' | '进行中' | '待开哥确认' | '已定' | '失败'
-  version: string | null  // 'v001'
+type CopyProblem = {
+  key: string
+  level: 'error' | 'warn'
+  code: 'banned' | 'number' | 'long-line' | 'style'
+  message: string               // 中文，可直接显示
+}
+
+type CopyDoc = {
+  version: string | null        // 'v004'
+  lines: CopyLine[]
+  metrics: CopyMetrics
+  problems: CopyProblem[]
+  updatedAtLabel: string
+}
+
+type CopyVersion = {
+  id: string                    // 'v001'
+  current: boolean
+  createdAtLabel: string
+  chars: number
+  lines: number
+  ok: boolean
   note: string
-  ready: boolean
-  blockedReason: string   // ready=false 时的中文原因
-  dependsOn: string[]
 }
 
-type ProjectDetail = ProjectBrief & {
-  dir: string
-  spec: { width: number; height: number; fps: number; maxSec: number }
-  stages: StageView[]
+type DiffRow = {
+  key: string
+  from: string | null           // 上一版该句文本（null = 新增）
+  to: string | null             // 这一版文本（null = 删除）
+  change: 'same' | 'changed' | 'added' | 'removed'
 }
 
-type Settings = {
-  projectsRoot: string
-  cacheRoot: string
-  pythonPath: string
-  ffmpegPath: string
-  nodePath: string
-  chromiumPath: string
-  voiceZh: string          // 'zh-CN-YunjianNeural'
-  voiceEn: string          // 'en-US-AndrewNeural'
-  encoder: 'x264' | 'nvenc'
-  width: number
-  height: number
-  fps: number
+type StoryboardRow = {
+  index: number
+  scene: string                 // 场景
+  copy: string                  // 对应口播（可空）
+  picture: string               // 画面
+  asset: string                 // 素材 id；空 = 缺
+  seconds: number
+}
+
+type StoryboardDoc = {
+  version: string | null
+  rows: StoryboardRow[]
+  missingAssets: string[]       // 素材为空的行号（'第 3 行'）
+  totalSeconds: number
+  updatedAtLabel: string
+}
+
+type ModelStatus = {
+  available: boolean
+  provider: string | null       // 'dsh' | 'deepseek' | 'openai-compatible'
+  model: string | null
+  reason: string                // 不可用时的中文原因
+  actions: { id: string; label: string; description: string }[]
 }
 ```
 
-## 2. 路由
-
-全部走 `ctx.webServer` 注册，前缀 `/video-workbench`，已过 connection 信任围栏。
-响应统一 `{ ok: true, ... }` 或 `{ ok: false, code, message }`。
+## 2. 新增路由
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/video-workbench/bootstrap` | — | `{ settings, projects, defaults }` |
-| GET | `/video-workbench/projects` | — | `{ projects }` |
-| POST | `/video-workbench/projects` | `{ title, episode, fromTemplate?, brief? }` | `{ project, seeded }` |
-| GET | `/video-workbench/projects/<slug>` | — | `{ project: ProjectDetail, history }` |
-| POST | `/video-workbench/projects/<slug>/approve` | `{ stage, note? }` | `{ project, history }` |
-| POST | `/video-workbench/projects/<slug>/reject` | `{ stage, note }` | `{ project, history }` |
-| POST | `/video-workbench/projects/<slug>/brief` | `{ audience?, thesis?, hook?, app?, structure?, research? }` | `{ project, brief: { version, markdown, checks } }` |
-| GET | `/video-workbench/projects/<slug>/history?limit=` | — | `{ history }` |
-| GET | `/video-workbench/settings` | — | `{ settings }` |
-| POST | `/video-workbench/settings` | `Partial<Settings>` | `{ settings }` |
-| GET | `/video-workbench/doctor` | — | `{ checks: { name, ok, detail, fix }[] }` |
+| GET | `/video-workbench/projects/<slug>/copy` | — | `{ copy: CopyDoc, versions: CopyVersion[] }` |
+| POST | `/video-workbench/projects/<slug>/copy` | `{ lines: CopyLine[], note?: string }` | `{ copy: CopyDoc, versions: CopyVersion[] }`（**新建版本，绝不覆盖**） |
+| POST | `/video-workbench/projects/<slug>/copy/analyze` | `{ lines: CopyLine[] }` | `{ metrics, problems }`（**不落盘**，编辑器实时用） |
+| POST | `/video-workbench/projects/<slug>/copy/check` | — | `{ ok, report, files }`（跑 copy-check，写检查批次） |
+| GET | `/video-workbench/projects/<slug>/copy/diff` | `?from=v003&to=v004` | `{ from, to, rows: DiffRow[], summary }` |
+| GET | `/video-workbench/projects/<slug>/storyboard` | — | `{ storyboard: StoryboardDoc, versions }` |
+| POST | `/video-workbench/projects/<slug>/storyboard` | `{ rows: StoryboardRow[], note?: string }` | `{ storyboard: StoryboardDoc, versions }` |
+| GET | `/video-workbench/model` | — | `{ model: ModelStatus }` |
+| POST | `/video-workbench/projects/<slug>/model` | `{ action: 'write-copy'\|'review-copy'\|'storyboard'\|'asset-spec', input?: object }` | `{ ok, action, text, usage, savedVersion? }`；不可用时 `{ ok:false, code:'model-unavailable', message }` |
 
-`history` 条目：`{ at, atLabel, action, stage, version, note, by }`（`atLabel` 已按 +08:00 格式化）。
+## 3. 页面
 
-`defaults`：`{ episode: 'EP.06', projectsRoot }`，新建向导的初始值。
+### 3.1 文案编辑器（新页面，路由 `#/p/<slug>/copy`）
 
-## 3. Client 端约定
+- 左侧：逐句编辑（每句一个 `textarea`，显示 key、字数、估算秒数）；可增删句、上下移动；静音句（`silent`）单独样式。
+- 顶部：实时指标条 —— 总字数 / 口播秒 / 示范动作 n 个 × 2.5 s / 估算总长 vs 90 s / 是否超预算（超了变红）。
+- 右侧栏：问题清单（禁词=红、数字=黄、长句=黄、风格=灰），点一条能跳到对应句并选中。
+- 底部操作：`保存为新版本`（脏才可点）、`跑文案自检`、`版本`下拉（切换查看历史，只读）、`与上一版对比`（打开 diff 视图）。
+- diff 视图：逐句显示上一版/这一版，changed 高亮，added/removed 用颜色区分，顶部给摘要（改了几句、增删各几）。
+- 输入防抖 250ms 调 `analyze`；保存后 toast 并刷新版本列表。
 
-- 入口 `client-src/index.jsx`（**已由宿主侧写好，不要改**）：把 `client-src/styles.css` 以 `<style>` 注入，并在 `sidebar.panellist` + `main` 两个 slot 挂同一个 `App`。
-- `client-src/App.jsx` 默认导出 `App`（无 props 的 React 组件），自己用内部状态管理三个视图：项目列表 / 一期看板 / 设置。
-- `client-src/api.js` 统一封装 `fetch`；**`window.__VWB_MOCK__` 存在时直接用 mock**（dev 预览页用）。
-- `react` 在产物里是 **external**，运行时由 DSH 模块表提供；不要 import `react-dom`（不需要，也不允许）。
-- 样式只用 `--dsw-alias-*` token（在 `styles.css` 顶部映射成 `--vwb-*` 语义变量，组件只用 `--vwb-*`）。禁止 `import '@deepseek-ai/dsh-client-*'`，禁止 iframe。
-- 每个 slot 组件外层包 ErrorBoundary，出错显示中文兜底而不是白屏。
-- 界面中文；时间显示一律用接口返回的 `atLabel`/`updatedAtLabel`（已 +08:00），不要在浏览器里自己算时区。
+### 3.2 分镜表（新页面，路由 `#/p/<slug>/storyboard`）
 
-## 4. 页面（W2 四个）
+- 可编辑表格：场景 / 口播 / 画面 / 素材 / 时长（秒）。
+- 行可增删、可上下移；`素材` 为空时整行左侧红条 + 行尾「缺素材」标记；顶部汇总「共 N 行 · 总时长 X s · 缺素材 M 行」。
+- 单元格失焦即本地校验（时长必须数字，>0）。
+- 保存为新版本；版本下拉只读查看历史。
 
-1. **项目列表**：卡片网格；每张卡显示期号/标题/进度环（done/total）/下一个阶段/更新时间；空态引导新建；右上「新建一期」。
-2. **新建向导**：3 步（① 期号+标题 ② 选题三件套四问：受众/核心论点/钩子/片尾 App ③ 确认）；第 3 步提交 `POST /projects`（带 `brief` 字段、`fromTemplate: true`）；提交中禁用按钮，失败显示中文错误；成功后进入看板。
-3. **阶段看板**：14 阶段按 6 组（内容/素材/声音/画面/产出/收尾）分组卡片；每张卡显示状态色、版本号、阻塞原因、🛑 标记；**gate 阶段在 needs_review 时出现「通过 / 退回」按钮**（退回必须填原因）；顶部项目头（期号+标题+进度+目录路径）；底部「最近确认」列表（history）。
-4. **设置**：路径（项目根/缓存根/python/ffmpeg/node/chromium）、音色（中/英）、编码器（x264/nvenc）、分辨率与帧率；保存后 toast；「运行环境自检」按钮调 `GET /doctor` 显示结果。
+### 3.3 模型阶段（看板内嵌面板，不新开页）
 
-## 5. 状态色（UI-SPEC 第 2 节）
+- 看板上方或右侧一个「模型助手」区：4 个动作按钮（写文案 / 审文案 / 写分镜表 / 写素材单）。
+- 不可用（没有 key）时按钮禁用 + 一行中文说明，并提供「去设置里填 key」提示。
+- 执行中显示进度行（流式文本只显示最后 400 字），完成后展示结果摘要与「已保存为 v00N」或「未保存（仅供参考）」。
 
-| 状态 | 颜色语义 | token |
-|---|---|---|
-| 待定 | 中性灰 | `--dsw-alias-label-secondary` |
-| 进行中 | 信息蓝 | `--dsw-alias-brand-primary` |
-| 待开哥确认 | 警告黄 | `--dsw-alias-state-warning-primary` |
-| 已定 | 成功绿 | `--dsw-alias-state-success-primary` |
-| 失败 | 错误红 | `--dsw-alias-state-error-primary` |
+## 4. 路由（hash）
 
-> token 名以安装版本 `Theme.listTokens` 实测为准；缺失时用 `--dsw-alias-label-primary` 兜底，并在 `styles.css` 顶部集中定义 `--vwb-*` 语义变量，组件只用 `--vwb-*`。
+| hash | 页面 |
+|---|---|
+| `#/projects` | 项目列表 |
+| `#/p/<slug>` 或 `#/p/<slug>/board` | 看板 |
+| `#/p/<slug>/copy` | 文案编辑器 |
+| `#/p/<slug>/storyboard` | 分镜表 |
+| `#/settings` | 设置 |
+
+- 刷新保持；浏览器前进/后退可用；无效 hash 回落到 `#/projects`。
+- 切换视图时同步更新 hash，不要在 hash 里放敏感信息。

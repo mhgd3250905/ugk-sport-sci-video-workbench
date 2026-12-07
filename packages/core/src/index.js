@@ -3,6 +3,7 @@
  */
 export { DEFAULT_ROOTS, IS_WINDOWS, childEnv, defaultRoots, ensureRoots, isAllowedTarget, resolveRoots } from './env.js'
 export { appendText, ensureDir, nowIso, p, readJson, removeDir, shortId, stamp, writeJson, writeText } from './atomic.js'
+export { readFileSyncText } from './atomic.js'
 export {
   SHANGHAI_LABEL,
   formatShanghai,
@@ -47,3 +48,36 @@ export {
   writeBrief,
 } from './brief.js'
 export { defaultTemplateDir, seedFromTemplate } from './seed.js'
+export {
+  buildPrompt,
+  fillPrompt,
+  loadPrompt,
+  parseNumberedLines,
+  PROMPT_NAMES,
+} from './prompts.js'
+export {
+  complete,
+  getModelStatus,
+  registerModelAdapter,
+  resolveModelConfig,
+} from './llm.js'
+export {
+  DEFAULT_LANG,
+  analyzeCopy,
+  diffCopyVersions,
+  listCopyVersions,
+  modelTextToLines,
+  normalizeLines,
+  readCopy,
+  saveCopy as saveCopyVersion,
+} from './copy.js'
+export {
+  analyzeStoryboard,
+  listStoryboardVersions,
+  modelTableToRows,
+  normalizeRows as normalizeStoryboardRows,
+  parseStoryboardMarkdown,
+  readStoryboard,
+  renderStoryboardMarkdown,
+  saveStoryboard as saveStoryboardVersion,
+} from './storyboard.js'
