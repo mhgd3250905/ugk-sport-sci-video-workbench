@@ -43,7 +43,11 @@ async function request(path, { method = 'GET', body } = {}) {
       payload && typeof payload.message === 'string' && payload.message.trim() !== ''
         ? payload.message
         : `工作台服务返回错误（HTTP ${response.status}）。`
-    throw new Error(message)
+    const error = new Error(message)
+    // 业务码（例如 model-unavailable）留给界面判断要不要重新读模型状态。
+    if (payload && typeof payload.code === 'string') error.code = payload.code
+    error.status = response.status
+    throw error
   }
   return payload
 }
@@ -405,6 +409,412 @@ function mockSettingsUpdate(patch = {}) {
   return { settings: clone(next) }
 }
 
+// ── W3 mock 实现（文案 / 分镜 / 模型；仍然一个网络请求都不发）──────────────
+
+function mockAnalyze(lines) {
+  const state = mockState()
+  if (typeof state.analyzeCopy !== 'function') {
+    throw new Error('演示数据缺少 analyzeCopy（dev/mock.js 版本不一致，重新构建预览页再试）。')
+  }
+  return clone(state.analyzeCopy(lines))
+}
+
+/** 同 core.normalizeLines：补 key、silent 只留正数。 */
+function mockNormalizeLines(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item, index) => {
+    const source = item && typeof item === 'object' ? item : { text: item }
+    const key =
+      typeof source.key === 'string' && source.key.trim() !== '' ? source.key.trim() : `L${index + 1}`
+    return {
+      key,
+      text: typeof source.text === 'string' ? source.text : '',
+      silent: typeof source.silent === 'number' && source.silent > 0 ? source.silent : null,
+    }
+  })
+}
+
+function mockNextVersionId(history) {
+  const max = Object.keys(history).reduce((acc, id) => {
+    const number = Number.parseInt(String(id).replace(/^v/i, ''), 10)
+    return Number.isFinite(number) ? Math.max(acc, number) : acc
+  }, 0)
+  return `v${String(max + 1).padStart(3, '0')}`
+}
+
+function mockCopyEntry(slug) {
+  const state = mockState()
+  if (!state.copy || typeof state.copy !== 'object') state.copy = {}
+  let entry = state.copy[slug]
+  if (!entry) {
+    const analysis = mockAnalyze([])
+    entry = {
+      doc: {
+        version: null,
+        lines: [],
+        metrics: analysis.metrics,
+        problems: analysis.problems,
+        updatedAtLabel: '',
+      },
+      versions: [],
+      history: {},
+      labels: {},
+      notes: {},
+    }
+    state.copy[slug] = entry
+  }
+  if (!entry.history) entry.history = {}
+  if (!entry.labels) entry.labels = {}
+  if (!entry.notes) entry.notes = {}
+  return entry
+}
+
+function mockRebuildCopyVersions(entry) {
+  const ids = Object.keys(entry.history).sort()
+  entry.versions = ids
+    .slice()
+    .reverse()
+    .map((id) => {
+      const analysis = mockAnalyze(entry.history[id])
+      return {
+        id,
+        current: entry.doc?.version === id,
+        createdAtLabel: entry.labels[id] ?? '',
+        chars: analysis.metrics.chars,
+        lines: analysis.metrics.lines,
+        ok: analysis.metrics.ok,
+        note: entry.notes[id] ?? '',
+      }
+    })
+}
+
+function mockGetCopy(slug) {
+  const entry = mockCopyEntry(slug)
+  return { copy: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+function mockSaveCopy(slug, lines, note) {
+  const entry = mockCopyEntry(slug)
+  const normalized = mockNormalizeLines(lines)
+  const analysis = mockAnalyze(normalized)
+  const version = mockNextVersionId(entry.history)
+  const label = shanghaiLabel()
+  entry.history[version] = normalized
+  entry.labels[version] = label
+  entry.notes[version] =
+    typeof note === 'string' && note.trim() !== '' ? note.trim() : '工作台保存文案'
+  entry.doc = {
+    version,
+    lines: clone(normalized),
+    metrics: analysis.metrics,
+    problems: analysis.problems,
+    updatedAtLabel: label,
+  }
+  mockRebuildCopyVersions(entry)
+  return { copy: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+function mockRunCopyCheck(slug) {
+  const entry = mockCopyEntry(slug)
+  const lines = entry.history[entry.doc.version] ?? entry.doc.lines ?? []
+  const analysis = mockAnalyze(lines)
+  const report = buildMockCopyReport(entry.doc, analysis)
+  return {
+    ok: analysis.metrics.ok,
+    report,
+    files: entry.doc.version ? [`stages/copy/${entry.doc.version}/copy-check.md`] : [],
+    copy: clone(entry.doc),
+    versions: clone(entry.versions),
+  }
+}
+
+/** 和 core.renderCopyReport 同口径的纯文本报告（给「跑文案自检」折叠显示）。 */
+function buildMockCopyReport(doc, analysis) {
+  const out = []
+  out.push(`文案自检报告（${doc.version ?? '无版本'} · 演示数据）`)
+  out.push('key      字数      秒  问题')
+  for (const row of analysis.rows) {
+    if (row.silent) {
+      out.push(`${String(row.key).padEnd(8)}   -  ${row.seconds.toFixed(1).padStart(6)}  （静音场景）`)
+      continue
+    }
+    out.push(
+      `${String(row.key).padEnd(8)}${String(row.chars).padStart(5)}${row.seconds
+        .toFixed(1)
+        .padStart(7)}  ${row.problems.length ? row.problems.join('；') : 'ok'}`,
+    )
+  }
+  const metrics = analysis.metrics
+  out.push('')
+  out.push(
+    `合计 ${metrics.chars} 字，口播 ≈ ${metrics.spokenSeconds.toFixed(1)} s，` +
+      `示范动作 ${metrics.demoActions} 个 × ${metrics.demoSec} s，Tag 3 s，` +
+      `估算总长 ≈ ${metrics.estimatedSeconds.toFixed(1)} s（上限 ${metrics.maxSec} s，字数上限 ${metrics.maxChars}）`,
+  )
+  if (metrics.overChars > 0) out.push(`超字数 ${metrics.overChars} 字：先删研究/引用段`)
+  if (metrics.overSeconds > 0) out.push(`估算超时 ${metrics.overSeconds.toFixed(1)} s`)
+  out.push(metrics.ok ? 'PASS' : 'FAIL')
+  return out.join('\n')
+}
+
+function mockGetCopyDiff(slug, fromArg, toArg) {
+  const entry = mockCopyEntry(slug)
+  const state = mockState()
+  const ids = Object.keys(entry.history).sort()
+  if (ids.length < 2) throw new Error('只有一版文案，没有可对比的上一版。')
+  const sorted = ids.slice().reverse()
+  const to = toArg || entry.doc.version || sorted[0]
+  const from =
+    fromArg ||
+    sorted.find((id) => id !== to) ||
+    ids[Math.max(0, ids.length - 2)]
+  if (!(from in entry.history)) throw new Error(`读不到版本 ${from} 的文案`)
+  if (!(to in entry.history)) throw new Error(`读不到版本 ${to} 的文案`)
+  const result = state.diffCopy(entry.history[from], entry.history[to])
+  return { from, to, rows: clone(result.rows), summary: clone(result.summary) }
+}
+
+function mockStoryboardEntry(slug) {
+  const state = mockState()
+  if (!state.storyboard || typeof state.storyboard !== 'object') state.storyboard = {}
+  let entry = state.storyboard[slug]
+  if (!entry) {
+    entry = {
+      doc: { version: null, rows: [], missingAssets: [], totalSeconds: 0, updatedAtLabel: '' },
+      versions: [],
+      history: {},
+      labels: {},
+      notes: {},
+    }
+    state.storyboard[slug] = entry
+  }
+  if (!entry.history) entry.history = {}
+  if (!entry.labels) entry.labels = {}
+  if (!entry.notes) entry.notes = {}
+  return entry
+}
+
+function mockNormalizeStoryboardRows(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((row, index) => {
+    const seconds = Number(row?.seconds)
+    return {
+      index: index + 1,
+      scene: String(row?.scene ?? '').trim(),
+      copy: String(row?.copy ?? '').trim(),
+      picture: String(row?.picture ?? '').trim(),
+      asset: String(row?.asset ?? '').trim(),
+      seconds: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) / 100 : 0,
+    }
+  })
+}
+
+function mockRebuildStoryboardVersions(entry) {
+  const state = mockState()
+  const ids = Object.keys(entry.history).sort()
+  entry.versions = ids
+    .slice()
+    .reverse()
+    .map((id) => {
+      const analysis = state.analyzeStoryboard(entry.history[id])
+      return {
+        id,
+        current: entry.doc?.version === id,
+        createdAtLabel: entry.labels[id] ?? '',
+        rows: analysis.rows.length,
+        seconds: analysis.totalSeconds,
+        missing: analysis.missingAssets.length,
+        note: entry.notes[id] ?? '',
+      }
+    })
+}
+
+function mockGetStoryboard(slug) {
+  const entry = mockStoryboardEntry(slug)
+  return { storyboard: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+function mockSaveStoryboard(slug, rows, note) {
+  const entry = mockStoryboardEntry(slug)
+  const state = mockState()
+  const normalized = state.analyzeStoryboard(mockNormalizeStoryboardRows(rows))
+  const version = mockNextVersionId(entry.history)
+  const label = shanghaiLabel()
+  entry.history[version] = normalized.rows
+  entry.labels[version] = label
+  entry.notes[version] =
+    typeof note === 'string' && note.trim() !== '' ? note.trim() : '工作台保存分镜'
+  entry.doc = {
+    version,
+    rows: clone(normalized.rows),
+    missingAssets: [...normalized.missingAssets],
+    totalSeconds: normalized.totalSeconds,
+    updatedAtLabel: label,
+  }
+  mockRebuildStoryboardVersions(entry)
+  return { storyboard: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+// ── 模型动作的 mock 输出（真实接口一次性返回；mock 里模拟流式，方便验证「最后 400 字」）──
+
+const MOCK_MODEL_TEXT = {
+  'write-copy': [
+    '1. 手腕一撑地就响，你是不是也以为自己废了？先别急。',
+    '2. 多数时候不是关节有问题，是支撑姿势不对，压力全压在手腕上。',
+    '3. 我是开哥，跳了十年 breaking，手腕的坑我踩过太多次。',
+    '4. 今天三个动作，把支撑练稳：内旋、外旋、前压抬起。',
+    '5. 第一个，内旋压腕。手掌撑地，前臂固定，慢慢把重心压到拇指根部。',
+    '6. 十次一组，每次停两秒，内侧有拉伸感就对了，别压到疼。',
+    '7. 第二个，外旋。手背贴地，肘伸直，肩慢慢往前送。',
+    '8. 这个动作练的是小臂外侧，撑地不稳的人这里通常没力。',
+    '9. 第三个，前压抬起。跪坐，手背贴地，指尖朝前，用体重慢慢压。',
+    '10. 记住：疼就停，麻就退，别硬扛。',
+    '11. 练两周，你会感觉撑地那一下稳很多。片尾「手腕训练助手」有跟练版。',
+  ].join('\n'),
+  'review-copy': [
+    '逐句看下来，三个问题必须先处理：',
+    '',
+    '1. 第 10 句「预防受伤」是硬禁词，平台审核会卡，改成「让撑地更稳」。',
+    '2. 第 11 句同时有研究结论和两个数字，但没有出处：补出处，或者整句删掉。',
+    '3. 第 12 句 46 字偏长，建议拆成两句，中间留一个 0.3 秒停顿。',
+    '',
+    '另外「——」读出来不自然，换成逗号；第 4 句的示范动作 key 顺序没问题。',
+    '',
+    '结论：改完上面三处再跑一次自检，预计 68 s 左右，预算内。',
+  ].join('\n'),
+  storyboard: [
+    '| # | 场景 | 口播 | 画面 | 素材 | 时长（秒） |',
+    '|---|---|---|---|---|---|',
+    '| 1 | 开场钩子 | 手腕一撑地就响 | 手腕撑地特写 + 声音波纹 | scene-hook | 4.2 |',
+    '| 2 | 常见误区 | 多数时候不是关节坏了 | 骨骼图标注「不是关节问题」 | scene-myth | 6.5 |',
+    '| 3 | 自我介绍 | 我是开哥 | 开哥出镜 |  | 3.5 |',
+    '| 4 | 三动作预告 | 今天三个动作 | 三个动作九宫格点亮 | scene-intro | 5 |',
+    '| 5 | 动作一 内旋 | 第一个，内旋压腕 | 侧面机位 + 手腕角度高亮 | clip-pronation | 8 |',
+    '| 6 | 次数提示 | 做十次，每次停两秒 | 数字字卡 10 × 2 s | card-reps-1 | 4 |',
+    '| 7 | 动作二 外旋 | 第二个，外旋 | 顶视角手背贴地 | clip-supination | 8 |',
+    '| 8 | 静音示范 |  | 小臂外侧慢镜头 | clip-forearm-close | 4 |',
+    '| 9 | 动作三 前压 | 第三个，前压抬起 | 正面机位 | clip-extensor | 8.5 |',
+    '| 10 | 错误示范 | 塌腕、耸肩 | 错误姿势红叉对比 |  | 5 |',
+    '| 11 | 进度对比 | 练两周就稳很多 | 前后对比各 3 秒 | clip-progress | 6 |',
+    '| 12 | 收尾 | 片尾有跟练版 | 片尾卡片 + 二维码 | card-cta | 5 |',
+  ].join('\n'),
+  'asset-spec': [
+    '需新做的素材（2 条）：',
+    '',
+    '1. 素材 id：scene-myth',
+    '   用途：解释「不是关节坏了」的误区，对应第 2 句口播。',
+    '   画面：骨骼示意图 + 文字标注，几何正面，无人物动作。',
+    '   时长建议：6.5 s，循环 1 次。',
+    '',
+    '2. 素材 id：clip-progress',
+    '   用途：两周前后对比，对应第 11 句口播。',
+    '   画面：左右分屏，各 3 s 支撑画面，keypoints 标注手腕角度。',
+    '   机位：side 与 q34 各一版，帧率 30。',
+    '',
+    '其余行素材现成可复用：scene-hook、scene-intro、clip-pronation、clip-supination、clip-extensor、card-reps-1、card-cta。',
+  ].join('\n'),
+}
+
+const MOCK_MODEL_USAGE = {
+  'write-copy': { promptTokens: 812, completionTokens: 396, totalTokens: 1208 },
+  'review-copy': { promptTokens: 934, completionTokens: 268, totalTokens: 1202 },
+  storyboard: { promptTokens: 1046, completionTokens: 512, totalTokens: 1558 },
+  'asset-spec': { promptTokens: 1180, completionTokens: 454, totalTokens: 1634 },
+}
+
+/** 同 core.modelTextToLines：只认「1. 口播句」这种行。 */
+function mockModelTextToLines(text, existing = []) {
+  const parsed = []
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const match = /^\s*(\d{1,3})\s*[.、)]\s*(.+)$/.exec(raw)
+    if (match) parsed.push(match[2].trim())
+  }
+  return parsed.map((value, index) => ({
+    key: existing[index]?.key ?? `L${index + 1}`,
+    text: value,
+    silent: null,
+  }))
+}
+
+/** 同 core.modelTableToRows 的最小实现：解析 Markdown 分镜表。 */
+function mockModelTableToRows(text) {
+  const rows = []
+  let header = null
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((cell) => cell.trim())
+    if (cells.every((cell) => /^:?-{2,}:?$/.test(cell) || cell === '')) continue
+    if (!header) {
+      header = cells
+      continue
+    }
+    const numbers = /-?\d+(?:\.\d+)?/.exec(cells[5] ?? '')
+    rows.push({
+      index: rows.length + 1,
+      scene: cells[1] ?? '',
+      copy: cells[2] ?? '',
+      picture: cells[3] ?? '',
+      asset: cells[4] ?? '',
+      seconds: numbers ? Number(numbers[0]) : 0,
+    })
+  }
+  return rows
+}
+
+function mockGetModel() {
+  const state = mockState()
+  if (!state.model) throw new Error('演示数据缺少 model（dev/mock.js 版本不一致）。')
+  return { model: clone(state.model) }
+}
+
+async function mockRunModel(slug, action, input = {}, options = {}) {
+  const state = mockState()
+  const status = state.model
+  if (!status || !status.available) {
+    const error = new Error(status?.reason || '模型暂不可用：宿主没有配置可用的模型。')
+    error.code = 'model-unavailable'
+    throw error
+  }
+  const def = (status.actions ?? []).find((item) => item.id === action)
+  if (!def) throw new Error(`未知的模型动作：${action}`)
+  const full = MOCK_MODEL_TEXT[action]
+  if (!full) throw new Error(`这个动作（${action}）在演示数据里没有输出。`)
+
+  const onStream = typeof options.onStream === 'function' ? options.onStream : null
+  if (onStream) {
+    // mock 里切成 40 字一段往前推（约 1.3 s），用来验证「只显示最后 400 字」的流式区。
+    for (let end = 40; end < full.length; end += 40) {
+      await delay(160)
+      onStream(full.slice(0, Math.min(end, full.length)))
+    }
+    await delay(120)
+    onStream(full)
+  } else {
+    await delay(900)
+  }
+
+  const result = {
+    ok: true,
+    action,
+    text: full,
+    usage: clone(MOCK_MODEL_USAGE[action] ?? {}),
+    model: status.model,
+    saved: false,
+  }
+  if (action === 'write-copy') {
+    const lines = mockModelTextToLines(full, mockCopyEntry(slug).doc.lines)
+    result.proposal = { lines, metrics: mockAnalyze(lines).metrics }
+  } else if (action === 'storyboard') {
+    result.proposal = { rows: mockModelTableToRows(full) }
+  }
+  return result
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -481,4 +891,77 @@ export async function saveSettings(patch) {
 export async function runDoctor() {
   if (isMockMode()) return offline(() => clone(mockState().doctor))
   return request('/doctor')
+}
+
+// ── W3：文案 / 分镜 / 模型 ──────────────────────────────────────────────────
+
+/** GET /projects/<slug>/copy → { copy: CopyDoc, versions: CopyVersion[] } */
+export async function getCopy(slug) {
+  if (isMockMode()) return offline(() => mockGetCopy(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/copy`)
+}
+
+/** POST /projects/<slug>/copy → { copy, versions }（新版本，永不覆盖） */
+export async function saveCopy(slug, lines, note) {
+  if (isMockMode()) return offline(() => mockSaveCopy(slug, lines, note))
+  const body = { lines }
+  if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
+  return request(`/projects/${encodeURIComponent(slug)}/copy`, { method: 'POST', body })
+}
+
+/** POST /projects/<slug>/copy/analyze → { metrics, problems }（不落盘） */
+export async function analyzeCopyDraft(slug, lines) {
+  if (isMockMode()) return offline(() => mockAnalyze(lines))
+  return request(`/projects/${encodeURIComponent(slug)}/copy/analyze`, {
+    method: 'POST',
+    body: { lines },
+  })
+}
+
+/** POST /projects/<slug>/copy/check → { ok, report, files }（跑自检、写检查批次） */
+export async function runCopyCheck(slug) {
+  if (isMockMode()) return offline(() => mockRunCopyCheck(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/copy/check`, { method: 'POST', body: {} })
+}
+
+/** GET /projects/<slug>/copy/diff?from=&to= → { from, to, rows, summary } */
+export async function getCopyDiff(slug, from, to) {
+  if (isMockMode()) return offline(() => mockGetCopyDiff(slug, from, to))
+  const query = new URLSearchParams()
+  if (from) query.set('from', from)
+  if (to) query.set('to', to)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/copy/diff${suffix}`)
+}
+
+/** GET /projects/<slug>/storyboard → { storyboard: StoryboardDoc, versions } */
+export async function getStoryboard(slug) {
+  if (isMockMode()) return offline(() => mockGetStoryboard(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/storyboard`)
+}
+
+/** POST /projects/<slug>/storyboard → { storyboard, versions }（新版本） */
+export async function saveStoryboard(slug, rows, note) {
+  if (isMockMode()) return offline(() => mockSaveStoryboard(slug, rows, note))
+  const body = { rows }
+  if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
+  return request(`/projects/${encodeURIComponent(slug)}/storyboard`, { method: 'POST', body })
+}
+
+/** GET /model → { model: ModelStatus } */
+export async function getModelStatus() {
+  if (isMockMode()) return offline(() => mockGetModel())
+  return request('/model')
+}
+
+/**
+ * POST /projects/<slug>/model → { ok, action, text, usage, savedVersion? }
+ * `options.onStream(text)` 是给「有流式输出的接口」留的口子；当前 Host 一次性返回，
+ * mock 模式下会分块推一次，方便预览「最后 400 字」的流式区。
+ */
+export async function runModel(slug, action, input = {}, options = {}) {
+  if (isMockMode()) return offline(() => mockRunModel(slug, action, input, options))
+  const body = { action }
+  if (input && typeof input === 'object' && Object.keys(input).length > 0) body.input = input
+  return request(`/projects/${encodeURIComponent(slug)}/model`, { method: 'POST', body })
 }
