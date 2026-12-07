@@ -77,6 +77,21 @@ vwb brief ep05 --audience "练 1–2 年的 bboy" --thesis "手腕扛全身重�
 # 跑文案自检（字数 / 估算时长 / 禁词 / 风格）
 vwb run copy-check ep05
 
+# 文案：看当前版本 / 保存新版本 / 只看指标 / 版本对比
+vwb copy ep05
+vwb copy-save ep05 --file lines-v2.json --note "第二版精简"
+vwb copy-analyze ep05 --file draft.json          # 不落盘，只算指标与问题
+vwb diff copy ep05 --from v001 --to v002
+
+# 分镜：看当前（能解析 TEMPLATE 的表头）/ 保存新版本
+vwb storyboard ep05
+vwb storyboard-save ep05 --file rows.json --note "补了两行"
+
+# 模型：写文案 / 审文案 / 写分镜表 / 写素材单（只出草稿，不自动落盘）
+vwb model write-copy ep05 --comment "开哥要求更短"
+vwb model review-copy ep05
+vwb model storyboard ep05
+
 # 开哥确认点：通过 → 已定；退回 → 进行中（必须写原因）
 vwb approve brief --note "可以，按这个来"
 vwb reject copy --note "第二句太书面，改口语"
@@ -153,7 +168,18 @@ EP.05 示例：309 字 / 口播 61.8 s / 示范动作 3 个（+7.5 s）/ 估算 
 
 ---
 
-## 7. 14 阶段契约
+## 7. 模型调用（W3）
+
+模型入口在 `src/llm.js`，**provider-agnostic**：
+
+- **DSH 里**：插件启动时把 `ctx.llm.stream` 包一层注册进来，用的是开哥当前选的模型与凭据，不用另配 key；
+- **命令行下**：走 OpenAI 兼容 HTTP，配置全部来自环境变量（**绝不写进仓库**）：
+  `VWB_LLM_API_KEY`（必需）、`VWB_LLM_BASE_URL`（默认 `https://api.deepseek.com/v1`）、`VWB_LLM_MODEL`（默认 `deepseek-chat`）。
+
+提示词全部在 `prompts/`（STYLE + 写稿/审稿/分镜/素材单），代码里不散写；改文风只改 `.md`。
+模型输出**一律是草稿**：不自动落盘，界面/CLI 确认后再 `copy-save` / `storyboard-save` 成新版本。
+
+## 8. 14 阶段契约
 
 阶段定义在 `src/stages/index.js`，是 CLI、插件 UI、未来文档的唯一来源：
 

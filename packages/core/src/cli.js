@@ -6,18 +6,23 @@
  *  - 每条命令都能 `--json` 输出，方便 agent / 插件调用；
  *  - 人看的输出按中文字符宽度对齐（汉字算两个字符宽）。
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statfsSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { nowIso, writeJson } from './atomic.js'
-import { writeBrief } from './brief.js'
+import { parseBrief, writeBrief } from './brief.js'
+import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
+import { complete, getModelStatus } from './llm.js'
 import { Project, STATE_LABEL, slugify } from './project.js'
+import { buildPrompt } from './prompts.js'
 import { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 import { STAGES, checkById, stageGroups } from './stages/index.js'
+import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
+import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
-import { createVersion, listVersionIds, setCurrent } from './versions.js'
+import { createVersion, currentVersionDir, listVersionIds, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
 
 export const VERSION = '0.1.0'
@@ -37,6 +42,14 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   brief <项目>            写/补登选题三件套（生成 brief 新版本）
       --audience <受众> --thesis <论点> --hook <钩子> --app <片尾App>
       [--structure <结构>] [--research <资料出处>] [--note <备注>]
+  copy [<项目>]           看当前文案与指标；--json 给机器
+  copy-save <项目> --file <lines.json> [--note <备注>]  保存文案新版本（永不覆盖）
+  copy-analyze <项目> --file <lines.json>  只算指标与问题，不落盘
+  storyboard [<项目>]     看当前分镜（解释 TEMPLATE 表头也算）
+  storyboard-save <项目> --file <rows.json> [--note <备注>]  保存分镜新版本
+  diff <阶段> [<项目>] [--from v001] [--to v002]  逐句/逐行对比两个版本
+  model <动作> [<项目>]   跑模型动作（write-copy / review-copy / storyboard / asset-spec）
+      [--comment "开哥意见"]；只出草稿，不自动落盘
   approve <阶段> [<项目>]  开哥确认点「通过」→ 已定（--note 备注）
   reject <阶段> [<项目>]   开哥确认点「退回」→ 进行中（--note 必填，说明要改什么）
   history [<项目>]        最近的确认/退回记录（--limit N）
@@ -110,6 +123,20 @@ export async function main(argv, io = {}) {
         return cmdStatus(positionals, roots, { out, json })
       case 'brief':
         return await cmdBrief(positionals, flags, roots, { out, json })
+      case 'copy':
+        return cmdCopy(positionals, roots, { out, json })
+      case 'copy-save':
+        return await cmdCopySave(positionals, flags, roots, { out, json })
+      case 'copy-analyze':
+        return cmdCopyAnalyze(positionals, flags, roots, { out, json })
+      case 'storyboard':
+        return cmdStoryboard(positionals, roots, { out, json })
+      case 'storyboard-save':
+        return await cmdStoryboardSave(positionals, flags, roots, { out, json })
+      case 'diff':
+        return cmdDiff(positionals, flags, roots, { out, json })
+      case 'model':
+        return await cmdModel(positionals, flags, roots, { out, json })
       case 'approve':
         return cmdApprove(positionals, flags, roots, { out, json })
       case 'reject':
@@ -379,6 +406,221 @@ function cmdHistory(positionals, flags, roots, { out, json }) {
 
 function mark(value) {
   return value ? '✓' : '✗'
+}
+
+// ── W3：文案 / 分镜 / diff / 模型 ───────────────────────────────────────────
+
+function cmdCopy(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const doc = readCopy(project)
+  const versions = listCopyVersions(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, copy: doc, versions }, null, 2))
+    return 0
+  }
+  out(`${project.data.episode || project.slug} ${project.data.title} · 文案 ${doc.version ?? '（无）'}`)
+  out(
+    `字数 ${doc.metrics.chars} · 口播 ≈ ${doc.metrics.spokenSeconds.toFixed(1)}s · 示范动作 ${doc.metrics.demoActions} × ${doc.metrics.demoSec}s · ` +
+      `估算总长 ≈ ${doc.metrics.estimatedSeconds.toFixed(1)}s（上限 ${doc.metrics.maxSec}s）${doc.metrics.ok ? ' · 预算内' : ' · 超预算'}`,
+  )
+  out('')
+  doc.lines.forEach((line, index) => {
+    const chars = countChars(line.text)
+    const silent = line.silent ? `（静音 ${line.silent}s）` : ''
+    out(`${String(index + 1).padStart(3)}. ${line.key.padEnd(10)}${line.text}${silent}  [${chars} 字]`)
+  })
+  if (doc.problems.length) {
+    out('')
+    out('问题：')
+    for (const problem of doc.problems) {
+      out(`  ${problem.level === 'error' ? '✗' : '!'} ${problem.key}  ${problem.message}`)
+    }
+  }
+  if (versions.length > 1) {
+    out('')
+    out(`版本：${versions.map((item) => `${item.id}${item.current ? '*' : ''}(${item.chars}字)`).join('、')}`)
+  }
+  return doc.metrics.ok ? 0 : 1
+}
+
+async function cmdCopySave(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  if (!flags.file) throw new Error('用法：vwb copy-save <项目> --file <lines.json> [--note 备注]')
+  const raw = JSON.parse(readFileSyncUtf8(String(flags.file)))
+  const result = await saveCopy(project, raw, { note: flags.note ?? `CLI 保存 ${flags.file}` })
+  if (json) {
+    out(JSON.stringify({ ok: true, version: result.version, metrics: result.metrics }, null, 2))
+    return 0
+  }
+  out(`✓ 已保存文案 ${result.version}（${result.metrics.chars} 字 / ≈${result.metrics.estimatedSeconds.toFixed(1)}s）`)
+  return result.metrics.ok ? 0 : 1
+}
+
+function cmdCopyAnalyze(positionals, flags, roots, { out, json }) {
+  if (!flags.file) throw new Error('用法：vwb copy-analyze <项目> --file <lines.json>')
+  void resolveProject(positionals[0], roots)
+  const raw = JSON.parse(readFileSyncUtf8(String(flags.file)))
+  const analysis = analyzeCopy(raw)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...analysis }, null, 2))
+    return analysis.metrics.ok ? 0 : 1
+  }
+  out(`字数 ${analysis.metrics.chars} · 估算 ≈${analysis.metrics.estimatedSeconds.toFixed(1)}s · ${analysis.metrics.ok ? '预算内' : '超预算'}`)
+  for (const problem of analysis.problems) {
+    out(`  ${problem.level === 'error' ? '✗' : '!'} ${problem.key}  ${problem.message}`)
+  }
+  return analysis.metrics.ok ? 0 : 1
+}
+
+function cmdStoryboard(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const doc = readStoryboard(project)
+  const versions = listStoryboardVersions(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, storyboard: doc, versions }, null, 2))
+    return 0
+  }
+  out(`${project.data.episode || project.slug} · 分镜 ${doc.version ?? '（无）'}`)
+  out(`共 ${doc.rows.length} 行 · 总时长 ${doc.totalSeconds}s · 缺素材 ${doc.missingCount} 行`)
+  out('')
+  for (const row of doc.rows) {
+    const flag = row.asset === '' ? '  ✗ 缺素材' : ''
+    out(`${String(row.index).padStart(3)}. ${row.scene.padEnd(10)}${String(row.seconds).padStart(6)}s  ${row.asset || '—'}${flag}`)
+  }
+  if (doc.missingAssets.length) {
+    out('')
+    out(`缺素材：${doc.missingAssets.join('、')}`)
+  }
+  return doc.missingCount === 0 ? 0 : 1
+}
+
+async function cmdStoryboardSave(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  if (!flags.file) throw new Error('用法：vwb storyboard-save <项目> --file <rows.json> [--note 备注]')
+  const raw = JSON.parse(readFileSyncUtf8(String(flags.file)))
+  const result = await saveStoryboard(project, raw, { note: flags.note ?? `CLI 保存 ${flags.file}` })
+  if (json) {
+    out(JSON.stringify({ ok: true, version: result.version, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ 已保存分镜 ${result.version}（${result.rows.length} 行 / ${result.totalSeconds}s / 缺素材 ${result.missingCount}）`)
+  return 0
+}
+
+function cmdDiff(positionals, flags, roots, { out, json }) {
+  const [stageArg, projectArg] = positionals
+  if (!stageArg) throw new Error('用法：vwb diff <阶段> [<项目>] [--from v001] [--to v002]')
+  const project = resolveProject(projectArg, roots)
+  const ids =
+    stageArg === 'copy' ? listVersionIds(project, 'copy') : listVersionIds(project, stageArg)
+  if (stageArg !== 'copy') throw new Error('目前只支持 diff copy（文案）')
+  if (ids.length < 2) throw new Error('只有一版文案，没有可对比的上一版。')
+  const to = flags.to || ids[ids.length - 1]
+  const from = flags.from || ids[ids.length - 2]
+  const diff = diffCopyVersions(project, from, to)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...diff }, null, 2))
+    return 0
+  }
+  out(`对比 ${from} → ${to}：改 ${diff.summary.changed} · 增 ${diff.summary.added} · 删 ${diff.summary.removed} · 同 ${diff.summary.same}`)
+  out('')
+  for (const row of diff.rows) {
+    if (row.change === 'same') continue
+    const markChar = { changed: '~', added: '+', removed: '-' }[row.change] ?? '?'
+    out(`${markChar} ${row.key}`)
+    if (row.from !== null) out(`   - ${row.from}`)
+    if (row.to !== null) out(`   + ${row.to}`)
+  }
+  return 0
+}
+
+async function cmdModel(positionals, flags, roots, { out, json }) {
+  const action = positionals[0]
+  if (!action) {
+    throw new Error('用法：vwb model <write-copy|review-copy|storyboard|asset-spec> [<项目>] [--comment "…"]')
+  }
+  const project = resolveProject(positionals[1], roots)
+  const status = getModelStatus()
+  if (!status.available) {
+    out(status.reason)
+    return 3
+  }
+  const text = await buildModelText(project, action, flags)
+  if (json) {
+    out(JSON.stringify({ ok: true, action, model: status.model, text }, null, 2))
+    return 0
+  }
+  out(`模型：${status.provider} / ${status.model}（草稿，不自动落盘）`)
+  out('')
+  out(text)
+  return 0
+}
+
+/**
+ * 组装并跑一次模型动作。CLI 下复用与插件同一套 prompts。
+ * @param {import('./project.js').Project} project
+ * @param {string} action
+ * @param {Record<string, any>} flags
+ */
+async function buildModelText(project, action, flags) {
+  const copy = readCopy(project)
+  const briefly = (() => {
+    try {
+      const dir = currentVersionDir(project, 'brief')
+      if (!dir) return {}
+      const file = join(dir, 'brief.md')
+      const text = existsSync(file) ? readFileSyncUtf8(file) : ''
+      return parseBrief(text)
+    } catch {
+      return {}
+    }
+  })()
+  const lineText = copy.lines.map((line, index) => `${index + 1}. ${line.text.replace(/[|^]/g, '')}`).join('\n')
+  let prompt
+  if (action === 'write-copy') {
+    prompt = buildPrompt('write-copy', {
+      N: listVersionIds(project, 'copy').length + 1,
+      NN: (project.data.episode || 'EP.00').replace(/^EP\./, ''),
+      题目: project.data.title,
+      受众: briefly.audience || '（待补）',
+      核心论点: briefly.thesis || '（待补）',
+      钩子: briefly.hook || '（待补）',
+      结构: briefly.structure || '钩子 → 怎么做 → 为什么 → 用在哪些 breaking 动作 → 要点/练法 → 收尾',
+      '片尾 App': briefly.app || '（待补）',
+      事实与出处: briefly.research || '无',
+      '如果是改稿：上一版全文 + 开哥原话意见': lineText
+        ? `上一版全文：\n${lineText}\n开哥意见：${flags.comment ?? '自行优化'}`
+        : '',
+    })
+  } else if (action === 'review-copy') {
+    prompt = buildPrompt('review-copy', {
+      编号行稿件: lineText,
+      列表: briefly.research || '无',
+      '粘贴脚本输出': renderCopyReport(checkCopy(copy.lines)),
+    })
+  } else if (action === 'storyboard') {
+    const sb = readStoryboard(project)
+    prompt = buildPrompt('storyboard', {
+      lines: lineText,
+      'tl-zh.json 的 scenes 和 beats': '（暂无时间线）',
+      'id — 内容 — 机位 — 帧数': sb.rows.map((row) => `${row.asset || '（缺）'} — ${row.scene}`).join('\n') || '（空）',
+    })
+  } else if (action === 'asset-spec') {
+    const sb = readStoryboard(project)
+    prompt = buildPrompt('asset-spec', {
+      NN: (project.data.episode || 'EP.00').replace(/^EP\./, ''),
+      slug: project.slug,
+      SHA: '（待填）',
+      版本: '（待填）',
+      '分镜表里每个需新做的素材：用途、对应口播句': sb.rows.map((row) => `${row.scene}：${row.copy}`).join('\n'),
+      '素材库 id 列表': sb.rows.map((row) => row.asset).filter(Boolean).join('、') || '无',
+      N: listVersionIds(project, 'asset-spec').length + 1,
+    })
+  } else {
+    throw new Error(`未知的模型动作：${action}`)
+  }
+  const result = await complete({ messages: [{ role: 'user', content: prompt }], maxTokens: 3000 })
+  return result.text
 }
 
 async function cmdRun(positionals, roots, { out, err, json }) {
@@ -791,3 +1033,8 @@ export function parseArgs(argv) {
 }
 
 // 保证 `flag.rest` 存在类型
+
+/** 读 UTF-8 文本（CLI 里读用户给的 --file）。 */
+function readFileSyncUtf8(file) {
+  return readFileSync(resolve(String(file)), 'utf8')
+}

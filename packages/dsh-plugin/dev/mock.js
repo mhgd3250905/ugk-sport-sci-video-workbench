@@ -614,6 +614,424 @@ const doctor = {
   ],
 }
 
+// ── W3：文案 / 分镜 / 模型（形状对齐 docs/UI-CONTRACT.md「W3 新增契约」）────
+
+/**
+ * 文案规则：与 `packages/core/src/stages/copy-check.js` 逐条对齐（禁词表 / 警告表 / 计字 / 时长）。
+ * mock 里也照算一遍，好处是每句字数、总指标、问题清单都不是写死的数字，改文案后界面仍自洽。
+ */
+const COPY_OPTIONS = Object.freeze({
+  cps: 5,
+  maxSec: 90,
+  tag: 3,
+  maxChars: 410,
+  pause: 0.35,
+  maxLineChars: 45,
+  demoSec: 2.5,
+})
+
+const BANNED_WORDS = Object.freeze([
+  '医疗', '医学', '治疗', '疗效', '治愈', '根治', '康复', '复健', '理疗', '缓解', '止痛', '镇痛', '消炎',
+  '防伤', '预防受伤', '防止受伤', '避免受伤', '预防损伤', '修复损伤', '诊断', '处方', '药物', '保证有效', '包治',
+])
+
+const STYLE_WARNINGS = Object.freeze({
+  横叉: 'bboy 语境说「开胯」，不说横叉/一字马',
+  一字马: 'bboy 语境说「开胯」，不说横叉/一字马',
+  研究表明: '研究/引用段最先删；保留时必须有出处且数字核实',
+  据统计: '同上：数字必须有出处',
+  众所周知: '套话，删',
+  值得注意的是: '书面腔，删或改口语',
+  总而言之: '书面腔，删',
+  综上: '书面腔，删',
+  进化: '夸张修辞，确认开哥是否接受',
+  秒懂: '营销腔',
+  拉满: '营销腔',
+  吃饱: '比喻含糊，能直说就直说',
+  叫醒: '比喻含糊，能直说就直说',
+  往左: '动作名必须用标准名；往左/往右/往前只当方向提示',
+  往右: '同上',
+  '——': '破折号读出来不自然，改逗号或拆句',
+  '！': '感叹号多了显得喊，确认',
+})
+
+/** 计字：汉字 1、拉丁词/数字串 1，标点与 `|` `^` 不计（与 core 完全一致）。 */
+function countCopyChars(text) {
+  const cleaned = String(text ?? '').replace(/[|^]/g, '')
+  const han = (cleaned.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const latin = (cleaned.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*|\d+(?:\.\d+)?/g) ?? []).length
+  return han + latin
+}
+
+function round1(value) {
+  return Math.round(value * 10) / 10
+}
+
+function clone(value) {
+  if (value === undefined) return undefined
+  if (typeof structuredClone === 'function') return structuredClone(value)
+  return JSON.parse(JSON.stringify(value))
+}
+
+/** 规整行：补 key、silent 只留正数（同 core.normalizeLines）。 */
+function normalizeCopyLines(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item, index) => {
+    const source = item && typeof item === 'object' ? item : { text: item }
+    const key = typeof source.key === 'string' && source.key.trim() !== '' ? source.key.trim() : `L${index + 1}`
+    return {
+      key,
+      text: typeof source.text === 'string' ? source.text : '',
+      silent: typeof source.silent === 'number' && source.silent > 0 ? source.silent : null,
+    }
+  })
+}
+
+/**
+ * 实时分析：返回 { rows, metrics, problems }。
+ * metrics / problems 的字段名以 core.analyzeCopy 的实际返回为准。
+ */
+export function analyzeMockCopy(rawLines) {
+  const lines = normalizeCopyLines(rawLines)
+  const rows = []
+  const problems = []
+  let failed = false
+  let totalChars = 0
+  let spokenSeconds = 0
+  let spokenLines = 0
+  let silentLines = 0
+
+  for (const line of lines) {
+    if (line.silent) {
+      silentLines += 1
+      rows.push({ key: line.key, chars: 0, seconds: line.silent, problems: [], silent: line.silent })
+      continue
+    }
+    const chars = countCopyChars(line.text)
+    const seconds = chars / COPY_OPTIONS.cps
+    totalChars += chars
+    spokenLines += 1
+    spokenSeconds += seconds
+    const found = []
+    for (const word of BANNED_WORDS) {
+      if (line.text.includes(word)) {
+        found.push(`禁词「${word}」`)
+        failed = true
+      }
+    }
+    for (const [word, why] of Object.entries(STYLE_WARNINGS)) {
+      if (line.text.includes(word)) found.push(`注意「${word}」：${why}`)
+    }
+    if (/\d/.test(line.text)) found.push('含数字：确认有出处且核实过')
+    if (chars > COPY_OPTIONS.maxLineChars) {
+      found.push(`单句 ${chars} 字偏长（>${COPY_OPTIONS.maxLineChars}），听感容易绕，考虑拆句`)
+    }
+    rows.push({ key: line.key, chars, seconds, problems: found, silent: null })
+    for (const message of found) {
+      if (message.includes('禁词')) problems.push({ key: line.key, level: 'error', code: 'banned', message })
+      else if (message.includes('含数字')) problems.push({ key: line.key, level: 'warn', code: 'number', message })
+      else if (message.includes('偏长')) problems.push({ key: line.key, level: 'warn', code: 'long-line', message })
+      else problems.push({ key: line.key, level: 'warn', code: 'style', message })
+    }
+  }
+
+  const demoActions = lines.filter((line) => /^(ex|demo)[-_]?\d*/i.test(line.key)).length
+  const estimatedSeconds =
+    spokenSeconds + spokenLines * COPY_OPTIONS.pause + COPY_OPTIONS.tag + demoActions * COPY_OPTIONS.demoSec
+  if (totalChars > COPY_OPTIONS.maxChars) failed = true
+  if (estimatedSeconds > COPY_OPTIONS.maxSec) failed = true
+
+  const metrics = {
+    chars: totalChars,
+    lines: spokenLines,
+    silentLines,
+    spokenSeconds: round1(spokenSeconds),
+    demoActions,
+    demoSec: COPY_OPTIONS.demoSec,
+    estimatedSeconds: round1(estimatedSeconds),
+    maxSec: COPY_OPTIONS.maxSec,
+    maxChars: COPY_OPTIONS.maxChars,
+    ok: !failed,
+    overChars: Math.max(0, totalChars - COPY_OPTIONS.maxChars),
+    overSeconds: round1(Math.max(0, estimatedSeconds - COPY_OPTIONS.maxSec)),
+  }
+  return { rows, metrics, problems }
+}
+
+/** 逐句对比（同 core.diffCopyVersions 的 key 对齐规则）。 */
+export function diffMockCopy(fromRaw, toRaw) {
+  const from = normalizeCopyLines(fromRaw)
+  const to = normalizeCopyLines(toRaw)
+  const fromMap = new Map(from.map((line) => [line.key, line.text]))
+  const toMap = new Map(to.map((line) => [line.key, line.text]))
+  const keys = to.map((line) => line.key)
+  for (const line of from) if (!toMap.has(line.key)) keys.push(line.key)
+  const rows = keys.map((key) => {
+    const before = fromMap.has(key) ? fromMap.get(key) : null
+    const after = toMap.has(key) ? toMap.get(key) : null
+    let change = 'same'
+    if (before === null && after !== null) change = 'added'
+    else if (before !== null && after === null) change = 'removed'
+    else if (before !== after) change = 'changed'
+    return { key, from: before, to: after, change }
+  })
+  const summary = {
+    total: rows.length,
+    changed: rows.filter((row) => row.change === 'changed').length,
+    added: rows.filter((row) => row.change === 'added').length,
+    removed: rows.filter((row) => row.change === 'removed').length,
+    same: rows.filter((row) => row.change === 'same').length,
+  }
+  return { rows, summary }
+}
+
+/** EP.05「手腕」的 v004：12 句真实口播（含 1 句静音、3 个示范动作 key）。 */
+const EP05_COPY_V4 = [
+  { key: 'L1', text: '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」。' },
+  { key: 'L2', text: '先别慌，多数时候不是关节坏了，是支撑角度不对、前臂没锁住。' },
+  { key: 'L3', text: '我是开哥，跳了十年 breaking，手腕的坑我踩过太多次。' },
+  { key: 'L4', text: '今天三个动作，把支撑练稳——内旋、外旋、前压抬起。' },
+  { key: 'ex1', text: '第一个，内旋压腕。手掌撑地，前臂固定，慢慢把重心压到拇指根部。' },
+  { key: 'L5', text: '做 10 次，每次停 2 秒，手腕内侧有拉伸感就对了。' },
+  { key: 'ex2', text: '第二个，外旋。手背贴地，肘伸直，肩慢慢往前送。' },
+  { key: 'pause1', text: '（示范：外旋，镜头特写小臂外侧发力）', silent: 4 },
+  { key: 'ex3', text: '第三个，前压抬起。跪坐，手背贴地，指尖朝前，用体重慢慢压。' },
+  { key: 'L6', text: '这三个动作，预防受伤的效果比单纯拉伸好。' },
+  { key: 'L7', text: '研究表明，练两周就能改善，每天 5 分钟就够。' },
+  {
+    key: 'L8',
+    text: '如果你已经在做 powermove，手腕支撑的时间会更长，这个动作能帮你在换手撑地的时候少走弯路，也顺便练到前臂耐力。',
+  },
+]
+
+const EP05_COPY_V3 = [
+  ...EP05_COPY_V4.filter((line) => line.key !== 'L8').map((line) =>
+    line.key === 'L1' ? { ...line, text: '手腕一撑地就响，好多人以为自己废了。' } : { ...line },
+  ),
+  { key: 'L9', text: '总之，先练稳，再上难度。' },
+]
+
+const EP05_COPY_V2 = EP05_COPY_V3.map((line) => {
+  if (line.key === 'L2') return { ...line, text: '先别慌，多数时候不是关节坏了，是手腕在代偿。' }
+  if (line.key === 'L5') return { ...line, text: '做 8 次，每次停 3 秒，手腕内侧有拉伸感就对了。' }
+  return { ...line }
+})
+
+const EP05_COPY_V1 = EP05_COPY_V2.slice(0, 8)
+
+const EP05_COPY_LABELS = {
+  v001: '2026-12-07 21:40',
+  v002: '2026-12-07 22:31',
+  v003: '2026-12-07 23:58',
+  v004: '2026-12-08 00:10',
+}
+
+const EP05_COPY_NOTES = {
+  v001: '初稿：只写了钩子和动作预告',
+  v002: '首版完整结构：钩子 → 三动作 → 数据 → 收尾',
+  v003: '按开哥退回意见改：第二句口语化、钩子直说',
+  v004: '开哥：钩子直接说手腕响；片尾补跟练入口',
+}
+
+/** 由历史版本表生成一个项目入口（doc 用分析结果现算，不写死数字）。 */
+function makeCopyEntry({ history, labels = {}, notes = {} }) {
+  const ids = Object.keys(history).sort()
+  const entry = { doc: null, versions: [], history, labels, notes }
+  entry.versions = ids
+    .slice()
+    .reverse()
+    .map((id) => {
+      const analysis = analyzeMockCopy(history[id])
+      return {
+        id,
+        current: id === ids[ids.length - 1],
+        createdAtLabel: labels[id] ?? '',
+        chars: analysis.metrics.chars,
+        lines: analysis.metrics.lines,
+        ok: analysis.metrics.ok,
+        note: notes[id] ?? '',
+      }
+    })
+  entry.doc = makeCopyDoc(entry, ids[ids.length - 1] ?? null)
+  return entry
+}
+
+function makeCopyDoc(entry, version) {
+  const analysis = analyzeMockCopy(entry.history[version] ?? [])
+  return {
+    version,
+    lines: clone(entry.history[version] ?? []),
+    metrics: analysis.metrics,
+    problems: analysis.problems,
+    updatedAtLabel: entry.labels[version] ?? '',
+  }
+}
+
+/** EP.06 的文案：同 12 句但把禁词那句改干净（看板备注里是「禁词 0」）。 */
+const EP06_COPY_V4 = EP05_COPY_V4.map((line) =>
+  line.key === 'L6' ? { ...line, text: '这三个动作，能让撑地更稳，比单纯拉伸管用。' } : { ...line },
+)
+const EP06_COPY_V3 = EP06_COPY_V4.map((line) =>
+  line.key === 'L8' ? { ...line, text: '如果你已经在做 powermove，这个动作能帮你换手撑地时少走弯路。' } : { ...line },
+)
+
+const ep05Copy = makeCopyEntry({
+  history: { v001: EP05_COPY_V1, v002: EP05_COPY_V2, v003: EP05_COPY_V3, v004: EP05_COPY_V4 },
+  labels: EP05_COPY_LABELS,
+  notes: EP05_COPY_NOTES,
+})
+
+const ep06Copy = makeCopyEntry({
+  history: { v003: EP06_COPY_V3, v004: EP06_COPY_V4 },
+  labels: { v003: '2026-12-07 23:20', v004: '2026-12-07 23:59' },
+  notes: { v003: '第二版：去掉禁词、钩子缩短', v004: '定稿：327 字 · 估 72.4 s · 禁词 0' },
+})
+
+const emptyCopy = makeCopyEntry({ history: {} })
+
+const copy = {
+  [ep05.slug]: ep05Copy,
+  [ep06.slug]: ep06Copy,
+  [ep07.slug]: emptyCopy,
+}
+
+/** 版本对比示例：v003 → v004（changed / added / removed 各至少一条）。 */
+const copyDiff = {
+  from: 'v003',
+  to: 'v004',
+  ...diffMockCopy(ep05Copy.history.v003, ep05Copy.history.v004),
+}
+
+/**
+ * 分镜表：12 行，其中第 3、第 10 行素材为空（缺素材）。
+ * 时长按真实节奏给，总长 67.7 s，配 90 s 预算还有余量。
+ */
+const EP05_STORYBOARD_V2 = [
+  { scene: '开场钩子', copy: '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」。', picture: '手腕撑地特写，关节轻响的动画波纹', asset: 'scene-hook', seconds: 4.2 },
+  { scene: '常见误区', copy: '先别慌，多数时候不是关节坏了，是支撑角度不对。', picture: '骨骼示意图，标注「不是关节问题」', asset: 'scene-myth', seconds: 6.5 },
+  { scene: '自我介绍', copy: '我是开哥，跳了十年 breaking，手腕的坑我踩过太多次。', picture: '开哥出镜，训练馆背景', asset: '', seconds: 3.5 },
+  { scene: '三动作预告', copy: '今天三个动作，把支撑练稳。', picture: '三个动作缩略图依次点亮成九宫格', asset: 'scene-intro', seconds: 5 },
+  { scene: '动作一 内旋', copy: '第一个，内旋压腕。手掌撑地，前臂固定，慢慢把重心压到拇指根部。', picture: '内旋压腕示范，侧面机位，手腕角度高亮', asset: 'clip-pronation', seconds: 8 },
+  { scene: '次数提示', copy: '做 10 次，每次停 2 秒。', picture: '数字字卡：10 次 × 2 秒', asset: 'card-reps-1', seconds: 4 },
+  { scene: '动作二 外旋', copy: '第二个，外旋。手背贴地，肘伸直，肩慢慢往前送。', picture: '外旋示范，顶视角，手背贴地', asset: 'clip-supination', seconds: 8 },
+  { scene: '静音示范', copy: '', picture: '小臂外侧慢镜头特写，无口播只留动作声', asset: 'clip-forearm-close', seconds: 4 },
+  { scene: '动作三 前压', copy: '第三个，前压抬起。跪坐，手背贴地，指尖朝前，用体重慢慢压。', picture: '前压抬起示范，正面机位', asset: 'clip-extensor', seconds: 8.5 },
+  { scene: '错误示范', copy: '塌腕、耸肩，这两个错最容易把压力全压在关节上。', picture: '错误姿势对比，红色叉号标注塌腕与耸肩', asset: '', seconds: 5 },
+  { scene: '进度对比', copy: '研究表明，练两周就能改善。', picture: '两周前后对比：各 3 秒支撑画面并排', asset: 'clip-progress', seconds: 6 },
+  { scene: '收尾', copy: '片尾「手腕训练助手」有跟练版。', picture: '片尾 App 卡片 + 跟练入口二维码', asset: 'card-cta', seconds: 5 },
+]
+
+const EP05_STORYBOARD_V1 = EP05_STORYBOARD_V2.slice(0, 10).map((row, index) =>
+  index === 5 ? { ...row, asset: '', seconds: 3.5 } : { ...row },
+)
+
+/** 汇总（缺素材行号与总时长都按 core.analyzeStoryboard 的口径算）。 */
+function makeStoryboardEntry({ history, labels = {}, notes = {} }) {
+  const ids = Object.keys(history).sort()
+  const entry = { doc: null, versions: [], history, labels, notes }
+  entry.versions = ids
+    .slice()
+    .reverse()
+    .map((id) => {
+      const analysis = analyzeMockStoryboard(history[id])
+      return {
+        id,
+        current: id === ids[ids.length - 1],
+        createdAtLabel: labels[id] ?? '',
+        rows: analysis.rows.length,
+        seconds: analysis.totalSeconds,
+        missing: analysis.missingAssets.length,
+        note: notes[id] ?? '',
+      }
+    })
+  entry.doc = makeStoryboardDoc(entry, ids[ids.length - 1] ?? null)
+  return entry
+}
+
+function analyzeMockStoryboard(rawRows) {
+  const rows = (Array.isArray(rawRows) ? rawRows : []).map((row, index) => ({
+    index: index + 1,
+    scene: String(row?.scene ?? '').trim(),
+    copy: String(row?.copy ?? '').trim(),
+    picture: String(row?.picture ?? '').trim(),
+    asset: String(row?.asset ?? '').trim(),
+    seconds: Number.isFinite(Number(row?.seconds)) && Number(row?.seconds) > 0 ? Math.round(Number(row.seconds) * 100) / 100 : 0,
+  }))
+  const missingAssets = rows
+    .filter((row) => row.asset === '')
+    .map((row) => `第 ${row.index} 行（${row.scene || '未命名'}）`)
+  const totalSeconds = Math.round(rows.reduce((sum, row) => sum + row.seconds, 0) * 100) / 100
+  return { rows, missingAssets, totalSeconds }
+}
+
+function makeStoryboardDoc(entry, version) {
+  const analysis = analyzeMockStoryboard(entry.history[version] ?? [])
+  return {
+    version,
+    rows: clone(analysis.rows),
+    missingAssets: [...analysis.missingAssets],
+    totalSeconds: analysis.totalSeconds,
+    updatedAtLabel: entry.labels[version] ?? '',
+  }
+}
+
+const ep05Storyboard = makeStoryboardEntry({
+  history: { v001: EP05_STORYBOARD_V1, v002: EP05_STORYBOARD_V2 },
+  labels: { v001: '2026-12-07 11:02', v002: '2026-12-07 11:40' },
+  notes: { v001: '初版：10 行，动作三还没拆', v002: '补错误示范与进度对比，12 行' },
+})
+
+const ep06Storyboard = makeStoryboardEntry({
+  history: { v002: EP05_STORYBOARD_V2 },
+  labels: { v002: '2026-12-07 23:40' },
+  notes: { v002: '12 行 · 3 个动作场景' },
+})
+
+const emptyStoryboard = makeStoryboardEntry({ history: {} })
+
+const storyboard = {
+  [ep05.slug]: ep05Storyboard,
+  [ep06.slug]: ep06Storyboard,
+  [ep07.slug]: emptyStoryboard,
+}
+
+/** 模型动作：与 host/service.js 的 MODEL_ACTIONS 一致（id 不能改）。 */
+const MODEL_ACTIONS = [
+  { id: 'write-copy', label: '写文案', description: '按选题三件套写一版口播（草稿，不自动保存）' },
+  { id: 'review-copy', label: '审文案', description: '逐句挑问题，不重写整篇' },
+  { id: 'storyboard', label: '写分镜表', description: '把定稿口播拆成分镜素材表' },
+  { id: 'asset-spec', label: '写素材单', description: '把需新做的素材写成派单' },
+]
+
+/** 可用态：预览默认用它。 */
+const modelAvailable = {
+  available: true,
+  provider: 'dsh',
+  model: 'deepseek-v4.1-flash',
+  reason: '',
+  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+}
+
+/** 不可用态：`preview.html?model=off` 时切到这一套，用来验证禁用态。 */
+const modelUnavailable = {
+  available: false,
+  provider: null,
+  model: null,
+  reason: '没有可用的模型：宿主 DSH 没挂模型供应商，或会话里还没配置模型。',
+  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+}
+
+const wantsUnavailableModel = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('model') === 'off'
+  } catch {
+    return false
+  }
+})()
+
+const model = wantsUnavailableModel ? modelUnavailable : modelAvailable
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -632,6 +1050,21 @@ export const mock = {
   doctor,
   // api.js 给没有 detail 的项目补建阶段时用（形状同 core 的 STAGES 子集）。
   stageDefs: STAGE_DEFS,
+  // ── W3 ──────────────────────────────────────────────────────────────────
+  // 文案 / 分镜按 slug 分档；api.js 的 mock 层直接读写这里，保存新版本会就地追加。
+  copy,
+  copyVersions: ep05Copy.versions,
+  copyDiff,
+  storyboard,
+  storyboardVersions: ep05Storyboard.versions,
+  // 模型助手：默认可用；`?model=off` 时切到不可用态（两套都在 mock 上，方便截图对照）。
+  model,
+  modelAvailable,
+  modelUnavailable,
+  // 分析 / 对比小工具，api.js 的 mock 层复用，避免在两端各写一套规则。
+  analyzeCopy: analyzeMockCopy,
+  diffCopy: diffMockCopy,
+  analyzeStoryboard: analyzeMockStoryboard,
 }
 
 export const STAGES = STAGE_DEFS
