@@ -33,10 +33,11 @@ export function defaultTemplateDir(coreDir = new URL('.', import.meta.url).pathn
  *  避免一个新项目一上来就背着 56 KB 的 index.html。
  *
  * @param {import('./project.js').Project} project
- * @param {{templateDir?: string}} [options]
+ * @param {{templateDir?: string, brief?: boolean}} [options] brief=false 时跳过模板 brief（向导已自带）
  */
 export async function seedFromTemplate(project, options = {}) {
   const templateDir = resolve(options.templateDir ?? defaultTemplateDir())
+  const seedBrief = options.brief !== false
   const srcDir = join(templateDir, 'src')
   if (!existsSync(srcDir)) {
     throw new Error(`模板目录不存在：${srcDir}`)
@@ -66,26 +67,30 @@ export async function seedFromTemplate(project, options = {}) {
       { note: `seeded from ${linesDir}` },
     )
     const files = listFiles(join(result.dir, 'lines')).length
-    project.setStage('copy', { note: '从模板播种（EP 示例文案）' })
+    // 播种出来的是"内容已存在、等开哥确认"，所以置 needs_review 而不是 todo：
+    // 否则看板上会显示"还没开始"但磁盘上明明有 v001，自相矛盾。
+    project.setStage('copy', { state: 'needs_review', note: '从模板播种（EP 示例文案），待确认' })
     project.save()
     seeded.push({ stage: 'copy', version: result.id, files })
   }
 
   // brief 放在 copy 之后播种：它的钩子从文案首句来
-  const briefFields = deriveBriefFromTemplate({ templateDir, lines })
-  if (briefFields.episode || briefFields.title || briefFields.hook) {
-    const brief = await writeBrief(project, briefFields, {
-      note: '从模板自动起草选题三件套',
-      generator: briefFields.generator,
-    })
-    project.recordHistory({ action: 'seed', stage: 'brief', version: brief.version, note: '自动起草' })
-    project.save()
-    seeded.push({
-      stage: 'brief',
-      version: brief.version,
-      files: 1,
-      note: brief.checks.all ? '字段齐全' : '自动草稿：受众/资料出处待补',
-    })
+  if (seedBrief) {
+    const briefFields = deriveBriefFromTemplate({ templateDir, lines })
+    if (briefFields.episode || briefFields.title || briefFields.hook) {
+      const brief = await writeBrief(project, briefFields, {
+        note: '从模板自动起草选题三件套',
+        generator: briefFields.generator,
+      })
+      project.recordHistory({ action: 'seed', stage: 'brief', version: brief.version, note: '自动起草' })
+      project.save()
+      seeded.push({
+        stage: 'brief',
+        version: brief.version,
+        files: 1,
+        note: brief.checks.all ? '字段齐全' : '自动草稿：受众/资料出处待补',
+      })
+    }
   }
 
   const storyboard = join(srcDir, 'storyboard.md')
@@ -98,7 +103,7 @@ export async function seedFromTemplate(project, options = {}) {
       },
       { note: `seeded from ${storyboard}` },
     )
-    project.setStage('storyboard', { note: '从模板播种（示例分镜）' })
+    project.setStage('storyboard', { state: 'needs_review', note: '从模板播种（示例分镜），待确认' })
     project.save()
     seeded.push({ stage: 'storyboard', version: result.id, files: 1 })
   }

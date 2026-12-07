@@ -2,13 +2,24 @@
  * 测试辅助：所有临时目录都落在 E 盘（C 盘一字节都不写）。
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { stamp } from '../src/atomic.js'
 
-/** 测试根目录：可用 VWB_TEST_ROOT 覆盖，默认 E 盘。 */
-export const TEST_ROOT = resolve(
-  process.env.VWB_TEST_ROOT ?? 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests',
-)
+/**
+ * 测试根目录：可用 VWB_TEST_ROOT 覆盖。
+ * Windows 默认落 E 盘（本机 C 盘余量紧张）；其他平台落系统临时目录——
+ * 绝不把 `E:/…` 这种盘符路径当相对路径，否则 Linux 上会在包内建出名为 `E:` 的目录。
+ */
+function defaultTestRoot() {
+  if (process.env.VWB_TEST_ROOT) return process.env.VWB_TEST_ROOT
+  if (process.platform === 'win32') {
+    return 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests'
+  }
+  return join(tmpdir(), 'vwb-core-tests')
+}
+
+export const TEST_ROOT = resolve(defaultTestRoot())
 
 /** 建一个独立的测试目录，返回路径。 */
 export function makeTempDir(label = 'case') {

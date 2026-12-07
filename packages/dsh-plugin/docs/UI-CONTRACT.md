@@ -61,29 +61,38 @@ type Settings = {
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/video-workbench/bootstrap` | — | `{ settings: Settings, projects: ProjectBrief[] }` |
-| GET | `/video-workbench/projects` | — | `{ projects: ProjectBrief[] }` |
-| POST | `/video-workbench/projects` | `{ title, episode }` | `{ project: ProjectBrief, seeded: boolean }` |
-| GET | `/video-workbench/projects/<slug>` | — | `{ project: ProjectDetail }` |
-| GET | `/video-workbench/settings` | — | `{ settings: Settings }` |
-| POST | `/video-workbench/settings` | `Partial<Settings>` | `{ settings: Settings }` |
+| GET | `/video-workbench/bootstrap` | — | `{ settings, projects, defaults }` |
+| GET | `/video-workbench/projects` | — | `{ projects }` |
+| POST | `/video-workbench/projects` | `{ title, episode, fromTemplate?, brief? }` | `{ project, seeded }` |
+| GET | `/video-workbench/projects/<slug>` | — | `{ project: ProjectDetail, history }` |
+| POST | `/video-workbench/projects/<slug>/approve` | `{ stage, note? }` | `{ project, history }` |
+| POST | `/video-workbench/projects/<slug>/reject` | `{ stage, note }` | `{ project, history }` |
+| POST | `/video-workbench/projects/<slug>/brief` | `{ audience?, thesis?, hook?, app?, structure?, research? }` | `{ project, brief: { version, markdown, checks } }` |
+| GET | `/video-workbench/projects/<slug>/history?limit=` | — | `{ history }` |
+| GET | `/video-workbench/settings` | — | `{ settings }` |
+| POST | `/video-workbench/settings` | `Partial<Settings>` | `{ settings }` |
+| GET | `/video-workbench/doctor` | — | `{ checks: { name, ok, detail, fix }[] }` |
+
+`history` 条目：`{ at, atLabel, action, stage, version, note, by }`（`atLabel` 已按 +08:00 格式化）。
+
+`defaults`：`{ episode: 'EP.06', projectsRoot }`，新建向导的初始值。
 
 ## 3. Client 端约定
 
-- 入口 `client-src/entry.jsx`，由 `build.mjs` 打包成 `window.__ModuleLoader__.load({ id, factory(require){...} })` 形态的 `client.js`。
-- `react` 必须在 bundle 里 **external**，运行时由 DSH 模块表提供。
-- 数据层 `src/api.js`：统一 `fetch('/video-workbench/...')`；**如果 `window.__VWB_MOCK__` 存在就用它**（dev 预览页用）。
-- 挂载点：`sidebar.panellist`（侧栏一个入口，id `pose-video`，label「出片工作台」）+ `main`（key `pose-video` 整页）。
-- 样式：只用 `--dsw-alias-*` token；不 import 任何 `@deepseek-ai/dsh-client-*`；不用 iframe。
+- 入口 `client-src/index.jsx`（**已由宿主侧写好，不要改**）：把 `client-src/styles.css` 以 `<style>` 注入，并在 `sidebar.panellist` + `main` 两个 slot 挂同一个 `App`。
+- `client-src/App.jsx` 默认导出 `App`（无 props 的 React 组件），自己用内部状态管理三个视图：项目列表 / 一期看板 / 设置。
+- `client-src/api.js` 统一封装 `fetch`；**`window.__VWB_MOCK__` 存在时直接用 mock**（dev 预览页用）。
+- `react` 在产物里是 **external**，运行时由 DSH 模块表提供；不要 import `react-dom`（不需要，也不允许）。
+- 样式只用 `--dsw-alias-*` token（在 `styles.css` 顶部映射成 `--vwb-*` 语义变量，组件只用 `--vwb-*`）。禁止 `import '@deepseek-ai/dsh-client-*'`，禁止 iframe。
 - 每个 slot 组件外层包 ErrorBoundary，出错显示中文兜底而不是白屏。
-- 界面中文。
+- 界面中文；时间显示一律用接口返回的 `atLabel`/`updatedAtLabel`（已 +08:00），不要在浏览器里自己算时区。
 
 ## 4. 页面（W2 四个）
 
 1. **项目列表**：卡片网格；每张卡显示期号/标题/进度环（done/total）/下一个阶段/更新时间；空态引导新建；右上「新建一期」。
-2. **新建向导**：3 步（① 期号与标题 ② 选题三件套四问：受众/核心论点/钩子/片尾 App ③ 确认）；第 3 步提交后建项目并跳到看板。提交中要禁用按钮，失败要显示中文错误。
-3. **阶段看板**：14 阶段按 6 组（内容/素材/声音/画面/产出/收尾）分组卡片；每张卡有状态色、版本号、阻塞原因、🛑 标记；顶部项目头（期号+标题+进度+「打开目录」）；侧边「下一步」按钮（disabled 时说明为什么）。
-4. **设置**：路径（项目根/缓存根/python/ffmpeg/node/chromium）、音色（中/英）、编码器（x264/nvenc）、分辨率与帧率；保存后 toast；「运行环境自检」按钮显示 doctor 结果（GET `/video-workbench/doctor`，W2 之后接）。
+2. **新建向导**：3 步（① 期号+标题 ② 选题三件套四问：受众/核心论点/钩子/片尾 App ③ 确认）；第 3 步提交 `POST /projects`（带 `brief` 字段、`fromTemplate: true`）；提交中禁用按钮，失败显示中文错误；成功后进入看板。
+3. **阶段看板**：14 阶段按 6 组（内容/素材/声音/画面/产出/收尾）分组卡片；每张卡显示状态色、版本号、阻塞原因、🛑 标记；**gate 阶段在 needs_review 时出现「通过 / 退回」按钮**（退回必须填原因）；顶部项目头（期号+标题+进度+目录路径）；底部「最近确认」列表（history）。
+4. **设置**：路径（项目根/缓存根/python/ffmpeg/node/chromium）、音色（中/英）、编码器（x264/nvenc）、分辨率与帧率；保存后 toast；「运行环境自检」按钮调 `GET /doctor` 显示结果。
 
 ## 5. 状态色（UI-SPEC 第 2 节）
 

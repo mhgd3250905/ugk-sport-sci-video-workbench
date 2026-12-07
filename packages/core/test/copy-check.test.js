@@ -9,11 +9,14 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { checkCopy, countChars, detectDemoActions, loadMarkdownLines, renderCopyReport } from '../src/stages/copy-check.js'
 
-/** 测试临时目录统一落 E 盘。 */
-const SCRATCH = process.env.VWB_TEST_ROOT ?? 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests'
+/** 测试临时目录：Windows 落 E 盘，其他平台落系统临时目录（绝不当相对路径用）。 */
+const SCRATCH =
+  process.env.VWB_TEST_ROOT ??
+  (process.platform === 'win32'
+    ? 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests'
+    : join(tmpdir(), 'vwb-core-tests'))
 const FIXTURES = join(import.meta.dirname, 'fixtures')
 const EP05 = JSON.parse(readFileSync(join(FIXTURES, 'ep05-lines.json'), 'utf8'))
-void tmpdir
 
 test('计字：汉字按字、英文单词与数字串各算 1、标点与切点符号不计', () => {
   assert.equal(countChars('手腕'), 2)
