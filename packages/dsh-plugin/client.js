@@ -3695,9 +3695,10 @@ var SlotBoundary = class extends import_react22.default.Component {
 };
 
 // packages/dsh-plugin/client-src/index.jsx
-var inject = ["slots"];
+var inject = ["slots", "layout"];
 var PANEL_ID = "pose-video";
 var PANEL_LABEL = "出片工作台";
+var WORKBENCH_HASH = /^#\/(projects|settings|p\/)/;
 function WorkbenchIcon(props) {
   const active = Boolean(props?.active);
   return /* @__PURE__ */ import_react23.default.createElement(
@@ -3735,11 +3736,36 @@ function apply(ctx) {
     document.head.appendChild(element);
     return () => element.remove();
   });
+  const syncPanelWithHash = () => {
+    const hash = window.location.hash || "";
+    if (!WORKBENCH_HASH.test(hash)) return;
+    try {
+      const layout = ctx.layout;
+      if (!layout || typeof layout.selectPanel !== "function") {
+        console.error("[video-workbench] ctx.layout.selectPanel 不可用，hash 深链无法自动开面板", { hash });
+        return;
+      }
+      if (layout.panelInfo?.get?.()?.activePanelId !== PANEL_ID) {
+        layout.selectPanel(PANEL_ID);
+      }
+    } catch (error) {
+      console.error("[video-workbench] selectPanel 失败", error);
+    }
+  };
+  function WorkbenchEntry(props) {
+    import_react23.default.useEffect(() => {
+      syncPanelWithHash();
+      const onHashChange = () => syncPanelWithHash();
+      window.addEventListener("hashchange", onHashChange);
+      return () => window.removeEventListener("hashchange", onHashChange);
+    }, []);
+    return /* @__PURE__ */ import_react23.default.createElement(SlotBoundary, { name: `侧栏入口 ${PANEL_LABEL}` }, /* @__PURE__ */ import_react23.default.createElement(WorkbenchIcon, { ...props }));
+  }
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register(
       { name: "sidebar.panellist", id: PANEL_ID, order: 40, label: PANEL_LABEL },
-      (props) => /* @__PURE__ */ import_react23.default.createElement(SlotBoundary, { name: `侧栏入口 ${PANEL_LABEL}` }, /* @__PURE__ */ import_react23.default.createElement(WorkbenchIcon, { ...props }))
+      WorkbenchEntry
     )
   );
   ctx.slots.inject(

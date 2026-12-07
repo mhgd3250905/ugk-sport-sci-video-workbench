@@ -27,23 +27,47 @@ export const ROUTES = Object.freeze({
 
 /**
  * 注册所有路由。
+ *
+ * 关键点：**不能**在 apply 时直接 `ctx.get('webServer')` 后就假设服务已就绪——
+ * 插件可能在 webServer 挂载之前激活，那时拿到 undefined，路由就永远不会注册
+ * （真机表现：面板能开，但 `/video-workbench/*` 全是 404）。
+ * 所以用 `ctx.inject(['webServer'], …)`，等服务出现再挂；`connection` 也在每个请求里
+ * 现取，避免同样的时序问题。
+ *
  * @param {object} ctx
  * @param {{service: ReturnType<import('./service.js').createService>, logger: Console}} deps
  */
 export function registerRoutes(ctx, { service, logger }) {
-  const webServer = ctx.get?.('webServer')
-  if (!webServer) {
-    logger.warn('video-workbench: 宿主没有 webServer 服务，界面路由不可用。')
-    return
+  const mount = (ctx2) => {
+    const webServer = ctx2.get?.('webServer')
+    if (!webServer) {
+      logger.warn('video-workbench: 宿主没有 webServer 服务，界面路由不可用。')
+      return
+    }
+    registerOn(ctx2, webServer, { service, logger })
   }
-  const connection = ctx.get?.('connection')
 
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], mount)
+  } else {
+    mount(ctx)
+  }
+}
+
+/**
+ * @param {object} ctx
+ * @param {{register: Function}} webServer
+ * @param {{service: any, logger: Console}} deps
+ */
+function registerOn(ctx, webServer, { service, logger }) {
   /**
    * 信任围栏。返回 true 表示"已拒绝，别继续"。
    * @param {any} req
    * @param {any} res
    */
   const rejected = (req, res) => {
+    // 每个请求现取 connection：它可能比 webServer 挂得更晚
+    const connection = ctx.get?.('connection')
     if (!connection) {
       sendJson(res, 503, {
         ok: false,

@@ -179,6 +179,31 @@ export function readStoryboard(project) {
 }
 
 /**
+ * 读指定版本的分镜（历史只读用）。
+ * @param {import('./project.js').Project} project
+ * @param {string} versionId
+ */
+export function readStoryboardVersion(project, versionId) {
+  const ids = listVersionIds(project, 'storyboard')
+  if (!ids.includes(versionId)) throw new Error(`没有这个分镜版本：${versionId}`)
+  const dir = join(project.dir, 'stages', 'storyboard', versionId)
+  /** @type {StoryboardRow[]} */
+  let rows = []
+  const jsonFile = join(dir, 'storyboard.json')
+  if (existsSync(jsonFile)) {
+    try {
+      rows = normalizeRows(JSON.parse(readFileSync(jsonFile, 'utf8')))
+    } catch {
+      rows = []
+    }
+  } else {
+    const mdFile = join(dir, 'storyboard.md')
+    if (existsSync(mdFile)) rows = parseStoryboardMarkdown(readFileSync(mdFile, 'utf8'))
+  }
+  return { version: versionId, ...analyzeStoryboard(rows) }
+}
+
+/**
  * 保存成新版本（同时写 json 与 md）。
  * @param {import('./project.js').Project} project
  * @param {StoryboardRow[]} rows
