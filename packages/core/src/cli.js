@@ -1,0 +1,651 @@
+/**
+ * `vwb` 命令行的实现。bin/vwb.js 只是一层薄壳。
+ *
+ * 设计原则：
+ *  - 没有任何第三方依赖（Node 内置模块之外一律不引）；
+ *  - 每条命令都能 `--json` 输出，方便 agent / 插件调用；
+ *  - 人看的输出按中文字符宽度对齐（汉字算两个字符宽）。
+ */
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statfsSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { nowIso, stamp, writeJson } from './atomic.js'
+import { probeVersion } from './exec.js'
+import { ensureRoots, resolveRoots } from './env.js'
+import { Project, STATE_LABEL, slugify } from './project.js'
+import { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
+import { STAGES, checkById, stageGroups } from './stages/index.js'
+import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
+import { createVersion, listVersionIds, setCurrent } from './versions.js'
+import { defaultTemplateDir, seedFromTemplate } from './seed.js'
+
+export const VERSION = '0.1.0'
+
+const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
+
+用法：
+  vwb <命令> [参数] [--root <projectsRoot>] [--json]
+
+命令：
+  new <slug>              新建一期项目
+      --title <标题>       中文标题
+      --episode <EP.NN>    期号
+      --from-template [目录]  从 TEMPLATE 播种文案/分镜（默认仓库 TEMPLATE/）
+  list                    列出所有项目
+  status [<项目>]         看项目各阶段状态
+  run <目标> [<项目>]     跑一个阶段或检查（W1 可用：copy-check）
+  import <阶段> <路径>    把外部文件/目录导入为某阶段的新版本
+  set-current <阶段> <版本>  切换某阶段的当前版本（不删不覆盖）
+  versions <阶段> [<项目>]   列出某阶段的版本
+  queue <子命令>          持久化重任务队列
+      list | show <id> | run [--max N] | add [--label 文案] [--timeout 毫秒] -- <命令…>
+      cancel <id> | resume <id> | recover
+  doctor                  本机环境自检（python / ffmpeg / Chromium / 磁盘 / 缓存重定向）
+  export [<项目>]         导出一份项目快照（给接手的人或归档）
+
+通用参数：
+  --root <目录>   项目根（默认 E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/projects）
+  --cache <目录>  缓存根（默认 …/.cache，子进程 TEMP/PIP_CACHE_DIR 等全部指到这里）
+  --json          机器可读输出
+  -h, --help      帮助
+  -v, --version   版本
+
+阶段（14 个，W1 已实现的阶段标 ✔）：
+${STAGES.map((stage) => `  ${String(stage.order).padStart(2)}. ${stage.id.padEnd(15)} ${stage.title}${stage.gate ? '（需开哥确认）' : ''}`).join('\n')}
+
+检查（W1 可用）：
+  copy-check      文案自检（字数 / 估算时长 / 禁词 / 风格）
+`
+
+/**
+ * 命令行主入口。
+ * @param {string[]} argv 不含 node 与脚本名
+ * @param {{cwd?: string, out?: (line: string) => void, err?: (line: string) => void}} [io]
+ * @returns {Promise<number>} 退出码
+ */
+export async function main(argv, io = {}) {
+  const out = io.out ?? ((line) => process.stdout.write(`${line}\n`))
+  const err = io.err ?? ((line) => process.stderr.write(`${line}\n`))
+
+  let parsed
+  try {
+    parsed = parseArgs(argv)
+  } catch (error) {
+    err(`参数错误：${/** @type {Error} */ (error).message}`)
+    return 2
+  }
+
+  const { command, positionals, flags } = parsed
+  if (flags.help || command === 'help' || !command) {
+    out(HELP)
+    return command ? 0 : 1
+  }
+  if (flags.version || command === 'version') {
+    out(`vwb ${VERSION}`)
+    return 0
+  }
+
+  const roots = resolveRoots({
+    projectsRoot: flags.root,
+    cacheRoot: flags.cache,
+  })
+  const json = Boolean(flags.json)
+
+  try {
+    switch (command) {
+      case 'new':
+        return await cmdNew(positionals, flags, roots, { out, err, json })
+      case 'list':
+        return cmdList(roots, { out, json })
+      case 'status':
+        return cmdStatus(positionals, roots, { out, json })
+      case 'run':
+        return await cmdRun(positionals, roots, { out, err, json })
+      case 'import':
+        return await cmdImport(positionals, roots, { out, json })
+      case 'versions':
+        return cmdVersions(positionals, roots, { out, json })
+      case 'set-current':
+        return cmdSetCurrent(positionals, roots, { out, json })
+      case 'queue':
+        return await cmdQueue(positionals, flags, roots, { out, err, json })
+      case 'doctor':
+        return cmdDoctor(roots, { out, json })
+      case 'export':
+        return cmdExport(positionals, roots, { out, json })
+      default:
+        err(`未知命令：${command}\n`)
+        out(HELP)
+        return 2
+    }
+  } catch (error) {
+    const message = /** @type {any} */ (error)?.message ?? String(error)
+    if (json) out(JSON.stringify({ ok: false, error: message }, null, 2))
+    else err(`✗ ${message}`)
+    return /** @type {any} */ (error)?.code === 'NOT_IMPLEMENTED' ? 3 : 1
+  }
+}
+
+// ── 各命令 ────────────────────────────────────────────────────────────────
+
+async function cmdNew(positionals, flags, roots, { out, json }) {
+  const slugInput = positionals[0]
+  if (!slugInput) throw new Error('用法：vwb new <slug> [--title 标题] [--episode EP.07] [--from-template]')
+  const slug = slugify(slugInput)
+  ensureRoots(roots)
+  const project = Project.create({
+    projectsRoot: roots.projectsRoot,
+    slug,
+    title: flags.title ?? slugInput,
+    episode: flags.episode ?? '',
+    roots: roots.projectsRoot,
+  })
+
+  let seeded = null
+  if (flags['from-template'] !== undefined) {
+    const templateDir = flags['from-template'] === true ? defaultTemplateDir() : String(flags['from-template'])
+    seeded = await seedFromTemplate(project, { templateDir })
+  }
+
+  const payload = { ok: true, project: project.dir, slug: project.slug, seeded }
+  if (json) {
+    out(JSON.stringify(payload, null, 2))
+    return 0
+  }
+  out(`✓ 已创建项目 ${project.slug}（${project.dir}）`)
+  if (seeded) {
+    out(`  从模板播种：${seeded.seeded.map((item) => `${item.stage}/${item.version}（${item.files} 文件）`).join('、')}`)
+  }
+  out('')
+  out('下一步：')
+  out(`  vwb status ${project.slug}`)
+  out(`  vwb run copy-check ${project.slug}`)
+  return 0
+}
+
+function cmdList(roots, { out, json }) {
+  const projects = Project.list(roots.projectsRoot)
+  if (json) {
+    out(JSON.stringify({ ok: true, root: roots.projectsRoot, projects: projects.map(brief) }, null, 2))
+    return 0
+  }
+  if (projects.length === 0) {
+    out(`还没有项目。项目根：${roots.projectsRoot}`)
+    out('新建：vwb new <slug> --title "标题" --from-template')
+    return 0
+  }
+  out(`项目根：${roots.projectsRoot}`)
+  out('')
+  out(`${pad('slug', 22)}${pad('期号', 8)}${pad('标题', 20)}${pad('进度', 8)}阶段`)
+  for (const project of projects) {
+    const summary = project.summary()
+    out(
+      `${pad(project.slug, 22)}${pad(project.data.episode || '-', 8)}${pad(truncate(project.data.title, 18), 20)}${pad(
+        `${summary.done}/${summary.total}`,
+        8,
+      )}${stateBar(project)}`,
+    )
+  }
+  return 0
+}
+
+function cmdStatus(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const summary = project.summary()
+  if (json) {
+    out(
+      JSON.stringify(
+        {
+          ok: true,
+          project: brief(project),
+          summary,
+          stages: STAGES.map((stage) => ({
+            ...stage,
+            state: project.stage(stage.id).state,
+            version: project.stage(stage.id).version,
+            note: project.stage(stage.id).note,
+            readiness: project.stageReadiness(stage.id),
+          })),
+        },
+        null,
+        2,
+      ),
+    )
+    return 0
+  }
+
+  out(`${project.data.episode || project.slug} ${project.data.title}`)
+  out(`目录：${project.dir}`)
+  out(`进度：${summary.done}/${summary.total} 已定 · 待确认 ${summary.counts.needs_review} · 失败 ${summary.counts.failed}`)
+  out('')
+  for (const group of stageGroups()) {
+    out(`── ${group.group} ──`)
+    const titleWidth = Math.max(...STAGES.map((stage) => width(stage.title))) + 2
+    for (const stage of group.stages) {
+      const record = project.stage(stage.id)
+      const readiness = project.stageReadiness(stage.id)
+      const gate = stage.gate ? '▲' : ' '
+      const version = record.version ? ` ${record.version}` : ''
+      const blocked = readiness.ready ? '' : `  ← ${readiness.reason}`
+      out(`${gate} ${icon(record.state)} ${pad(stage.title, titleWidth)}${pad(STATE_LABEL[record.state], 14)}${version}${blocked}`)
+    }
+  }
+  const next = project.nextStage()
+  if (next) {
+    out('')
+    out(`下一个阶段：${next.id}（${next.title}）`)
+    const runnable = next.checks.filter((check) => IMPLEMENTATIONS[check])
+    if (runnable.length) out(`可先跑检查：vwb run ${runnable[0]} ${project.slug}`)
+  }
+  return 0
+}
+
+async function cmdRun(positionals, roots, { out, err, json }) {
+  const target = positionals[0]
+  if (!target) {
+    throw new Error(
+      `用法：vwb run <目标> [<项目>]\nW1 可用目标：${Object.keys(IMPLEMENTATIONS).join('、')}；阶段 id：${STAGES.map((s) => s.id).join('、')}`,
+    )
+  }
+  const project = resolveProject(positionals[1], roots)
+  const result = await runTarget(project, target)
+  if (json) {
+    out(JSON.stringify({ ok: true, target, result }, null, 2))
+    return result.ok === false ? 1 : 0
+  }
+  if (result.report) out(result.report)
+  if (result.files) {
+    out('')
+    out(`报告：${result.files.md}`)
+    out(`机器可读：${result.files.json}`)
+  }
+  if (result.ok === false) {
+    err('')
+    err('✗ 自检未通过，阶段状态置为「失败」。改完再跑一次本命令。')
+    return 1
+  }
+  out('')
+  out(`✓ 通过。阶段「${checkById(target)?.stage ?? target}」→ ${STATE_LABEL[project.stage(checkById(target)?.stage ?? target).state]}`)
+  return 0
+}
+
+async function cmdImport(positionals, roots, { out, json }) {
+  const [stageId, source, projectArg] = positionals
+  if (!stageId || !source) throw new Error('用法：vwb import <阶段> <文件或目录> [<项目>]')
+  const project = resolveProject(projectArg, roots)
+  if (!project.hasStage(stageId)) throw new Error(`没有阶段：${stageId}`)
+  const sourcePath = resolve(source)
+  if (!existsSync(sourcePath)) throw new Error(`源路径不存在：${sourcePath}`)
+  const info = statSync(sourcePath)
+
+  const version = await createVersion(
+    project,
+    stageId,
+    async (dir) => {
+      const { cpSync } = await import('node:fs')
+      if (info.isDirectory()) {
+        cpSync(sourcePath, dir, { recursive: true })
+      } else {
+        cpSync(sourcePath, join(dir, sourcePath.split(/[\\/]/).pop() ?? 'file'))
+      }
+    },
+    { note: `imported ${sourcePath}` },
+  )
+  project.save()
+  if (json) {
+    out(JSON.stringify({ ok: true, stage: stageId, version: version.id, dir: version.dir }, null, 2))
+    return 0
+  }
+  out(`✓ 已导入 ${stageId}/${version.id} ← ${sourcePath}`)
+  return 0
+}
+
+function cmdVersions(positionals, roots, { out, json }) {
+  const [stageId, projectArg] = positionals
+  if (!stageId) throw new Error('用法：vwb versions <阶段> [<项目>]')
+  const project = resolveProject(projectArg, roots)
+  const ids = listVersionIds(project, stageId)
+  const current = project.data.stages[stageId]?.version ?? null
+  if (json) {
+    out(JSON.stringify({ ok: true, stage: stageId, current, versions: ids }, null, 2))
+    return 0
+  }
+  out(`阶段 ${stageId} 共 ${ids.length} 个版本：`)
+  for (const id of ids) out(`  ${id === current ? '*' : ' '} ${id}`)
+  return 0
+}
+
+function cmdSetCurrent(positionals, roots, { out, json }) {
+  const [stageId, versionId, projectArg] = positionals
+  if (!stageId || !versionId) throw new Error('用法：vwb set-current <阶段> <版本> [<项目>]')
+  const project = resolveProject(projectArg, roots)
+  setCurrent(project, stageId, versionId)
+  if (json) {
+    out(JSON.stringify({ ok: true, stage: stageId, current: versionId }, null, 2))
+    return 0
+  }
+  out(`✓ ${stageId} 当前版本 → ${versionId}`)
+  return 0
+}
+
+async function cmdQueue(positionals, flags, roots, { out, err, json }) {
+  const sub = positionals[0] ?? 'list'
+  const queue = new Queue({ dir: join(roots.projectsRoot, '.queue'), roots })
+
+  switch (sub) {
+    case 'list': {
+      const jobs = queue.list()
+      if (json) {
+        out(JSON.stringify({ ok: true, summary: queue.summary(), jobs }, null, 2))
+        return 0
+      }
+      if (jobs.length === 0) {
+        out('队列为空。')
+        return 0
+      }
+      out(`${pad('id', 12)}${pad('状态', 14)}${pad('阶段', 12)}${pad('进度', 8)}文案`)
+      for (const job of jobs) {
+        out(
+          `${pad(job.id, 12)}${pad(job.status, 14)}${pad(job.stage ?? job.kind, 12)}${pad(
+            job.progress?.percent !== null && job.progress?.percent !== undefined ? `${job.progress.percent}%` : '-',
+            8,
+          )}${job.label}`,
+        )
+      }
+      const summary = queue.summary()
+      out('')
+      out(`合计 ${summary.total}：${Object.entries(summary.counts).map(([k, v]) => `${k} ${v}`).join(' · ')}`)
+      return 0
+    }
+    case 'show': {
+      const job = queue.get(positionals[1])
+      if (!job) throw new Error(`任务不存在：${positionals[1]}`)
+      out(JSON.stringify(job, null, 2))
+      return 0
+    }
+    case 'add': {
+      const command = flags.rest ?? []
+      if (command.length === 0) throw new Error('用法：vwb queue add --label 文案 -- <可执行文件> [参数…]')
+      const job = queue.enqueue({
+        label: flags.label ?? command[0],
+        kind: 'command',
+        stage: flags.stage ?? null,
+        command: { file: command[0], args: command.slice(1), cwd: process.cwd() },
+        timeoutMs: flags.timeout ? Number(flags.timeout) : DEFAULT_TIMEOUTS.command,
+      })
+      if (json) out(JSON.stringify({ ok: true, job }, null, 2))
+      else out(`✓ 已入队 ${job.id}（${job.label}）`)
+      return 0
+    }
+    case 'run': {
+      const recovered = queue.recover()
+      if (recovered.length) err(`恢复：${recovered.length} 个任务心跳丢失 → interrupted`)
+      const max = flags.max ? Number(flags.max) : Number.POSITIVE_INFINITY
+      const done = await queue.drain({
+        max,
+        onJob: (job) => {
+          if (json) return
+          const mark = job.status === JOB_STATUS.COMPLETED ? '✓' : '✗'
+          out(`${mark} ${job.id} ${job.label} → ${job.status}${job.error ? `（${job.error}）` : ''}`)
+        },
+      })
+      if (json) {
+        out(JSON.stringify({ ok: true, recovered, done: done.map((job) => ({ id: job.id, status: job.status })) }, null, 2))
+      } else if (done.length === 0) {
+        out('没有可跑的任务（或另一个 runner 正在跑）。')
+      }
+      return done.some((job) => job?.status === JOB_STATUS.FAILED) ? 1 : 0
+    }
+    case 'cancel': {
+      const result = queue.cancel(positionals[1])
+      if (json) out(JSON.stringify({ ok: true, ...result }, null, 2))
+      else out(`✓ ${positionals[1]} → ${result.status}${result.note ? `（${result.note}）` : ''}`)
+      return 0
+    }
+    case 'resume': {
+      const job = queue.resume(positionals[1])
+      if (json) out(JSON.stringify({ ok: true, job }, null, 2))
+      else out(`✓ ${job.id} 已重新入队（第 ${job.attempts + 1} 次尝试）`)
+      return 0
+    }
+    case 'recover': {
+      const recovered = queue.recover()
+      if (json) out(JSON.stringify({ ok: true, recovered }, null, 2))
+      else out(recovered.length ? `✓ 标记 ${recovered.length} 个中断任务：${recovered.join('、')}` : '没有需要恢复的任务。')
+      return 0
+    }
+    default:
+      throw new Error(`queue 未知子命令：${sub}`)
+  }
+}
+
+function cmdDoctor(roots, { out, json }) {
+  ensureRoots(roots)
+  const checks = []
+  const add = (name, ok, detail, fix) => checks.push({ name, ok, detail, fix })
+
+  add('node', true, process.version, '')
+
+  const python = probeVersion('python', ['--version'])
+  add('python', Boolean(python), python ?? '未找到', '安装 Python 3.11+ 并加入 PATH')
+
+  const edge = probeVersion('python', ['-m', 'edge_tts', '--version'])
+  add('edge-tts', Boolean(edge), edge ?? 'python -m edge_tts 不可用', 'pip install edge-tts')
+
+  const ffmpeg = probeVersion('ffmpeg', ['-version'])
+  add('ffmpeg', Boolean(ffmpeg), shortVersion(ffmpeg), '把 ffmpeg 加进 PATH')
+
+  const ffprobe = probeVersion('ffprobe', ['-version'])
+  add('ffprobe', Boolean(ffprobe), shortVersion(ffprobe), '把 ffprobe 加进 PATH')
+
+  const git = probeVersion('git', ['--version'])
+  add('git', Boolean(git), git ?? '未找到', '安装 git')
+
+  const browsers = roots.cacheDirs.PLAYWRIGHT_BROWSERS_PATH
+  const chromiumDirs = existsSync(browsers)
+    ? readdirSync(browsers).filter((name) => /^chromium-\d+$/.test(name))
+    : []
+  add(
+    'chromium',
+    chromiumDirs.length > 0,
+    chromiumDirs.length ? `${browsers}（${chromiumDirs.join(', ')}）` : `缺少 ${browsers}`,
+    'python -m playwright install chromium（会落到 E 盘）',
+  )
+
+  const template = defaultTemplateDir()
+  add('TEMPLATE', existsSync(join(template, 'src')), template, '从仓库根同步 TEMPLATE/')
+
+  const cacheOnE = isOnE(roots.cacheDirs.TEMP)
+  add('缓存重定向', cacheOnE, `TEMP → ${roots.cacheDirs.TEMP}`, '把 --cache / 项目根指到 E 盘')
+
+  const free = diskFree(roots.projectsRoot)
+  add(
+    '项目盘余量',
+    free < 0 || free > 20 * 1024 ** 3,
+    free < 0 ? '无法读取' : `${(free / 1024 ** 3).toFixed(1)} GB 可用（${roots.projectsRoot}）`,
+    '清理磁盘或改 --root 到更大的盘',
+  )
+
+  const ok = checks.every((check) => check.ok)
+  if (json) {
+    out(JSON.stringify({ ok, roots, checks }, null, 2))
+    return ok ? 0 : 1
+  }
+  out('vwb doctor · 本机自检')
+  out('')
+  for (const check of checks) {
+    out(`${check.ok ? '✓' : '✗'} ${pad(check.name, 12)}${check.detail}`)
+    if (!check.ok && check.fix) out(`  ↳ ${check.fix}`)
+  }
+  out('')
+  out(ok ? '全部通过，可以开工。' : '存在未通过项，见上方 ↳ 修复建议。')
+  return ok ? 0 : 1
+}
+
+function cmdExport(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const target = join(project.dir, 'out', 'exports', `${project.slug}-${stamp()}`)
+  mkdirSync(target, { recursive: true })
+  let files = 0
+  let bytes = 0
+  const stack = [project.dir]
+  while (stack.length) {
+    const current = stack.pop()
+    for (const name of readdirSync(current)) {
+      const full = join(current, name)
+      if (full.startsWith(join(project.dir, 'out', 'exports'))) continue
+      const info = statSync(full)
+      if (info.isDirectory()) {
+        stack.push(full)
+      } else {
+        const rel = full.slice(project.dir.length + 1)
+        const dest = join(target, rel)
+        mkdirSync(join(dest, '..'), { recursive: true })
+        copyFileSync(full, dest)
+        files += 1
+        bytes += info.size
+      }
+    }
+  }
+  const manifest = {
+    ok: true,
+    exportedAt: nowIso(),
+    project: project.slug,
+    episode: project.data.episode,
+    title: project.data.title,
+    files,
+    bytes,
+    stages: Object.fromEntries(
+      STAGES.map((stage) => [
+        stage.id,
+        { state: project.stage(stage.id).state, version: project.stage(stage.id).version },
+      ]),
+    ),
+  }
+  writeJson(join(target, 'EXPORT-MANIFEST.json'), manifest)
+  if (json) {
+    out(JSON.stringify({ ...manifest, dir: target }, null, 2))
+    return 0
+  }
+  out(`✓ 已导出到 ${target}`)
+  out(`  ${files} 个文件，${(bytes / 1024 / 1024).toFixed(1)} MB`)
+  return 0
+}
+
+// ── 工具函数 ──────────────────────────────────────────────────────────────
+
+function resolveProject(positional, roots) {
+  if (positional) {
+    if (existsSync(join(resolve(positional), 'project.json'))) return Project.load(positional)
+    return Project.load(positional, roots.projectsRoot)
+  }
+  const projects = Project.list(roots.projectsRoot)
+  if (projects.length === 0) throw new Error('没有项目。先 `vwb new <slug> --from-template`。')
+  if (projects.length === 1) return projects[0]
+  throw new Error(`有 ${projects.length} 个项目，请指定其一：${projects.map((item) => item.slug).join('、')}`)
+}
+
+function brief(project) {
+  const summary = project.summary()
+  return {
+    slug: project.slug,
+    title: project.data.title,
+    episode: project.data.episode,
+    dir: project.dir,
+    createdAt: project.data.createdAt,
+    updatedAt: project.data.updatedAt,
+    progress: `${summary.done}/${summary.total}`,
+    counts: summary.counts,
+  }
+}
+
+function stateBar(project) {
+  const chars = { todo: '·', running: '~', needs_review: '!', done: '✓', failed: 'x' }
+  return STAGES.map((stage) => chars[project.stage(stage.id).state] ?? '?').join('')
+}
+
+function icon(state) {
+  return { todo: '[ ]', running: '[~]', needs_review: '[!]', done: '[✓]', failed: '[x]' }[state] ?? '[?]'
+}
+
+/** 汉字按 2 字符宽计算，emoji 也按 2 算，保证表格在中文下不错位。 */
+function width(text) {
+  let total = 0
+  for (const char of String(text)) {
+    const code = char.codePointAt(0) ?? 0
+    const wide = (code > 0x2e80 && code < 0xfe4f) || code > 0x1f000
+    total += wide ? 2 : 1
+  }
+  return total
+}
+
+function pad(text, target) {
+  const value = String(text)
+  const fill = Math.max(0, target - width(value))
+  return value + ' '.repeat(fill)
+}
+
+function truncate(text, max) {
+  const value = String(text ?? '')
+  return width(value) <= max ? value : `${value.slice(0, Math.max(0, max - 1))}…`
+}
+
+function shortVersion(line) {
+  if (!line) return '未找到'
+  return line.length > 70 ? `${line.slice(0, 70)}…` : line
+}
+
+function isOnE(path) {
+  return /^[Ee]:[\\/]/.test(String(path ?? ''))
+}
+
+function diskFree(dir) {
+  try {
+    const fs = statfsSync(dir)
+    return Number(fs.bavail) * Number(fs.bsize)
+  } catch {
+    return -1
+  }
+}
+
+/**
+ * 解析参数。支持 `--` 之后的原样透传（queue add 用）。
+ * @param {string[]} argv
+ */
+export function parseArgs(argv) {
+  /** @type {Record<string, any>} */
+  const flags = {}
+  const positionals = []
+  let index = 0
+  while (index < argv.length) {
+    const token = argv[index]
+    if (token === '--') {
+      flags.rest = argv.slice(index + 1)
+      break
+    }
+    if (token.startsWith('--')) {
+      const [rawKey, inlineValue] = token.slice(2).split('=')
+      const key = rawKey
+      if (inlineValue !== undefined) {
+        flags[key] = inlineValue
+      } else {
+        const next = argv[index + 1]
+        if (next === undefined || next.startsWith('--')) {
+          flags[key] = true
+        } else {
+          flags[key] = next
+          index += 1
+        }
+      }
+    } else if (token === '-h') {
+      flags.help = true
+    } else if (token === '-v') {
+      flags.version = true
+    } else {
+      positionals.push(token)
+    }
+    index += 1
+  }
+  return { command: positionals.shift(), positionals, flags }
+}
+
+// 保证 `flag.rest` 存在类型

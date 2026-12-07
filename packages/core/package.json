@@ -1,0 +1,29 @@
+{
+  "name": "@ugk/vwb-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Breaking 科普短视频工作台 · 核心库与 CLI（纯 Node，不依赖 DeepSeek Harness）",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "bin": {
+    "vwb": "./bin/vwb.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./project": "./src/project.js",
+    "./queue": "./src/queue.js",
+    "./stages": "./src/stages/index.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "test:serial": "node --test --test-concurrency=1"
+  }
+}

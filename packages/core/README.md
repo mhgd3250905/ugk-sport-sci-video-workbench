@@ -1,0 +1,177 @@
+# @ugk/vwb-core · 短视频工作台核心库与 CLI
+
+纯 Node（ESM）实现，**不依赖 DeepSeek Harness**。任何 agent、任何模型、或者你自己在终端里，都能用 `vwb` 把一期片子从头做到尾。
+
+DSH 插件（`packages/dsh-plugin`）只是这层的薄适配：UI 读写的东西，CLI 全都能做。
+
+---
+
+## 1. 装什么、怎么跑
+
+```bash
+# 不需要安装任何依赖，Node ≥ 20.11 直接跑
+node packages/core/bin/vwb.js --help
+
+# 或者从仓库根
+pnpm vwb --help
+pnpm doctor          # 本机自检
+pnpm test            # 47 项单测 + 端到端
+```
+
+---
+
+## 2. 目录与文件
+
+```
+packages/core/
+├── bin/vwb.js            # CLI 入口（薄壳）
+├── src/
+│   ├── env.js            # 根目录解析 + 子进程环境注入（C 盘一字节都不写）
+│   ├── exec.js           # 统一 spawn：日志、超时、取消、结构化结果
+│   ├── atomic.js         # 原子 JSON/文本读写
+│   ├── project.js        # 项目模型 + 14 阶段状态机
+│   ├── versions.js       # 版本留档（v001/v002… 永不覆盖）
+│   ├── queue.js          # 持久化重任务队列（全局串行、心跳、超时、中断续跑）
+│   ├── seed.js           # 从 TEMPLATE 播种一期
+│   ├── cli.js            # 命令行实现
+│   └── stages/
+│       ├── index.js      # 14 阶段 + 检查的注册表（契约的唯一来源）
+│       ├── copy-check.js # 文案自检（check_copy.py 的等价实现）
+│       └── runner.js     # 阶段/检查执行入口
+├── test/                 # node:test，单测 + CLI 端到端
+└── testing/helpers.js    # 测试辅助（临时目录全部落 E 盘）
+```
+
+---
+
+## 3. 数据面（全部落盘，插件不持有不可重建状态）
+
+默认 `projectsRoot = E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/projects`
+
+```
+<projectsRoot>/<slug>/
+  project.json                 # 元数据 + 每阶段状态 + 当前版本指针（唯一事实来源）
+  stages/<stage>/v001/ v002/…  # 每次产出新目录，永不覆盖；current 只是指针
+  stages/copy/checks/<stamp>/  # 自动检查的报告（不改内容，只改状态）
+  queue/ logs/                 # 项目侧记录
+<projectsRoot>/.queue/         # 全局队列：jobs/<id>.json、logs/、queue.json、runner.lock
+```
+
+阶段状态只有五种：`todo`（待定）/ `running`（进行中）/ `needs_review`（待开哥确认）/ `done`（已定）/ `failed`（跑挂了）。
+
+---
+
+## 4. 常用命令
+
+```bash
+# 从仓库模板起一期（会自动播种 EP 示例文案与分镜）
+vwb new ep05 --title "手腕训练" --episode EP.05 --from-template
+
+# 看 14 个阶段的状态、阻塞原因、下一个该干什么
+vwb status ep05
+
+# 跑文案自检（字数 / 估算时长 / 禁词 / 风格）
+vwb run copy-check ep05
+
+# 导入一版新文案（自动成为 v002，旧版不动）
+vwb import copy script-v2-lines.md ep05
+vwb versions copy ep05
+vwb set-current copy v001 ep05
+
+# 重任务队列（渲染、批量配音、混音、质检将来都走这里）
+vwb queue add --label "整片渲染" --timeout 3600000 -- ffmpeg -i in.mp4 out.mp4
+vwb queue run
+vwb queue list
+vwb queue cancel <id>
+vwb queue resume <id>      # interrupted / failed 之后续跑
+
+# 本机自检 + 导出快照
+vwb doctor
+vwb export ep05
+```
+
+所有命令都支持 `--json`，给 agent 与插件用。
+
+---
+
+## 5. 三条铁律（代码里已落地，测试里已覆盖）
+
+### 5.1 C 盘一字节都不写
+
+`env.js` 在**每次 spawn 子进程**时注入：
+
+```
+TEMP / TMP / TMPDIR        → <cacheRoot>/tmp
+PIP_CACHE_DIR              → <cacheRoot>/pip
+PLAYWRIGHT_BROWSERS_PATH   → E:/DevCaches/playwright
+npm_config_cache           → <cacheRoot>/npm
+YARN_CACHE_FOLDER / HF_HOME / TORCH_HOME / UV_CACHE_DIR → <cacheRoot>/…
+```
+
+不修改系统或用户环境变量，只影响工作台自己的子进程。
+
+### 5.2 永不覆盖旧版
+
+任何阶段产出都走 `createVersion()`：扫描磁盘上已有的 `vNNN`，取最大 +1，新目录写入，`current` 只挪指针。手工塞进 `v007` 后下次自动是 `v008`。
+
+### 5.3 重任务全局串行、可中断续跑
+
+队列用 `runner.lock` 保证同一时刻只有一个 runner；每个任务 1s 心跳；进程被杀后下次 `recover()` 把心跳过期的任务标成 `interrupted`，`resume` 即可续跑。`ctx.jobs`（DSH 侧的 jobs 面板）将来只用来**显示**这里的进度，真状态以磁盘为准。
+
+---
+
+## 6. 文案自检口径
+
+与 `TEMPLATE/tools/check_copy.py` 完全一致（python 仍是权威口径，改动要两边同步）：
+
+- 计字：汉字 1 字；英文单词/数字串 1 字；标点与 `|` `^` 不计。
+- 时长：`口播秒 = 字数 / CPS(5)`，总长 = 口播 + 每句 0.35 s + 片尾 Tag(3 s)。
+- 预算：总长 ≤ 90 s，全稿 ≤ 410 字；单句 > 45 字提示拆句。
+- 硬禁词 25 个（医疗/疗效类）出现即 FAIL；软警告 17 类只提示。
+
+EP.05 示例：309 字 / 口播 61.8 s / 估算 69.0 s → PASS。
+
+---
+
+## 7. 14 阶段契约
+
+阶段定义在 `src/stages/index.js`，是 CLI、插件 UI、未来文档的唯一来源：
+
+| # | id | 阶段 | 🛑 | 产出 |
+|---|---|---|---|---|
+| 1 | `brief` | 选题三件套 | 是 | `brief.md` |
+| 2 | `copy` | 文案（口播稿） | 是 | `script-vN-lines.md`、`lines/*.json` |
+| 3 | `storyboard` | 分镜素材表 | — | `storyboard.md` |
+| 4 | `asset-spec` | 3D 动作素材单 | 是 | `asset-spec-vN.md`、`media/` |
+| 5 | `scaffold` | 工程搭建 | — | `src/index.html`、`src/episode.json` |
+| 6 | `voice` | 配音 | — | `voice/zh/*.wav`、`*.words.json` |
+| 7 | `timeline` | 时间线 | — | `assets/tl-zh.json` |
+| 8 | `compose` | 画面合成 | — | `src/index.html`、`assets/` |
+| 9 | `contact-sheet` | 关键帧自查 | — | `out/check/contact-sheet-*.jpg` |
+| 10 | `render` | 分段渲染 | — | `out/frames/zh/partNN.h264` |
+| 11 | `mux` | 编码 mux | — | `out/<name>.mp4` |
+| 12 | `qc` | 成片质检 | 是 | `out/check/<name>-qc.md` |
+| 13 | `en` | 英文版 | — | `src-en/`、`audio/en.m4a` |
+| 14 | `archive` | 交付归档 | — | 归档分支记录 |
+
+每个阶段声明 `dependsOn / inputs / outputs / checks / gate`，状态机据此判断"前置没定不许进下一阶段"。
+
+### W1 已实现 / 未实现
+
+| 能力 | 状态 |
+|---|---|
+| 项目模型、状态机、版本、队列、exec、CLI、doctor、export | ✅ 已实现，47 项测试 |
+| `copy-check` | ✅ 已实现（PASS/FAIL + 报告落盘 + 状态推进） |
+| 其余 13 个阶段 | ⏳ 按 PLAN 在 W2–W6 落地；现在调用会返回退出码 3 并说明属于哪一周 |
+
+---
+
+## 8. 开发
+
+```bash
+cd packages/core
+node --test                 # 全部测试
+node --test --test-concurrency=1   # 串行（排查竞态）
+```
+
+测试的临时目录默认在 `E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/_scratch/core-tests`，可用 `VWB_TEST_ROOT` 覆盖。**测试不会写 C 盘。**
