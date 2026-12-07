@@ -1,0 +1,223 @@
+/** 持久化队列：串行、超时、取消、崩溃恢复、续跑。 */
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { nowIso } from '../src/atomic.js'
+import { resolveRoots } from '../src/env.js'
+import { JOB_STATUS, Queue } from '../src/queue.js'
+import { cleanTempDir, makeTempDir } from '../testing/helpers.js'
+
+const NODE = process.execPath
+
+function newQueue(dir) {
+  const roots = resolveRoots({ projectsRoot: dir, cacheRoot: join(dir, 'cache') })
+  return new Queue({ dir: join(dir, '.queue'), roots, heartbeatMs: 100, staleMs: 500 })
+}
+
+test('入队 → 执行成功 → 状态 completed，日志落盘', async () => {
+  const root = makeTempDir('queue-ok')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '打招呼',
+      command: { file: NODE, args: ['-e', "console.log('hi-from-job')"] },
+    })
+    assert.equal(job.status, JOB_STATUS.QUEUED)
+
+    const outcome = await queue.runOnce()
+    assert.equal(outcome.skipped, false)
+    const done = queue.get(job.id)
+    assert.equal(done.status, JOB_STATUS.COMPLETED)
+    assert.equal(done.exitCode, 0)
+    assert.ok(done.exitSummary.stdoutTail.includes('hi-from-job'))
+    assert.ok(existsSync(done.logFile), '日志文件必须存在')
+    assert.match(readFileSync(done.logFile, 'utf8'), /hi-from-job/)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('非零退出码 → failed，并记录错误摘要', async () => {
+  const root = makeTempDir('queue-fail')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '故意失败',
+      command: { file: NODE, args: ['-e', "console.error('boom'); process.exit(3)"] },
+    })
+    await queue.runOnce()
+    const done = queue.get(job.id)
+    assert.equal(done.status, JOB_STATUS.FAILED)
+    assert.equal(done.exitCode, 3)
+    assert.match(done.error, /boom|退出码 3/)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('超时 → failed 且 error 标明超时（不会永远挂着）', async () => {
+  const root = makeTempDir('queue-timeout')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '睡很久',
+      timeoutMs: 600,
+      command: { file: NODE, args: ['-e', 'setTimeout(()=>{}, 60000)'] },
+    })
+    const startedAt = Date.now()
+    await queue.runOnce()
+    const done = queue.get(job.id)
+    assert.equal(done.status, JOB_STATUS.FAILED)
+    assert.match(done.error, /超时/)
+    assert.ok(Date.now() - startedAt < 15000, '超时后必须及时返回')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('运行中取消 → cancelled', async () => {
+  const root = makeTempDir('queue-cancel')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '跑着跑着取消',
+      timeoutMs: 60000,
+      command: { file: NODE, args: ['-e', 'setTimeout(()=>{}, 60000)'] },
+    })
+    const running = queue.runOnce()
+    await waitUntil(() => queue.get(job.id)?.status === JOB_STATUS.RUNNING, 5000)
+    queue.cancel(job.id)
+    await running
+    assert.equal(queue.get(job.id).status, JOB_STATUS.CANCELLED)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('全局串行：锁被占时第二个 runner 直接跳过', async () => {
+  const root = makeTempDir('queue-lock')
+  try {
+    const queue = newQueue(root)
+    assert.equal(queue.acquireLock(), true)
+    try {
+      const outcome = await queue.runOnce()
+      assert.equal(outcome.skipped, true)
+      assert.match(outcome.reason, /另一个 runner/)
+    } finally {
+      queue.releaseLock()
+    }
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('心跳过期 → recover 标成 interrupted，resume 后可再跑', async () => {
+  const root = makeTempDir('queue-recover')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '假装被杀',
+      command: { file: NODE, args: ['-e', "console.log('second-life')"] },
+    })
+    // 模拟"进程被杀"：状态是 running，但心跳停在 5 秒前
+    queue.update(job.id, {
+      status: JOB_STATUS.RUNNING,
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+      heartbeatAt: new Date(Date.now() - 5000).toISOString(),
+      attempts: 1,
+    })
+
+    const recovered = queue.recover()
+    assert.deepEqual(recovered, [job.id])
+    const interrupted = queue.get(job.id)
+    assert.equal(interrupted.status, JOB_STATUS.INTERRUPTED)
+    assert.match(interrupted.error, /中断/)
+
+    queue.resume(job.id)
+    assert.equal(queue.get(job.id).status, JOB_STATUS.QUEUED)
+    assert.equal(queue.get(job.id).attempts, 1, 'resume 不该自己加尝试次数')
+
+    await queue.runOnce()
+    assert.equal(queue.get(job.id).status, JOB_STATUS.COMPLETED)
+    assert.equal(queue.get(job.id).attempts, 2)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('心跳新鲜的任务不会被误判为中断', () => {
+  const root = makeTempDir('queue-fresh')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({ label: '还在跑', command: { file: NODE, args: ['-e', '0'] } })
+    queue.update(job.id, { status: JOB_STATUS.RUNNING, heartbeatAt: nowIso() })
+    assert.deepEqual(queue.recover(), [])
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('attempts 达上限后拒绝 resume', () => {
+  const root = makeTempDir('queue-max')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({ label: 'x', maxAttempts: 1, command: { file: NODE, args: ['-e', '0'] } })
+    queue.update(job.id, { status: JOB_STATUS.FAILED, attempts: 1 })
+    assert.throws(() => queue.resume(job.id), /上限/)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('队列索引 queue.json 与 summary 一致', async () => {
+  const root = makeTempDir('queue-index')
+  try {
+    const queue = newQueue(root)
+    queue.enqueue({ label: 'a', command: { file: NODE, args: ['-e', '0'] } })
+    queue.enqueue({ label: 'b', command: { file: NODE, args: ['-e', 'raise'] } })
+    await queue.drain({ max: 10 })
+
+    const index = JSON.parse(readFileSync(join(root, '.queue', 'queue.json'), 'utf8'))
+    assert.equal(index.total, 2)
+    assert.equal(index.pending, 0)
+    const summary = queue.summary()
+    assert.equal(summary.total, 2)
+    assert.equal(summary.counts.completed, 1)
+    assert.equal(summary.counts.failed, 1)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('drain 一次跑完所有排队任务，且顺序先进先出', async () => {
+  const root = makeTempDir('queue-drain')
+  try {
+    const queue = newQueue(root)
+    const order = []
+    for (const name of ['one', 'two', 'three']) {
+      const job = queue.enqueue({
+        label: name,
+        command: { file: NODE, args: ['-e', `console.log('${name}')`] },
+      })
+      order.push(job.id)
+    }
+    const done = await queue.drain()
+    assert.deepEqual(
+      done.map((job) => job.id),
+      order,
+    )
+    assert.ok(done.every((job) => job.status === JOB_STATUS.COMPLETED))
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+async function waitUntil(predicate, timeoutMs) {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < timeoutMs) {
+    if (predicate()) return true
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50))
+  }
+  throw new Error('等待条件超时')
+}
