@@ -172,3 +172,128 @@ test('listProjects 按创建时间倒序，brief 映射带中文状态标签', a
     ctx.cleanup()
   }
 })
+
+// ── W3：文案 / 分镜 / 模型 ────────────────────────────────────────────────
+
+test('文案：读当前版本、实时分析、保存新版本、版本对比', async () => {
+  const ctx = makeService('copy')
+  try {
+    const created = await ctx.service.createProject({
+      title: '手腕训练',
+      episode: 'EP.05',
+      fromTemplate: true,
+      brief: BRIEF,
+    })
+    const slug = created.project.slug
+
+    // 模板播种的文案能被读出来，并算好指标
+    const first = ctx.service.getCopy(slug)
+    assert.ok(first.copy.version, '应有版本号')
+    assert.ok(first.copy.lines.length >= 10)
+    assert.equal(first.copy.metrics.chars, 309)
+    assert.equal(first.copy.metrics.demoActions, 3)
+    assert.match(first.copy.updatedAtLabel, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    assert.equal(first.versions.length, 1)
+
+    // 实时分析：不落盘
+    const draft = ctx.service.analyzeCopyDraft([{ key: 'x', text: '这个动作能治疗手腕疼。', silent: null }])
+    assert.equal(draft.metrics.ok, false)
+    assert.ok(draft.problems.some((problem) => problem.code === 'banned' && problem.level === 'error'))
+
+    // 保存新版本 → v002，旧版仍在
+    const saved = await ctx.service.saveCopyDoc(
+      slug,
+      [
+        { key: 'hook', text: '手腕到底怎么练？', silent: null },
+        { key: 'load', text: '三个动作就够了。', silent: null },
+      ],
+      '精简两版',
+    )
+    assert.equal(saved.copy.version, 'v002')
+    assert.equal(saved.copy.lines.length, 2)
+    assert.equal(saved.versions.length, 2)
+    assert.equal(saved.versions[0].current, true)
+
+    // 对比 v001 → v002
+    const diff = ctx.service.copyDiff(slug, 'v001', 'v002')
+    assert.equal(diff.from, 'v001')
+    assert.equal(diff.to, 'v002')
+    assert.ok(diff.summary.changed + diff.summary.removed > 0)
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('文案：只有一版时对比要给中文错误', async () => {
+  const ctx = makeService('copy-diff-one')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    assert.throws(() => ctx.service.copyDiff(created.project.slug, '', ''), /只有一版文案/)
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('分镜：模板格式能进编辑器，缺素材被点出来，保存成新版本', async () => {
+  const ctx = makeService('storyboard')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+
+    const first = ctx.service.getStoryboard(slug)
+    assert.ok(first.storyboard.rows.length >= 12, `模板分镜应解析出 12+ 行，实际 ${first.storyboard.rows.length}`)
+    assert.ok(first.storyboard.totalSeconds > 60)
+    assert.equal(first.storyboard.rows[0].scene, 'hook')
+
+    const saved = await ctx.service.saveStoryboardDoc(
+      slug,
+      [
+        { scene: 'hook', copy: '开场', picture: '倒立循环', asset: 'af-q34', seconds: 5 },
+        { scene: 'load', copy: '第二句', picture: '前臂特写', asset: '', seconds: 4 },
+      ],
+      '两行版',
+    )
+    assert.equal(saved.storyboard.version, 'v002')
+    assert.deepEqual(saved.storyboard.missingAssets, ['第 2 行（load）'])
+    assert.equal(saved.storyboard.totalSeconds, 9)
+    assert.equal(saved.versions.length, 2)
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('模型：没有凭据时状态不可用，动作清单仍在，调用给中文错误', async () => {
+  const ctx = makeService('model')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const status = ctx.service.modelStatus()
+    assert.equal(status.model.actions.length, 4)
+    assert.ok(status.model.actions.some((action) => action.id === 'write-copy'))
+
+    // 测试环境通常没有 key：可用性取决于环境，但"调用要有明确结论"是硬要求
+    if (!status.model.available) {
+      assert.match(status.model.reason, /模型|VWB_LLM_API_KEY/)
+      await assert.rejects(
+        () => ctx.service.runModel(created.project.slug, 'write-copy'),
+        (error) => {
+          assert.equal(/** @type {any} */ (error).code, 'model-unavailable')
+          return true
+        },
+      )
+    } else {
+      assert.ok(status.model.provider)
+    }
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('模型：未知动作被拒绝（没配模型时先报模型不可用，属预期）', async () => {
+  const ctx = makeService('model-unknown')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    await assert.rejects(() => ctx.service.runModel(created.project.slug, 'nope'), /模型|未知的模型动作/)
+  } finally {
+    ctx.cleanup()
+  }
+})

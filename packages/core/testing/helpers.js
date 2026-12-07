@@ -1,10 +1,9 @@
 /**
  * 测试辅助：所有临时目录都落在 E 盘（C 盘一字节都不写）。
  */
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { stamp } from '../src/atomic.js'
 
 /**
  * 测试根目录：可用 VWB_TEST_ROOT 覆盖。
@@ -20,12 +19,18 @@ function defaultTestRoot() {
 }
 
 export const TEST_ROOT = resolve(defaultTestRoot())
+mkdirSync(TEST_ROOT, { recursive: true })
 
-/** 建一个独立的测试目录，返回路径。 */
+/**
+ * 建一个**独立**的测试目录。
+ *
+ * 用 `mkdtempSync` 而不是「时间戳 + 随机数」：后者在并行跑测试时仍有极小概率撞名，
+ * 一旦撞名，两个测试会互相删目录，表现为「跑一次 61/1、再跑两次 62/62」这种顺序依赖。
+ * 每个测试自己 mkdtemp、finally 清理，互不影响。
+ */
 export function makeTempDir(label = 'case') {
-  const dir = join(TEST_ROOT, `${label}-${stamp()}-${Math.random().toString(16).slice(2, 8)}`)
-  mkdirSync(dir, { recursive: true })
-  return dir
+  const safe = String(label).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 40)
+  return mkdtempSync(join(TEST_ROOT, `${safe}-`))
 }
 
 /** 清理测试目录。 */

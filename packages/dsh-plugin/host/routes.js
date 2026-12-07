@@ -22,6 +22,7 @@ export const ROUTES = Object.freeze({
   projects: `${PREFIX}/projects`,
   settings: `${PREFIX}/settings`,
   doctor: `${PREFIX}/doctor`,
+  model: `${PREFIX}/model`,
 })
 
 /**
@@ -129,6 +130,8 @@ export function registerRoutes(ctx, { service, logger }) {
 
   register('exact', ROUTES.doctor, endpoint({ GET: () => service.doctor() }), 'GET doctor')
 
+  register('exact', ROUTES.model, endpoint({ GET: () => service.modelStatus() }), 'GET model')
+
   // ── /projects/<slug>/…（prefix 只注册一次，内部按 method + 尾段分派）─────
   register(
     'prefix',
@@ -149,12 +152,22 @@ export function registerRoutes(ctx, { service, logger }) {
           return sendMethodNotAllowed(res, 'GET')
         }
 
-        const action = segments[1] ?? ''
+        const action = segments.slice(1).join('/')
 
         if (req.method === 'GET') {
           if (action === '') return sendJson(res, 200, { ok: true, ...service.getProject(slug) })
           if (action === 'history') {
             return sendJson(res, 200, { ok: true, ...service.history(slug, url.searchParams.get('limit')) })
+          }
+          if (action === 'copy') return sendJson(res, 200, { ok: true, ...service.getCopy(slug) })
+          if (action === 'copy/diff') {
+            return sendJson(res, 200, {
+              ok: true,
+              ...service.copyDiff(slug, url.searchParams.get('from') ?? '', url.searchParams.get('to') ?? ''),
+            })
+          }
+          if (action === 'storyboard') {
+            return sendJson(res, 200, { ok: true, ...service.getStoryboard(slug) })
           }
           return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知读取操作：${action}` })
         }
@@ -173,6 +186,27 @@ export function registerRoutes(ctx, { service, logger }) {
         }
         if (action === 'brief') {
           return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
+        }
+        if (action === 'copy') {
+          return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note)) })
+        }
+        if (action === 'copy/analyze') {
+          return sendJson(res, 200, { ok: true, ...service.analyzeCopyDraft(body.lines) })
+        }
+        if (action === 'copy/check') {
+          return sendJson(res, 200, { ok: true, ...(await service.runCopyCheck(slug)) })
+        }
+        if (action === 'storyboard') {
+          return sendJson(res, 200, {
+            ok: true,
+            ...(await service.saveStoryboardDoc(slug, body.rows, body.note)),
+          })
+        }
+        if (action === 'model') {
+          return sendJson(res, 200, {
+            ok: true,
+            ...(await service.runModel(slug, body.action, body)),
+          })
         }
         return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知操作：${action}` })
       } catch (error) {

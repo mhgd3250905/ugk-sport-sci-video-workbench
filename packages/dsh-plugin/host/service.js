@@ -9,6 +9,14 @@ import { join } from 'node:path'
 import { core } from './core.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
 
+/** 模型动作定义（界面与校验共用一份）。 */
+export const MODEL_ACTIONS = Object.freeze([
+  { id: 'write-copy', label: '写文案', description: '按选题三件套写一版口播（草稿，不自动保存）' },
+  { id: 'review-copy', label: '审文案', description: '逐句挑问题，不重写整篇' },
+  { id: 'storyboard', label: '写分镜表', description: '把定稿口播拆成分镜素材表' },
+  { id: 'asset-spec', label: '写素材单', description: '把需新做的素材写成派单' },
+])
+
 /**
  * @param {{config?: Record<string, any>, logger?: Console}} options
  */
@@ -227,6 +235,188 @@ export function createService({ config = {}, logger = console } = {}) {
       return { history: history(project, Number(limit) > 0 ? Number(limit) : 20) }
     },
 
+    // ── 文案（W3）────────────────────────────────────────────────────────
+
+    /** 当前文案 + 版本列表。 */
+    getCopy(slug) {
+      const project = resolveProject(slug)
+      return { copy: copyDoc(project), versions: core.listCopyVersions(project) }
+    },
+
+    /** 实时分析（不落盘）。 */
+    analyzeCopyDraft(lines) {
+      const normalized = core.normalizeLines(lines ?? [])
+      return core.analyzeCopy(normalized)
+    },
+
+    /** 保存成新版本（永不覆盖）。 */
+    async saveCopyDoc(slug, lines, note) {
+      const project = resolveProject(slug)
+      await core.saveCopyVersion(project, lines ?? [], { note: note ?? '工作台保存文案' })
+      const fresh = core.Project.load(project.dir)
+      return { copy: copyDoc(fresh), versions: core.listCopyVersions(fresh) }
+    },
+
+    /** 跑 copy-check（写检查批次，推进状态）。 */
+    async runCopyCheck(slug) {
+      const project = resolveProject(slug)
+      const result = await core.runTarget(project, 'copy-check')
+      const fresh = core.Project.load(project.dir)
+      return {
+        ok: result.ok,
+        report: result.report,
+        files: result.files,
+        totals: result.totals,
+        state: fresh.stage('copy').state,
+        copy: copyDoc(fresh),
+        versions: core.listCopyVersions(fresh),
+      }
+    },
+
+    /** 版本对比：不给 from/to 时默认「上一版 vs 当前版」。 */
+    copyDiff(slug, fromArg, toArg) {
+      const project = resolveProject(slug)
+      const versions = core.listCopyVersions(project)
+      if (versions.length < 2) throw new Error('只有一版文案，没有可对比的上一版。')
+      const to = toArg || versions[0].id
+      const from = fromArg || versions[1].id
+      return core.diffCopyVersions(project, from, to)
+    },
+
+    // ── 分镜（W3）───────────────────────────────────────────────────────
+
+    getStoryboard(slug) {
+      const project = resolveProject(slug)
+      return { storyboard: storyboardDoc(project), versions: core.listStoryboardVersions(project) }
+    },
+
+    async saveStoryboardDoc(slug, rows, note) {
+      const project = resolveProject(slug)
+      await core.saveStoryboardVersion(project, rows ?? [], { note: note ?? '工作台保存分镜' })
+      const fresh = core.Project.load(project.dir)
+      return { storyboard: storyboardDoc(fresh), versions: core.listStoryboardVersions(fresh) }
+    },
+
+    // ── 模型阶段（W3）───────────────────────────────────────────────────
+
+    /** 模型可用性与可执行动作。 */
+    modelStatus() {
+      const status = core.getModelStatus()
+      return { model: { ...status, actions: MODEL_ACTIONS } }
+    },
+
+    /**
+     * 跑一次模型动作。**只产出草稿**：不自动落盘，界面确认后再保存成新版本。
+     * @param {string} slug
+     * @param {'write-copy'|'review-copy'|'storyboard'|'asset-spec'} action
+     * @param {Record<string, any>} [input]
+     */
+    async runModel(slug, action, input = {}) {
+      const project = resolveProject(slug)
+      const status = core.getModelStatus()
+      if (!status.available) {
+        const error = new Error(status.reason || '没有可用的模型')
+        // @ts-expect-error 业务码
+        error.code = 'model-unavailable'
+        throw error
+      }
+      if (!MODEL_ACTIONS.some((item) => item.id === action)) {
+        throw new Error(`未知的模型动作：${action}`)
+      }
+
+      const copy = core.readCopy(project)
+      const storyboard = core.readStoryboard(project)
+      const brief = readBriefFields(project)
+      const lineText = copy.lines
+        .map((line, index) => `${index + 1}. ${line.silent ? '（无口播 Tag）' : line.text.replace(/[|^]/g, '')}`)
+        .join('\n')
+
+      /** @type {{prompt: string, maxTokens: number}} */
+      let request
+      if (action === 'write-copy') {
+        const nextN = nextVersionNumber(project, 'copy')
+        request = {
+          maxTokens: 2048,
+          prompt: core.buildPrompt('write-copy', {
+            N: nextN,
+            NN: (project.data.episode || 'EP.00').replace(/^EP\./, ''),
+            题目: project.data.title,
+            受众: brief.audience || '（待补）',
+            核心论点: brief.thesis || '（待补）',
+            钩子: brief.hook || '（待补）',
+            结构: brief.structure || '钩子 → 怎么做 → 为什么 → 用在哪些 breaking 动作 → 要点/练法 → 收尾',
+            '片尾 App': brief.app || '（待补）',
+            事实与出处: brief.research || '无（本轮不写数字）',
+            '如果是改稿：上一版全文 + 开哥原话意见': lineText
+              ? `上一版全文：\n${lineText}\n开哥意见：${input.comment ?? '按 STYLE 与预算自行优化，不要改结构'}`
+              : '',
+          }),
+        }
+      } else if (action === 'review-copy') {
+        if (copy.lines.length === 0) throw new Error('还没有文案可审。')
+        request = {
+          maxTokens: 2048,
+          prompt: core.buildPrompt('review-copy', {
+            编号行稿件: lineText,
+            列表: brief.research || '无',
+            '粘贴脚本输出': core.renderCopyReport(core.checkCopy(copy.lines)),
+          }),
+        }
+      } else if (action === 'storyboard') {
+        if (copy.lines.length === 0) throw new Error('还没有文案，先写文案再拆分镜。')
+        request = {
+          maxTokens: 3072,
+          prompt: core.buildPrompt('storyboard', {
+            lines: lineText,
+            'tl-zh.json 的 scenes 和 beats': '（暂无时间线，按口播顺序给建议时长）',
+            'id — 内容 — 机位 — 帧数': storyboard.rows.length
+              ? storyboard.rows.map((row) => `${row.asset || '（缺）'} — ${row.scene} — ${row.picture}`).join('\n')
+              : '（素材库为空）',
+          }),
+        }
+      } else {
+        if (storyboard.rows.length === 0) throw new Error('还没有分镜表，先拆分镜再写素材单。')
+        const needNew = storyboard.rows.filter((row) => row.asset.trim() === '' || /需新做|待定/.test(row.asset))
+        request = {
+          maxTokens: 3072,
+          prompt: core.buildPrompt('asset-spec', {
+            NN: (project.data.episode || 'EP.00').replace(/^EP\./, ''),
+            slug: project.slug,
+            SHA: '（待填：3D-Pose-Hub main 提交）',
+            版本: '（待填）',
+            '分镜表里每个需新做的素材：用途、对应口播句': needNew.length
+              ? needNew.map((row) => `${row.scene}：${row.copy}`).join('\n')
+              : '全部素材现成，无需新做',
+            '素材库 id 列表': storyboard.rows.map((row) => row.asset).filter(Boolean).join('、') || '无',
+            N: nextVersionNumber(project, 'asset-spec'),
+          }),
+        }
+      }
+
+      const result = await core.complete({
+        messages: [{ role: 'user', content: request.prompt }],
+        maxTokens: request.maxTokens,
+      })
+
+      /** @type {Record<string, unknown>} */
+      const extra = {}
+      if (action === 'write-copy') {
+        extra.proposal = { lines: core.modelTextToLines(result.text, copy.lines) }
+        extra.proposal.metrics = core.analyzeCopy(extra.proposal.lines).metrics
+      } else if (action === 'storyboard') {
+        extra.proposal = { rows: core.modelTableToRows(result.text) }
+      }
+      return {
+        ok: true,
+        action,
+        text: result.text,
+        usage: result.usage ?? {},
+        model: result.model ?? status.model,
+        saved: false,
+        ...extra,
+      }
+    },
+
     getSettings() {
       return { settings }
     },
@@ -271,6 +461,52 @@ export function createService({ config = {}, logger = console } = {}) {
       return { checks }
     },
   }
+}
+
+/** 当前文案 → 界面契约的 CopyDoc。 */
+function copyDoc(project) {
+  const doc = core.readCopy(project)
+  const updatedAt = project.stage('copy').updatedAt
+  return {
+    version: doc.version,
+    lines: doc.lines,
+    metrics: doc.metrics,
+    problems: doc.problems,
+    updatedAtLabel: updatedAt ? core.formatShanghaiShort(updatedAt) : '',
+  }
+}
+
+/** 当前分镜 → 界面契约的 StoryboardDoc。 */
+function storyboardDoc(project) {
+  const doc = core.readStoryboard(project)
+  const updatedAt = project.stage('storyboard').updatedAt
+  return {
+    version: doc.version,
+    rows: doc.rows,
+    missingAssets: doc.missingAssets,
+    totalSeconds: doc.totalSeconds,
+    updatedAtLabel: updatedAt ? core.formatShanghaiShort(updatedAt) : '',
+  }
+}
+
+/** 读当前 brief 的字段（模型提示词要填）。读不到就返回空对象，不编造。 */
+function readBriefFields(project) {
+  try {
+    const dir = core.currentVersionDir(project, 'brief')
+    if (!dir) return {}
+    const file = join(dir, 'brief.md')
+    if (!existsSync(file)) return {}
+    return core.parseBrief(core.readFileSyncText(file))
+  } catch {
+    return {}
+  }
+}
+
+/** 下一个版本号（给模型提示词里的 v{{N}} 用）。 */
+function nextVersionNumber(project, stageId) {
+  const ids = core.listVersionIds(project, stageId)
+  const max = ids.reduce((acc, id) => Math.max(acc, Number(id.slice(1))), 0)
+  return max + 1
 }
 
 /** EP 号建议：现有最大 +1。 */
