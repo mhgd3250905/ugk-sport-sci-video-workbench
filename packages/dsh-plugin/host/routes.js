@@ -1,0 +1,245 @@
+/**
+ * `/video-workbench/*` HTTP 路由。
+ *
+ * 安全只有一处：每个请求先问 composition 的 `connection` 服务要一个拒绝判定
+ * （Host/Origin 围栏 + 浏览器认证），拿不到围栏就整体拒绝而不是裸奔。这一层在
+ * 本机 Feishu 插件里已经被验证过，照同一模式实现。
+ *
+ * 业务全部委托给 service，路由只做协议层的事：方法、media type、边长、字段形状。
+ *
+ * 注意：webServer 的 exact 路由**按 path 唯一**注册，同一个 path 只能注册一次。
+ * 所以「GET 列表 + POST 新建」必须合并成一个 handler 内部分派，不能注册两次
+ * （W2 首次安装就是因为这个报 `duplicate exact route`）。
+ */
+
+const PREFIX = '/video-workbench'
+const MAX_BODY_BYTES = 256 * 1024
+const BAD_BODY = Symbol('bad-body')
+
+/** 路由表，导出给 Client 端共享（避免两边写错字符串）。 */
+export const ROUTES = Object.freeze({
+  bootstrap: `${PREFIX}/bootstrap`,
+  projects: `${PREFIX}/projects`,
+  settings: `${PREFIX}/settings`,
+  doctor: `${PREFIX}/doctor`,
+})
+
+/**
+ * 注册所有路由。
+ * @param {object} ctx
+ * @param {{service: ReturnType<import('./service.js').createService>, logger: Console}} deps
+ */
+export function registerRoutes(ctx, { service, logger }) {
+  const webServer = ctx.get?.('webServer')
+  if (!webServer) {
+    logger.warn('video-workbench: 宿主没有 webServer 服务，界面路由不可用。')
+    return
+  }
+  const connection = ctx.get?.('connection')
+
+  /**
+   * 信任围栏。返回 true 表示"已拒绝，别继续"。
+   * @param {any} req
+   * @param {any} res
+   */
+  const rejected = (req, res) => {
+    if (!connection) {
+      sendJson(res, 503, {
+        ok: false,
+        code: 'no-trust-fence',
+        message: '宿主未提供连接信任服务，工作台暂不可用。',
+      })
+      return true
+    }
+    const rejection = connection.requestRejection(req)
+    if (rejection === undefined) return false
+    res.statusCode = rejection
+    res.end()
+    return true
+  }
+
+  /**
+   * 一个 path 一个 handler，内部按 method 分派。
+   * @param {{GET?: Function, POST?: Function}} handlers
+   */
+  const endpoint = (handlers) => async (req, res) => {
+    const method = req.method === 'HEAD' ? 'GET' : String(req.method ?? 'GET').toUpperCase()
+    const handler = handlers[method]
+    if (!handler) {
+      res.statusCode = 405
+      res.setHeader('allow', Object.keys(handlers).join(', '))
+      res.end()
+      return
+    }
+    if (rejected(req, res)) return
+
+    try {
+      if (method === 'GET') {
+        const url = new URL(String(req.url), 'http://localhost')
+        sendJson(res, 200, { ok: true, ...(await handler({ url, req })) })
+        return
+      }
+      // POST
+      if (!isJsonRequest(req)) {
+        sendJson(res, 415, {
+          ok: false,
+          code: 'unsupported-media-type',
+          message: '请求必须使用 application/json。',
+        })
+        return
+      }
+      const body = await readJsonObject(req)
+      if (body === BAD_BODY) {
+        sendJson(res, 400, { ok: false, code: 'bad-request', message: '请求正文必须是 JSON 对象。' })
+        return
+      }
+      const url = new URL(String(req.url), 'http://localhost')
+      sendJson(res, 200, { ok: true, ...(await handler(body, { url, req })) })
+    } catch (error) {
+      sendFailure(res, error, logger)
+    }
+  }
+
+  const register = (kind, path, handler, label) => {
+    ctx.effect(() => webServer.register({ kind, path, handler }), `video-workbench: ${label}`)
+  }
+
+  // ── 无 slug 的路由（每个 path 只注册一次）───────────────────────────────
+  register('exact', ROUTES.bootstrap, endpoint({ GET: () => service.bootstrap() }), 'GET bootstrap')
+
+  register(
+    'exact',
+    ROUTES.projects,
+    endpoint({
+      GET: () => ({ projects: service.listProjects() }),
+      POST: (body) => service.createProject(body),
+    }),
+    'GET/POST projects',
+  )
+
+  register(
+    'exact',
+    ROUTES.settings,
+    endpoint({
+      GET: () => service.getSettings(),
+      POST: (body) => service.updateSettings(body),
+    }),
+    'GET/POST settings',
+  )
+
+  register('exact', ROUTES.doctor, endpoint({ GET: () => service.doctor() }), 'GET doctor')
+
+  // ── /projects/<slug>/…（prefix 只注册一次，内部按 method + 尾段分派）─────
+  register(
+    'prefix',
+    ROUTES.projects,
+    async (req, res) => {
+      if (rejected(req, res)) return
+      try {
+        const url = new URL(String(req.url), 'http://localhost')
+        const rest = url.pathname.slice(ROUTES.projects.length).replace(/^\/+|\/+$/g, '')
+        const segments = rest === '' ? [] : rest.split('/')
+        const slug = segments[0]
+
+        // /projects 本身（exact 路由优先，这里只是兜底）
+        if (!slug) {
+          if (req.method === 'GET') {
+            return sendJson(res, 200, { ok: true, projects: service.listProjects() })
+          }
+          return sendMethodNotAllowed(res, 'GET')
+        }
+
+        const action = segments[1] ?? ''
+
+        if (req.method === 'GET') {
+          if (action === '') return sendJson(res, 200, { ok: true, ...service.getProject(slug) })
+          if (action === 'history') {
+            return sendJson(res, 200, { ok: true, ...service.history(slug, url.searchParams.get('limit')) })
+          }
+          return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知读取操作：${action}` })
+        }
+
+        if (req.method !== 'POST') return sendMethodNotAllowed(res, 'GET, POST')
+
+        const body = await readJsonObject(req)
+        if (body === BAD_BODY) {
+          return sendJson(res, 400, { ok: false, code: 'bad-request', message: '请求正文必须是 JSON 对象。' })
+        }
+        if (action === 'approve') {
+          return sendJson(res, 200, { ok: true, ...service.approve(slug, body.stage, body.note) })
+        }
+        if (action === 'reject') {
+          return sendJson(res, 200, { ok: true, ...service.reject(slug, body.stage, body.note) })
+        }
+        if (action === 'brief') {
+          return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
+        }
+        return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知操作：${action}` })
+      } catch (error) {
+        sendFailure(res, error, logger)
+      }
+    },
+    'prefix /projects',
+  )
+
+  logger.info('video-workbench: 已注册 /video-workbench/* 路由（bootstrap / projects / settings / doctor）')
+}
+
+// ── 协议工具 ──────────────────────────────────────────────────────────────
+
+async function readJsonObject(req) {
+  if (!isJsonRequest(req)) return BAD_BODY
+  const text = await readBoundedBody(req)
+  if (text === null) return BAD_BODY
+  try {
+    const value = text.trim() === '' ? {} : JSON.parse(text)
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : BAD_BODY
+  } catch {
+    return BAD_BODY
+  }
+}
+
+function sendJson(res, status, payload) {
+  res.statusCode = status
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.setHeader('cache-control', 'no-store')
+  res.end(JSON.stringify(payload))
+}
+
+function sendMethodNotAllowed(res, allow) {
+  res.statusCode = 405
+  res.setHeader('allow', allow)
+  res.end()
+}
+
+function isJsonRequest(req) {
+  const essence = String(req.headers['content-type'] ?? '')
+    .split(';', 1)[0]
+    .trim()
+    .toLowerCase()
+  return essence === 'application/json'
+}
+
+async function readBoundedBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.byteLength
+    if (size > MAX_BODY_BYTES) {
+      req.resume()
+      return null
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks, size).toString('utf8')
+}
+
+/**
+ * 失败响应：只回中文业务消息，不把内部路径/调用栈回显给页面。
+ */
+function sendFailure(res, error, logger) {
+  const message = error instanceof Error ? error.message : String(error)
+  const safe = /[\u4e00-\u9fff]/.test(message) ? message : '工作台操作未完成，请查看宿主日志。'
+  if (!/[\u4e00-\u9fff]/.test(message)) logger.error('video-workbench route failure:', error)
+  sendJson(res, 400, { ok: false, code: 'operation-failed', message: safe })
+}

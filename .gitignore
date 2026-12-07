@@ -1,6 +1,7 @@
 # 依赖与构建产物
 node_modules/
 pnpm-lock.yaml
+packages/dsh-plugin/dev/preview.build.js
 
 # 工作台运行期数据（默认在仓库外的 E 盘目录，这里只是兜底）
 .cache/

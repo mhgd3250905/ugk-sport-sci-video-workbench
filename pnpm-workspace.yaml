@@ -1,2 +1,9 @@
 packages:
   - packages/*
+
+allowBuilds:
+  esbuild: set this to true or false
+
+# 只允许 esbuild 跑安装脚本（它是构建工具，不跑脚本拿不到平台二进制）
+onlyBuiltDependencies:
+  - esbuild
