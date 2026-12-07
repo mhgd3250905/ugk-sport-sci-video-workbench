@@ -13,6 +13,18 @@
     "vwb": "node packages/core/bin/vwb.js",
     "doctor": "node packages/core/bin/vwb.js doctor",
     "test": "pnpm --dir packages/core test",
-    "test:serial": "pnpm --dir packages/core test:serial"
+    "test:serial": "pnpm --dir packages/core test:serial",
+    "build:plugin": "node packages/dsh-plugin/build.mjs",
+    "preview:plugin": "node packages/dsh-plugin/build.mjs --preview"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
