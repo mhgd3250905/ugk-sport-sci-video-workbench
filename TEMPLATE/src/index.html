@@ -1,0 +1,745 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:"WP";src:url("assets/font.woff2") format("woff2");font-weight:100 900;}
+@font-face{font-family:"AN";src:url("assets/anton.woff2") format("woff2");font-weight:400;}
+html,body{margin:0;background:#000;overflow:hidden}
+canvas{display:block}
+</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// BREAKING 科普 series — vertical short, deterministic: index.html?t=seconds&guides=1
+// Timing: assets/tl-zh.json (timeline.py, from the narration files). Copy: episode.json + lines/zh.json.
+// EP.05 v2 (2026-12-06): TEMPLATE copied from ../../ep03-sit-fig4/src/index.html (dark theme), EPISODE rewritten — render clips only.
+// Layout of this file:  TEMPLATE (frame, header, captions, clips, exercise card, end tag — reused every episode)
+//                       EPISODE  (hook / bridge / cause / outro scenes for this topic — replaced per episode)
+const W = 1080, H = 1920, FPS = 30;
+const SAFE = { top: 220, bottom: 380, right: 140 };
+const CX = 520, MAXW = 820;
+const qs = new URLSearchParams(location.search);
+let TL, S, B, EP, PM, DURATION = 70;
+const C = { white: '#F6F3EE', dim: 'rgba(246,243,238,0.62)', teal: '#4FF0D8', tealR: [79, 240, 216], coral: '#FF6B4A', coralR: [255, 107, 74],
+  red: '#FF3B3B', redR: [255, 59, 59], grey: '#8E949E', greyR: [142, 148, 158], green: '#7CF06A', greenR: [124, 240, 106], yellow: '#FFD23F', yellowR: [255, 210, 63] };
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const eOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const eOutBack = x => { x = clamp(x); const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function hash(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+const font = (size, w = 900) => `${w} ${size}px WP`;
+const fontEN = size => `400 ${size}px AN`;
+const inS = (t, k, pad = .02) => S[k] && t >= S[k][0] - pad && t <= S[k][1] + .05;
+
+// ======================= TEMPLATE =======================
+const IM = {}, POSE = {}, SLOT = {}, APPF = {}, KP = {}; let SLOTS = {}, APPM = {};
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(src); i.src = src; }); }
+async function loadAll() {
+  TL = await (await fetch('assets/tl-zh.json')).json();
+  EP = await (await fetch('episode.json')).json();
+  S = TL.scenes; B = TL.beats; DURATION = TL.duration; window.DURATION = DURATION;
+  PM = (await (await fetch('assets/pose.json')).json()).actions;
+  const ps = [loadImg('assets/' + EP.app.icon).then(i => IM.icon = i)];
+  EP.app.badges.forEach((b, k) => ps.push(loadImg('assets/' + b.file).then(i => IM['badge' + k] = i)));
+  for (const id of Object.keys(PM)) ps.push(fetch(`assets/kp-${id}.json`).then(r => r.ok ? r.json() : null).then(j => { if (j) KP[id] = j; }).catch(() => {}));
+  for (const [id, m] of Object.entries(PM)) { POSE[id] = []; for (let i = 0; i < m.frames; i++) ps.push(loadImg(`assets/pose/${id}/${String(i).padStart(3, '0')}.webp`).then(im => POSE[id][i] = im)); }
+  // replaceable footage slots (assets/slots.json + assets/slots/<name>/NNN.webp, built by slots.py); missing = placeholder drawing
+  SLOTS = await fetch('assets/slots.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  for (const [id, m] of Object.entries(SLOTS)) { SLOT[id] = []; for (let i = 0; i < m.frames; i++) ps.push(loadImg(`assets/slots/${id}/${String(i).padStart(3, '0')}.webp`).then(im => SLOT[id][i] = im)); }
+  APPM = await fetch('assets/app.json').then(r => r.json());   // EP.05: Wrist Trainer app hand animation
+  for (const [k, m] of Object.entries(APPM)) { APPF[k] = []; for (let i = 0; i < m.frames; i++) ps.push(loadImg(`assets/app/${k}/${String(i).padStart(3, '0')}.webp`).then(im => APPF[k][i] = im)); }
+  await Promise.all(ps);
+  await document.fonts.load('900 40px WP'); await document.fonts.load('600 40px WP'); await document.fonts.load('400 40px AN');
+  makeGrain();
+}
+window.FPS = FPS;
+
+let IMPACTS = [];
+function buildImpacts() {
+  const L = [{ t: 0.03, k: .9 }];
+  for (const [key, bs] of Object.entries(B)) bs.forEach((b, i) => L.push({ t: b, k: i === 0 ? .75 : .35 }));
+  IMPACTS = L.sort((a, b) => a.t - b.t);
+}
+function impact(t) { let s = 0; for (const m of IMPACTS) { const d = t - m.t; if (d >= 0 && d < .3) s = Math.max(s, m.k * Math.pow(1 - d / .3, 2)); } return s; }
+function lastBeat(t, key) { const bs = B[key]; let i = -1; for (let j = 0; j < bs.length; j++) if (t >= bs[j] - .02) i = j; return i; }
+
+const GRAIN = [];
+function makeGrain() {
+  for (let g = 0; g < 4; g++) {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 640;
+    const o = c.getContext('2d'), d = o.createImageData(360, 640);
+    for (let i = 0; i < d.data.length; i += 4) { const v = hash(i * .37 + g * 999.1) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    o.putImageData(d, 0, 0); GRAIN.push(c);
+  }
+}
+function accent(t) {   // background glow colour per section (EP.05 v2, dark theme as EP.01-03)
+  if (t >= S.tag[0]) return C.greenR;
+  if (t >= S.outro[0]) return C.coralR;
+  if (t >= S.app[0]) return C.tealR;
+  if (t >= S.broom[0]) return C.yellowR;
+  if (t >= S.dose[0]) return C.tealR;
+  if (t >= S.ex1[0]) return C.redR;
+  if (t >= S.setup[0]) return C.tealR;
+  if (t >= S.kit[0]) return C.yellowR;
+  if (t >= S.gap[0]) return C.greyR;
+  return C.coralR;
+}
+function background(t) {
+  ctx.fillStyle = '#060708'; ctx.fillRect(0, 0, W, H);
+  const pulse = .5 + .5 * Math.sin(t * Math.PI * 98 / 60);
+  const g = ctx.createRadialGradient(540, 880, 40, 540, 880, 900), col = accent(t);
+  g.addColorStop(0, rgba(col, .15 + .05 * pulse)); g.addColorStop(.55, rgba(col, .04)); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.strokeStyle = 'rgba(79,240,216,0.07)'; ctx.lineWidth = 2;
+  const hz = 1180;
+  for (let i = -10; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(540 + i * 40, hz); ctx.lineTo(540 + i * 260, H); ctx.stroke(); }
+  for (let j = 0; j < 9; j++) { const y = hz + Math.pow((j + (t * 1.2) % 1) / 9, 2) * (H - hz); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.restore();
+}
+function finish(t) {
+  ctx.save(); ctx.globalAlpha = .07; ctx.globalCompositeOperation = 'overlay'; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(GRAIN[Math.floor(t * FPS) % 4], 0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  const sy = ((t * 520) % (H + 400)) - 200, sg = ctx.createLinearGradient(0, sy - 90, 0, sy + 90);
+  sg.addColorStop(0, 'rgba(79,240,216,0)'); sg.addColorStop(.5, 'rgba(79,240,216,0.05)'); sg.addColorStop(1, 'rgba(79,240,216,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, sy - 90, W, 180); ctx.restore();
+  const v = ctx.createRadialGradient(540, 900, 500, 540, 900, 1250);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.72)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  const im = impact(t);
+  if (im > .5) { ctx.fillStyle = `rgba(255,250,240,${(im - .5) * .45})`; ctx.fillRect(0, 0, W, H); }
+}
+// fixed series header: viewfinder brackets, series tag + episode no., timecode, episode title strip
+function header(t, a) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a * .8; ctx.strokeStyle = C.teal; ctx.lineWidth = 4; ctx.shadowColor = C.teal; ctx.shadowBlur = 12;
+  const x0 = 115, y0 = 240, x1 = 965, y1 = 1530, l = 56;
+  for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+    ctx.beginPath(); ctx.moveTo(x, y + dy * l); ctx.lineTo(x, y); ctx.lineTo(x + dx * l, y); ctx.stroke();
+  }
+  ctx.shadowBlur = 0; ctx.globalAlpha = a;
+  ctx.font = '800 28px WP'; ctx.fillStyle = C.teal; ctx.textAlign = 'left'; ctx.letterSpacing = '4px';
+  ctx.fillText(EP.series, x0 + 24, y0 + 46);
+  const w0 = ctx.measureText(EP.series).width;
+  ctx.font = fontEN(30); ctx.fillStyle = C.coral; ctx.letterSpacing = '2px'; ctx.fillText(EP.ep, x0 + 24 + w0 + 18, y0 + 46);
+  if (Math.floor(t * 2) % 2 === 0) { ctx.fillStyle = C.coral; ctx.beginPath(); ctx.arc(x1 - 30, y0 + 36, 9, 0, 7); ctx.fill(); }
+  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(246,243,238,0.55)'; ctx.font = '600 24px WP'; ctx.letterSpacing = '2px';
+  const tc = Math.floor(t), ff = Math.floor((t - tc) * FPS);
+  ctx.fillText(`00:${String(tc).padStart(2, '0')}:${String(ff).padStart(2, '0')}`, x1 - 52, y0 + 46);
+  // episode title strip
+  const k = eOut(prog(t, .25, .6));
+  ctx.globalAlpha = a * k; ctx.textAlign = 'left'; ctx.font = '700 34px WP'; ctx.letterSpacing = '2px';
+  const tw = ctx.measureText(EP.title).width;
+  ctx.fillStyle = 'rgba(6,7,8,0.55)'; ctx.fillRect(x0 + 14, y0 + 72, (tw + 28) * k, 54);
+  ctx.fillStyle = C.coral; ctx.fillRect(x0 + 14, y0 + 72, 6, 54);
+  ctx.save(); ctx.beginPath(); ctx.rect(x0 + 14, y0 + 72, (tw + 28) * k, 54); ctx.clip();
+  ctx.fillStyle = C.white; ctx.fillText(EP.title, x0 + 34, y0 + 111); ctx.restore();
+  ctx.restore();
+}
+
+function fitFont(str, size, maxW, w) { let s = size; ctx.font = font(s, w); while (ctx.measureText(str).width > maxW && s > 24) { s -= 3; ctx.font = font(s, w); } return s; }
+function slam(str, x, y, t0, t, { size = 120, color = C.white, maxW = MAXW, w = 900, dur = .22, alpha = 1, ls = 0, glow = 0, align = 'center' } = {}) {
+  const lt = t - t0; if (lt < 0 || alpha <= 0) return;
+  const k = eOutBack(prog(lt, 0, dur)), sc = lerp(1.8, 1, k);
+  ctx.save(); ctx.globalAlpha *= alpha * clamp(lt / .05); ctx.letterSpacing = ls + 'px';
+  const s = fitFont(str, size, maxW, w);
+  ctx.translate(x, y); ctx.scale(sc, sc); ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  const split = Math.max(0, 1 - lt / .25) * 12;
+  if (split > .5) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgba(C.tealR, .7); ctx.fillText(str, -split, 0);
+    ctx.fillStyle = rgba(C.coralR, .7); ctx.fillText(str, split, 0);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if (glow) { ctx.shadowColor = color; ctx.shadowBlur = glow; }
+  ctx.fillStyle = color; ctx.fillText(str, 0, 0);
+  ctx.restore(); return s;
+}
+function label(str, x, y, { size = 34, color = C.white, align = 'center', alpha = 1, ls = 3, w = 600, en = false } = {}) {
+  if (alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.font = en ? fontEN(size) : `${w} ${size}px WP`; ctx.letterSpacing = ls + 'px';
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, x, y); ctx.restore();
+}
+function chip(str, x, y, color, t0, t, { size = 50, alpha = 1, fill = .16 } = {}) {
+  const k = eOutBack(prog(t, t0, t0 + .25)); if (k <= 0 || alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha *= alpha * clamp((t - t0) / .06); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.font = font(size, 900); ctx.letterSpacing = '4px';
+  const w = ctx.measureText(str).width + size * 1.2, h = size * 1.75;
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 14);
+  ctx.fillStyle = rgba(color, fill); ctx.fill(); ctx.strokeStyle = rgba(color, .95); ctx.lineWidth = 3; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 16; ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = fill > .5 ? '#0b0c0e' : rgba(color, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 2, 2);
+  ctx.restore();
+}
+
+// captions = the narration text, chunk by chunk
+const CAP_Y = 1400;
+const HOT = /本钱|只动手腕|单头哑铃内旋|单头哑铃外旋|单头哑铃前压抬起|非常简单/;
+function captions(t) {
+  for (const [raw, a, b] of TL.subs) {
+    if (t < a || t > b + .12) continue;
+    const out = 1 - prog(t, b, b + .12);
+    const str = raw.replace(/[，。,.：:；;、…]+$/u, '');
+    const hot = HOT.test(str), size = 88;
+    ctx.save(); ctx.font = font(size); ctx.letterSpacing = '4px';
+    let s = size; while (ctx.measureText(str).width > MAXW && s > 40) { s -= 3; ctx.font = font(s); }
+    ctx.restore();
+    ctx.save(); ctx.globalAlpha = .6 * out * clamp((t - a) / .08);
+    const bg = ctx.createLinearGradient(0, CAP_Y - s * 1.45, 0, CAP_Y + s * .6);
+    bg.addColorStop(0, 'rgba(6,7,8,0)'); bg.addColorStop(.35, 'rgba(6,7,8,0.9)'); bg.addColorStop(1, 'rgba(6,7,8,0.9)');
+    ctx.fillStyle = bg; ctx.fillRect(0, CAP_Y - s * 1.45, W, s * 2.05); ctx.restore();
+    slam(str, CX, CAP_Y, a, t, { size: s, maxW: MAXW, color: hot ? C.coral : C.white, alpha: out, ls: 4, glow: hot ? 20 : 0 });
+  }
+}
+
+// Pose-Hub clips (RGBA frame sequences): loop at the clip's own frame rate
+function poseImg(id, lt, speed = 1) { const m = PM[id]; return POSE[id][((Math.floor(Math.max(0, lt) * m.fps * speed) % m.frames) + m.frames) % m.frames]; }
+function drawImg(img, cx, cy, size, { alpha = 1, glow = .5, desat = 0, fx = .5, fy = .5 } = {}) {
+  // fx/fy: point of the frame (0..1) that lands on cx/cy
+  const x0 = cx - fx * size, y0 = cy - fy * size;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  if (glow > 0) { ctx.save(); ctx.filter = 'blur(14px)'; ctx.globalAlpha *= glow; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(img, x0, y0, size, size); ctx.restore(); }
+  if (desat > 0) ctx.filter = `saturate(${1 - desat}) brightness(${1 - desat * .25})`;
+  ctx.drawImage(img, x0, y0, size, size); ctx.restore();
+}
+// replaceable footage slot: draws frame for local time lt (loop, or once-and-hold); returns false when the slot file is absent
+function slotFrame(id, lt, { loop = true } = {}) {
+  const m = SLOTS[id]; if (!m || !SLOT[id] || !SLOT[id].length) return null;
+  let i = Math.floor(Math.max(0, lt) * m.fps);
+  i = (loop && m.loop !== false) ? i % m.frames : Math.min(m.frames - 1, i);
+  return SLOT[id][i];
+}
+function slotGuide(id, cx, cy, size) {   // ?guides=1 shows where each slot sits
+  if (qs.get('guides') !== '1') return;
+  ctx.save(); ctx.strokeStyle = '#FFD23F'; ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeRect(cx - size / 2, cy - size / 2, size, size);
+  ctx.fillStyle = '#FFD23F'; ctx.font = '700 26px WP'; ctx.textAlign = 'left'; ctx.fillText('SLOT ' + id + (SLOTS[id] ? '' : ' (placeholder)'), cx - size / 2 + 10, cy - size / 2 + 32); ctx.restore();
+}
+function ring(cx, cy, r, k, color, a, w = 10) {
+  ctx.save(); ctx.globalAlpha *= a; ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(6,7,8,0.6)'; ctx.beginPath(); ctx.arc(cx, cy, r + w, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(246,243,238,0.12)'; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+  ctx.strokeStyle = rgba(color, 1); ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 20;
+  ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+// generic exercise scene: section card on a section's first line, clip, name, dose ring, tip pill
+function sceneExercise(t, key) {
+  if (!inS(t, key)) return;
+  const [s0, s1] = S[key], ex = EP.exercises[key], b0 = B[key][ex.clipBeat || 0];
+  const secKey = Object.keys(EP.sections).filter(k => S[k][0] <= s0).sort((a, b) => S[b][0] - S[a][0])[0], sec = EP.sections[secKey];
+  const col = secKey === 'ex1' ? C.tealR : C.coralR, colS = secKey === 'ex1' ? C.teal : C.coral;
+  const opening = key === secKey && t < b0 - .05;
+  // n / N within this section (v1 had hard-coded "01 / 03"-style strings next to STEP n; now derived)
+  const secs = Object.keys(EP.sections).sort((a, b) => S[a][0] - S[b][0]);
+  const group = Object.keys(EP.exercises).filter(k => { const sk = secs.filter(q => S[q][0] <= S[k][0]).pop(); return sk === secKey; });
+  const no = `STEP ${group.indexOf(key) + 1}/${group.length}`;   // EP.02: one counter for the whole section
+  if (opening) {   // section card during the lead-in
+    const lt = t - s0;
+    label(sec.step, CX, 760, { size: 96, en: true, color: colS, ls: 8, alpha: eOut(prog(lt, 0, .15)) });
+    slam(sec.title, CX, 930, s0 + .08, t, { size: 150, color: C.white, glow: 0 });
+    ctx.save(); ctx.globalAlpha = eOut(prog(lt, .1, .4)); ctx.strokeStyle = colS; ctx.lineWidth = 8; ctx.shadowColor = colS; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.moveTo(CX - 200 * eOut(prog(lt, .1, .4)), 990); ctx.lineTo(CX + 200 * eOut(prog(lt, .1, .4)), 990); ctx.stroke(); ctx.restore();
+    return;
+  }
+  const lt = t - b0 + .1, pz = 1 + impact(t) * .05;
+  // clip
+  drawImg(poseImg(ex.clip, lt, ex.speed || 1), 540, 905 + (ex.dy || 0), 980 * (ex.scale || 1) * pz * lerp(1.06, 1, eOut(prog(lt, 0, .5))), { alpha: eOut(prog(lt, 0, .12)), glow: .35 });
+  // section chip + exercise number + name
+  ctx.save(); ctx.font = font(34, 800); ctx.letterSpacing = '3px'; const secTxt = `${sec.step} · ${sec.title}`; const sw = ctx.measureText(secTxt).width; ctx.restore();
+  ctx.save(); ctx.fillStyle = rgba(col, .9); ctx.beginPath(); ctx.roundRect(100, 400, sw + 40, 56, 10); ctx.fill(); ctx.restore();
+  label(secTxt, 120, 440, { size: 34, w: 800, color: '#0b0c0e', align: 'left', ls: 3 });
+  label(no, 920, 444, { size: 44, en: true, color: colS, align: 'right', ls: 3 });
+  slam(ex.name, 100, 560, b0 - .05, t, { size: 84, color: C.white, align: 'left', maxW: 800 });
+  // dose ring (top-left, sweeps over the scene)
+  const rk = ease(prog(t, b0, s1 - .1));
+  ring(165, 655, 66, rk, col, eOut(prog(lt, .1, .35)), 9);
+  ctx.save(); ctx.globalAlpha = eOut(prog(lt, .1, .35));
+  const cjk = /[\u4e00-\u9fff]/.test(ex.dose);   // EP.02: a word instead of a number -> body font
+  ctx.font = cjk ? font(38, 900) : ex.dose.length > 3 ? fontEN(40) : fontEN(52); ctx.fillStyle = C.white; ctx.textAlign = 'center'; ctx.letterSpacing = '1px';
+  ctx.fillText(ex.dose, 165, cjk ? 668 : ex.dose.length > 3 ? 668 : 675);
+  ctx.font = font(26, 800); ctx.fillStyle = colS; ctx.letterSpacing = '1px'; ctx.textAlign = 'left'; ctx.fillText(ex.unit, 248, 666); ctx.restore();
+  // tip pill
+  const tip = ex.tip || sec.tip, tb = ex.tipBeat != null ? B[key][ex.tipBeat] : b0;   // EP.02: per-exercise tip from its own beat
+  const tk = tip ? eOut(prog(t, tb + .1, tb + .4)) : 0;
+  if (tk > 0) {
+    ctx.save(); ctx.globalAlpha = tk; let fs = 38; ctx.font = font(fs, 800); ctx.letterSpacing = '3px';
+    while (ctx.measureText(tip).width > 760 && fs > 26) { fs -= 2; ctx.font = font(fs, 800); }
+    const w = ctx.measureText(tip).width + 70;
+    ctx.beginPath(); ctx.roundRect(CX - w / 2, 1196, w, 70, 35); ctx.fillStyle = 'rgba(6,7,8,0.75)'; ctx.fill();
+    ctx.strokeStyle = rgba(col, .9); ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = colS; ctx.textAlign = 'center'; ctx.fillText(tip, CX, 1244); ctx.restore();
+  }
+}
+// app tag (series end card, ≤3 s): icon, name, official store badges
+function appIcon(cx, cy, size, k, a = 1) {
+  if (k <= 0 || a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(cx, cy); ctx.scale(k, k);
+  ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, size * .22);
+  ctx.shadowColor = 'rgba(255,107,74,0.45)'; ctx.shadowBlur = size * .2; ctx.fillStyle = '#111'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.save(); ctx.clip(); ctx.drawImage(IM.icon, -size / 2, -size / 2, size, size); ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.stroke(); ctx.restore();
+}
+function sceneTag(t) {
+  if (t < S.tag[0] - .02) return;
+  const s0 = S.tag[0], lt = t - s0;
+  ctx.save(); ctx.globalAlpha = eOut(prog(lt, 0, .2)); ctx.fillStyle = 'rgba(6,7,8,0.82)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+  appIcon(CX, 690, 300, eOutBack(prog(lt, 0, .3)));
+  slam(EP.app.name, CX, 975, s0 + .1, t, { size: 104, color: C.white, maxW: 800 });
+  label(EP.app.sub, CX, 1045, { size: 40, en: true, color: C.coral, ls: 6, alpha: eOut(prog(lt, .25, .5)) });
+  // official zh badges, equal height
+  const h = 96, items = EP.app.badges.map((b, k) => ({ img: IM['badge' + k], w: h * b.ratio }));   // ratio = svg viewBox w/h (svgs without width/height have no natural size)
+  const gap = 36, tot = items.reduce((s, i) => s + i.w, 0) + gap * (items.length - 1); let x = CX - tot / 2;
+  items.forEach((it, k) => {
+    const kk = eOutBack(prog(lt, .35 + k * .12, .65 + k * .12));
+    if (kk > 0) { ctx.save(); ctx.globalAlpha = clamp((lt - .35 - k * .12) / .08); ctx.translate(x + it.w / 2, 1150); ctx.scale(kk, kk); ctx.drawImage(it.img, -it.w / 2, -h / 2, it.w, h); ctx.restore(); }
+    x += it.w + gap;
+  });
+  label(EP.credit, CX, 1530, { size: 22, w: 400, color: 'rgba(246,243,238,0.5)', ls: 0, alpha: eOut(prog(lt, .6, 1)) });
+}
+
+// ======================= EPISODE: EP.05 三个手腕训练动作 (v2, dark theme as EP.01-03) =======================
+// Lines (lines/zh.json = ../script-v10.txt word for word): hook load gap kit setup ex1 ex2 ex3 dose broom app outro + silent tag.
+// v2 rule (开哥 2026-12-06 21:10): NO drawn illustrations. Every picture is a rendered clip playing continuously, frame-driven by the voice;
+// text only as title / keyword overlay; arrows only as direction hints on top of the clip.
+// Render-machine slots: assets/pose/<id>/ built by prep_assets.py from ../../media/ep05-wrist/<id>.rgb-alpha.mp4. A missing slot draws a dark box
+// with 「待渲染：<id>.rgb-alpha.mp4」. Exercise cycle (30 fps source frames): still 0-15 | down 15-75 | hold 75-90 | up 90-150 | still 150-165.
+// Figures stay between y≈600 and y≈1270 (captions from 1272).
+const CL = k => EP.clips[k];
+const pt = (pl, p) => [pl.x + (p[0] - .5) * pl.s, pl.y + (p[1] - .5) * pl.s];
+function seqImg(id, i) { const m = PM[id]; return POSE[id][((Math.floor(i) % m.frames) + m.frames) % m.frames]; }
+function seqAt(id, lt, speed = 1) { return Math.floor(Math.max(0, lt) * PM[id].fps * speed); }
+function seqFig(id, i, pl, o = {}) { drawImg(seqImg(id, i), pl.x, pl.y, pl.s, { glow: .3, ...o }); }
+function handPt(id, i) { const m = PM[id], hs = m.hands && m.hands[((Math.floor(i) % m.frames) + m.frames) % m.frames]; if (!hs || !hs.length) return null; return hs.reduce((a, b) => b[1] > a[1] ? b : a); }
+function kpJ(id, f, j) { const K = KP[id]; if (!K) return null; const fi = clamp(Math.round(f), 0, K.frames.length - 1), k = K.joints.indexOf(j); return k < 0 ? null : K.frames[fi][k]; }
+const mixP = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+function drive(t, keys, lin = false) {   // [[time, frame], ...] -> frame, eased (or linear) between keys, held outside
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [t0, f0] = keys[i - 1], [t1, f1] = keys[i], k = (t - t0) / Math.max(1e-3, t1 - t0); return lerp(f0, f1, lin ? clamp(k) : ease(k)); }
+  return keys[keys.length - 1][1];
+}
+
+// ---- render-machine slots ----
+const has = id => !!(id && PM[id] && POSE[id] && POSE[id].length);
+const slotLen = id => has(id) ? PM[id].frames * PM[id].step : 165;            // length in 30 fps source frames
+function slotImg(id, f) { const m = PM[id]; return POSE[id][clamp(Math.round(f / m.step), 0, m.frames - 1)]; }
+function pending(id, pl, a = 1, { w = .78, h = .86 } = {}) {   // dark box + small 「待渲染」 text (no drawing)
+  if (a <= 0) return;
+  const bw = pl.s * w, bh = pl.s * h, x0 = pl.x - bw / 2, y0 = pl.y - bh / 2;
+  ctx.save(); ctx.globalAlpha *= a;
+  ctx.fillStyle = 'rgba(14,16,19,0.92)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(246,243,238,0.14)'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]); ctx.stroke(); ctx.setLineDash([]);
+  const fs = bw < 400 ? 18 : 24; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(246,243,238,0.5)';
+  ctx.font = `700 ${fs + 4}px WP`; ctx.letterSpacing = '2px'; ctx.fillText('待渲染', pl.x, pl.y - fs * .4);
+  ctx.font = `500 ${fs}px WP`; ctx.letterSpacing = '0px';
+  const fn = id + '.rgb-alpha.mp4';
+  if (ctx.measureText(fn).width > bw - 20) { const cut = fn.lastIndexOf('-', fn.length - 14); ctx.fillText(fn.slice(0, cut), pl.x, pl.y + fs * 1.1); ctx.fillText(fn.slice(cut), pl.x, pl.y + fs * 2.3); }
+  else ctx.fillText(fn, pl.x, pl.y + fs * 1.1);
+  ctx.restore();
+}
+// v2.2 (real clips): a subject cut by the clip's frame edge (B close-ups, setup push-in, broom B) would show a hard line mid-screen,
+// so those edges fade to transparent over FADE of the frame (only edges the clip's box actually touches).
+const FADE = .2, FCV = document.createElement('canvas'), FCX = FCV.getContext('2d');
+function edgeFaded(id, img) {
+  const b = PM[id].box, E = [b[0] < .02, b[1] < .02, b[2] > .98, b[3] > .98]; if (!E.some(Boolean)) return img;
+  const n = img.width; if (FCV.width !== n) { FCV.width = n; FCV.height = n; }
+  FCX.globalCompositeOperation = 'source-over'; FCX.clearRect(0, 0, n, n); FCX.drawImage(img, 0, 0); FCX.globalCompositeOperation = 'destination-out';
+  const L = n * FADE, g = (x0, y0, x1, y1) => { const gr = FCX.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); return gr; };
+  if (E[0]) { FCX.fillStyle = g(0, 0, L, 0); FCX.fillRect(0, 0, L, n); }
+  if (E[1]) { FCX.fillStyle = g(0, 0, 0, L); FCX.fillRect(0, 0, n, L); }
+  if (E[2]) { FCX.fillStyle = g(n, 0, n - L, 0); FCX.fillRect(n - L, 0, L, n); }
+  if (E[3]) { FCX.fillStyle = g(0, n, 0, n - L); FCX.fillRect(0, n - L, n, L); }
+  FCX.globalCompositeOperation = 'source-over'; return FCV;
+}
+function slot(id, f, pl, o = {}) { if (has(id)) { drawImg(edgeFaded(id, slotImg(id, f)), pl.x, pl.y, pl.s, { glow: .3, ...o }); return true; } pending(id, pl, o.alpha ?? 1, o.box); return false; }
+const loopF = (id, lt, speed = 1) => { const L = slotLen(id); return ((Math.max(0, lt) * 30 * speed) % L + L) % L; };
+function anchor(id, f, pl, name, { pend = false } = {}) {   // overlay point: keypoints (wrist) > episode.json anchors > null; null while the slot is missing unless pend
+  if (!has(id) && !pend) return null;
+  if (name === 'wrist' && has(id)) { const k = kpJ(id, f, 'rightWrist') || kpJ(id, f, 'wrist'); if (k) return pt(pl, k); }
+  if (name === 'head' && has(id)) { const k = kpJ(id, f, 'dumbbellHeadCenter') || kpJ(id, f, 'broomHeadCenter'); if (k) return pt(pl, k); }
+  if ((name === 'handLow' || name === 'handHigh') && has(id) && KP[id]) {   // broom-slide: fist before / after the slide (index.json 滑手 15-59)
+    const k = kpJ(id, name === 'handLow' ? 15 : 59, 'rightWrist'); if (k) return pt(pl, k); }
+  const A = (EP.anchors || {})[id]; return A && A[name] ? pt(pl, A[name]) : null;
+}
+
+// ---- drawing helpers (dark style, as EP.03) ----
+function tlabel(str, x, y, color, a, { size = 48, align = 'center', w = 900 } = {}) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a; ctx.font = font(size, w); ctx.letterSpacing = '3px'; ctx.textAlign = align; ctx.lineJoin = 'round';
+  ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(6,7,8,0.88)'; ctx.strokeText(str, x, y); ctx.fillStyle = typeof color === 'string' ? color : rgba(color, 1); ctx.fillText(str, x, y); ctx.restore();
+}
+function callout(str, anchor, pos, color, a, { size = 50, align = 'center' } = {}) {
+  if (a <= 0 || !anchor) return;
+  ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = rgba(color, .9); ctx.lineWidth = 3; ctx.setLineDash([8, 8]);
+  ctx.beginPath(); ctx.moveTo(...anchor); ctx.lineTo(pos[0], pos[1] + size * .45); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = rgba(color, 1); ctx.beginPath(); ctx.arc(...anchor, 8, 0, 7); ctx.fill(); ctx.restore();
+  tlabel(str, pos[0], pos[1] + size * .3, color, a, { size, align });
+}
+function arrowLine(p, q, color, a, w = 8) {
+  if (a <= 0) return;
+  const d = [q[0] - p[0], q[1] - p[1]], l = Math.hypot(...d) || 1, u = [d[0] / l, d[1] / l], n = [-u[1], u[0]];
+  ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = rgba(color, 1); ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q);
+  ctx.moveTo(q[0] - u[0] * 30 + n[0] * 24, q[1] - u[1] * 30 + n[1] * 24); ctx.lineTo(...q); ctx.lineTo(q[0] - u[0] * 30 - n[0] * 24, q[1] - u[1] * 30 - n[1] * 24); ctx.stroke(); ctx.restore();
+}
+function arcArrow(c, r, a0, a1, color, a, w = 8, squash = 1, rot = 0) {   // arc arrow around c from angle a0 to a1 (canvas radians)
+  if (a <= 0 || Math.abs(a1 - a0) < .02) return;
+  ctx.save(); ctx.globalAlpha *= a; ctx.translate(...c); ctx.rotate(rot); ctx.scale(1, squash);
+  const e = [Math.cos(a1) * r, Math.sin(a1) * r], dir = a1 > a0 ? 1 : -1, tg = [-Math.sin(a1) * dir, Math.cos(a1) * dir], n = [-tg[1], tg[0]];
+  ctx.strokeStyle = rgba(color, 1); ctx.lineWidth = w / Math.sqrt(squash); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.arc(0, 0, r, a0, a1, a1 < a0);
+  ctx.moveTo(e[0] - tg[0] * 34 + n[0] * 26, e[1] - tg[1] * 34 + n[1] * 26); ctx.lineTo(...e); ctx.lineTo(e[0] - tg[0] * 34 - n[0] * 26, e[1] - tg[1] * 34 - n[1] * 26); ctx.stroke();
+  ctx.restore();
+}
+function sectionChip(txt, t0, t, col, a = 1) {
+  ctx.save(); ctx.globalAlpha = a * eOut(prog(t, t0, t0 + .25)); ctx.font = font(34, 800); ctx.letterSpacing = '3px';
+  const w = ctx.measureText(txt).width + 40;
+  ctx.fillStyle = rgba(col, .9); ctx.beginPath(); ctx.roundRect(100, 400, w, 56, 10); ctx.fill();
+  ctx.fillStyle = '#0b0c0e'; ctx.textAlign = 'left'; ctx.fillText(txt, 120, 440); ctx.restore();
+}
+function sideLabel(str, x, y, a) { label(str, x, y, { size: 28, w: 700, color: C.dim, align: 'right', ls: 4, alpha: a }); }
+function muscleSpot(p, color, a, t, r = 46, rot = -.5) {
+  if (!p || a <= 0) return;
+  const pulse = 1 + .12 * Math.sin(t * 7);
+  ctx.save(); ctx.globalAlpha *= a; ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], r * pulse);
+  g.addColorStop(0, rgba(color, .85)); g.addColorStop(.6, rgba(color, .35)); g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * pulse, r * .72 * pulse, rot, 0, 7); ctx.fill(); ctx.restore();
+}
+function wristRing(p, a, t, r = 34, color = C.coralR) {   // pulsing glowing target ring
+  if (!p || a <= 0) return;
+  const k = 1 + .12 * Math.sin(t * 8);
+  ctx.save(); ctx.globalAlpha *= a; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 18;
+  ctx.strokeStyle = rgba(color, 1); ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(p[0], p[1], r * k, 0, 7); ctx.stroke();
+  ctx.globalAlpha *= .4; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p[0], p[1], r * k + 16 + 10 * ((t * 1.6) % 1), 0, 7); ctx.stroke();
+  ctx.restore();
+}
+function stamp(str, x, y, color, t0, t, { size = 70, rot = -.2, round = false, a = 1 } = {}) {
+  const lt = t - t0; if (lt < 0 || a <= 0) return;
+  const k = eOut(prog(lt, 0, .16)), sc = lerp(2.2, 1, k);
+  ctx.save(); ctx.globalAlpha *= a * clamp(lt / .05); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
+  ctx.font = font(size, 900); ctx.letterSpacing = '4px';
+  const tw = ctx.measureText(str).width, w = tw + size * .9, h = size * 1.6, col = rgba(color, 1);
+  ctx.strokeStyle = col; ctx.fillStyle = 'rgba(6,7,8,0.72)'; ctx.shadowColor = col; ctx.shadowBlur = 18;
+  if (round) { const r = Math.max(w, h) / 2 + 10; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, r - 16, 0, 7); ctx.stroke(); }
+  else { ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 12); ctx.fill(); ctx.stroke(); ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 6); ctx.stroke(); }
+  ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 0, size * .04);
+  if (lt < .3) { ctx.globalAlpha = (1 - lt / .3) * .5; ctx.fillStyle = col; if (round) { ctx.beginPath(); ctx.arc(0, 0, Math.max(w, h) / 2 + 10, 0, 7); ctx.fill(); } else ctx.fillRect(-w / 2, -h / 2, w, h); }
+  ctx.restore();
+}
+function burst(str, x, y, r, t0, t, { rot = -.12, size = 76, spikes = 14, fill = C.yellow, edge = C.red, color = C.red, a = 1 } = {}) {
+  const lt = t - t0; if (lt < 0 || a <= 0) return;
+  const k = eOutBack(prog(lt, 0, .3)), wob = 1 + .03 * Math.sin(t * 10);
+  ctx.save(); ctx.globalAlpha *= a * clamp(lt / .05); ctx.translate(x, y); ctx.rotate(rot + .04 * Math.sin(t * 5)); ctx.scale(k * wob, k * wob);
+  const star = (R, r0) => { ctx.beginPath(); for (let i = 0; i < spikes * 2; i++) { const ang = i * Math.PI / spikes, rr = i % 2 ? r0 : R * (1 + .07 * hash(i)); ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); } ctx.closePath(); };
+  star(r * 1.08, r * .8); ctx.fillStyle = edge; ctx.shadowColor = edge; ctx.shadowBlur = 30; ctx.fill(); ctx.shadowBlur = 0;
+  star(r * .95, r * .7); ctx.fillStyle = fill; ctx.fill();
+  ctx.font = font(size, 900); ctx.letterSpacing = '2px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const lines = str.split('\n');
+  lines.forEach((s, i) => { const yy = (i - (lines.length - 1) / 2) * size * 1.08; ctx.lineWidth = 10; ctx.strokeStyle = '#fff'; ctx.lineJoin = 'round'; ctx.strokeText(s, 0, yy); ctx.fillStyle = color; ctx.fillText(s, 0, yy); });
+  ctx.restore();
+}
+function bigQ(x, y, size, a, t, color = C.coral) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= clamp(a); ctx.translate(x, y); ctx.scale(a, a); ctx.rotate(.1 * Math.sin(t * 5));
+  ctx.font = font(size, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = color; ctx.fillText('？', 0, 0); ctx.restore();
+}
+function tile(x, y, w, h, a, col = C.tealR) {   // dark rounded frame for a small clip tile
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= clamp(a); ctx.fillStyle = 'rgba(16,18,22,0.78)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 20); ctx.fill();
+  ctx.strokeStyle = rgba(col, .55); ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+}
+function clipTile(id, f, x, y, sz, a, col) {   // clip inside a tile (clipped)
+  if (a <= 0) return;
+  tile(x, y, sz, sz, a, col);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x - sz / 2, y - sz / 2, sz, sz, 20); ctx.clip();
+  slot(id, f, { x, y, s: sz * 1.02 }, { alpha: clamp(a), glow: 0, box: { w: .94, h: .94 } }); ctx.restore();
+}
+const topChip = (s, t0, t, col = C.yellowR, size = 56) => chip(s, CX, 545, col, t0, t, { size, fill: .9 });
+
+// HOOK: 倒立 -> 定格 -> Flare (continuous loops) -> 全身的重量 (down arrows) -> 压在哪？ -> 手腕 (Flare drops to slow motion, ring on the planted hand)
+// beats: 0 倒立 1 定格 2 Flare 3 全身的重量 4 最后都压在哪？ 5 手腕. Optional render-machine slots hook-handstand / hook-freeze / hook-flare replace the promo loops.
+const HPL = { handstand: { x: 540, y: 900, s: 760 }, sidehold: { x: 560, y: 930, s: 700 }, thomas: { x: 560, y: 880, s: 900 } };
+function hookFig(n, lt, pl, o = {}) {   // n = 0 handstand, 1 freeze, 2 flare; returns supporting-hand point or null
+  const sid = (CL('hookSlots') || [])[n];
+  if (has(sid)) { const f = loopF(sid, lt, o.speed || 1); slot(sid, f, pl, o); return anchor(sid, f, pl, 'wrist'); }
+  const id = CL(['hookA', 'hookB', 'hookC'][n]), i = Math.floor(Math.max(0, lt) * PM[id].fps * (o.speed || 1)); seqFig(id, i, pl, o);
+  const h = handPt(id, i); return h ? pt(pl, h) : null;
+}
+function sceneHook(t) {
+  if (!inS(t, 'hook')) return;
+  const bs = B.hook, i = lastBeat(t, 'hook'), pz = 1 + impact(t) * .04;
+  if (t < bs[0] + .05) {
+    const a = 1 - prog(t, bs[0] - .15, bs[0] + .05);
+    label('BREAKING', CX, 560, { size: 120, en: true, color: C.coral, ls: 10, alpha: a * eOut(prog(t, 0, .12)) });
+    label('科普 · ' + EP.ep, CX, 640, { size: 46, w: 800, color: C.white, ls: 8, alpha: a * eOut(prog(t, .05, .15)) });
+  }
+  const names = ['倒立', '定格', 'Flare'];
+  if (i <= 0) { const pl = { ...HPL.handstand, s: HPL.handstand.s * pz }; const h = hookFig(0, t, pl, { alpha: eOut(prog(t, bs[0] - .1, bs[0] + .1)) }); wristRing(h, eOut(prog(t, bs[0] + .2, bs[0] + .4)), t, 30); }
+  else if (i === 1) { const pl = { ...HPL.sidehold, s: HPL.sidehold.s * pz }; const h = hookFig(1, t - bs[1], pl); wristRing(h, eOut(prog(t, bs[1] + .15, bs[1] + .35)), t, 30); }
+  else {
+    const pl = { ...HPL.thomas, s: HPL.thomas.s * pz };
+    // real speed until 手腕, then slow motion (0.3x) - never a freeze frame
+    const lt = Math.min(t, bs[5]) - bs[2] + Math.max(0, t - bs[5]) * .3;
+    const h = hookFig(2, lt, pl);
+    if (i === 3) { for (const [dx, d] of [[-120, 0], [0, .15], [120, .3]]) { const bob = 14 * Math.sin(t * 7 + d * 9), a = eOut(prog(t, bs[3] + d * .5, bs[3] + d * .5 + .2));
+      arrowLine([pl.x + dx, 600 + bob], [pl.x + dx, 700 + bob], C.coralR, a, 9); }
+      topChip('全身的重量', bs[3], t); }
+    if (i === 4) bigQ(250, 800, 280, eOutBack(prog(t, bs[4] + .1, bs[4] + .45)), t);
+    if (i >= 5 && h) { const a = clamp(eOutBack(prog(t, bs[5], bs[5] + .3))); wristRing(h, a, t, 44); tlabel('手腕', 260, 760, C.coral, a, { size: 110 }); }
+  }
+  if (i >= 0 && i <= 2) topChip(names[i], bs[i], t, i === 2 ? C.coralR : C.yellowR, 64);
+}
+
+// LOAD: 不管哪一招 (3 looping tiles) -> 扛住全身重量 (handstand + arrows) -> 撑地时 / 前臂肌群把它锁住 (Air Flare slow motion through the
+// single-hand plant, source frames 30->52, left wrist planted) -> 换手时 / 带着体重 / 来回转向 (Air Flare at real speed, ring follows the planted wrist)
+// beats: 0 不管哪一招 1 它都要扛住全身重量 2 撑地时 3 前臂肌群把它锁住 4 换手时 5 还要带着体重 6 来回转向
+const AFP = { x: 540, y: 935, s: 780 };
+function afWrist(f) { const id = CL('af'), l = kpJ(id, f, 'leftWrist'), r = kpJ(id, f, 'rightWrist'); return [l, r].filter(p => p && p[1] > .72).sort((a, b) => b[1] - a[1]); }
+function sceneLoad(t) {
+  if (!inS(t, 'load')) return;
+  const [s0] = S.load, bs = B.load, i = lastBeat(t, 'load');
+  sectionChip('WHY · 手腕扛全身', s0, t, C.coralR);
+  if (i <= 0) {
+    [['hookA', 250, 760], ['hookB', 540, 1040], ['hookC', 830, 760]].forEach(([k, x, y], n) => {
+      const a = eOutBack(prog(t, s0 + n * .12, s0 + n * .12 + .3)); if (a <= 0) return;
+      tile(x, y, 290, 290, a, C.coralR); const id = CL(k), fi = seqAt(id, t - s0), pl = { x, y: y + 6, s: 270 };
+      ctx.save(); ctx.beginPath(); ctx.roundRect(x - 145, y - 145, 290, 290, 20); ctx.clip(); seqFig(id, fi, pl, { alpha: clamp(a), glow: 0 }); ctx.restore();
+      const h = handPt(id, fi); if (h) wristRing(pt(pl, h), clamp(a), t, 20); });
+    return;
+  }
+  if (i === 1) {
+    const id = CL('load'), pl = { ...HPL.handstand, s: HPL.handstand.s * (1 + impact(t) * .03) }, fi = seqAt(id, t); seqFig(id, fi, pl);
+    const h = pt(pl, handPt(id, fi)), a = eOut(prog(t, bs[1] + .2, bs[1] + .45));
+    for (let n = 0; n < 3; n++) { const k = ((t - bs[1]) * 1.2 + n / 3) % 1, y = lerp(560, h[1] - 90, k);
+      ctx.save(); ctx.globalAlpha = a * Math.sin(Math.PI * k); arrowLine([h[0] - 120, y - 50], [h[0] - 120, y + 30], C.coralR, 1, 9); ctx.restore(); }
+    wristRing(h, a, t, 40); tlabel('全身重量', 250, 760, C.coral, a, { size: 56 }); tlabel('↓ 手腕', 250, 840, C.coral, a, { size: 56 });
+    return;
+  }
+  const id = CL('af');
+  if (i <= 3) {   // single-hand plant in slow motion
+    const f = drive(t, [[bs[2] - .05, 30], [bs[4] - .05, 52]], true); seqFig(id, f, AFP);
+    const w = pt(AFP, kpJ(id, f, 'leftWrist')), sh = pt(AFP, kpJ(id, f, 'leftShoulder')), fa = mixP(w, sh, .27);
+    wristRing(w, eOut(prog(t, bs[2], bs[2] + .25)), t, 32);
+    if (i === 2) topChip('撑地', bs[2], t, C.yellowR, 60);
+    if (i >= 3) { const a = eOut(prog(t, bs[3], bs[3] + .3)); muscleSpot(fa, C.tealR, a, t, 40, -1.4);
+      callout('前臂肌群', fa, [270, 800], C.tealR, a, { size: 54 }); topChip('锁住', bs[3] + .3, t, C.tealR, 60); }
+    label('慢放', 960, 1250, { size: 28, w: 700, color: C.dim, align: 'right', ls: 4 });
+    return;
+  }
+  const f = (16 + seqAt(id, t - bs[4])) % PM[id].frames; seqFig(id, f, { ...AFP, s: AFP.s * (1 + impact(t) * .03) });
+  for (const p of afWrist(f)) wristRing(pt(AFP, p), 1, t, 30);
+  topChip(i === 4 ? '换手' : i === 5 ? '带着体重' : '来回转向', bs[i], t, i === 6 ? C.coralR : C.yellowR, 58);
+  if (i >= 6) { const ws = afWrist(f); if (ws.length) { const w = pt(AFP, ws[0]), a = eOut(prog(t, bs[6], bs[6] + .3)), sp = t * 3;
+    arcArrow([w[0], w[1] - 10], 90, sp, sp + 2.2, C.coralR, a, 8, .4); } }
+}
+
+// GAP: 专项训练 被忽略 (frog-stand loop + keyword list + stamp) -> 非常简单 (pronation A full cycle + burst) -> 场地 / 器械 要求低 (same clip, two chips)
+// beats: 0 可手腕的专项训练 1 总是最容易被忽略 2 其实手腕的训练动作 3 非常简单 4 对场地和器械的要求 5 也很低
+function sceneGap(t) {
+  if (!inS(t, 'gap')) return;
+  const [s0] = S.gap, bs = B.gap, i = lastBeat(t, 'gap');
+  sectionChip('专项训练', s0, t, C.tealR);
+  if (i <= 1) {
+    const id = CL('gapA'); seqFig(id, seqAt(id, t - s0), { x: 600, y: 930, s: 760 }, { alpha: eOut(prog(t, s0, s0 + .2)) });
+    ['力量', '柔韧', '核心'].forEach((w, k) => chip(w + ' ✓', 220, 640 + k * 110, C.greenR, s0 + .1 + k * .12, t, { size: 40 }));
+    chip('手腕 ？', 220, 970, C.greyR, s0 + .5, t, { size: 40 });
+    if (i >= 1) stamp('被忽略', 300, 1110, C.coralR, bs[1] + .1, t, { size: 62, rot: -.12 });
+    return;
+  }
+  const id = CL('gapB'), pl = EP.exPlace.A; slot(id, loopF(id, t - bs[2]), pl, { alpha: eOut(prog(t, bs[2], bs[2] + .2)) });
+  if (i === 2) topChip('手腕训练动作', bs[2], t, C.tealR, 54);
+  if (i === 3) burst('非常\n简单', 250, 760, 130, bs[3], t, { size: 60, rot: -.08 });
+  if (i >= 4) { chip('场地', 280, 545, C.tealR, bs[4], t, { size: 50 }); chip('器械', 560, 545, C.tealR, bs[4] + .15, t, { size: 50 }); }
+  if (i >= 5) stamp('要求低', 830, 545, C.greenR, bs[5] + .05, t, { size: 48, rot: -.08 });
+}
+
+// KIT: 三个动作 (three B clips looping in tiles) -> ① 平面: 凳子 / 桌子 -> ② 握把一头带重量: 哑铃 / 扫帚 (props slots, slow turn loops, appear on their words)
+// beats: 0 今天分享 1 三个手腕训练动作 2 找一个能搭前臂的平面 3 凳子 4 桌子都行 5 再找一个握把 6 一头带点重量 7 哑铃 8 扫帚都可以
+function sceneKit(t) {
+  if (!inS(t, 'kit')) return;
+  const [s0] = S.kit, bs = B.kit, i = lastBeat(t, 'kit');
+  sectionChip('今天 · 3 个动作', s0, t, C.yellowR);
+  if (i <= 1) {
+    topChip('3 个手腕动作', bs[0] + .05, t, C.coralR, 60);
+    [['ex1', C.coralR], ['ex2', C.tealR], ['ex3', C.yellowR]].forEach(([k, col], n) => {   // v2.1: tiles named by the standard exercise name (episode.json clips.exN.name)
+      const s = EP.clips[k].name, x = 200 + n * 340, t0 = bs[0] + .1 + n * .15, a = eOutBack(prog(t, t0, t0 + .3)), id = CL(k).B;
+      clipTile(id, loopF(id, t - t0), x, 880, 310, a, col);
+      if (i >= 1) chip(s, x, 1110, col, bs[1] + .1 + n * .15, t, { size: 32 });
+    });
+    return;
+  }
+  const P = CL('props'), cell = (k, x, y, name, t0) => { const a = eOutBack(prog(t, t0, t0 + .3)); if (a <= 0) return;
+    clipTile(P[k], loopF(P[k], t - t0), x, y, 270, a, C.yellowR); tlabel(name, x - 115, y - 98, C.white, clamp(a), { size: 38, align: 'left' }); };
+  label('① 能搭前臂的平面', 110, 605, { size: 40, w: 900, color: C.yellow, align: 'left', ls: 3, alpha: eOut(prog(t, bs[2], bs[2] + .25)) });
+  cell('stool', 380, 775, '凳子', bs[3]); cell('table', 700, 775, '桌子', bs[4]);
+  if (i >= 5) {
+    label('② 一头带点重量的握把', 110, 968, { size: 40, w: 900, color: C.yellow, align: 'left', ls: 3, alpha: eOut(prog(t, bs[5], bs[5] + .25)) });
+    cell('dumbbell', 380, 1125, '哑铃', bs[7]); cell('broom', 700, 1125, '扫帚', bs[8]);
+    if (i === 6) chip('一头带重量', CX, 1125, C.coralR, bs[6], t, { size: 50 });
+  }
+}
+
+// SETUP: setup-A (start pose, camera pushes in from full body to forearm / hand / dumbbell) stretched over the line (~0.8x) so the close-up lands on
+// 只动手腕; the five cues are keyword chips. beats: 0 前臂搭稳 1 手腕伸出边沿 2 握住握把 3 重的一头朝上 4 只动手腕
+function sceneSetup(t) {
+  if (!inS(t, 'setup')) return;
+  const [s0] = S.setup, bs = B.setup, i = lastBeat(t, 'setup'), id = CL('setup'), pl = EP.exPlace.A;
+  sectionChip('准备 · 起始姿势', s0, t, C.tealR);
+  const L = slotLen(id), f = drive(t, [[s0, 0], [bs[4] + .3, L - 1]], true);
+  slot(id, f, pl, { alpha: eOut(prog(t, s0, s0 + .2)) });
+  const cues = [['前臂搭稳', C.tealR], ['手腕伸出边沿', C.coralR], ['握住握把', C.yellowR], ['重的一头朝上', C.coralR]];
+  if (i >= 0 && i <= 3) topChip(cues[i][0], bs[i], t, cues[i][1], 58);
+  const head = anchor(id, f, pl, 'head');
+  if (i === 3 && head) { const bob = 10 * Math.sin(t * 6); arrowLine([head[0] + 130, head[1] + 70 + bob], [head[0] + 130, head[1] - 60 + bob], C.coralR, eOut(prog(t, bs[3], bs[3] + .25)), 9); }
+  if (i >= 4) { wristRing(anchor(id, f, pl, 'wrist'), eOut(prog(t, bs[4], bs[4] + .25)), t, 46); stamp('只动手腕', 820, 470, C.coralR, bs[4] + .05, t, { size: 64, rot: -.06 }); }
+}
+
+// EXERCISES: A (3/4 full body) plays at real speed on the intro words, cut to B close-up when the move starts; B is frame-driven to the voice:
+// down from 慢慢 / 手腕往前压下去 to 再回来 / 再抬回来, short hold, back up (timeline MINAFTER keeps the scene open until it is back).
+// beats (v2.2, all three): 0 第N个 1 standard name 2 慢慢往左/右倒下去 | 手腕慢慢往前压下去 3 再回来 | 再抬回来
+// v2.2 pacing: A holds only ~1.5–1.8 s (cut tc = max(s0 + 1.5, name beat + 0.8), never later than the down beat); B cuts in on the same rest pose
+// and starts moving 0.2 s after the cut, reaching the bottom on 再回来 / 再抬回来 (a slower, continuous ~2.2 s down instead of a 4 s static A).
+// v2.1 (开哥): titles use the standard exercise name; 往左倒 ← / 往右倒 → / 往前压 ↘ are only direction hints drawn on the clip.
+// B cameras: pronation = behind the right shoulder, weighted end falls to screen LEFT; supination = same camera, falls screen RIGHT;
+// wrist-lever = right-side level profile, NOT flipped: forearm points screen RIGHT, weighted end presses forward to screen LOWER-RIGHT (开哥 21:14).
+function dirArrow(dir, id, pl, w, a, k) {   // v2.2: arc around the wrist through the dumbbell head's real path (kp f15 -> f75), drawn just outside the head
+  if (!w || a <= 0) return;
+  const h0 = anchor(id, 15, pl, 'head'), h1 = anchor(id, 75, pl, 'head'), c0 = anchor(id, 15, pl, 'wrist');
+  const txt = dir === 'left' ? '往左倒 ←' : dir === 'right' ? '往右倒 →' : '往前压 ↘';
+  if (!h0 || !h1 || !c0) return;
+  const a0 = Math.atan2(h0[1] - c0[1], h0[0] - c0[0]), a1 = Math.atan2(h1[1] - c0[1], h1[0] - c0[0]);
+  const r = Math.hypot(h0[0] - c0[0], h0[1] - c0[1]) + 70;
+  arcArrow(c0, r, a0, a0 + (a1 - a0) * k, C.coralR, a, 10);
+  const al = dir === 'front' ? (a0 + a1) / 2 : a1, rl = r + (dir === 'front' ? 110 : 40);   // front: label outside the arc's middle, clear of the pressed head
+  const lx = clamp(c0[0] + Math.cos(al) * rl, 230, 850), ly = clamp(c0[1] + Math.sin(al) * rl - (dir === 'front' ? 0 : 60), 640, 1230);
+  tlabel(txt, lx, ly, C.coral, a, { size: 60 });
+}
+function sceneEx(t, key) {
+  if (!inS(t, key)) return;
+  const [s0, s1] = S[key], bs = B[key], i = lastBeat(t, key), ex = EP.clips[key], n = +key.slice(2), dir = ex.dir;
+  const bDown = bs[2], bBack = bs[3], tc = Math.min(bDown - .15, Math.max(s0 + 1.5, bs[1] + .8));
+  const useB = t >= tc, pl = { ...EP.exPlace[useB ? 'B' : 'A'] }; pl.s *= 1 + impact(t) * .02;
+  sectionChip(`STEP ${n}/3 · ${ex.name}`, s0, t, [C.coralR, C.tealR, C.yellowR][n - 1]);
+  if (!useB) {
+    const f = 8; pl.s *= 1 + .06 * prog(t, s0, tc); slot(ex.A, f, pl);   // v2.2: rest pose, push-in; B starts from the same rest pose
+    if (i <= 1) slam(ex.name, CX, 580, bs[1], t, { size: 100, color: C.coral, glow: 24 });
+    sideLabel('斜前 · 全身', 960, 1250, 1);
+    return;
+  }
+  const f = drive(t, [[tc + .2, 15], [bBack - .1, 75], [bBack + .25, 90], [Math.min(s1 - .1, bBack + 2.0), 150]]);
+  slot(ex.B, f, pl);
+  if (i <= 1 && t < tc + .6) slam(ex.name, CX, 580, bs[1], t, { size: 100, color: C.coral, glow: 24, alpha: 1 - prog(t, tc + .3, tc + .6) });   // v2.2: name carries over the early cut, then clears the close-up
+  const w = anchor(ex.B, f, pl, 'wrist', { pend: true }), tb = bBack - .1, a = eOut(prog(t, tb - .7, tb - .35)) * (1 - prog(t, bBack + .5, bBack + .8));
+  dirArrow(dir, ex.B, pl, w, a, eOut(prog(t, tb - .7, tb)));
+  if (has(ex.B)) wristRing(w, eOut(prog(t, tc + .2, tc + .5)), t, 34);
+  if (t >= bBack - .05) topChip(key === 'ex3' ? '再抬回来' : '再回来', bBack, t, C.tealR, 56);
+  sideLabel(dir === 'front' ? '右侧 · 正侧面' : '右肩后方 · 近景', 960, 1250, 1);
+}
+
+// DOSE: pronation B one full round at REAL speed (down 2 s, hold 0.5 s, up 2 s from the first word) + 2 / 0.5 / 2 s tempo bar with a playhead
+// beats: 0 都是慢下两秒 1 停半秒 2 慢回两秒
+function sceneDose(t) {
+  if (!inS(t, 'dose')) return;
+  const [s0] = S.dose, bs = B.dose, b0 = bs[0], id = CL('dose');
+  sectionChip('节奏 · 每一下', s0, t, C.tealR);
+  const f = drive(t, [[b0, 15], [b0 + 2, 75], [b0 + 2.5, 90], [b0 + 4.5, 150]], true), pl = { ...EP.exPlace.B, y: 820, s: EP.exPlace.B.s * .86 };
+  slot(id, f, pl, { box: { w: .78, h: .7 } });
+  wristRing(anchor(id, f, pl, 'wrist'), eOut(prog(t, s0, s0 + .3)), t, 30);
+  const x0 = 140, Wd = 800, segs = [['慢下 2 秒', 2, C.coralR], ['停', .5, C.yellowR], ['慢回 2 秒', 2, C.tealR]], tot = 4.5, el = clamp(t - b0, 0, tot);
+  let x = x0;
+  segs.forEach(([s, d, col], k) => { const w = Wd * d / tot, on = el >= segs.slice(0, k).reduce((q, z) => q + z[1], 0) - .001, ap = eOut(prog(t, bs[Math.min(k, 2)] - .1, bs[Math.min(k, 2)] + .15)) * .9 + .1;
+    ctx.save(); ctx.globalAlpha = ap; ctx.fillStyle = on ? rgba(col, .9) : 'rgba(246,243,238,0.08)'; ctx.strokeStyle = rgba(col, .9); ctx.lineWidth = 3;
+    if (on) { ctx.shadowColor = rgba(col, 1); ctx.shadowBlur = 16; }
+    ctx.beginPath(); ctx.roundRect(x, 1150, w - 6, 64, 12); ctx.fill(); ctx.stroke(); ctx.restore();
+    label(s, x + (w - 6) / 2, 1196, { size: d < 1 ? 30 : 38, w: 900, color: on ? '#0b0c0e' : C.white, ls: 1, alpha: ap });
+    x += w; });
+  const hx = x0 + Wd * el / tot; ctx.save(); ctx.fillStyle = C.white; ctx.beginPath(); ctx.moveTo(hx, 1142); ctx.lineTo(hx - 14, 1120); ctx.lineTo(hx + 14, 1120); ctx.closePath(); ctx.fill(); ctx.fillRect(hx - 3, 1142, 6, 80); ctx.restore();
+  label(el.toFixed(1) + ' s', 940, 1105, { size: 40, en: true, color: C.teal, align: 'right', ls: 2 });
+}
+
+// BROOM: broom-pronation-A (握住下端) -> broom-pronation-B close-up, frame-driven down on 扫帚头就是配重 -> broom-slide-A (hand slides toward the head) on 挪 / 轻一点
+// beats: 0 用扫帚的话 1 握住扫帚把的下端 2 扫帚头就是配重 3 手往扫帚头那边挪 4 就轻一点
+function sceneBroom(t) {
+  if (!inS(t, 'broom')) return;
+  const [s0, s1] = S.broom, bs = B.broom, i = lastBeat(t, 'broom');
+  sectionChip('没有哑铃？用扫帚', s0, t, C.yellowR);
+  if (i <= 1) {
+    const id = CL('broomA'), pl = { ...EP.exPlace.A, y: EP.exPlace.A.y + 45, s: EP.exPlace.A.s * (1 + .05 * prog(t, s0, bs[2])) }, f = 8; slot(id, f, pl, { alpha: eOut(prog(t, s0, s0 + .2)) });
+    if (i === 0) topChip('扫帚', bs[0], t, C.yellowR, 60);
+    if (i === 1) { topChip('握住下端', bs[1], t, C.yellowR, 58); wristRing(anchor(id, f, pl, 'wrist'), eOut(prog(t, bs[1], bs[1] + .25)), t, 38); }
+    sideLabel('斜前 · 全身', 960, 1250, 1);
+    return;
+  }
+  if (i === 2) {
+    const id = CL('broomB'), pl = EP.exPlace.B, f = drive(t, [[bs[2] - .1, 15], [bs[3] - .2, 75]]); slot(id, f, pl);
+    topChip('扫帚头 = 配重', bs[2], t, C.coralR, 56);
+    const hd = anchor(id, f, pl, 'head'); if (hd) wristRing(hd, eOut(prog(t, bs[2] + .2, bs[2] + .45)), t, 60, C.yellowR);
+    sideLabel('近景', 960, 1250, 1);
+    return;
+  }
+  const id = CL('broomSlide'), pl = EP.exPlace.A, L = slotLen(id), f = drive(t, [[bs[3] - .05, 0], [Math.min(s1, bs[3] - .05 + L / 30), L - 1]], true);
+  slot(id, f, pl);
+  const lo = anchor(id, f, pl, 'handLow'), hi = anchor(id, f, pl, 'handHigh');
+  if (lo && hi) arrowLine(lo, hi, C.coralR, eOut(prog(t, bs[3], bs[3] + .25)) * (i === 3 ? 1 : .5), 9);
+  if (i === 3) topChip('往扫帚头挪', bs[3], t, C.coralR, 56);
+  if (i >= 4) topChip('轻一点', bs[4], t, C.greenR, 60);
+  sideLabel('斜前 · 全身', 960, 1250, 1);
+}
+
+// APP: Wrist Trainer hand animation 往下勾 (flexion) / 往上翘 (extension) -> app icon + name -> 跟着练
+// beats: 0 手腕往下勾 1 往上翘 2 可以打开 3 我们的手腕 App 4 跟着练
+function appFrame(k, lt) { const m = APPM[k]; return APPF[k][Math.min(m.frames - 1, Math.floor(Math.max(0, lt) * m.fps))]; }
+function sceneApp(t) {
+  if (!inS(t, 'app')) return;
+  const [s0] = S.app, bs = B.app, i = lastBeat(t, 'app');
+  sectionChip('跟着 App 练', s0, t, C.tealR);
+  if (i <= 1) {
+    const k = i <= 0 ? 'flex' : 'ext', lt = t - bs[Math.max(0, i)] + .1, img = appFrame(k, lt * 1.6), w = 900, h = w * img.height / img.width;
+    ctx.save(); ctx.globalAlpha = eOut(prog(t, s0, s0 + .2)); ctx.drawImage(img, CX - w / 2 + 20, 930 - h / 2, w, h); ctx.restore();
+    topChip(i <= 0 ? '往下勾' : '往上翘', bs[Math.max(0, i)], t, i <= 0 ? C.coralR : C.tealR, 60);
+    return;
+  }
+  const a = eOutBack(prog(t, bs[2], bs[2] + .35));
+  if (a > 0) appIcon(CX, 820, 300, a);
+  if (i >= 3) { slam(EP.app.name, CX, 1080, bs[3], t, { size: 92, color: C.white }); label(EP.app.sub, CX, 1150, { size: 40, en: true, color: C.coral, ls: 6, alpha: eOut(prog(t, bs[3] + .2, bs[3] + .45)) }); }
+  if (i >= 4) topChip('跟着练 ▶', bs[4], t, C.coralR, 60);
+}
+
+// OUTRO: Flare loop + wrist ring -> 本钱 stamp -> 平时就练起来
+// beats: 0 手腕是你的本钱 1 平时就练起来
+function sceneOutro(t) {
+  if (!inS(t, 'outro')) return;
+  const [s0] = S.outro, bs = B.outro, i = lastBeat(t, 'outro'), id = CL('hookC'), pl = { ...HPL.thomas, s: HPL.thomas.s * (1 + impact(t) * .03) };
+  const f = seqAt(id, t - s0); seqFig(id, f, pl, { alpha: eOut(prog(t, s0, s0 + .2)) });
+  const fm = f % PM[id].frames, h = handPt(id, fm); if (h && fm <= 50) wristRing(pt(pl, h), 1, t, 34);
+  stamp('本钱', 270, 720, C.coralR, bs[0] + .5, t, { size: 80, rot: -.14, round: true });
+  if (i >= 1) topChip('平时就练起来', bs[1], t, C.tealR, 58);
+}
+
+function guides() {
+  ctx.save(); ctx.fillStyle = 'rgba(255,0,0,0.18)';
+  ctx.fillRect(0, 0, W, SAFE.top); ctx.fillRect(0, H - SAFE.bottom, W, SAFE.bottom); ctx.fillRect(W - SAFE.right, 0, SAFE.right, H);
+  ctx.fillStyle = 'rgba(0,255,0,0.5)'; ctx.fillRect(0, 600, W, 2); ctx.fillRect(0, 1270, W, 2); ctx.restore();
+}
+function renderAt(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  background(t);
+  const im = impact(t);
+  ctx.save();
+  if (im > 0) { const a = im * 18; ctx.translate((hash(Math.floor(t * 60)) - .5) * a, (hash(Math.floor(t * 60) + 7) - .5) * a); }
+  sceneHook(t); sceneLoad(t); sceneGap(t); sceneKit(t); sceneSetup(t); sceneEx(t, 'ex1'); sceneEx(t, 'ex2'); sceneEx(t, 'ex3'); sceneDose(t); sceneBroom(t); sceneApp(t);
+  sceneOutro(t); sceneTag(t);
+  captions(t);
+  ctx.restore();
+  header(t, t < S.tag[0] ? 1 : 1 - prog(t, S.tag[0], S.tag[0] + .25));
+  finish(t);
+  const fo = prog(t, DURATION - .3, DURATION);
+  if (fo > 0) { ctx.fillStyle = `rgba(0,0,0,${fo})`; ctx.fillRect(0, 0, W, H); }
+  if (qs.get('guides') === '1') guides();
+}
+window.renderAt = renderAt;
+window.frameJPEG = (t, q = 0.92) => { renderAt(t); return cv.toDataURL('image/jpeg', q); };
+window.READY = loadAll().then(() => { buildImpacts(); renderAt(parseFloat(qs.get('t') || '0')); return true; });
+</script></body></html>
