@@ -1,10 +1,12 @@
 /**
  * 插件前端入口（宿主侧维护，页面实现见 App.jsx / pages/*）。
  *
- * 只做三件事：
+ * 只做四件事：
  *  1. 把 `styles.css` 以 <style> 注入（构建时 css 被读成文本，避免额外资源文件）；
  *  2. 在 `sidebar.panellist` 注册侧栏入口「出片工作台」（id 与 main 面板 key 同名）；
- *  3. 在 `main` 注册整页工作台。
+ *  3. 在 `main` 注册整页工作台；
+ *  4. **hash 深链兜底**：带着 `#/p/<slug>/copy` 这类地址打开/刷新页面时，侧栏入口
+ *     常驻组件负责把工作台面板选出来——否则页面停在会话视图，hash 里的页面永远不渲染。
  *
  * DSH 硬规矩：注册必须包在 `ctx.slots.inject(ownerKey, ...)` 里；资源用
  * `ctx.effect` 注册并返回清理；不 require 任何 `@deepseek-ai/dsh-client-*`。
@@ -14,11 +16,14 @@ import styles from './styles.css'
 import App from './App.jsx'
 import SlotBoundary from './SlotBoundary.jsx'
 
-export const inject = ['slots']
+export const inject = ['slots', 'layout']
 
 /** 侧栏入口 id 必须与 main 面板 key 完全一致，侧栏才会把这个面板打开。 */
 const PANEL_ID = 'pose-video'
 const PANEL_LABEL = '出片工作台'
+
+/** 属于工作台的 hash 路由：命中就把面板选出来。 */
+const WORKBENCH_HASH = /^#\/(projects|settings|p\/)/
 
 /** 侧栏图标：原创几何（胶片框 + 播放三角），不用品牌素材。 */
 function WorkbenchIcon(props) {
@@ -60,14 +65,46 @@ export function apply(ctx) {
     return () => element.remove()
   })
 
+  /** 把 hash 深链翻译成"打开工作台面板"。 */
+  const syncPanelWithHash = () => {
+    const hash = window.location.hash || ''
+    if (!WORKBENCH_HASH.test(hash)) return
+    // 注意：Cordis 客户端里访问没在 inject 里声明的服务会直接抛
+    // 「cannot get property "layout" without inject」，所以整段都要包在 try 里。
+    try {
+      const layout = ctx.layout
+      if (!layout || typeof layout.selectPanel !== 'function') {
+        console.error('[video-workbench] ctx.layout.selectPanel 不可用，hash 深链无法自动开面板', { hash })
+        return
+      }
+      if (layout.panelInfo?.get?.()?.activePanelId !== PANEL_ID) {
+        layout.selectPanel(PANEL_ID)
+      }
+    } catch (error) {
+      console.error('[video-workbench] selectPanel 失败', error)
+    }
+  }
+
+  /** 侧栏入口：常驻挂载，顺带负责深链兜底。 */
+  function WorkbenchEntry(props) {
+    React.useEffect(() => {
+      syncPanelWithHash()
+      const onHashChange = () => syncPanelWithHash()
+      window.addEventListener('hashchange', onHashChange)
+      return () => window.removeEventListener('hashchange', onHashChange)
+      // 只在挂载时接一次；ctx 是闭包里的稳定对象
+    }, [])
+    return (
+      <SlotBoundary name={`侧栏入口 ${PANEL_LABEL}`}>
+        <WorkbenchIcon {...props} />
+      </SlotBoundary>
+    )
+  }
+
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register(
       { name: 'sidebar.panellist', id: PANEL_ID, order: 40, label: PANEL_LABEL },
-      (props) => (
-        <SlotBoundary name={`侧栏入口 ${PANEL_LABEL}`}>
-          <WorkbenchIcon {...props} />
-        </SlotBoundary>
-      ),
+      WorkbenchEntry,
     ),
   )
 
