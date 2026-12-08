@@ -616,11 +616,21 @@ export function createService({ config = {}, logger = console } = {}) {
       return { queued: true, job: jobView(job) }
     },
 
-    /** 渲染：入队跑 CLI（混音 + 字幕 + 编码 + 抽帧，通常 15–60 s）。 */
-    startRender(slug) {
+    /**
+     * 渲染：入队跑 CLI（混音 + 字幕 + 编码 + 抽帧，通常 15–60 s）。
+     * @param {string} slug
+     * @param {{picture?: 'run'}} [options] picture:'run' 时用已导入的 run 真画面
+     */
+    startRender(slug, options = {}) {
       const project = resolveProject(slug)
+      const usePicture = options?.picture === 'run'
+      if (usePicture && !core.readImportedRun(project).exists) {
+        throw new Error('还没有导入 run 真画面：先去素材页导入，或跑 vwb import-run。')
+      }
+      const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot]
+      if (usePicture) args.push('--picture', 'run')
       const job = queueOf(roots).enqueue({
-        label: `渲染成片 ${project.slug}`,
+        label: usePicture ? `渲染成片（真画面）${project.slug}` : `渲染成片 ${project.slug}`,
         kind: 'stage',
         stage: 'render',
         projectSlug: project.slug,
