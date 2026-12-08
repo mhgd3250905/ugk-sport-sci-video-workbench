@@ -334,6 +334,7 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'contact-sheet') return sendJson(res, 200, { ok: true, ...(await service.runContactSheet(slug, body)) })
         if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...(await service.importAssets(slug, body)) })
         if (action === 'posehub-import') return sendJson(res, 200, { ok: true, ...(await service.importPoseHubAction(slug, body)) })
+        if (action === 'template-render') return sendJson(res, 200, { ok: true, ...service.startTemplateRender(slug, body) })
         if (action === 'mix') return sendJson(res, 200, { ok: true, ...service.startMix(slug) })
         if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug, body) })
         if (action === 'qc') return sendJson(res, 200, { ok: true, ...(await service.runQcNow(slug)) })
