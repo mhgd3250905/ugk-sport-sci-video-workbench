@@ -1,0 +1,1051 @@
+{
+ "schema": "vwb.golden@1",
+ "note": "JS 检查器逐条 id→level 必须相同；SKIP = 该输入缺 brief/prev，JS 可不出该条",
+ "cases": [
+  {
+   "name": "S01-output.example",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-output.example.brief.json"
+   },
+   "why": "EP.05 定稿 brief（正例）",
+   "expect": {
+    "fields": "PASS",
+    "slug": "PASS",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S01-ep01-flare-hip.good",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep01-flare-hip.good.brief.json"
+   },
+   "why": "EP.01 开哥改后受众（正例）",
+   "expect": {
+    "fields": "PASS",
+    "slug": "PASS",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S01-ep01-flare-hip.bad",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep01-flare-hip.bad.brief.json"
+   },
+   "why": "EP.01 原受众无阶段词，被开哥改（反例）",
+   "expect": {
+    "fields": "FAIL",
+    "slug": "FAIL",
+    "audience-len": "PASS",
+    "audience-generic": "FAIL",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [
+    "audience-generic",
+    "fields",
+    "slug"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S01-ep02-active-hip.good",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep02-active-hip.good.brief.json"
+   },
+   "why": "EP.02 定稿（正例）",
+   "expect": {
+    "fields": "PASS",
+    "slug": "PASS",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S01-ep02-active-hip.bad",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep02-active-hip.bad.brief.json"
+   },
+   "why": "EP.02 原稿用横叉/一字马（反例）",
+   "expect": {
+    "fields": "FAIL",
+    "slug": "FAIL",
+    "audience-len": "PASS",
+    "audience-generic": "FAIL",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "FAIL",
+    "questions-max": "PASS"
+   },
+   "fails": [
+    "audience-generic",
+    "bboy-words",
+    "fields",
+    "slug"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S01-ep03-sit-fig4.good",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep03-sit-fig4.good.brief.json"
+   },
+   "why": "EP.03 甩卖腔（正例）",
+   "expect": {
+    "fields": "PASS",
+    "slug": "PASS",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S01-ep03-wrist.void",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep03-wrist.void.brief.json"
+   },
+   "why": "EP.03 手腕题论点绝对，整题作废（反例）",
+   "expect": {
+    "fields": "FAIL",
+    "slug": "FAIL",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "FAIL",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [
+    "absolute",
+    "fields",
+    "slug"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S01-ep05-wrist.good",
+   "station": "S01-brief",
+   "files": {
+    "brief": "cases/S01-ep05-wrist.good.brief.json"
+   },
+   "why": "EP.05 手腕（正例）",
+   "expect": {
+    "fields": "PASS",
+    "slug": "PASS",
+    "audience-len": "PASS",
+    "audience-generic": "PASS",
+    "claim-len": "PASS",
+    "hook-len": "PASS",
+    "absolute": "PASS",
+    "style": "PASS",
+    "app": "PASS",
+    "facts-source": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "questions-max": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S02-ep05-zh",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep05-zh.script.json"
+   },
+   "why": "EP.05 v12 定稿（正例，est 77.6）",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S02-ep02-zh",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep02-zh.script.json"
+   },
+   "why": "EP.02 v6.2 定稿（est 88.9 → WARN）",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "WARN",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [],
+   "warns": [
+    "est"
+   ]
+  },
+  {
+   "name": "S02-ep01-zh",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep01-zh.script.json"
+   },
+   "why": "EP.01 v3.1 定稿：ex3 只 2 拍、用了「叫醒」，按现行规则 FAIL/WARN（老规矩写的，新稿不许）",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "FAIL",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "WARN",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [
+    "beats-min"
+   ],
+   "warns": [
+    "vague"
+   ]
+  },
+  {
+   "name": "S02-ep04-zh",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep04-zh.script.json"
+   },
+   "why": "EP.04 甩卖腔定稿：逐句 rate、多感叹号允许",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S02-ep05-zh-v10",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep05-zh-v10.script.json"
+   },
+   "why": "EP.05 v10：方向词当动作名，被开哥打回（反例）",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "FAIL",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [
+    "direction-name"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-ep05-zh-v11",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep05-zh-v11.script.json"
+   },
+   "why": "EP.05 v11",
+   "expect": {
+    "key-format": "PASS",
+    "part": "SKIP",
+    "hook": "SKIP",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "SKIP",
+    "rate": "PASS",
+    "title": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S02-ep05-v12-full",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-ep05-v12-full.script.json",
+    "brief": "cases/S02-ep05-v12-full.brief.json",
+    "prev": "cases/S02-ep05-v12-full.prev.json"
+   },
+   "why": "EP.05 v12 完整交件（brief + changes 正例）",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-adjacent",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-adjacent.script.json",
+    "brief": "cases/S02-neg-adjacent.brief.json",
+    "prev": "cases/S02-neg-adjacent.prev.json"
+   },
+   "why": "|^ 相邻",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "FAIL",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "marker-adjacent"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-digit",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-digit.script.json",
+    "brief": "cases/S02-neg-digit.brief.json",
+    "prev": "cases/S02-neg-digit.prev.json"
+   },
+   "why": "阿拉伯数字",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "FAIL",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "arabic-digit"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-dash",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-dash.script.json",
+    "brief": "cases/S02-neg-dash.brief.json",
+    "prev": "cases/S02-neg-dash.prev.json"
+   },
+   "why": "破折号",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "FAIL",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "dash"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-banned",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-banned.script.json",
+    "brief": "cases/S02-neg-banned.brief.json",
+    "prev": "cases/S02-neg-banned.prev.json"
+   },
+   "why": "禁词「缓解」",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "FAIL",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "banned"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-key-rename",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-key-rename.script.json",
+    "brief": "cases/S02-neg-key-rename.brief.json",
+    "prev": "cases/S02-neg-key-rename.prev.json"
+   },
+   "why": "改了 key 名（L5）",
+   "expect": {
+    "key-format": "FAIL",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "key-format"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-no-tag",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-no-tag.script.json",
+    "brief": "cases/S02-neg-no-tag.brief.json",
+    "prev": "cases/S02-neg-no-tag.prev.json"
+   },
+   "why": "缺 tag",
+   "expect": {
+    "key-format": "FAIL",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "key-format"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-demo-beats",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-demo-beats.script.json",
+    "brief": "cases/S02-neg-demo-beats.brief.json",
+    "prev": "cases/S02-neg-demo-beats.prev.json"
+   },
+   "why": "演示段只有 2 拍",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "FAIL",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "beats-min"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-exclaim",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-exclaim.script.json",
+    "brief": "cases/S02-neg-exclaim.brief.json",
+    "prev": "cases/S02-neg-exclaim.prev.json"
+   },
+   "why": "常规风格 3 个感叹号",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "FAIL",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "exclaim"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-rate",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-rate.script.json",
+    "brief": "cases/S02-neg-rate.brief.json",
+    "prev": "cases/S02-neg-rate.prev.json"
+   },
+   "why": "常规风格却写了 rate",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "FAIL",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "rate"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-est-field",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-est-field.script.json",
+    "brief": "cases/S02-neg-est-field.brief.json",
+    "prev": "cases/S02-neg-est-field.prev.json"
+   },
+   "why": "estSec 写错",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "FAIL",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "est-field"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-caption16",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-caption16.script.json",
+    "brief": "cases/S02-neg-caption16.brief.json",
+    "prev": "cases/S02-neg-caption16.prev.json"
+   },
+   "why": "字幕块 16 字",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "FAIL",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "caption-len"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-research",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-research.script.json",
+    "brief": "cases/S02-neg-research.brief.json",
+    "prev": "cases/S02-neg-research.prev.json"
+   },
+   "why": "研究段没 facts",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "FAIL",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "research-src"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-part-order",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-part-order.script.json",
+    "brief": "cases/S02-neg-part-order.brief.json",
+    "prev": "cases/S02-neg-part-order.prev.json"
+   },
+   "why": "part 顺序倒退",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "FAIL",
+    "part": "FAIL",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "PASS"
+   },
+   "fails": [
+    "key-stable",
+    "part"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S02-neg-changes-unlisted",
+   "station": "S02-script",
+   "files": {
+    "script": "cases/S02-neg-changes-unlisted.script.json",
+    "brief": "cases/S02-neg-changes-unlisted.brief.json",
+    "prev": "cases/S02-neg-changes-unlisted.prev.json"
+   },
+   "why": "改了没列进 changes 的句",
+   "expect": {
+    "key-format": "PASS",
+    "key-stable": "PASS",
+    "part": "PASS",
+    "hook": "PASS",
+    "chars": "PASS",
+    "est": "PASS",
+    "est-field": "PASS",
+    "sentence-len": "PASS",
+    "caption-len": "PASS",
+    "line-len": "PASS",
+    "beats-min": "PASS",
+    "marker-adjacent": "PASS",
+    "banned": "PASS",
+    "bboy-words": "PASS",
+    "dash": "PASS",
+    "exclaim": "PASS",
+    "direction-name": "PASS",
+    "arabic-digit": "PASS",
+    "vague": "PASS",
+    "research-src": "PASS",
+    "self-praise": "PASS",
+    "app-line": "PASS",
+    "rate": "PASS",
+    "title": "PASS",
+    "changes": "FAIL"
+   },
+   "fails": [
+    "changes"
+   ],
+   "warns": []
+  }
+ ]
+}
