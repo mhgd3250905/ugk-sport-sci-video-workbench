@@ -1135,8 +1135,10 @@ async function cmdQueue(positionals, flags, roots, { out, err, json }) {
       return 0
     }
     case 'run': {
-      const recovered = queue.recover()
-      if (recovered.length) err(`恢复：${recovered.length} 个任务心跳丢失 → interrupted`)
+      const { recovered, resumed } = queue.recover()
+      if (recovered.length) {
+        err(`恢复：${recovered.length} 个任务心跳丢失 → interrupted${resumed.length ? `（${resumed.length} 个已自动续跑）` : ''}`)
+      }
       const max = flags.max ? Number(flags.max) : Number.POSITIVE_INFINITY
       const done = await queue.drain({
         max,
@@ -1166,9 +1168,12 @@ async function cmdQueue(positionals, flags, roots, { out, err, json }) {
       return 0
     }
     case 'recover': {
-      const recovered = queue.recover()
-      if (json) out(JSON.stringify({ ok: true, recovered }, null, 2))
-      else out(recovered.length ? `✓ 标记 ${recovered.length} 个中断任务：${recovered.join('、')}` : '没有需要恢复的任务。')
+      const { recovered, resumed } = queue.recover()
+      if (json) out(JSON.stringify({ ok: true, recovered, resumed }, null, 2))
+      else {
+        out(recovered.length ? `✓ 标记 ${recovered.length} 个中断任务：${recovered.join('、')}` : '没有需要恢复的任务。')
+        if (resumed.length) out(`  其中 ${resumed.length} 个已自动续跑：${resumed.join('、')}`)
+      }
       return 0
     }
     default:

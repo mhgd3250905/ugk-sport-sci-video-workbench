@@ -272,29 +272,43 @@ export class Queue {
   }
 
   /**
-   * 恢复：把心跳过期的 running 任务标成 interrupted。
-   * 进程被杀（或断电）之后第一次跑队列就会调用它。
-   * @param {{staleMs?: number}} [options]
+   * 恢复：把心跳过期的 running 任务标成 interrupted；默认**顺手自动续跑**。
+   *
+   * 为什么默认自动续跑：进程被杀/重启后，任务是 `running` 但没人跑了，如果只标 interrupted，
+   * 用户得手动点"续跑"，界面上就是"永远在跑"的僵尸任务（W7 真机中断测试踩到的正是这个）。
+   * 失败重试上限由 `maxAttempts`（默认 3）兜住，反复崩溃不会无限重跑。
+   *
+   * @param {{staleMs?: number, autoResume?: boolean}} [options]
    */
   recover(options = {}) {
     const staleMs = options.staleMs ?? this.staleMs
+    const autoResume = options.autoResume !== false
     const now = Date.now()
     /** @type {string[]} */
     const recovered = []
+    /** @type {string[]} */
+    const resumed = []
     for (const job of this.list()) {
       if (job.status !== JOB_STATUS.RUNNING) continue
       const beat = job.heartbeatAt ? Date.parse(job.heartbeatAt) : Date.parse(job.startedAt ?? job.createdAt)
-      if (Number.isFinite(beat) && now - beat > staleMs) {
-        this.update(job.id, {
-          status: JOB_STATUS.INTERRUPTED,
-          finishedAt: nowIso(),
-          error: `心跳中断 ${Math.round((now - beat) / 1000)}s，任务被中断（可续跑）`,
-        })
-        recovered.push(job.id)
+      if (!Number.isFinite(beat) || now - beat <= staleMs) continue
+      this.update(job.id, {
+        status: JOB_STATUS.INTERRUPTED,
+        finishedAt: nowIso(),
+        error: `心跳中断 ${Math.round((now - beat) / 1000)}s，任务被中断（可续跑）`,
+      })
+      recovered.push(job.id)
+      if (!autoResume) continue
+      if (job.attempts >= (job.maxAttempts ?? 3)) continue
+      try {
+        this.resume(job.id)
+        resumed.push(job.id)
+      } catch {
+        /* 已达重试上限：保持 interrupted，等人工处理 */
       }
     }
     if (recovered.length) this.refreshIndex()
-    return recovered
+    return { recovered, resumed }
   }
 
   // ── 执行 ──────────────────────────────────────────────────────────────
@@ -339,6 +353,9 @@ export class Queue {
   async runOnce(options = {}) {
     if (!this.acquireLock()) return { skipped: true, reason: '另一个 runner 正在跑' }
     try {
+      // 每次跑之前先自愈：崩溃留下的 running 任务会被标 interrupted 并（默认）自动续跑，
+      // 否则它会永远是"运行中"，队列看着忙但其实没人干活。
+      this.recover()
       const picked = this.claimNext()
       if (!picked) return { skipped: true, reason: '队列为空' }
       const result = await this.execute(picked, options.signal)
