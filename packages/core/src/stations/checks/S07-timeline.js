@@ -330,7 +330,7 @@ export async function runChecks(ctx) {
             'frames = round(duration×30)，duration 取 1/30 的整数倍',
           ),
     )
-  } else if (!durationIsFrameGrid) {
+  } else if (cardLayout && !durationIsFrameGrid) {
     results.push(
       fail('frames', `duration ${duration.toFixed(3)} 不是 1/30 的整数倍`, 'frames = round(duration×30)，duration 取 1/30 的整数倍'),
     )

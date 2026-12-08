@@ -5,6 +5,7 @@
  * EP.01-fixed），反例用卡里标注的坏例 + 自己改坏一个必查字段。S09 的 ⊕ 几何项用合成 boxes.json
  * （引擎 debug 导出格式见 docs/gaps.md 的待定项）验证。
  */
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,7 +14,8 @@ import { join } from 'node:path'
 import { Project } from '../src/project.js'
 import { runChecksFor } from '../src/stations/checks/index.js'
 
-const STATIONS = 'E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/workbench/stations'
+// Hark 审：原来写死 Windows 绝对路径，沙盒/CI 上 9 条 S08 用例 ENOENT；改为仓库内 stations/
+const STATIONS = fileURLToPath(new URL('../../../stations', import.meta.url))
 
 // ════════════════════════════════════════════════════════════════════════
 // 通用夹具
