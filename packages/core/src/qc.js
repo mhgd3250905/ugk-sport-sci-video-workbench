@@ -156,33 +156,40 @@ export async function runQc(project, options = {}) {
       ).filter((key) => key !== 'tag')
       const sceneList = Array.isArray(timeline.scenes) ? timeline.scenes : []
       const sceneByKey = new Map(sceneList.map((scene) => [scene.key, scene]))
-      const times = usedKeys
+      // 每 key 抽 3 帧（起点+0.3s、中点、终点-0.3s），取最大值 —— 卡 S12/S10 口径
+      const samples = usedKeys
         .map((key) => {
           const scene = sceneByKey.get(key)
           if (!scene) return null
-          const mid = (Number(scene.start) + Number(scene.end)) / 2
-          return Number.isFinite(mid) ? round2(mid) : null
+          const start = Number(scene.start)
+          const end = Number(scene.end)
+          const at = [start + 0.3, (start + end) / 2, end - 0.3]
+            .filter((value) => Number.isFinite(value) && value > start && value < end)
+            .map((value) => round2(value))
+          return { key, at: [...new Set(at)] }
         })
-        .filter((value) => value !== null)
+        .filter(Boolean)
       const perScene = []
-      for (let index = 0; index < usedKeys.length; index += 1) {
-        const key = usedKeys[index]
-        const at = times[index]
-        if (at === undefined || at === null) continue
-        const ratio = await measureSubjectRatio(file, at, { roots: options.roots, ffmpeg })
-        perScene.push({ key, at, ratio })
+      for (const sample of samples) {
+        let best = null
+        for (const at of sample.at) {
+          const ratio = await measureSubjectRatio(file, at, { roots: options.roots, ffmpeg })
+          if (ratio === null) continue
+          if (best === null || ratio > best.ratio) best = { key: sample.key, at, ratio }
+        }
+        if (best) perScene.push(best)
       }
-      const valid = perScene.filter((item) => item.ratio !== null)
+      const valid = perScene
       const failedScenes = valid.filter((item) => item.ratio < 0.02)
       const avg = valid.length ? valid.reduce((sum, item) => sum + item.ratio, 0) / valid.length : 0
       add(
         'template-3d-subject',
-        '逐段 3D 检出（每段中点主体区亮像素 ≥ 0.02）',
+        '逐 key 3D 检出（每 key 三帧最大主体区亮像素 ≥ 0.02）',
         'file',
         valid.length > 0 && failedScenes.length === 0,
-        '每段 ≥ 0.02（EP.05 实测 0.10–0.20）',
+        '每 key ≥ 0.02（EP.05 实测 0.10–0.20）',
         valid.length
-          ? (failedScenes.length ? '没画到：' + failedScenes.map((item) => item.key + '(' + item.ratio.toFixed(3) + ')').join('、') : '全部通过，均值 ' + avg.toFixed(3) + '（' + valid.length + ' 段）')
+          ? (failedScenes.length ? '没画到：' + failedScenes.map((item) => item.key + '(' + item.ratio.toFixed(3) + ')').join('、') : '全部通过，均值 ' + avg.toFixed(3) + '（' + valid.length + ' key）')
           : '抽帧失败',
       )
     } catch (error) {
@@ -428,7 +435,7 @@ export async function measureSubjectRatio(file, at, options) {
     const W = 1080
     let bright = 0
     let total = 0
-    for (let y = 450; y < 1300; y += 2) {
+    for (let y = 600; y < 1270; y += 2) {
       for (let x = 120; x < 960; x += 2) {
         const i = (y * W + x) * 3
         const lum = 0.2126 * buffer[i] + 0.7152 * buffer[i + 1] + 0.0722 * buffer[i + 2]

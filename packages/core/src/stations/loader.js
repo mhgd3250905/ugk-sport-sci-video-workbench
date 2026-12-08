@@ -115,5 +115,27 @@ export function stationTree(options = {}) {
     return closure.get(id)
   }
   for (const station of stations) collect(station.id)
-  return { stations, byId, downstream, closure }
+  // 环检测（卡与卡互相依赖时不能死等）：返回环路径，界面/CLI 标红
+  /** @type {string[][]} */
+  const cycles = []
+  const visiting = new Set()
+  const walk = (id, stack) => {
+    if (visiting.has(id)) {
+      const index = stack.indexOf(id)
+      cycles.push(stack.slice(index).concat(id))
+      return
+    }
+    visiting.add(id)
+    stack.push(id)
+    for (const dep of byId.get(id)?.deps ?? []) walk(dep, stack)
+    stack.pop()
+    visiting.delete(id)
+  }
+  for (const station of stations) walk(station.id, [])
+  const uniqueCycles = []
+  for (const cycle of cycles) {
+    const key = [...new Set(cycle)].sort().join('>')
+    if (!uniqueCycles.some((item) => [...new Set(item)].sort().join('>') === key)) uniqueCycles.push(cycle)
+  }
+  return { stations, byId, downstream, closure, cycles: uniqueCycles }
 }

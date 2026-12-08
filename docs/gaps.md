@@ -106,3 +106,25 @@
 |---|---|---|
 | I1 | 🟡 host 改 core 后要重启 | 插件 disable/enable 会重载 client 与 host 入口，但 **`@ugk/vwb-core` 已被 Node ESM 缓存**，core 改动不会生效 → 真机验证 core 改动必须重启 DSH（本次 PoseHub catalog sha 修复就卡在这） |
 | I2 | 🟡 真机 PoseHub 接口 400 修复待验证 | 已修「catalog sha 用 text() 算」与「pack 传 stable 当历史 pack」两处，CLI 新进程验证通过；真机界面待重启后复验 |
+
+---
+
+## W9 工位化：卡与实现的不一致（2026-12-08 23:0x，按 IMPLEMENT 附 4 记，交付时一起报）
+
+1. **依赖成环（卡问题，未改卡）**：`S03-storyboard.deps=[S02-script,S05-import]`，而 S05→S04→S03 形成闭环
+   （S03→S05→S04→S03），照卡实现 S03/S04/S05 永远「前置未通过」。README 总图里 S03 只依赖 S02。
+   框架已加**环检测**（`stationTree().cycles`），界面/CLI 会标红；等 Hark 定 deps 是否笔误。
+2. **mix.js 还是「单声道纯人声」**：S11 卡要求系列默认「人声+配乐」（−18/−19/−9 dB、limiter 0.52、
+   两遍 loudnorm TP −2.2、AAC 192k 48k、−14 LUFS ±0.5）。本期第 1–4 步没做完（配乐生成器/素材缺失），
+   记为待办；S11 检查器按卡实现，会因缺配乐相关项给 warn/说明。
+3. **archive.js 还是「本地交付包」**：S14 卡要求推 3D-Pose-Hub `video/breaking-sci` 分支
+   （临时 worktree、排除清单、README 渲染表、mp4 不进分支）。第 1–4 步未实现推送，仍只打本地包 +
+   manifest；S14 检查器的 pushed/append-only/layout 等项会因缺 archive.json 给 fail。
+4. **S13 英文字数硬线**：卡要求「×3.6 词/秒中文口播时长」为硬线、2.7 只提醒；现有 `en.js` 没有独立
+   字数闸门（`en-check` 侧重节拍/禁词/中文残留），第 1–4 步未补，记为待办。
+5. **S05 老素材 supportHand**：卡要求把 handstand/sidehold/frog/thomas 的 pose.json 撑地手点导出为
+   `supportHand` 关节；`import-assets.js` 的 convertKeypoints 还没有这条映射，记为待办。
+6. **任务包体积**：S02 任务包 49 KB（含 STATION.md + 风格块 + examples 点名文件）。Hark 附 1 要求 examples
+   只拼点名的文件，已照做；若嫌大再把 examples 正文改成按需路径。
+7. **检查器与卡阈值**：S10/S11/S12/S14 的机器检查大量依赖真实媒体/远端（ffprobe 包数、ebur128、git ls-remote、
+   3D-Pose-Hub 分支），本地无产物时检查器会明确 fail 并给 fix，不会误判通过。
