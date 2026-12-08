@@ -5,7 +5,8 @@
  "confirm": true,
  "deps": [],
  "downstream": [
-  "S02-script"
+  "S02-script",
+  "S03-storyboard"
  ],
  "inputs": [
   "开哥的题目"

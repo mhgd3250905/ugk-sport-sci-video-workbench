@@ -48,7 +48,7 @@ st(id="S02-script", name="口播稿", kind="model", confirm=True, deps=["S01-bri
  handoff="附字数、估算时长；改稿时逐条写改了哪句、为什么。",
  example={"version":"v1","lines":[{"key":"hook","text":"兄弟们，|俯卧撑稍微改一下，|就是 B-Boy 专用俯卧撑。"},{"key":"how","text":"撑到顶端，|手臂伸直以后，|^再把地往下推一点，|肩胛往前送。"},{"key":"tag","text":"","silent":2.6}],"chars":38,"estSec":14.5,"changes":[]})
 
-st(id="S03-storyboard", name="分镜", kind="model", confirm=False, deps=["S02-script", "S05-import"],
+st(id="S03-storyboard", name="分镜", kind="model", confirm=False, deps=["S01-brief", "S02-script"],
  purpose="给每段口播定画面：用什么动作素材、在哪个节拍发生什么。只写意图和素材需求，不写坐标。",
  inputs=[("script.json", "S02 定稿版"), ("PoseHub 动作目录", "工作台提供的 catalog 摘要：id、名称、机位、帧数、sections、有无 keypoints"), ("brief.json", "")],
  outputs=[("storyboard.json", "每个 key：画面意图、用到的素材（现成 id 或「需新做」描述）、节拍事件")],

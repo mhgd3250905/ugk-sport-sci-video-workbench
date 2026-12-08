@@ -7,7 +7,6 @@
   "S04-assets"
  ],
  "downstream": [
-  "S03-storyboard",
   "S06-voice",
   "S08-shots"
  ],

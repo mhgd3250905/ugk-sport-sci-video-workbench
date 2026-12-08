@@ -42,22 +42,25 @@ function blankRecord() {
     reason: '',
     handoff: { notes: '', questions: [] },
     expiredBy: [],
+    attempts: 0,
+    flagged: false,
     updatedAt: null,
   }
 }
 
 /** 读项目工位状态（不存在就按工位卡初始化）。 */
-export function readStationsState(project) {
+export function readStationsState(project, options = {}) {
   const loaded = readJson(join(project.dir, STATE_FILE), null)
+  const cards = listStations(options)
   if (loaded && typeof loaded === 'object' && loaded.stations) {
     // 新加的工位卡补进状态（老项目兼容）
-    for (const station of listStations()) {
+    for (const station of cards) {
       if (!loaded.stations[station.id]) loaded.stations[station.id] = blankRecord()
     }
     return loaded
   }
   const stations = {}
-  for (const station of listStations()) stations[station.id] = blankRecord()
+  for (const station of cards) stations[station.id] = blankRecord()
   return { schema: 'vwb.stations-state@1', updatedAt: null, stations }
 }
 
@@ -73,8 +76,40 @@ export function listStationVersions(project, stationId) {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && /^v\d{3,}$/.test(entry.name))
-    .map((entry) => `v${Number(entry.name.slice(1))}`)
-    .sort()
+    .map((entry) => `v${String(Number(entry.name.slice(1))).padStart(3, '0')}`)
+    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))
+}
+
+/** 最多重做次数：首交 + 重做 2 次仍不过 → 标红交开哥（README §3）。 */
+export const MAX_ATTEMPTS = 3
+
+/**
+ * 这一版是否要停在「待开哥确认」：
+ *  - confirm === true：总是；
+ *  - confirm 是字符串（only-if-new / if-big-change）：检查器结果里 needsConfirm === true 才停。
+ */
+export function needsConfirm(station, checkResult) {
+  if (station.confirm === true) return true
+  if (typeof station.confirm === 'string' && station.confirm) return checkResult?.needsConfirm === true
+  return false
+}
+
+/** 检查结果落到记录上（submit 与 check 共用）。 */
+function applyCheckResult(station, record, checkResult) {
+  const failed = checkResult && checkResult.ok === false
+  if (failed) {
+    record.attempts = (record.attempts ?? 0) + 1
+    record.status = 'rejected'
+    const reason = String(checkResult.message ?? '自动检查未通过')
+    record.flagged = record.attempts >= MAX_ATTEMPTS
+    record.reason = record.flagged ? `已交 ${record.attempts} 次仍未过，交开哥处理：${reason}` : reason
+  } else {
+    record.attempts = 0
+    record.flagged = false
+    record.reason = ''
+    record.status = needsConfirm(station, checkResult) ? 'awaiting_confirm' : 'passed'
+  }
+  return failed
 }
 
 export function nextStationVersion(project, stationId) {
@@ -193,17 +228,23 @@ function copyDir(from, to) {
  */
 export async function submitStation(project, ref, options = {}) {
   const view = stationView(project, ref, options)
+  if (!view.ready) {
+    const missing = view.blockedBy.map((dep) => `${dep.id}（${STATION_STATUS[dep.status] ?? dep.status}）`).join('、')
+    throw new Error(`前置工位没通过（或已过期），不能交件：${missing}。先把上游重做通过。`)
+  }
   const state = readStationsState(project)
   const record = state.stations[view.station.id]
-  const version = nextStationVersion(project, view.station.id)
-  const versionDir = stationVersionDir(project, view.station.id, version)
-  mkdirSync(versionDir, { recursive: true })
-  const files = snapshotOutputs(project, view.station, versionDir)
-  if (files.length === 0) {
+  const present = view.station.outputs.filter((rel) => String(rel).trim() && existsSync(join(project.dir, String(rel).trim())))
+  if (present.length === 0) {
     throw new Error(
       `没找到任何输出文件（工位 ${view.station.id} 需要：${view.station.outputs.join('、')}；写到项目目录对应路径后再交件）。`,
     )
   }
+  const version = nextStationVersion(project, view.station.id)
+  const versionDir = stationVersionDir(project, view.station.id, version)
+  if (existsSync(versionDir)) throw new Error(`版本目录已存在，拒绝覆盖：${versionDir}`)
+  mkdirSync(versionDir, { recursive: true })
+  const files = snapshotOutputs(project, view.station, versionDir)
   record.version = version
   record.updatedAt = nowIso()
   record.handoff = {
@@ -215,18 +256,8 @@ export async function submitStation(project, ref, options = {}) {
     checkResult = await options.check({ project, station: view.station, version, versionDir, state })
     record.checks = Array.isArray(checkResult?.results) ? checkResult.results : []
   }
-  const failed = checkResult && checkResult.ok === false
-  if (failed) {
-    record.status = 'rejected'
-    record.reason = String(checkResult.message ?? '自动检查未通过')
-  } else if (view.station.confirm === true) {
-    record.status = 'awaiting_confirm'
-    record.reason = ''
-  } else {
-    record.status = 'passed'
-    record.reason = ''
-  }
-  if (checkResult?.ok !== false) expireDownstream(state, view.station.id)
+  const failed = applyCheckResult(view.station, record, checkResult)
+  if (!failed) expireDownstream(state, view.station.id, options)
   writeStationsState(project, state)
   project.recordHistory({
     action: failed ? 'station-reject' : 'station-submit',
@@ -247,6 +278,7 @@ export function expireDownstream(state, stationId, options = {}) {
     const record = state.stations[id]
     if (!record) continue
     if (record.status === 'expired') continue
+    if (record.status === 'open' && !record.version) continue // 还没做过的站不算过期
     record.status = 'expired'
     record.expiredBy = [...new Set([...(record.expiredBy ?? []), stationId])]
     record.updatedAt = nowIso()
@@ -269,15 +301,7 @@ export async function checkStation(project, ref, options = {}) {
   const result = await options.check({ project, station: view.station, version: record.version, versionDir, state })
   record.checks = result?.results ?? []
   record.updatedAt = nowIso()
-  const failed = result?.ok === false
-  if (failed) {
-    record.status = 'rejected'
-    record.reason = result.message ?? '自动检查未通过'
-  } else if (view.station.confirm === true) {
-    record.status = 'awaiting_confirm'
-  } else {
-    record.status = 'passed'
-  }
+  const failed = applyCheckResult(view.station, record, result)
   writeStationsState(project, state)
   project.recordHistory({
     action: failed ? 'station-reject' : 'station-check',
@@ -307,7 +331,8 @@ export function rejectStation(project, ref, note, options = {}) {
 /** 开哥点「通过」（确认点）。 */
 export function approveStation(project, ref, note, options = {}) {
   const view = stationView(project, ref, options)
-  if (view.station.confirm === true && view.record.status !== 'awaiting_confirm') {
+  // 只有停在「待开哥确认」的站能点通过；不许绕过检查器把退回/进行中的站直接置通过
+  if (view.record.status !== 'awaiting_confirm') {
     throw new Error(`工位 ${view.station.id} 不是「待开哥确认」状态（当前：${STATION_STATUS[view.record.status] ?? view.record.status}）。`)
   }
   const state = readStationsState(project)

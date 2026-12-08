@@ -4,8 +4,8 @@
  "kind": "model",
  "confirm": false,
  "deps": [
-  "S02-script",
-  "S05-import"
+  "S01-brief",
+  "S02-script"
  ],
  "downstream": [
   "S04-assets",
