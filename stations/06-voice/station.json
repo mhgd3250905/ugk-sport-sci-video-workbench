@@ -1,0 +1,72 @@
+{
+  "schema": "vwb.station@1",
+  "id": "voice",
+  "order": 6,
+  "number": "06",
+  "title": "配音",
+  "purpose": "把定稿口播逐句合成中文配音，并产出词级时间戳供时间线与字幕用。",
+  "gate": false,
+  "upstream": [
+    "copy"
+  ],
+  "downstream": [
+    "timeline",
+    "mux"
+  ],
+  "parallelWith": [
+    "asset-spec",
+    "scaffold"
+  ],
+  "inputs": [
+    {
+      "name": "定稿文案",
+      "path": "stages/copy/<版本>/lines/zh.json",
+      "format": "json",
+      "required": true
+    },
+    {
+      "name": "配音参数",
+      "path": "workbench/HANDBOOK.md §0.1（zh-CN-YunjianNeural +6% −2Hz）",
+      "format": "规则",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "逐句音频 + 词边界",
+      "path": "stages/voice/<版本>/voice/zh/NN-<key>.wav、NN-<key>.words.json",
+      "format": "wav + json",
+      "schema": "words.json：{precision:\"word|sentence|chars\", words:[{text,t0,t1}]}"
+    },
+    {
+      "name": "配音清单",
+      "path": "stages/voice/<版本>/voice.json",
+      "format": "json",
+      "schema": "{lang,voice,rate,pitch,lines:[{key,file,words,hash,status,rate,pitch,durationSeconds}],todo,totalSeconds}"
+    }
+  ],
+  "checks": [
+    {
+      "id": "voice-check",
+      "kind": "auto",
+      "command": "vwb voice <项目>（--plan 查看计划）",
+      "what": "每句都有音频/静音、未改句复用、hash 记录、失败重试"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb voice <项目> [--force] [--keys a,b]"
+  ],
+  "commonErrors": [
+    "文案没定稿就配音 → 退回（HANDBOOK 0.5）",
+    "改了文案没重配（hash 未变说明没改到）→ 检查 lines 是否真的保存",
+    "edge-tts 403/失败就换声线 → 不允许；查网络再重试",
+    "漏配 tag 静音 → 时间线片尾缺失，退回"
+  ],
+  "handoff": [
+    "voice 版本号",
+    "改动句清单（哪些重配）",
+    "总时长",
+    "词边界精度说明（word/sentence）"
+  ]
+}

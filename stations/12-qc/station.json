@@ -1,0 +1,69 @@
+{
+  "schema": "vwb.station@1",
+  "id": "qc",
+  "order": 12,
+  "number": "12",
+  "title": "成片质检",
+  "purpose": "按固定规格与内容规范逐项检查成片，出可交付结论；成片最终由用户点头。",
+  "gate": true,
+  "upstream": [
+    "mux"
+  ],
+  "downstream": [
+    "en",
+    "archive"
+  ],
+  "parallelWith": [
+    "en",
+    "archive"
+  ],
+  "inputs": [
+    {
+      "name": "母版",
+      "path": "out/<母版>.mp4",
+      "format": "mp4",
+      "required": true
+    },
+    {
+      "name": "时间线/文案",
+      "path": "stages/timeline、stages/copy",
+      "format": "json",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "质检报告",
+      "path": "out/check/<母版>-qc.md、<母版>-qc.json、<母版>-frames.jpg",
+      "format": "md/json/jpg",
+      "schema": "每项 {id,label,expected,actual,ok,level}；汇总 {passed,total,errors,warnings,ok}"
+    }
+  ],
+  "checks": [
+    {
+      "id": "qc-check",
+      "kind": "auto",
+      "command": "vwb qc <项目>",
+      "what": "规格/响度/时长/抽帧/尾静音/禁词/3D 检出逐项绿红；error 0 才算通过"
+    }
+  ],
+  "humanReview": [
+    "成片交用户看（🛑）；发布只有用户能决定"
+  ],
+  "tools": [
+    "vwb qc <项目>",
+    "vwb final <项目>"
+  ],
+  "commonErrors": [
+    "只看「通过」两字不看 warnings → 掩盖真实问题；报告必须列出 warn 原因",
+    "画面文字出现禁词但没查 → 退回",
+    "字幕-only/没有 3D 的模板成片也想交 → QC 判不合格",
+    "发布时间用户没点头就发 → 严重违规"
+  ],
+  "handoff": [
+    "QC 报告路径与 summary",
+    "error/warn 清单与处理",
+    "成片 sha256 与时长",
+    "给用户看的 6 帧拼图"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "schema": "vwb.station@1",
+  "id": "timeline",
+  "order": 7,
+  "number": "07",
+  "title": "时间线",
+  "purpose": "把配音、场景、字幕、节拍排进同一条时间轴，让画面和口播严格对齐。",
+  "gate": false,
+  "upstream": [
+    "voice",
+    "asset-spec"
+  ],
+  "downstream": [
+    "compose"
+  ],
+  "parallelWith": [],
+  "inputs": [
+    {
+      "name": "配音清单与音频",
+      "path": "stages/voice/<版本>/",
+      "format": "json + wav",
+      "required": true
+    },
+    {
+      "name": "分镜素材表",
+      "path": "stages/storyboard/<版本>/storyboard.md",
+      "format": "markdown",
+      "required": true
+    },
+    {
+      "name": "节奏参数",
+      "path": "workbench/HANDBOOK.md §7（LEAD/TAIL/MINAFTER）",
+      "format": "规则",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "时间线资产",
+      "path": "src/assets/tl-zh.json（或项目 timeline 版本目录）",
+      "format": "json",
+      "schema": "{duration, scenes:{key:[start,end]}, voice:[{key,file,start,dur,speech}], subs:[[text,start,end,key]], beats:{key:[每个 | 和 ^ 的时间]}}",
+      "example": "{\"duration\":78.611,\"scenes\":{\"hook\":[0,5.122],...},\"beats\":{\"hook\":[0.349,0.919,...]}}"
+    }
+  ],
+  "checks": [
+    {
+      "id": "timeline-check",
+      "kind": "auto",
+      "command": "vwb timeline <项目>",
+      "what": "duration ≤90s、tag ≤3s、每场景有起止、字幕不重叠、beats 与 |^ 数量一致"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb timeline <项目>",
+    "vwb timeline <项目> --build"
+  ],
+  "commonErrors": [
+    "beats 少首块起点/少 `^` → 画面节拍错位，退回",
+    "字幕前后重叠 → 重影，退回",
+    "演示动作段太短、动作没做完就切走 → 调 MINAFTER",
+    "手动拖边界后没保存新版本 → 用旧版本继续，退回"
+  ],
+  "handoff": [
+    "timeline 版本号",
+    "duration",
+    "每段起止与 beats 数量",
+    "storyboard 时间回填记录"
+  ]
+}

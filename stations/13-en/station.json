@@ -1,0 +1,79 @@
+{
+  "schema": "vwb.station@1",
+  "id": "en",
+  "order": 13,
+  "number": "13",
+  "title": "英文版",
+  "purpose": "在中文成片基础上出英文版（英文稿 + 英文配音 + 英文画面），供海外投放。",
+  "gate": false,
+  "upstream": [
+    "qc"
+  ],
+  "downstream": [],
+  "parallelWith": [
+    "archive"
+  ],
+  "inputs": [
+    {
+      "name": "中文定稿与时间线",
+      "path": "stages/copy/<版本>/lines/zh.json、timeline",
+      "format": "json",
+      "required": true
+    },
+    {
+      "name": "英文写作/翻译提示词",
+      "path": "workbench/PROMPTS.md 模板 F",
+      "format": "提示词",
+      "required": true
+    },
+    {
+      "name": "英文配音参数",
+      "path": "HANDBOOK §0.1（en-US-AndrewNeural +4%/+0Hz，每句 +8%）",
+      "format": "规则",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "英文稿",
+      "path": "stages/copy/<版本>/lines/en.json",
+      "format": "json",
+      "schema": "与中文同 key；`|`/`^` 数量与中文一致；无中文残留"
+    },
+    {
+      "name": "英文画面/成片",
+      "path": "src-en/、audio/en.m4a、英文母版 mp4",
+      "format": "工程 + mp4",
+      "schema": "与中文版同规格（1080×1920/30fps/规格固定）"
+    }
+  ],
+  "checks": [
+    {
+      "id": "en-check",
+      "kind": "auto",
+      "command": "vwb en-check <项目> --file <en-lines.json>",
+      "what": "|/^ 数量与中文一致、无中文残留、画面字宽 ≤940、英文禁词"
+    }
+  ],
+  "humanReview": [
+    "英文稿自审（用户已授权）；发布必须问用户"
+  ],
+  "tools": [
+    "vwb en-check",
+    "vwb en-apply",
+    "vwb import-app",
+    "vwb render --picture template"
+  ],
+  "commonErrors": [
+    "英文稿与中文标记数量不一致 → 节拍/字幕错位，退回",
+    "英文稿里残留中文 → 退回",
+    "画面文字没换成英文（角标写中文）→ 退回",
+    "英文版未经用户同意就发布 → 严重违规"
+  ],
+  "handoff": [
+    "英文稿版本 + 自审结论",
+    "英文母版路径 + sha256",
+    "en-swaps 清单",
+    "发布待确认标记"
+  ]
+}

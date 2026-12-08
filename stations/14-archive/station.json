@@ -1,0 +1,62 @@
+{
+  "schema": "vwb.station@1",
+  "id": "archive",
+  "order": 14,
+  "number": "14",
+  "title": "交付归档",
+  "purpose": "把成片、音频、文案、分镜、素材单、时间线、QC 打成一个可校验的交付包留档。",
+  "gate": false,
+  "upstream": [
+    "qc"
+  ],
+  "downstream": [],
+  "parallelWith": [
+    "en"
+  ],
+  "inputs": [
+    {
+      "name": "母版 + QC 报告",
+      "path": "out/<母版>.mp4、out/check/",
+      "format": "mp4 + md/json",
+      "required": true
+    },
+    {
+      "name": "各阶段产物",
+      "path": "stages/copy、storyboard、asset-spec、timeline、voice、mux",
+      "format": "json/md",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "交付包",
+      "path": "deliver/<期号>-<lang>-<时间>/",
+      "format": "目录",
+      "schema": "manifest.json（每个文件 sha256/bytes/版本号）+ README.md（规格 + 平台发布规格）+ video/ audio/ copy/ storyboard/ asset-spec/ timeline/ qc/ frames/"
+    }
+  ],
+  "checks": [
+    {
+      "id": "archive-check",
+      "kind": "auto",
+      "command": "vwb archive <项目>、vwb archive --verify <包目录>",
+      "what": "manifest 字段齐全、每文件 sha256 匹配、包含成片/QC/文案/分镜/素材单/时间线"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb archive <项目>",
+    "vwb archive --verify <包目录>"
+  ],
+  "commonErrors": [
+    "上传/发布 → 严重违规",
+    "覆盖旧交付包 → 退回（新时间戳目录）",
+    "manifest 缺 sha256 或校验不过 → 退回重打",
+    "缺 QC 报告或文案 → 退回"
+  ],
+  "handoff": [
+    "交付包路径 + manifest 摘要",
+    "verify 结果",
+    "归档记录条目"
+  ]
+}

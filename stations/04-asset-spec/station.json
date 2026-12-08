@@ -1,0 +1,97 @@
+{
+  "schema": "vwb.station@1",
+  "id": "asset-spec",
+  "order": 4,
+  "number": "04",
+  "title": "3D 动作素材单",
+  "purpose": "把分镜里「需新做」的动作一次性写成机器能直接做的素材单，并先过样帧。",
+  "gate": true,
+  "upstream": [
+    "storyboard"
+  ],
+  "downstream": [
+    "timeline",
+    "compose"
+  ],
+  "parallelWith": [
+    "scaffold",
+    "voice"
+  ],
+  "inputs": [
+    {
+      "name": "分镜里的需新做清单",
+      "path": "stages/storyboard/<版本>/storyboard.md",
+      "format": "markdown",
+      "required": true
+    },
+    {
+      "name": "素材格式要求",
+      "path": "workbench/HANDBOOK.md §4.1",
+      "format": "规则",
+      "required": true
+    },
+    {
+      "name": "写单提示词",
+      "path": "workbench/PROMPTS.md 模板 C",
+      "format": "提示词",
+      "required": true
+    },
+    {
+      "name": "PoseHub catalog（能复用/查已有动作）",
+      "path": "vwb posehub catalog",
+      "format": "json",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "素材单（派单原文）",
+      "path": "stages/asset-spec/<版本>/asset-spec.md（+ asset-spec.json）",
+      "format": "markdown + json",
+      "schema": "每个素材写：分支与交付位置 / 格式(720×1440 30fps 上RGB下alpha) / 机位(side,q34,A,B) / 动作状态 / 几何角度 / 主被动 / 每段秒数 / 循环 / 只动哪里 / keypoints / index.json 字段 / 样帧流程",
+      "example": "id: t-supported-db-pronation-A；camera: A；几何：前臂水平搭凳、手腕悬出边沿、只动手腕 45°；首静 0.5s / 下 2s / 停 0.5s / 回 2s"
+    },
+    {
+      "name": "到货素材",
+      "path": "assets/ 或 media/<素材目录>/",
+      "format": "rgb-alpha mp4 / webp 序列 + index.json / keypoints",
+      "required": false
+    }
+  ],
+  "checks": [
+    {
+      "id": "asset-spec-check",
+      "kind": "auto",
+      "command": "vwb asset-spec <项目>",
+      "what": "每条素材字段齐全、几何/秒数/机位/keypoints 不缺项"
+    },
+    {
+      "id": "assets-check",
+      "kind": "auto",
+      "command": "vwb assets <项目>",
+      "what": "分镜要的素材是否到位、sha256/尺寸/帧数是否匹配"
+    }
+  ],
+  "humanReview": [
+    "样帧必须用户看过（🛑；approve 前必须有 sample-review.json 记录）"
+  ],
+  "tools": [
+    "vwb asset-spec <项目>",
+    "vwb review-samples <项目> --by <谁>",
+    "vwb import-assets / vwb posehub import",
+    "vwb approve asset-spec <项目>"
+  ],
+  "commonErrors": [
+    "写「标准动作」而不写这期要的状态 → 退回",
+    "样帧没过就催整段 → 退回",
+    "到货 sha256/尺寸/帧数不符 → 拒收并让对方重出",
+    "素材单里出现「随便一个」「看情况」这类含糊要求 → 退回",
+    "未经样帧确认就 approve → 系统会拦（必须有 sample-review）"
+  ],
+  "handoff": [
+    "素材单版本 + 派单原文",
+    "样帧与自审结论",
+    "到货清单（id/frames/box/revision/sha256）",
+    "占位替换说明"
+  ]
+}

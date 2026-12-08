@@ -1,0 +1,76 @@
+{
+  "schema": "vwb.station@1",
+  "id": "storyboard",
+  "order": 3,
+  "number": "03",
+  "title": "分镜素材表",
+  "purpose": "把定稿口播逐句变成画面：每句用什么素材、怎么动、叠加什么字和箭头。",
+  "gate": false,
+  "upstream": [
+    "copy"
+  ],
+  "downstream": [
+    "asset-spec",
+    "scaffold",
+    "compose"
+  ],
+  "parallelWith": [
+    "voice"
+  ],
+  "inputs": [
+    {
+      "name": "定稿文案",
+      "path": "stages/copy/<版本>/lines/zh.json",
+      "format": "json",
+      "required": true
+    },
+    {
+      "name": "素材库目录",
+      "path": "PoseHub catalog（vwb posehub catalog）＋ 上期 media/",
+      "format": "清单",
+      "required": true
+    },
+    {
+      "name": "写作提示词",
+      "path": "workbench/PROMPTS.md 模板 D",
+      "format": "提示词",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "分镜素材表",
+      "path": "stages/storyboard/<版本>/storyboard.md",
+      "format": "markdown 表格",
+      "schema": "| # | key | 时间 (s) | 口播 | 画面（全部连续动画） | 素材 id / 来源 | 状态 |",
+      "example": "| 6 | ex1 | 37.75–43.92 | 第一个，单头哑铃内旋。… | A 全景 ≤2 s → B 近景按口播驱动下→停→回；方向提示「往左倒 ←」 | t-supported-db-pronation-A / -B | 需新做 |"
+    }
+  ],
+  "checks": [
+    {
+      "id": "storyboard-check",
+      "kind": "auto",
+      "command": "vwb storyboard <项目>",
+      "what": "每句都有画面、无手绘/静帧、素材 id 存在、需新做清单完整"
+    }
+  ],
+  "humanReview": [
+    "有新画法/新结构时给人看一眼（非固定确认点）"
+  ],
+  "tools": [
+    "vwb storyboard <项目>",
+    "vwb storyboard-save <项目> --file <rows.json>"
+  ],
+  "commonErrors": [
+    "画面与口播字面不一致 → 退回",
+    "手绘/静帧切换/几张小图轮播 → 退回",
+    "漏写「需新做」素材 → 阶段 4 无输入",
+    "逐句画面都一样、没有节拍 → 退回"
+  ],
+  "handoff": [
+    "storyboard.md 版本号",
+    "复用素材清单",
+    "需新做素材清单（进阶段 4）",
+    "时间列待回填标记"
+  ]
+}

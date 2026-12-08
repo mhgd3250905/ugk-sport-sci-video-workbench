@@ -1,0 +1,63 @@
+{
+  "schema": "vwb.station@1",
+  "id": "contact-sheet",
+  "order": 9,
+  "number": "09",
+  "title": "关键帧自查",
+  "purpose": "整片渲染前先抽关键帧拼图自查，尽早发现画面错误。",
+  "gate": false,
+  "upstream": [
+    "compose"
+  ],
+  "downstream": [
+    "render"
+  ],
+  "parallelWith": [],
+  "inputs": [
+    {
+      "name": "画面工程",
+      "path": "src/index.html 或已渲好的画面视频",
+      "format": "工程/视频",
+      "required": true
+    },
+    {
+      "name": "时间线",
+      "path": "src/assets/tl-zh.json",
+      "format": "json",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "关键帧拼图",
+      "path": "out/check/contact-sheet-*.jpg",
+      "format": "jpg",
+      "schema": "一张拼图（建议 6–12 帧）+ 抽帧时间点清单；每场景至少 1 帧，节拍变化点（箭头出现/切镜/定格/大字）各 1 帧，片尾 1 帧"
+    }
+  ],
+  "checks": [
+    {
+      "id": "contact-sheet-check",
+      "kind": "auto",
+      "command": "vwb contact-sheet <项目> --src <模板src>（或 --video <视频>）",
+      "what": "拼图存在、帧数/时间点记录、每场景至少 1 帧"
+    }
+  ],
+  "humanReview": [
+    "大改动时给人看一眼（非固定确认点）"
+  ],
+  "tools": [
+    "vwb contact-sheet <项目> --src <src>",
+    "vwb contact-sheet <项目> --video <已渲视频> --times 0.5,3,6"
+  ],
+  "commonErrors": [
+    "直接出整片跳过自查 → 整片可能白渲（HANDBOOK 0.5）",
+    "只取场景中点、漏掉节拍点 → 退回重抽",
+    "拼图里发现动作方向/叠加点错误还继续渲染 → 退回阶段 8"
+  ],
+  "handoff": [
+    "拼图路径 + 抽帧时间点",
+    "自查结论（逐帧问题清单）",
+    "是否需要人看"
+  ]
+}

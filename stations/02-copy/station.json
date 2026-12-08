@@ -1,0 +1,83 @@
+{
+  "schema": "vwb.station@1",
+  "id": "copy",
+  "order": 2,
+  "number": "02",
+  "title": "文案（口播稿）",
+  "purpose": "写出可直接配音的口播稿：每句一个意思、总长 ≤ 90 秒、能对着画面念。",
+  "gate": true,
+  "upstream": [
+    "brief"
+  ],
+  "downstream": [
+    "storyboard",
+    "voice"
+  ],
+  "parallelWith": [
+    "storyboard"
+  ],
+  "inputs": [
+    {
+      "name": "选题三件套",
+      "path": "stages/brief/<版本>/brief.md",
+      "format": "markdown",
+      "required": true
+    },
+    {
+      "name": "风格与禁词",
+      "path": "workbench/HANDBOOK.md §2.2 / §2.3",
+      "format": "规则",
+      "required": true
+    },
+    {
+      "name": "写作提示词",
+      "path": "workbench/PROMPTS.md 模板 A / B",
+      "format": "提示词",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "逐句文案",
+      "path": "stages/copy/<版本>/lines/zh.json",
+      "format": "json 数组",
+      "schema": "[{\"key\":\"hook\",\"text\":\"……|……^……\",\"silent\":null}, …] ；`|` 切字幕，`^` 是画面节拍（不切字幕）；片尾行 text 为空、silent=2.6",
+      "example": "[{\"key\":\"hook\",\"text\":\"倒立、|定格、|Flare，|全身的重量|最后都压在哪？|手腕。\",\"silent\":null}]"
+    },
+    {
+      "name": "口播稿留档",
+      "path": "stages/copy/<版本>/lines/zh.md（可选，人读版）",
+      "format": "markdown",
+      "required": false
+    }
+  ],
+  "checks": [
+    {
+      "id": "copy-check",
+      "kind": "auto",
+      "command": "vwb copy-check <项目>",
+      "what": "字数/估算时长/禁词/长句/数字单位/风格；违规项列到句号"
+    }
+  ],
+  "humanReview": [
+    "用户确认定稿（🛑 确认点）"
+  ],
+  "tools": [
+    "vwb copy-save <项目> --file <lines.json>",
+    "vwb copy-check <项目>",
+    "vwb approve copy <项目>"
+  ],
+  "commonErrors": [
+    "定稿前配音/出片 → 整片可能作废（HANDBOOK 0.5）",
+    "禁词（医疗/治疗/康复/缓解/防伤…）出现在口播或画面文字 → 退回",
+    "一句超过 45 字或一句里多个意思 → 退回",
+    "数字无出处 / 绝对化结论 → 退回",
+    "`^` 被当成字幕删掉 → 剧情节拍丢失，退回"
+  ],
+  "handoff": [
+    "lines/zh.json（含 | 与 ^）",
+    "字数与估算时长",
+    "改动说明",
+    "待用户拍板点"
+  ]
+}

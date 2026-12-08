@@ -1,0 +1,62 @@
+{
+  "schema": "vwb.station@1",
+  "id": "mux",
+  "order": 11,
+  "number": "11",
+  "title": "编码 mux",
+  "purpose": "把画面轨和混音合成母版 mp4，规格严格按 HANDBOOK 固定值。",
+  "gate": false,
+  "upstream": [
+    "render"
+  ],
+  "downstream": [
+    "qc"
+  ],
+  "parallelWith": [],
+  "inputs": [
+    {
+      "name": "画面轨/分段",
+      "path": "out/frames/zh/ 或画面 mp4",
+      "format": "h264/mp4",
+      "required": true
+    },
+    {
+      "name": "配音/混音",
+      "path": "voice/zh/、out/mix-zh.wav（或原片配音）",
+      "format": "wav",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "母版",
+      "path": "out/breaking-sci-epNN-<slug>-<lang>-1080x1920-vN.mp4",
+      "format": "mp4",
+      "schema": "H.264 libx264 medium crf18 / yuv420p / bt709 tv / profile high 4.1 / -bf 0；音频 AAC 192k 48k 立体声；总长 ≤90s"
+    }
+  ],
+  "checks": [
+    {
+      "id": "mux-check",
+      "kind": "auto",
+      "command": "vwb render（含 mux）/ vwb final <项目>",
+      "what": "规格（分辨率/fps/编码/profile/像素格式/音频）逐项符合、时长一致、sha256 记录"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb render <项目>（占位/模板/run 画面）",
+    "vwb mix <项目>",
+    "vwb final <项目>"
+  ],
+  "commonErrors": [
+    "改编码参数（crf/预设/像素格式）→ 退回",
+    "音频与画面时长不一致 → 退回重建混音（自动重排机制见 gaps #7）",
+    "同名文件覆盖旧版 → 退回（版本号 +1）"
+  ],
+  "handoff": [
+    "母版路径 + sha256",
+    "时长/帧数/响度/真峰",
+    "混音版本与时间线版本"
+  ]
+}

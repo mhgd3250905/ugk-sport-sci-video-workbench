@@ -1,0 +1,92 @@
+{
+  "schema": "vwb.station@1",
+  "id": "compose",
+  "order": 8,
+  "number": "08",
+  "title": "画面合成（按分镜编排画面）",
+  "purpose": "按分镜表和定稿口播，把动作素材、叠加线、文字、箭头编排成一条可确定性出帧的画面工程。",
+  "gate": false,
+  "upstream": [
+    "timeline",
+    "scaffold",
+    "asset-spec"
+  ],
+  "downstream": [
+    "contact-sheet"
+  ],
+  "parallelWith": [],
+  "inputs": [
+    {
+      "name": "时间线",
+      "path": "src/assets/tl-zh.json",
+      "format": "json",
+      "required": true
+    },
+    {
+      "name": "分镜素材表",
+      "path": "stages/storyboard/<版本>/storyboard.md",
+      "format": "markdown",
+      "required": true
+    },
+    {
+      "name": "素材（动作序列 / keypoints / 道具 / App 帧）",
+      "path": "src/assets/pose/、assets/kp-*.json、assets/app/",
+      "format": "webp/json",
+      "required": true
+    },
+    {
+      "name": "本期工程",
+      "path": "src/index.html、src/episode.json",
+      "format": "工程",
+      "required": true
+    },
+    {
+      "name": "（示例）模板工程",
+      "path": "workbench/TEMPLATE/src",
+      "format": "工程",
+      "required": false,
+      "note": "只作写法示例，不是唯一路径；任何能确定性出帧的渲染器都可以"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "可确定性出帧的画面工程",
+      "path": "src/index.html（或等价渲染器）+ src/assets/",
+      "format": "工程",
+      "schema": "渲染器必须满足：给定 t（秒）必出同一帧；不依赖 Date.now()/Math.random()；场景、字幕、节拍都从 tl 读",
+      "example": "index.html?t=37.9 → 同一张帧（可重复）"
+    },
+    {
+      "name": "画面资产清单",
+      "path": "src/assets/pose.json、slots.json、app.json",
+      "format": "json",
+      "schema": "pose.json: {actions:{id:{frames,fps,step,box,hands?,revision}}}; slots/app 同构"
+    }
+  ],
+  "checks": [
+    {
+      "id": "compose-check",
+      "kind": "auto",
+      "command": "vwb compose <项目> --src <模板src>",
+      "what": "每 key 有场景、画面工程可确定性出帧（同 t 同帧）、叠加点来自 keypoints、画面文字无禁词"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb compose <项目> --src <模板 src>",
+    "vwb template-scenes --src <模板 src>"
+  ],
+  "commonErrors": [
+    "画面里出现手绘/静图切换 → 退回",
+    "同 t 两次出的帧不一样（用了随机/时间）→ 退回",
+    "叠加点手量、和关节对不上 → 退回",
+    "画面文字出现禁词 → 退回（和文案同标准）",
+    "素材主体硬边出现在画面中间 → 退回"
+  ],
+  "handoff": [
+    "画面工程版本",
+    "使用的素材清单（id/frames/box/revision）",
+    "单帧预览截图（每 key 一张）",
+    "确定性验证记录（同 t 同帧）"
+  ]
+}

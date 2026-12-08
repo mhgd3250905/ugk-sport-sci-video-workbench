@@ -1,0 +1,62 @@
+{
+  "schema": "vwb.station@1",
+  "id": "render",
+  "order": 10,
+  "number": "10",
+  "title": "分段渲染",
+  "purpose": "把画面工程逐帧渲成视频分段（或直接出画面轨），供 mux 合成。",
+  "gate": false,
+  "upstream": [
+    "contact-sheet"
+  ],
+  "downstream": [
+    "mux"
+  ],
+  "parallelWith": [],
+  "inputs": [
+    {
+      "name": "画面工程 + 时间线",
+      "path": "src/、src/assets/tl-zh.json",
+      "format": "工程",
+      "required": true
+    },
+    {
+      "name": "渲染规格",
+      "path": "workbench/HANDBOOK.md §0.1",
+      "format": "规则",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "画面轨/分段",
+      "path": "out/frames/zh/partNN.h264 或 out/<name>-template.mp4",
+      "format": "h264/mp4",
+      "schema": "1080×1920 / 30fps / 帧数与时间线一致；分段 ≤300 帧便于续跑"
+    }
+  ],
+  "checks": [
+    {
+      "id": "render-check",
+      "kind": "auto",
+      "command": "vwb render <项目> [--picture template/run]",
+      "what": "帧数/时长/fps 正确、分段完整、可复现（同参数同结果）"
+    }
+  ],
+  "humanReview": [],
+  "tools": [
+    "vwb render <项目>",
+    "vwb render <项目> --picture template --src <src>",
+    "vwb render <项目> --picture run"
+  ],
+  "commonErrors": [
+    "口播/素材没定稿就整片渲染 → 白渲（HANDBOOK 0.5）",
+    "并行跑两个渲染 → 机器卡死/结果不稳，退回串行",
+    "帧数与时间线不一致 → 检查 tl.duration 与渲染器 DURATION"
+  ],
+  "handoff": [
+    "分段/画面轨路径",
+    "帧数与耗时",
+    "复用缓存位置（续跑用）"
+  ]
+}
