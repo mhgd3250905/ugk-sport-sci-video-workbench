@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { ensureDir, nowIso, readJson, writeJson } from './atomic.js'
-import { STAGES, stageById } from './stages/index.js'
+import { STAGES, completionState, stageById } from './stages/index.js'
 
 /** @typedef {'todo'|'running'|'needs_review'|'done'|'failed'} StageState */
 
@@ -93,9 +93,27 @@ export class Project {
     if (patch.state && !STAGE_STATES.includes(patch.state)) {
       throw new Error(`非法状态 ${patch.state}`)
     }
+    // 状态机不变量：非确认点阶段不能进入「待开哥确认」，否则界面上会出现
+    // "待确认但没有任何按钮"的死角（Hark 2026-12-08 反馈）。
+    if (patch.state === 'needs_review' && !stageById(stageId)?.gate) {
+      throw new Error(
+        `阶段「${stageById(stageId)?.title ?? stageId}」不是确认点，不能进入「待开哥确认」；` +
+          `非确认点阶段做完请直接置为「已定」`,
+      )
+    }
     this.data.stages[stageId] = next
     this.data.updatedAt = nowIso()
     return next
+  }
+
+  /**
+   * 阶段产出完成：按确认点规则落到 needs_review 或 done（唯一入口）。
+   * @param {string} stageId
+   * @param {{note?: string, lastError?: string|null}} [extra]
+   */
+  completeStage(stageId, extra = {}) {
+    const state = completionState(stageId)
+    return this.setStage(stageId, { state, lastError: null, ...extra })
   }
 
   /** 阶段是否满足前置条件（所有依赖阶段 done）。 */

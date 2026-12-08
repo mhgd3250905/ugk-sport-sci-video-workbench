@@ -75,6 +75,40 @@ test('状态机：非法状态拒绝；中文标签齐全', () => {
   }
 })
 
+test('状态机不变量：非确认点阶段不能进「待开哥确认」', () => {
+  const root = makeTempDir('project-gate-invariant')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    // storyboard 不是确认点
+    assert.throws(
+      () => project.setStage('storyboard', { state: 'needs_review' }),
+      /不是确认点/,
+    )
+    // brief / copy / asset-spec / qc 是确认点，允许
+    for (const stageId of ['brief', 'copy', 'asset-spec', 'qc']) {
+      project.setStage(stageId, { state: 'needs_review' })
+      assert.equal(project.stage(stageId).state, 'needs_review')
+    }
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('completeStage：确认点落 needs_review，非确认点落 done', () => {
+  const root = makeTempDir('project-complete-stage')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    project.completeStage('copy')
+    project.completeStage('storyboard')
+    project.completeStage('timeline')
+    assert.equal(project.stage('copy').state, 'needs_review', '文案是确认点')
+    assert.equal(project.stage('storyboard').state, 'done', '分镜不是确认点')
+    assert.equal(project.stage('timeline').state, 'done', '时间线不是确认点')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
 test('前置阶段没定，后面阶段不 ready 且说明原因', () => {
   const root = makeTempDir('project-ready')
   try {

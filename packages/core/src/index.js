@@ -27,7 +27,7 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
-export { CHECKS, STAGES, checkById, checksForStage, stageById, stageGroups } from './stages/index.js'
+export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {
   BANNED,
   WARNINGS,
@@ -48,6 +48,27 @@ export {
   writeBrief,
 } from './brief.js'
 export { defaultTemplateDir, seedFromTemplate } from './seed.js'
+export {
+  DEFAULT_PAUSE,
+  VOICE_PRESETS,
+  cleanSpokenText,
+  computePeaks,
+  planVoice,
+  readVoice,
+  synthesizeVoice,
+  voiceFileOf,
+} from './voice.js'
+export {
+  DEFAULT_FPS,
+  DEFAULT_PAUSE_SEC,
+  analyzeTimeline,
+  attachPeaks,
+  buildTimeline,
+  normalizeScenes,
+  readTimeline,
+  saveTimeline,
+} from './timeline.js'
+export { assetsReport, scanAssets } from './assets.js'
 export {
   buildPrompt,
   fillPrompt,

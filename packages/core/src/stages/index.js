@@ -219,6 +219,26 @@ export function checksForStage(stageId) {
   return CHECKS.filter((check) => check.stage === stageId)
 }
 
+/**
+ * 阶段"做完"应该落到哪个状态。
+ *
+ * 铁律（Hark 2026-12-08）：**只有确认点阶段能进「待开哥确认」**，
+ * 非确认点阶段做完直接「已定」。否则看板上会出现"待确认但没有按钮"的死角。
+ * 所有"产出完成"的入口（播种 / 保存版本 / 检查通过）都必须走这个函数。
+ *
+ * @param {string} stageId
+ * @returns {'needs_review'|'done'}
+ */
+export function completionState(stageId) {
+  const stage = stageById(stageId)
+  return stage?.gate ? 'needs_review' : 'done'
+}
+
+/** 是否是确认点（没有这个阶段时按"不是"处理）。 */
+export function isGate(stageId) {
+  return Boolean(stageById(stageId)?.gate)
+}
+
 /** UI 用的九组视图：14 阶段合并展示。 */
 export function stageGroups() {
   /** @type {Map<string, StageDefinition[]>} */

@@ -79,7 +79,8 @@ test('saveStoryboard：写 json + md，读回来一致；旧版保留', async ()
     const first = await saveStoryboard(project, rows, { note: '从模板导入' })
     assert.equal(first.version, 'v001')
     assert.equal(project.stage('storyboard').version, 'v001')
-    assert.equal(project.stage('storyboard').state, 'needs_review')
+    // 分镜表不是确认点：保存即已定（Hark 2026-12-08 规则）
+    assert.equal(project.stage('storyboard').state, 'done')
 
     const doc = readStoryboard(project)
     assert.equal(doc.rows.length, rows.length)

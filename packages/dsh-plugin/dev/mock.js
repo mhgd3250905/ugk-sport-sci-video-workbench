@@ -1032,6 +1032,312 @@ const wantsUnavailableModel = (() => {
 
 const model = wantsUnavailableModel ? modelUnavailable : modelAvailable
 
+// ── W4 mock 数据（配音 / 时间线 / 素材 / 队列）────────────────────────────
+//
+// 形状对齐 docs/UI-CONTRACT.md §5 与 host/service.js 的映射结果：
+//  - voice[slug]    = { doc: VoiceDoc, plan: VoicePlan }
+//  - timeline[slug] = { doc: TimelineDoc }
+//  - assets[slug]   = AssetsDoc
+//  - queue          = { summary, jobs: JobView[] }（最新在前）
+// 数据照 EP.05 手腕那一期写：13 句（1 句静音、2 句待重配）、13 段时间线（2 条 issues）、
+// 6 个素材（缺 2 个）、1 个 running 的配音任务。
+
+const VOICE_VERSION = 'v003'
+const TIMELINE_VERSION = 'v003'
+const VOICE_PAUSE_SEC = 0.35
+
+function round3(value) {
+  return Math.round(value * 1000) / 1000
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0')
+}
+
+/** 与 host 的 /media 路由同形：rel 必须整体 URL 编码（里面有 `/`）。 */
+function mockMedia(project, rel) {
+  return `/video-workbench/media?project=${encodeURIComponent(project)}&rel=${encodeURIComponent(rel)}`
+}
+
+/**
+ * 13 句配音源数据。`duration` 是上一次配音量到的时长；
+ * `ready:false` 的两句是改过文案、需要重配的（VoiceDoc 里 durationSeconds 给 null，
+ * 和 core.planVoice 的口径一致），`silent` 的那句只占时长、不合成音频。
+ */
+const EP05_VOICE_SOURCE = [
+  { key: 'hook', text: '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」。', duration: 4.82 },
+  { key: 'load', text: '先别慌，多数时候不是关节坏了，是支撑角度不对、前臂没锁住。', duration: 5.46 },
+  { key: 'gap', text: '我是开哥，跳了十年 breaking，手腕这个位置的坑，我踩过太多次。', duration: 5.11 },
+  { key: 'kit', text: '今天三个动作，把支撑练稳——内旋、外旋、前压抬起。', duration: 4.28 },
+  { key: 'ex1', text: '第一个，内旋压腕。手掌撑地，前臂固定，慢慢把重心压到拇指根部。', duration: 6.34 },
+  { key: 'dose', text: '做 10 次，每次停 2 秒，手腕内侧有拉伸感就对了，别压到疼。', duration: 5.02 },
+  { key: 'ex2', text: '第二个，外旋。手背贴地，肘伸直，肩慢慢往前送。', duration: 4.66 },
+  { key: 'demo', text: '（示范：外旋，镜头特写小臂外侧发力）', silent: 2.6 },
+  { key: 'ex3', text: '第三个，前压抬起。跪坐，手背贴地，指尖朝前，用体重慢慢压。', duration: 5.88 },
+  { key: 'rev', text: '这三个动作，能让撑地更稳，比单纯拉伸管用。', duration: 4.55, ready: false },
+  { key: 'myth', text: '研究表明，练两周就能改善，每天 5 分钟就够，别一次练太狠。', duration: 6.12 },
+  { key: 'mistake', text: '塌腕、耸肩，这两个错最容易把压力全压在关节上。', duration: 4.44 },
+  { key: 'cta', text: '练完记得放松，片尾「手腕训练助手」有跟练版。', duration: 4.95, ready: false },
+]
+
+/** 每个 key 对应的画面与素材（时间线段用它；mistake 故意没素材、cta 故意没对齐分镜）。 */
+const EP05_SCENE_META = {
+  hook: { picture: '手腕撑地特写 + 关节轻响的波纹', asset: 'scene-hook' },
+  load: { picture: '前臂锁住慢放，红圈跟撑地手腕', asset: 'clip-pronation' },
+  gap: { picture: '骨骼示意图，标注「不是关节问题」', asset: 'scene-myth' },
+  kit: { picture: '三个动作缩略图依次点亮成九宫格', asset: 'scene-intro' },
+  ex1: { picture: '内旋压腕，侧面机位，手腕角度高亮', asset: 'clip-pronation' },
+  dose: { picture: '数字字卡：10 次 × 2 秒', asset: 'card-reps-1' },
+  ex2: { picture: '外旋顶视角，手背贴地', asset: 'clip-supination' },
+  demo: { picture: '小臂外侧慢镜头，只留动作声', asset: 'clip-forearm-close' },
+  ex3: { picture: '前压抬起，正面机位', asset: 'clip-extensor' },
+  rev: { picture: '两周前后对比各 3 秒并排', asset: 'clip-progress' },
+  myth: { picture: '两周数据字卡 + 每日 5 分钟提示', asset: 'card-data' },
+  mistake: { picture: '错误姿势红叉对比（塌腕 / 耸肩）', asset: '' },
+  cta: { picture: '片尾 App 卡片 + 跟练入口二维码', asset: 'card-cta', unmapped: true },
+}
+
+/**
+ * 造 160 个 0..1 的峰值，形状像人声：句首起音、句尾收声、中间按音节起伏。
+ * 用确定性伪随机（同一个 key 每次画出来一样），截图不会抖。
+ */
+function makePeaks(seedText, count = 160) {
+  const seed = String(seedText ?? '')
+  let hash = 2166136261
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index)
+    hash = Math.imul(hash, 16777619) >>> 0
+  }
+  let state = hash || 1
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+  const peaks = []
+  for (let bucket = 0; bucket < count; bucket += 1) {
+    const ratio = bucket / Math.max(1, count - 1)
+    const attack = Math.min(1, ratio / 0.05)
+    const release = Math.min(1, (1 - ratio) / 0.09)
+    const syllables = 0.52 + 0.48 * Math.abs(Math.sin(ratio * Math.PI * 7.3 + random() * 0.9))
+    const wobble = 0.78 + random() * 0.22
+    const value = Math.max(0.035, Math.min(1, attack * release * syllables * wobble))
+    peaks.push(Math.round(value * 1000) / 1000)
+  }
+  return peaks
+}
+
+/** VoiceLine[]（fileName 的 `NN-key.wav` 规律与 core.planVoice 完全一致）。 */
+function makeVoiceLines(project, version, source) {
+  return source.map((line, index) => {
+    const fileName = `${pad2(index + 1)}-${line.key}.wav`
+    const silent = typeof line.silent === 'number' && line.silent > 0 ? line.silent : null
+    const ready = line.ready !== false && !silent
+    return {
+      index: index + 1,
+      key: line.key,
+      text: line.text,
+      silent,
+      durationSeconds: silent ?? (ready ? line.duration : null),
+      fileExists: ready,
+      status: silent ? 'silent' : ready ? 'ready' : 'pending',
+      needRender: !silent && !ready,
+      url: ready ? mockMedia(project, `stages/voice/${version}/voice/zh/${fileName}`) : null,
+    }
+  })
+}
+
+/** VoiceDoc：totalSeconds / pending / complete 都按行现算，不写死数字。 */
+function makeVoiceDoc(lines, version, updatedAtLabel) {
+  const totalSeconds = round3(lines.reduce((sum, line) => sum + (line.durationSeconds ?? 0), 0))
+  return {
+    version,
+    voice: 'zh-CN-YunjianNeural',
+    rate: '+6%',
+    pitch: '-2Hz',
+    complete: lines.every((line) => line.silent || line.status === 'ready'),
+    totalSeconds,
+    updatedAtLabel,
+    lines,
+    pending: lines.filter((line) => line.needRender).length,
+  }
+}
+
+/** VoicePlan：与 core.planVoice 同形（todo 里带 key，服务端可忽略 keys）。 */
+function makeVoicePlan(doc) {
+  return {
+    lang: 'zh',
+    voice: doc.voice,
+    rate: doc.rate,
+    pitch: doc.pitch,
+    lines: doc.lines.map((line) => ({
+      index: line.index,
+      key: line.key,
+      text: line.text,
+      silent: line.silent,
+      fileName: `${pad2(line.index)}-${line.key}.wav`,
+      needRender: line.needRender,
+      durationSeconds: line.durationSeconds,
+      status: line.status,
+    })),
+    todo: doc.lines.filter((line) => line.needRender).map((line) => ({ key: line.key, index: line.index })),
+    totalSeconds: doc.totalSeconds,
+  }
+}
+
+const ep05VoiceLines = makeVoiceLines(ep05.slug, VOICE_VERSION, EP05_VOICE_SOURCE)
+const ep05VoiceDoc = makeVoiceDoc(ep05VoiceLines, VOICE_VERSION, '2026-12-08 06:55')
+const ep05VoicePlan = makeVoicePlan(ep05VoiceDoc)
+
+/** 按配音排时间线（与 core.buildTimeline 同口径：句间留 pause，静音句用它自己的秒数）。 */
+function buildTimelineScenes(source) {
+  let cursor = 0
+  return source.map((line, index) => {
+    const silent = Boolean(line.silent)
+    const duration = silent ? line.silent : line.duration
+    const start = round3(cursor)
+    const end = round3(start + duration)
+    cursor = end + (silent ? 0 : VOICE_PAUSE_SEC)
+    const meta = EP05_SCENE_META[line.key] ?? {}
+    return {
+      index: index + 1,
+      key: line.key,
+      start,
+      end,
+      duration: round3(duration),
+      silent,
+      text: line.text,
+      picture: meta.picture ?? '',
+      asset: meta.asset ?? '',
+      status: meta.unmapped ? 'unmapped' : 'mapped',
+      // 静音段没有音频文件，所以没有波形（界面上画灰斜纹）。
+      peaks: silent ? [] : makePeaks(line.key, 160),
+      audioPath: null,
+    }
+  })
+}
+
+/** 同 core.analyzeTimeline：重叠 / 零时长 / 缺素材 / 未对齐分镜。 */
+export function analyzeMockTimeline(rawScenes) {
+  const scenes = (Array.isArray(rawScenes) ? rawScenes : [])
+    .slice()
+    .sort((a, b) => a.start - b.start)
+  const issues = []
+  let previousEnd = 0
+  for (const scene of scenes) {
+    if (!(scene.end > scene.start)) {
+      issues.push({ type: 'zero', at: round3(scene.start), message: `「${scene.key}」时长为 0` })
+    }
+    if (scene.start < previousEnd - 1e-6) {
+      issues.push({
+        type: 'overlap',
+        at: round3(scene.start),
+        message: `「${scene.key}」与前一段重叠 ${round3(previousEnd - scene.start)}s`,
+      })
+    }
+    if (scene.asset === '') {
+      issues.push({ type: 'missing-asset', at: round3(scene.start), message: `「${scene.key}」没有素材` })
+    }
+    if (scene.status === 'unmapped') {
+      issues.push({ type: 'unmapped', at: round3(scene.start), message: `「${scene.key}」在分镜表里没有对应行` })
+    }
+    previousEnd = Math.max(previousEnd, scene.end)
+  }
+  return {
+    issues,
+    totalSeconds: round3(scenes.reduce((max, scene) => Math.max(max, scene.end), 0)),
+    ok: issues.length === 0,
+  }
+}
+
+const ep05TimelineScenes = buildTimelineScenes(EP05_VOICE_SOURCE)
+const ep05TimelineAnalysis = analyzeMockTimeline(ep05TimelineScenes)
+const ep05TimelineDoc = {
+  version: TIMELINE_VERSION,
+  fps: SPEC.fps,
+  createdAtLabel: '2026-12-08 07:02',
+  scenes: ep05TimelineScenes,
+  issues: ep05TimelineAnalysis.issues,
+  totalSeconds: ep05TimelineAnalysis.totalSeconds,
+  ok: ep05TimelineAnalysis.ok,
+}
+
+/** 素材清单：6 个文件 + 缺 2 个（scene-myth / clip-progress），URL 与 host 同形。 */
+const EP05_ASSET_ITEMS = [
+  { id: 'clip-supination', file: 'clip-supination.mp4', rel: 'assets/clip-supination.mp4', kind: 'video', bytes: 3_842_112, modifiedAtLabel: '2026-12-07 09:42' },
+  { id: 'clip-extensor', file: 'clip-extensor.mov', rel: 'assets/clip-extensor.mov', kind: 'video', bytes: 4_915_456, modifiedAtLabel: '2026-12-07 10:18' },
+  { id: 'scene-hook', file: 'scene-hook.png', rel: 'assets/scene-hook.png', kind: 'image', bytes: 842_176, modifiedAtLabel: '2026-12-07 08:55' },
+  { id: 'card-reps-1', file: 'card-reps-1.png', rel: 'assets/card-reps-1.png', kind: 'image', bytes: 128_512, modifiedAtLabel: '2026-12-07 09:03' },
+  { id: 'clip-pronation', file: 'clip-pronation.wav', rel: 'media/clip-pronation.wav', kind: 'audio', bytes: 2_114_688, modifiedAtLabel: '2026-12-07 11:26' },
+  { id: 'scene-intro', file: 'scene-intro.mp4', rel: 'assets/scene-intro.mp4', kind: 'video', bytes: 6_201_344, modifiedAtLabel: '2026-12-07 12:41' },
+]
+
+const ep05AssetsDoc = (() => {
+  const items = EP05_ASSET_ITEMS.map((item) => ({
+    ...item,
+    url: mockMedia(ep05.slug, item.rel),
+  }))
+  const counts = { video: 0, image: 0, audio: 0 }
+  for (const item of items) counts[item.kind] += 1
+  const checks = [
+    { key: 'hook', wanted: 'scene-hook', found: true },
+    { key: 'load', wanted: 'clip-supination', found: true },
+    { key: 'gap', wanted: 'scene-myth', found: false },
+    { key: 'kit', wanted: 'scene-intro', found: true },
+    { key: 'ex1', wanted: 'clip-pronation', found: true },
+    { key: 'dose', wanted: 'card-reps-1', found: true },
+    { key: 'ex3', wanted: 'clip-extensor', found: true },
+    { key: 'rev', wanted: 'clip-progress', found: false },
+  ]
+  const missing = checks.filter((check) => !check.found).map((check) => check.wanted)
+  return {
+    items,
+    counts,
+    total: items.length,
+    checks,
+    missing,
+    storyboardRows: EP05_STORYBOARD_V2.length,
+    ok: missing.length === 0,
+  }
+})()
+
+/** 队列：一个 running 的配音任务 + 一个已完成的时间线任务（最新在前）。 */
+const QUEUE_RUNNING_JOB = {
+  id: 'j-w4demo01',
+  seq: 42,
+  label: '配音 ep05-wrist（2 句）',
+  stage: 'voice',
+  kind: 'stage',
+  status: 'running',
+  attempts: 1,
+  progress: { percent: 46, line: '第 6/13 句：dose.wav 合成中…' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 07:20',
+  finishedAt: null,
+  finishedAtLabel: '',
+  exitSummary: null,
+}
+
+const QUEUE_DONE_JOB = {
+  id: 'j-w4demo00',
+  seq: 41,
+  label: '时间线 ep05-wrist（按配音重建）',
+  stage: 'timeline',
+  kind: 'stage',
+  status: 'completed',
+  attempts: 1,
+  progress: { percent: 100, line: '完成：13 段 / 67.99 s' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 07:12',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 07:13',
+  exitSummary: { code: 0, durationMs: 41_200, stdoutTail: '时间线 v003 已写入' },
+}
+
+const queue = {
+  summary: { counts: { running: 1, completed: 1 }, total: 2 },
+  jobs: [QUEUE_RUNNING_JOB, QUEUE_DONE_JOB],
+}
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -1065,6 +1371,23 @@ export const mock = {
   analyzeCopy: analyzeMockCopy,
   diffCopy: diffMockCopy,
   analyzeStoryboard: analyzeMockStoryboard,
+  // ── W4 ──────────────────────────────────────────────────────────────────
+  // 配音 / 时间线 / 素材按 slug 分档；api.js 的 mock 层直接读写这里，
+  // 「开始配音」会就地往 queue 里插任务、轮询时推进进度并改这一份 voice。
+  voice: {
+    [ep05.slug]: { doc: ep05VoiceDoc, plan: ep05VoicePlan },
+  },
+  timeline: {
+    [ep05.slug]: { doc: ep05TimelineDoc },
+  },
+  assets: {
+    [ep05.slug]: ep05AssetsDoc,
+  },
+  queue,
+  // 时间线分析与波形生成（api.js 的 mock 层复用）。
+  analyzeTimeline: analyzeMockTimeline,
+  makePeaks,
+  makeVoicePlan,
 }
 
 export const STAGES = STAGE_DEFS

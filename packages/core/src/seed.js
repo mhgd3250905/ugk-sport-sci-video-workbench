@@ -67,9 +67,8 @@ export async function seedFromTemplate(project, options = {}) {
       { note: `seeded from ${linesDir}` },
     )
     const files = listFiles(join(result.dir, 'lines')).length
-    // 播种出来的是"内容已存在、等开哥确认"，所以置 needs_review 而不是 todo：
-    // 否则看板上会显示"还没开始"但磁盘上明明有 v001，自相矛盾。
-    project.setStage('copy', { state: 'needs_review', note: '从模板播种（EP 示例文案），待确认' })
+    // 播种出来的是"内容已存在"：确认点阶段等开哥点头，非确认点直接已定
+    project.completeStage('copy', { note: '从模板播种（EP 示例文案）' })
     project.save()
     seeded.push({ stage: 'copy', version: result.id, files })
   }
@@ -103,7 +102,7 @@ export async function seedFromTemplate(project, options = {}) {
       },
       { note: `seeded from ${storyboard}` },
     )
-    project.setStage('storyboard', { state: 'needs_review', note: '从模板播种（示例分镜），待确认' })
+    project.completeStage('storyboard', { note: '从模板播种（示例分镜）' })
     project.save()
     seeded.push({ stage: 'storyboard', version: result.id, files: 1 })
   }

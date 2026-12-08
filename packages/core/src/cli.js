@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsS
 import { join, resolve } from 'node:path'
 import { nowIso, writeJson } from './atomic.js'
 import { parseBrief, writeBrief } from './brief.js'
+import { assetsReport } from './assets.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -21,6 +22,8 @@ import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
 import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
+import { buildTimeline, readTimeline, saveTimeline } from './timeline.js'
+import { planVoice, synthesizeVoice } from './voice.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
 import { createVersion, currentVersionDir, listVersionIds, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
@@ -47,6 +50,9 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   copy-analyze <项目> --file <lines.json>  只算指标与问题，不落盘
   storyboard [<项目>]     看当前分镜（解释 TEMPLATE 表头也算）
   storyboard-save <项目> --file <rows.json> [--note <备注>]  保存分镜新版本
+  voice [<项目>]          配音：--plan 只看计划；默认合成待配的句子
+  timeline [<项目>]       看时间线；--build 按配音重建并保存新版本
+  assets [<项目>]         素材清单与「分镜要但还没到」的对账
   diff <阶段> [<项目>] [--from v001] [--to v002]  逐句/逐行对比两个版本
   model <动作> [<项目>]   跑模型动作（write-copy / review-copy / storyboard / asset-spec）
       [--comment "开哥意见"]；只出草稿，不自动落盘
@@ -133,6 +139,12 @@ export async function main(argv, io = {}) {
         return cmdStoryboard(positionals, roots, { out, json })
       case 'storyboard-save':
         return await cmdStoryboardSave(positionals, flags, roots, { out, json })
+      case 'voice':
+        return await cmdVoice(positionals, flags, roots, { out, json })
+      case 'timeline':
+        return await cmdTimeline(positionals, flags, roots, { out, json })
+      case 'assets':
+        return cmdAssets(positionals, roots, { out, json })
       case 'diff':
         return cmdDiff(positionals, flags, roots, { out, json })
       case 'model':
@@ -507,8 +519,112 @@ async function cmdStoryboardSave(positionals, flags, roots, { out, json }) {
   return 0
 }
 
+async function cmdVoice(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const lang = flags.lang ?? 'zh'
+  const plan = planVoice(project, { lang })
+
+  if (flags.plan) {
+    if (json) {
+      out(JSON.stringify({ ok: true, plan }, null, 2))
+      return 0
+    }
+    out(`配音计划（${plan.voice} ${plan.rate} / ${plan.pitch}）`)
+    out(`共 ${plan.lines.length} 句：待配 ${plan.todo.length} · 复用 ${plan.lines.length - plan.todo.length}`)
+    out('')
+    for (const line of plan.lines) {
+      const state = line.silent ? `静音 ${line.silent}s` : line.status === 'ready' ? `已有 ${line.durationSeconds}s` : '待配'
+      out(`${String(line.index).padStart(3)}. ${line.key.padEnd(10)}${state.padEnd(12)}${line.text.slice(0, 40)}`)
+    }
+    return 0
+  }
+
+  if (plan.todo.length === 0) {
+    out('全部句子都已配好，无需重配（改过文案的句子才会重配）。')
+    return 0
+  }
+
+  out(`开始配音：${plan.todo.length} 句（${plan.voice} ${plan.rate} / ${plan.pitch}）`)
+  const startedAt = Date.now()
+  const result = await synthesizeVoice(project, {
+    lang,
+    python: flags.python,
+    ffmpeg: flags.ffmpeg,
+    roots,
+    onProgress: (line, progress) => {
+      if (!json) out(`  [${progress.done}/${progress.total}] ${line.key}`)
+    },
+  })
+  const seconds = ((Date.now() - startedAt) / 1000).toFixed(1)
+  if (json) {
+    out(JSON.stringify({ ok: true, version: result.version, totalSeconds: result.totalSeconds, lines: result.lines }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 配音 ${result.version}：${result.lines.length} 句 / 总时长 ${result.totalSeconds}s（耗时 ${seconds}s）`)
+  return 0
+}
+
+async function cmdTimeline(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  let timeline
+  if (flags.build) {
+    const built = buildTimeline(project)
+    const saved = await saveTimeline(project, built.scenes, { note: '按配音重建时间线' })
+    timeline = readTimeline(project)
+    if (!json) {
+      out(`✓ 已重建时间线 ${saved.version}：${saved.scenes.length} 段 / ${saved.totalSeconds}s`)
+      out('')
+    }
+  } else {
+    timeline = readTimeline(project)
+  }
+
+  if (json) {
+    out(JSON.stringify({ ok: true, timeline }, null, 2))
+    return timeline.ok ? 0 : 1
+  }
+  if (!timeline.version) {
+    out('还没有时间线。先 `vwb voice` 配音，再 `vwb timeline --build`。')
+    return 1
+  }
+  out(`时间线 ${timeline.version} · ${timeline.scenes.length} 段 · 总长 ${timeline.totalSeconds}s · ${timeline.fps} fps`)
+  out('')
+  for (const scene of timeline.scenes) {
+    const range = `${scene.start.toFixed(2)}–${scene.end.toFixed(2)}s`
+    const asset = scene.asset || '—'
+    const flag = scene.asset === '' ? '  ✗ 缺素材' : ''
+    out(`${String(scene.index).padStart(3)}. ${scene.key.padEnd(10)}${range.padEnd(18)}${asset}${flag}`)
+  }
+  if (timeline.issues.length) {
+    out('')
+    out('问题：')
+    for (const issue of timeline.issues) out(`  ! ${issue.at}s ${issue.message}`)
+  }
+  return timeline.ok ? 0 : 1
+}
+
+function cmdAssets(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const report = assetsReport(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...report }, null, 2))
+    return report.ok ? 0 : 1
+  }
+  out(`素材 ${report.total} 个（视频 ${report.counts.video} · 图片 ${report.counts.image} · 音频 ${report.counts.audio}）`)
+  out(`分镜要求 ${report.checks.length} 个素材，缺 ${report.missing.length} 个`)
+  out('')
+  for (const item of report.items) {
+    out(`  ${item.kind.padEnd(6)}${item.id.padEnd(28)}${(item.bytes / 1024).toFixed(0).padStart(8)} KB  ${item.rel}`)
+  }
+  if (report.missing.length) {
+    out('')
+    out(`缺素材：${report.missing.join('、')}`)
+  }
+  return report.ok ? 0 : 1
+}
+
 function cmdDiff(positionals, flags, roots, { out, json }) {
-  const [stageArg, projectArg] = positionals
   if (!stageArg) throw new Error('用法：vwb diff <阶段> [<项目>] [--from v001] [--to v002]')
   const project = resolveProject(projectArg, roots)
   const ids =

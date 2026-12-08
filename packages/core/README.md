@@ -87,6 +87,17 @@ vwb diff copy ep05 --from v001 --to v002
 vwb storyboard ep05
 vwb storyboard-save ep05 --file rows.json --note "补了两行"
 
+# 配音：按计划合成（`--plan` 只看计划；改过的句子才重配）
+vwb voice ep05
+vwb voice ep05 --plan
+
+# 时间线：按配音时长排出 13 段；--build 重建并保存新版本
+vwb timeline ep05
+vwb timeline ep05 --build
+
+# 素材：扫 media/ assets/ asset-spec 三处，与分镜对账缺哪些
+vwb assets ep05
+
 # 模型：写文案 / 审文案 / 写分镜表 / 写素材单（只出草稿，不自动落盘）
 vwb model write-copy ep05 --comment "开哥要求更短"
 vwb model review-copy ep05
@@ -179,7 +190,19 @@ EP.05 示例：309 字 / 口播 61.8 s / 示范动作 3 个（+7.5 s）/ 估算 
 提示词全部在 `prompts/`（STYLE + 写稿/审稿/分镜/素材单），代码里不散写；改文风只改 `.md`。
 模型输出**一律是草稿**：不自动落盘，界面/CLI 确认后再 `copy-save` / `storyboard-save` 成新版本。
 
-## 8. 14 阶段契约
+## 8. 配音与时间线（W4）
+
+- **配音**：`python -m edge_tts`（本机没有 `edge-tts` 命令）逐句合成 → `ffmpeg` 转 48 kHz 单声道 wav，
+  中文 `zh-CN-YunjianNeural` +6% / −2Hz。每句文本算 hash：**没改过的句子复用旧音频**，只有改过的才重配。
+  产物 `stages/voice/vNNN/voice/zh/NN-key.wav` + `voice.json`（真实时长由 ffprobe 量）。
+- **时间线**：一句一段，首尾相接，段间留 0.35 s（静音句用自己的秒数）。
+  保存 = 新版本；界面拖动边界写回的就是新版本。分析会报重叠 / 零时长 / 缺素材 / 未对齐分镜。
+- **波形**：`computePeaks()` 直接读 WAV PCM，压成 N 个峰值给前端画，不额外调 ffmpeg。
+- **实测（EP.05）**：12 句合成 51.3 s，音频总长 84.512 s；时间线 13 段 88.712 s。
+
+> 还没做 `tighten`（把句内停顿压到 0.26 s）：所以 84.5 s 比手册的 79.7 s 长，W5 混音阶段一起处理。
+
+## 9. 14 阶段契约
 
 阶段定义在 `src/stages/index.js`，是 CLI、插件 UI、未来文档的唯一来源：
 

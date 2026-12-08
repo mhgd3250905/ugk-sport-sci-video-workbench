@@ -815,6 +815,434 @@ async function mockRunModel(slug, action, input = {}, options = {}) {
   return result
 }
 
+// ── W4 mock 实现（配音 / 队列 / 时间线 / 素材；仍然一个网络请求都不发）──────
+
+function round3(value) {
+  return Math.round(value * 1000) / 1000
+}
+
+/** v003 → v004（时间线保存/重建都新建版本，永不覆盖）。 */
+function bumpVersion(version) {
+  const number = Number.parseInt(String(version ?? 'v000').replace(/^v/i, ''), 10)
+  return `v${String(Number.isFinite(number) ? number + 1 : 1).padStart(3, '0')}`
+}
+
+/** mock 里"没配过音的句子"按 5 字/秒估一个时长（真机用 ffprobe 量，这里只要自洽）。 */
+function estimateSeconds(text) {
+  return round3(Math.max(1, String(text ?? '').length / 5))
+}
+
+function mockVoiceEntry(slug) {
+  const state = mockState()
+  if (!state.voice || typeof state.voice !== 'object') state.voice = {}
+  let entry = state.voice[slug]
+  if (!entry) {
+    const voice = state.settings?.voiceZh ?? 'zh-CN-YunjianNeural'
+    entry = {
+      doc: {
+        version: null,
+        voice,
+        rate: '+6%',
+        pitch: '-2Hz',
+        complete: false,
+        totalSeconds: 0,
+        updatedAtLabel: '',
+        lines: [],
+        pending: 0,
+      },
+      plan: {
+        lang: 'zh',
+        voice,
+        rate: '+6%',
+        pitch: '-2Hz',
+        lines: [],
+        todo: [],
+        totalSeconds: 0,
+      },
+    }
+    state.voice[slug] = entry
+  }
+  return entry
+}
+
+function mockGetVoice(slug) {
+  const entry = mockVoiceEntry(slug)
+  return { voice: clone(entry.doc), plan: clone(entry.plan) }
+}
+
+function mockQueueState() {
+  const state = mockState()
+  if (!state.queue || typeof state.queue !== 'object') {
+    state.queue = { summary: { counts: {}, total: 0 }, jobs: [] }
+  }
+  if (!Array.isArray(state.queue.jobs)) state.queue.jobs = []
+  return state.queue
+}
+
+/** 只暴露契约里的 JobView 字段（内部 _voiceSlug / _durationMs 之类不给界面）。 */
+function mockJobView(job) {
+  return {
+    id: job.id,
+    seq: job.seq ?? null,
+    label: job.label,
+    stage: job.stage ?? null,
+    kind: job.kind ?? 'stage',
+    status: job.status,
+    attempts: job.attempts ?? 0,
+    progress: job.progress ?? null,
+    startedAt: job.startedAt ?? null,
+    finishedAt: job.finishedAt ?? null,
+    startedAtLabel: job.startedAtLabel ?? '',
+    finishedAtLabel: job.finishedAtLabel ?? '',
+    exitSummary: job.exitSummary ?? null,
+  }
+}
+
+function mockQueueSummary(queue) {
+  const counts = {}
+  for (const job of queue.jobs) {
+    if (job && typeof job.status === 'string') counts[job.status] = (counts[job.status] ?? 0) + 1
+  }
+  return { counts, total: queue.jobs.length }
+}
+
+/** 配音完成后把 voice 就地改成"全部已配"（模拟 CLI 跑完新版本落盘）。 */
+function mockFinishVoice(slug) {
+  const entry = mockVoiceEntry(slug)
+  const doc = entry.doc
+  const version = bumpVersion(doc.version)
+  const lines = (Array.isArray(doc.lines) ? doc.lines : []).map((line) => {
+    if (line.silent) return { ...line, status: 'silent', needRender: false }
+    const durationSeconds = line.durationSeconds ?? estimateSeconds(line.text)
+    const fileName = `${String(line.index).padStart(2, '0')}-${line.key}.wav`
+    return {
+      ...line,
+      status: 'ready',
+      needRender: false,
+      fileExists: true,
+      durationSeconds,
+      url: mediaUrl(slug, `stages/voice/${version}/voice/zh/${fileName}`),
+    }
+  })
+  entry.doc = {
+    ...doc,
+    version,
+    lines,
+    pending: 0,
+    complete: true,
+    totalSeconds: round3(lines.reduce((sum, line) => sum + (line.durationSeconds ?? 0), 0)),
+    updatedAtLabel: shanghaiLabel(),
+  }
+  const state = mockState()
+  entry.plan =
+    typeof state.makeVoicePlan === 'function' ? state.makeVoicePlan(entry.doc) : entry.plan
+}
+
+/** 推进 mock 队列：queued → running → completed；返回时顺手刷新 summary。 */
+function mockTickQueue(queue) {
+  const now = Date.now()
+  for (const job of queue.jobs) {
+    if (!job || typeof job !== 'object') continue
+    if (job.status === 'queued') {
+      job.status = 'running'
+      job.startedAtMs = now
+      job.startedAt = new Date(now).toISOString()
+      job.startedAtLabel = shanghaiLabel(new Date(now))
+      job.attempts = 1
+      job.progress = { percent: 0, line: '开始执行…' }
+    }
+    if (job.status !== 'running' || !job.startedAtMs) continue
+    const totalLines = Math.max(1, Number(job._total) || 1)
+    const durationMs = Number(job._durationMs) || 8000
+    const ratio = Math.min(1, (now - job.startedAtMs) / durationMs)
+    const done = Math.min(totalLines, Math.floor(ratio * totalLines))
+    if (ratio >= 1) {
+      job.status = 'completed'
+      job.finishedAt = new Date(now).toISOString()
+      job.finishedAtLabel = shanghaiLabel(new Date(now))
+      job.progress = { percent: 100, line: `完成：${totalLines} 句已配好` }
+      job.exitSummary = {
+        code: 0,
+        durationMs: now - job.startedAtMs,
+        stdoutTail: '配音完成，已写入新版本',
+      }
+      if (job._voiceSlug) mockFinishVoice(job._voiceSlug)
+      continue
+    }
+    const key = Array.isArray(job._keys) ? job._keys[Math.min(done, totalLines - 1)] : ''
+    job.progress = {
+      percent: Math.max(0, Math.min(99, Math.round(ratio * 100))),
+      line: `第 ${Math.min(done + 1, totalLines)}/${totalLines} 句${key ? `：${key}.wav` : ''} 合成中…`,
+    }
+  }
+  queue.summary = mockQueueSummary(queue)
+}
+
+function mockGetQueue() {
+  const queue = mockQueueState()
+  mockTickQueue(queue)
+  return { summary: clone(queue.summary), jobs: queue.jobs.map((job) => clone(mockJobView(job))) }
+}
+
+function mockStartVoice(slug, options = {}) {
+  const entry = mockVoiceEntry(slug)
+  const plan = entry.plan ?? { lines: [], todo: [] }
+  const lines = Array.isArray(plan.lines) ? plan.lines : []
+  if (lines.length === 0) {
+    return {
+      queued: false,
+      reason: '还没有可配音的文案：先去「文案」页保存一版，再来配音。',
+      plan: clone(plan),
+    }
+  }
+  const todo = lines.filter((line) => line.needRender)
+  if (todo.length === 0 && !options.force) {
+    return { queued: false, reason: '所有句子都已配好，无需重配。', plan: clone(plan) }
+  }
+  // 服务端只认 force、不认 keys：传了 keys 也是整批重配（契约 §7.1），mock 照此办理。
+  const targets = todo.length > 0 ? todo : lines.filter((line) => !line.silent)
+  const queue = mockQueueState()
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-mock-${seq}`,
+    seq,
+    label: `配音 ${slug}（${targets.length} 句）`,
+    stage: 'voice',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    startedAt: null,
+    startedAtLabel: '',
+    finishedAt: null,
+    finishedAtLabel: '',
+    exitSummary: null,
+    _voiceSlug: slug,
+    _total: targets.length,
+    _keys: targets.map((line) => line.key),
+    _durationMs: 8000,
+  }
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, job: clone(mockJobView(job)), plan: clone(plan) }
+}
+
+function mockTimelineEntry(slug) {
+  const state = mockState()
+  if (!state.timeline || typeof state.timeline !== 'object') state.timeline = {}
+  let entry = state.timeline[slug]
+  if (!entry || !entry.doc) {
+    entry = {
+      doc: {
+        version: null,
+        fps: Number(state.settings?.fps) || 30,
+        createdAtLabel: '',
+        scenes: [],
+        issues: [],
+        totalSeconds: 0,
+        ok: false,
+      },
+    }
+    state.timeline[slug] = entry
+  }
+  return entry
+}
+
+function mockAnalyzeTimeline(scenes) {
+  const state = mockState()
+  if (typeof state.analyzeTimeline !== 'function') {
+    throw new Error('演示数据缺少 analyzeTimeline（dev/mock.js 版本不一致，重新构建预览页再试）。')
+  }
+  return clone(state.analyzeTimeline(scenes))
+}
+
+function mockGetTimeline(slug) {
+  const entry = mockTimelineEntry(slug)
+  return { timeline: clone(entry.doc) }
+}
+
+/** 同 core.normalizeScenes：按 start 排序、补 duration、收敛小数。 */
+function mockNormalizeTimelineScenes(raw) {
+  if (!Array.isArray(raw)) throw new Error('时间线必须是数组')
+  return raw
+    .map((scene) => {
+      const source = scene && typeof scene === 'object' ? scene : {}
+      const start = round3(Math.max(0, Number(source.start) || 0))
+      const end = round3(Math.max(start, Number(source.end) || 0))
+      return {
+        rawKey: typeof source.key === 'string' ? source.key.trim() : '',
+        start,
+        end,
+        silent: Boolean(source.silent),
+        text: String(source.text ?? ''),
+        picture: String(source.picture ?? ''),
+        asset: String(source.asset ?? ''),
+        status: String(source.status ?? 'mapped'),
+      }
+    })
+    .sort((a, b) => a.start - b.start)
+    .map((scene, index) => ({
+      index: index + 1,
+      key: scene.rawKey || `scene-${index + 1}`,
+      start: scene.start,
+      end: scene.end,
+      duration: round3(scene.end - scene.start),
+      silent: scene.silent,
+      text: scene.text,
+      picture: scene.picture,
+      asset: scene.asset,
+      status: scene.status,
+      peaks: [],
+      audioPath: null,
+    }))
+}
+
+/**
+ * 波形是服务端按音频文件现算的（请求里不带 peaks），这里按 key 从上个版本复用；
+ * 找不到就现造一份，避免保存后波形全空。
+ */
+function mockAttachPeaks(entry, scenes) {
+  const state = mockState()
+  const previous = new Map((entry.doc?.scenes ?? []).map((scene) => [scene.key, scene.peaks ?? []]))
+  const makePeaks = typeof state.makePeaks === 'function' ? state.makePeaks : null
+  return scenes.map((scene) => {
+    if (scene.silent) return { ...scene, peaks: [] }
+    const old = previous.get(scene.key)
+    if (Array.isArray(old) && old.length > 0) return { ...scene, peaks: old.slice(0, 240) }
+    return { ...scene, peaks: makePeaks ? makePeaks(scene.key, 160) : [] }
+  })
+}
+
+/** 落成新版本并返回「读回来」的形状（保存和重建共用）。 */
+function mockPersistTimeline(entry, scenes) {
+  const analysis = mockAnalyzeTimeline(scenes)
+  const version = bumpVersion(entry.doc?.version)
+  entry.doc = {
+    version,
+    fps: Number(entry.doc?.fps) || 30,
+    createdAtLabel: shanghaiLabel(),
+    scenes: clone(scenes),
+    issues: clone(analysis.issues),
+    totalSeconds: analysis.totalSeconds,
+    ok: analysis.ok,
+  }
+  return { built: version, timeline: clone(entry.doc) }
+}
+
+function mockBuildTimeline(slug) {
+  const entry = mockTimelineEntry(slug)
+  const voice = mockVoiceEntry(slug).doc
+  const lines = Array.isArray(voice.lines) ? voice.lines : []
+  if (lines.length === 0) throw new Error('还没有配音，先跑「配音」再生成时间线。')
+  const previousByKey = new Map((entry.doc?.scenes ?? []).map((scene) => [scene.key, scene]))
+  let cursor = 0
+  const scenes = lines.map((line, index) => {
+    const silent = Boolean(line.silent)
+    const duration = silent ? line.silent : line.durationSeconds ?? estimateSeconds(line.text)
+    const start = round3(cursor)
+    const end = round3(start + duration)
+    cursor = end + (silent ? 0 : 0.35)
+    const previous = previousByKey.get(line.key) ?? null
+    return {
+      index: index + 1,
+      key: line.key,
+      start,
+      end,
+      duration: round3(duration),
+      silent,
+      text: line.text,
+      picture: previous?.picture ?? '',
+      asset: previous?.asset ?? '',
+      status: previous?.status ?? 'mapped',
+      peaks: [],
+      audioPath: null,
+    }
+  })
+  return mockPersistTimeline(entry, mockAttachPeaks(entry, scenes))
+}
+
+function mockSaveTimeline(slug, rawScenes) {
+  const entry = mockTimelineEntry(slug)
+  const normalized = mockNormalizeTimelineScenes(rawScenes)
+  if (normalized.length === 0) throw new Error('时间线是空的，没什么可保存。')
+  return mockPersistTimeline(entry, mockAttachPeaks(entry, normalized))
+}
+
+function mockGetAssets(slug) {
+  const state = mockState()
+  const doc = state.assets?.[slug]
+  if (doc) {
+    // 演示数据里没有真实媒体文件，而 dev 预览是 file:// 打开的：/video-workbench/media 必然 404，
+    // 浏览器会给每个 <video>/<img> 往控制台打一条 ERR_FILE_NOT_FOUND。这里换成「加载得动（失败也静默）」
+    // 的 data URI 替身，页面代码仍然统一用 `item.url`；真实 Host 返回的才是 /media?... 字节流地址。
+    return {
+      assets: clone({
+        ...doc,
+        items: (doc.items ?? []).map((item) => ({ ...item, url: mockAssetUrl(item) })),
+      }),
+    }
+  }
+  return {
+    assets: {
+      items: [],
+      counts: { video: 0, image: 0, audio: 0 },
+      total: 0,
+      checks: [],
+      missing: [],
+      storyboardRows: 0,
+      ok: true,
+    },
+  }
+}
+
+/** mock 素材替身：audio 给一段能播的静音 wav；video/image 给会静默失败的 data URI（页面显示占位）。 */
+function mockAssetUrl(item) {
+  if (item?.kind === 'audio') {
+    const wav = mockSilenceWav()
+    if (wav) return wav
+  }
+  if (item?.kind === 'image') return 'data:image/png;base64,'
+  return 'data:video/mp4;base64,'
+}
+
+/** 现造一段 0.15 s 静音 wav 的 data URI（演示预览里 <audio controls> 能真的播）。 */
+function mockSilenceWav() {
+  if (typeof btoa !== 'function') return ''
+  const sampleRate = 4000
+  const samples = Math.round(sampleRate * 0.15)
+  const dataSize = samples * 2
+  const bytes = new Uint8Array(44 + dataSize)
+  const view = new DataView(bytes.buffer)
+  const ascii = (offset, text) => {
+    for (let index = 0; index < text.length; index += 1) {
+      bytes[offset + index] = text.charCodeAt(index)
+    }
+  }
+  ascii(0, 'RIFF')
+  view.setUint32(4, 36 + dataSize, true)
+  ascii(8, 'WAVE')
+  ascii(12, 'fmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  ascii(36, 'data')
+  view.setUint32(40, dataSize, true)
+  let binary = ''
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index])
+  }
+  try {
+    return `data:audio/wav;base64,${btoa(binary)}`
+  } catch {
+    return ''
+  }
+}
+
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -964,4 +1392,73 @@ export async function runModel(slug, action, input = {}, options = {}) {
   const body = { action }
   if (input && typeof input === 'object' && Object.keys(input).length > 0) body.input = input
   return request(`/projects/${encodeURIComponent(slug)}/model`, { method: 'POST', body })
+}
+
+// ── W4：配音 / 队列 / 时间线 / 素材 / 媒体 ─────────────────────────────────
+
+/**
+ * /video-workbench/media?... 的地址：媒体字节流路由，`<audio>/<video>/<img>` 直接当 src。
+ * 空参数返回 ''（调用方据此禁用播放/预览按钮，而不是拼一个必然 404 的地址）。
+ */
+export function mediaUrl(project, rel) {
+  const slug = String(project ?? '')
+  const path = String(rel ?? '')
+  if (slug === '' || path === '') return ''
+  return `${PREFIX}/media?project=${encodeURIComponent(slug)}&rel=${encodeURIComponent(path)}`
+}
+
+/** GET /projects/<slug>/voice → { voice: VoiceDoc, plan: VoicePlan } */
+export async function getVoice(slug) {
+  if (isMockMode()) return offline(() => mockGetVoice(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/voice`)
+}
+
+/**
+ * POST /projects/<slug>/voice → { queued, job?, reason?, plan }
+ * 只入队、不在请求里跑 TTS；`{force:true}` 是强制重配。`keys` 服务端可能忽略（退化为整批）。
+ */
+export async function startVoice(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockStartVoice(slug, options))
+  const body = {}
+  if (options.force) body.force = true
+  if (Array.isArray(options.keys) && options.keys.length > 0) body.keys = options.keys
+  return request(`/projects/${encodeURIComponent(slug)}/voice`, { method: 'POST', body })
+}
+
+/** GET /queue → { summary, jobs: JobView[] }（最近 40 条，最新在前） */
+export async function getQueue() {
+  if (isMockMode()) return offline(() => mockGetQueue())
+  return request('/queue')
+}
+
+/** GET /projects/<slug>/timeline?buckets=160 → { timeline: TimelineDoc } */
+export async function getTimeline(slug, options = {}) {
+  const buckets = Number(options.buckets) > 0 ? Math.round(Number(options.buckets)) : 160
+  if (isMockMode()) return offline(() => mockGetTimeline(slug))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/timeline?buckets=${encodeURIComponent(buckets)}`,
+  )
+}
+
+/** POST /projects/<slug>/timeline { mode: 'build' } → { built, timeline } */
+export async function buildTimeline(slug) {
+  if (isMockMode()) return offline(() => mockBuildTimeline(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/timeline`, {
+    method: 'POST',
+    body: { mode: 'build' },
+  })
+}
+
+/** POST /projects/<slug>/timeline { scenes, note? } → { timeline }（新版本，永不覆盖） */
+export async function saveTimeline(slug, scenes, note) {
+  if (isMockMode()) return offline(() => mockSaveTimeline(slug, scenes))
+  const body = { scenes: Array.isArray(scenes) ? scenes : [] }
+  if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
+  return request(`/projects/${encodeURIComponent(slug)}/timeline`, { method: 'POST', body })
+}
+
+/** GET /projects/<slug>/assets → { assets: AssetsDoc } */
+export async function getAssets(slug) {
+  if (isMockMode()) return offline(() => mockGetAssets(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/assets`)
 }

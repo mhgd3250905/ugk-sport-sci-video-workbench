@@ -119,7 +119,7 @@ export async function runCopyCheck(ctx) {
 
   const previous = project.stage('copy').state
   if (result.ok) {
-    if (previous !== 'done') project.setStage('copy', { state: 'needs_review', lastError: null })
+    if (previous !== 'done') project.completeStage('copy')
   } else {
     project.setStage('copy', { state: 'failed', lastError: '文案自检未通过' })
   }

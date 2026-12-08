@@ -220,8 +220,10 @@ export async function saveStoryboard(project, rows, options = {}) {
     },
     { note: options.note ?? '保存分镜新版本' },
   )
+  // 分镜表**不是确认点**：保存即视为完成（缺素材由界面红条与检查兜，
+  // 不需要开哥逐次点头；否则会出现"待确认但没有按钮"的死角）。
   if (project.stage('storyboard').state !== 'done') {
-    project.setStage('storyboard', { state: 'needs_review', lastError: null })
+    project.completeStage('storyboard')
   }
   project.recordHistory({
     action: 'run',
@@ -315,10 +317,17 @@ function parseTimeRange(value) {
 function extractAssetId(value) {
   const text = String(value ?? '')
   if (text === '') return ''
+  // 1) 反引号里的 id 最可信（模板里常写成「可选替换槽：`hook-handstand`」）
   const code = /`([^`]+)`/.exec(text)
   if (code) return code[1].trim()
+  // 2) 否则取第一段，并去掉「现成：」前缀与后面紧跟的说明（如 af-q34（带 keypoints））
   const first = text.split(/[，,；;、\s]/).find((part) => part.trim() !== '')
-  return (first ?? '').replace(/^现成[:：]?/, '').trim().slice(0, 60)
+  if (!first) return ''
+  return first
+    .replace(/^现成[:：]?/, '')
+    .split(/[（(]/)[0]
+    .trim()
+    .slice(0, 60)
 }
 
 function escapeCell(value) {

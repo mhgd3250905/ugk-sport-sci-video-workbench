@@ -133,7 +133,7 @@ export async function writeBrief(project, fields, options = {}) {
     (dir) => writeText(join(dir, 'brief.md'), markdown),
     { note: options.note ?? '写入选题三件套' },
   )
-  project.setStage('brief', { state: 'needs_review', lastError: null })
+  project.completeStage('brief')
   project.save()
   return { version: version.id, dir: version.dir, markdown, checks: checklist(fields) }
 }
