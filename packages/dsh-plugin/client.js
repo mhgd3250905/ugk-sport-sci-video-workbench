@@ -5200,7 +5200,7 @@ function ChatDock({
             send();
           }
         },
-        placeholder: `在「${stageShort}」阶段说要求；Enter 发送，Shift+Enter 换行`,
+        placeholder: `在「${stageShort}」阶段说要求；Enter 发送，Shift+Enter 换行；命令请从 / 弹窗选择`,
         "aria-label": "对话坞输入",
         disabled: busy || historyLoading
       }
