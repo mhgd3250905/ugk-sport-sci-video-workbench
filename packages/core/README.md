@@ -107,6 +107,18 @@ vwb timeline ep05 --build
 # 素材：扫 media/ assets/ asset-spec 三处，与分镜对账缺哪些
 vwb assets ep05
 
+# 混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一（−14 LUFS / TP −1.5）
+vwb mix ep05
+
+# 渲一版成片（1080×1920/30fps/x264 crf18…），并均匀抽 6 帧
+vwb render ep05
+
+# 成片质检（21 项规格/响度/完整性，逐项绿红）
+vwb qc ep05
+
+# 看当前成片与混音状态
+vwb final ep05
+
 # 模型：写文案 / 审文案 / 写分镜表 / 写素材单（只出草稿，不自动落盘）
 vwb model write-copy ep05 --comment "开哥要求更短"
 vwb model review-copy ep05
@@ -211,7 +223,21 @@ EP.05 示例：309 字 / 口播 61.8 s / 示范动作 3 个（+7.5 s）/ 估算 
 
 > 还没做 `tighten`（把句内停顿压到 0.26 s）：所以 84.5 s 比手册的 79.7 s 长，W5 混音阶段一起处理。
 
-## 9. 14 阶段契约
+## 9. 混音 / 渲染 / 质检（W5）
+
+- **混音**（`vwb mix`）：对每句做 `silenceremove`（>0.26 s 的停顿压到 0.26 s）→ 因为时长变了要**重建时间线** →
+  按时间线把每句贴到自己的起点（Node 里做纯字节拼接，确定性最高）→ 两遍 `loudnorm` 迭代到 **−14 LUFS / 真峰 −1.5**。
+  产物 `out/mix-zh.wav` + `out/mix-zh.meta.json`。**EP.05 实测**：84.5 s → **77.15 s**（省 11.5 s），响度 −14.3 LUFS。
+- **渲染**（`vwb render`）：生成 ASS 字幕（中文没有空格，libass 在 Windows 上不做 CJK 断行，所以按字号**自己硬折行**），
+  再按 HANDBOOK 0.1 固定规格编码：`1080×1920 / 30fps / libx264 crf18 / yuv420p / profile high level 4.1 / -bf 0 /
+  bt709 tv range / AAC 192k 48k`，最后均匀抽 6 帧（`out/check/<名字>-frames.jpg`）。
+  > **画面是占位视觉**：EP.05 的 3D 素材本机没有，所以用「深色底 + 逐句字幕 + 段落标记」。素材到位后把 `color=` 那一路
+  > 换成 `index.html` 逐帧截图即可，字幕/混音/mux/QC 全复用，不用重写。
+- **质检**（`vwb qc`）：21 项（分辨率/帧率/编码/profile/level/像素格式/B 帧/色彩空间与范围/音频编码与采样率与码率/
+  时长上限/时长与时间线一致/帧数/响度/真峰/文件/抽帧图/时间线遗留问题），输出 `out/check/<名字>-qc.md`。
+  **EP.05 实测 21/21 全绿**。
+
+## 10. 14 阶段契约
 
 阶段定义在 `src/stages/index.js`，是 CLI、插件 UI、未来文档的唯一来源：
 

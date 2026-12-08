@@ -9,6 +9,8 @@
  *   #/p/<slug>/voice   配音
  *   #/p/<slug>/timeline 时间线
  *   #/p/<slug>/assets  素材
+ *   #/p/<slug>/final   成片（含渲染队列）
+ *   #/p/<slug>/versions 版本历史
  *   #/settings         设置
  *
  * 只监听 `hashchange`，切视图就改 `window.location.hash`；无效 hash 用 replaceState 回落
@@ -33,6 +35,8 @@ import StoryboardPage from './pages/StoryboardPage.jsx'
 import VoicePage from './pages/VoicePage.jsx'
 import TimelinePage from './pages/TimelinePage.jsx'
 import AssetsPage from './pages/AssetsPage.jsx'
+import FinalPage from './pages/FinalPage.jsx'
+import VersionsPage from './pages/VersionsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import MediaOverlay from './MediaOverlay.jsx'
 
@@ -40,7 +44,16 @@ const MOCK = api.isMockMode()
 
 const DEFAULT_ROUTE = { name: 'projects' }
 
-const TABS = new Set(['board', 'copy', 'storyboard', 'voice', 'timeline', 'assets'])
+const TABS = new Set([
+  'board',
+  'copy',
+  'storyboard',
+  'voice',
+  'timeline',
+  'assets',
+  'final',
+  'versions',
+])
 
 /** 二级页面 → 页面标题（ErrorBoundary 的 label 与 main 的 aria-label 用）。 */
 const TAB_LABEL = {
@@ -50,6 +63,8 @@ const TAB_LABEL = {
   voice: '配音',
   timeline: '时间线',
   assets: '素材',
+  final: '成片',
+  versions: '版本历史',
 }
 
 /** hash → 路由对象；不认识的返回 null（调用方回落到 #/projects）。 */
@@ -330,6 +345,15 @@ export default function App({ openMedia }) {
               pushToast={pushToast}
               openMedia={openMediaFn}
             />
+          ) : route.tab === 'final' ? (
+            <FinalPage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              openMedia={openMediaFn}
+            />
+          ) : route.tab === 'versions' ? (
+            <VersionsPage key={route.slug} slug={route.slug} pushToast={pushToast} />
           ) : (
             <BoardPage
               key={route.slug}
