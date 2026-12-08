@@ -13,22 +13,55 @@ import { createVersion } from './versions.js'
 import { formatShanghaiFull, formatShanghaiShort } from './time.js'
 
 /**
- * 抽帧时间点：默认按场景均分取 6 个（每场景取中点），少场景时退化为按总时长均分。
- * @param {{totalSeconds: number, scenes: {start: number, end: number}[]}} timeline
+ * 单个场景要抽的三个时间点（Hark 2026-12-08 定的口径，**不再取中点**）：
+ *  1. 场景开始 +0.5 s（画面刚入、字幕未走）
+ *  2. 叠加线完全显现后（模板没有"叠加线时长"数据，按场景 40% 且不超过 1.2 s 估）
+ *  3. 切镜前 0.2 s（最后一眼，最容易发现画面错）
+ *
+ * @param {{start: number, end: number}} scene
+ */
+export function sceneSampleTimes(scene) {
+  const start = Number(scene?.start) || 0
+  const end = Number(scene?.end) || start
+  const duration = Math.max(0, end - start)
+  const afterStart = round2(start + 0.5)
+  const overlay = round2(Math.min(end - 0.25, start + Math.min(1.2, duration * 0.4)))
+  const beforeCut = round2(Math.max(start + 0.1, end - 0.2))
+  return [afterStart, overlay, beforeCut].filter((value, index, list) => list.indexOf(value) === index)
+}
+
+/**
+ * 抽帧时间点：按场景取「开始+0.5 / 叠加线显现后 / 切镜前」，跨场景均匀挑 count 个；
+ * 片尾 tag（静音段）单独补一个"开始 +0.3 s"。
+ *
+ * @param {{totalSeconds: number, scenes: {start: number, end: number, key?: string, silent?: boolean}[]}} timeline
  * @param {number} [count]
  */
 export function defaultSampleTimes(timeline, count = 6) {
   const total = Number(timeline?.totalSeconds) || 0
   if (total <= 0) return []
   const scenes = Array.isArray(timeline?.scenes) ? timeline.scenes : []
-  if (scenes.length >= count) {
-    const step = scenes.length / count
-    return Array.from({ length: count }, (_, index) => {
-      const scene = scenes[Math.min(scenes.length - 1, Math.floor(index * step))]
-      return round2((scene.start + scene.end) / 2)
-    })
+  const tagScene = scenes.find((scene) => scene.key === 'tag' || scene.silent)
+  const normal = scenes.filter((scene) => scene !== tagScene)
+
+  /** 候选：按场景顺序铺开，每个场景 3 个点 */
+  /** @type {number[]} */
+  const candidates = []
+  for (const scene of normal) candidates.push(...sceneSampleTimes(scene))
+  if (candidates.length === 0) {
+    // 退化：没有场景（或只有 tag），按总时长均分
+    return Array.from({ length: count }, (_, index) => round2((total * (index + 0.5)) / count))
   }
-  return Array.from({ length: count }, (_, index) => round2((total * (index + 0.5)) / count))
+
+  const tagTime = tagScene ? round2(Math.min(total - 0.1, (Number(tagScene.start) || 0) + 0.3)) : null
+  const wanted = tagTime === null ? count : Math.max(1, count - 1)
+  const picked = []
+  for (let index = 0; index < wanted; index += 1) {
+    const at = candidates[Math.min(candidates.length - 1, Math.floor((index * candidates.length) / wanted))]
+    if (!picked.includes(at)) picked.push(at)
+  }
+  if (tagTime !== null && !picked.includes(tagTime)) picked.push(tagTime)
+  return picked
 }
 
 /**

@@ -16,12 +16,16 @@ export const DEFAULT_LANG = 'zh'
 
 /**
  * 把各种输入规整成标准行结构。
+ *
+ * 保留可选的逐句 `rate` / `pitch`：HANDBOOK 的 lines.json 里每句可以有自己的语速/音高，
+ * 配音时逐句覆盖默认值（Hark 2026-12-08 定的口径 A1），所以这里不能把它们丢掉。
+ *
  * @param {unknown} raw
- * @returns {{key: string, text: string, silent: number|null}[]}
+ * @returns {{key: string, text: string, silent: number|null, rate?: string, pitch?: string}[]}
  */
 export function normalizeLines(raw) {
   if (!Array.isArray(raw)) throw new Error('文案必须是数组')
-  /** @type {{key: string, text: string, silent: number|null}[]} */
+  /** @type {{key: string, text: string, silent: number|null, rate?: string, pitch?: string}[]} */
   const out = []
   raw.forEach((item, index) => {
     if (typeof item === 'string') {
@@ -32,7 +36,10 @@ export function normalizeLines(raw) {
     const key = typeof item.key === 'string' && item.key.trim() !== '' ? item.key.trim() : `L${index + 1}`
     const text = typeof item.text === 'string' ? item.text : ''
     const silent = typeof item.silent === 'number' && item.silent > 0 ? item.silent : null
-    out.push({ key, text, silent })
+    const line = { key, text, silent }
+    if (typeof item.rate === 'string' && item.rate.trim() !== '') line.rate = item.rate.trim()
+    if (typeof item.pitch === 'string' && item.pitch.trim() !== '') line.pitch = item.pitch.trim()
+    out.push(line)
   })
   return out
 }

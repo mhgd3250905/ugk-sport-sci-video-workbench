@@ -45,8 +45,9 @@ export function buildTimelineAsset(timeline, copyLines, beatsShape = {}) {
     )
     if (scene.silent) continue
     const source = String(copyLines.get(scene.key) ?? scene.text ?? '')
+    // 只有 | 切字幕；^ 是画面节拍，不切（Hark 2026-12-08 定）
     const chunks = source
-      .replace(/\^/g, '|')
+      .replace(/\^/g, '')
       .split('|')
       .map((part) => part.trim())
       .filter(Boolean)

@@ -153,20 +153,27 @@ test('buildTimeline：按配音时长首尾相接，静音句用自己的秒数'
       { scene: 'load', copy: '它要扛住全身重量。', picture: '前臂特写', asset: '', seconds: 3.25 },
     ])
 
-    const timeline = buildTimeline(project, { pauseSec: 0.35 })
+    // 口径（Hark 2026-12-08 定）：按 TEMPLATE timeline.py 的 LEAD/TAIL 排，不再用固定停顿
+    // hook: lead 0.4 + 语音 2.5 + tail 0.15 = 3.05
+    // load: lead 0.08 + 语音 3.25 + tail 0.2 = 3.53  → 3.05 ~ 6.58
+    // tag（静音 2.6）→ 6.58 ~ 9.18
+    const timeline = buildTimeline(project)
     assert.equal(timeline.scenes.length, 3)
     assert.deepEqual(
       timeline.scenes.map((scene) => [scene.key, scene.start, scene.end]),
       [
-        ['hook', 0, 2.5],
-        ['load', 2.85, 6.1],
-        ['tag', 6.45, 9.05],
+        ['hook', 0, 3.05],
+        ['load', 3.05, 6.58],
+        ['tag', 6.58, 9.18],
       ],
-      '每段之间 0.35s 停顿；tag 用 silent 2.6s',
+      '首尾相接（无空隙），每段开头留 LEAD、结尾留 TAIL；tag 用 silent 2.6s',
     )
+    assert.equal(timeline.scenes[0].speechStart, 0.4, 'hook 的语音从 0.4s 开始')
+    assert.equal(timeline.scenes[1].speechStart, 3.13, 'load 的语音从 start+0.08 开始')
+    assert.equal(timeline.scenes[2].speechStart, null, '静音段没有 speechStart')
     assert.equal(timeline.scenes[0].asset, 'af-q34')
     assert.equal(timeline.scenes[1].asset, '')
-    assert.equal(timeline.totalSeconds, 9.05)
+    assert.equal(timeline.totalSeconds, 9.18)
 
     const analysis = analyzeTimeline(timeline.scenes)
     assert.equal(analysis.issues.some((issue) => issue.type === 'overlap'), false)
@@ -260,4 +267,46 @@ test('scanAssets / assetsReport：扫媒体文件并与分镜对账', async () =
   } finally {
     cleanTempDir(root)
   }
+})
+
+test('planVoice：逐句 rate/pitch 覆盖默认值，且改了要重配（口径 A1）', async () => {
+  const root = makeTempDir('voice-per-line')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    await saveCopy(project, [
+      { key: 'hook', text: '第一句。', silent: null, rate: '+12%' },
+      { key: 'load', text: '第二句。', silent: null },
+      { key: 'pitchy', text: '第三句。', silent: null, pitch: '+5Hz' },
+    ])
+    const plan = planVoice(project)
+    assert.equal(plan.rate, '+6%', '默认预设不变')
+    assert.equal(plan.lines[0].rate, '+12%', '逐句 rate 覆盖')
+    assert.equal(plan.lines[0].pitch, '-2Hz', '没给 pitch 用默认')
+    assert.equal(plan.lines[1].rate, '+6%')
+    assert.equal(plan.lines[2].pitch, '+5Hz')
+
+    // 只改 rate、不改文本 → 也要重配（hash 把 rate 算进去了）
+    await saveCopy(project, [
+      { key: 'hook', text: '第一句。', silent: null, rate: '+20%' },
+      { key: 'load', text: '第二句。', silent: null },
+      { key: 'pitchy', text: '第三句。', silent: null, pitch: '+5Hz' },
+    ])
+    const again = planVoice(project)
+    assert.equal(again.todo.length, 3, '没有已配版本时三句都要配')
+    assert.equal(again.lines[0].rate, '+20%')
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('normalizeLines：保留逐句 rate/pitch，非法值丢弃', async () => {
+  const { normalizeLines } = await import('../src/copy.js')
+  const lines = normalizeLines([
+    { key: 'a', text: 'x', rate: '+12%', pitch: '+2Hz' },
+    { key: 'b', text: 'y', rate: '  ', pitch: 5 },
+  ])
+  assert.equal(lines[0].rate, '+12%')
+  assert.equal(lines[0].pitch, '+2Hz')
+  assert.equal(lines[1].rate, undefined)
+  assert.equal(lines[1].pitch, undefined)
 })

@@ -135,10 +135,10 @@ export async function runQc(project, options = {}) {
   const lufs = loudness.integratedLufs
   add(
     'loudness',
-    '整体响度 −14 LUFS（±1）',
+    '整体响度 −14 LUFS（±0.5）',
     'audio',
-    lufs !== null && Math.abs(lufs - (-14)) <= 1,
-    '−14 ±1 LUFS',
+    lufs !== null && Math.abs(lufs - (-14)) <= 0.5,
+    '−14 ±0.5 LUFS',
     lufs === null ? '测不到' : `${lufs} LUFS`,
   )
   const tp = loudness.truePeakDbfs

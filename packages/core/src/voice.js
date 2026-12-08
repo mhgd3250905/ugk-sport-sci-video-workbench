@@ -51,7 +51,10 @@ export function planVoice(project, options = {}) {
 
   const lines = copy.lines.map((line, index) => {
     const text = cleanSpokenText(line.text)
-    const hash = textHash(text)
+    // 逐句语速/音高（口径 A1）：lines.json 里给了就覆盖默认值，并且算进 hash —— 改了也要重配
+    const lineRate = line.rate ?? options.rate ?? preset.rate
+    const linePitch = line.pitch ?? options.pitch ?? preset.pitch
+    const hash = textHash(`${text}|${lineRate}|${linePitch}`)
     const fileName = `${String(index + 1).padStart(2, '0')}-${line.key}.wav`
     const previous = done.get(line.key)
     const silent = typeof line.silent === 'number' && line.silent > 0
@@ -67,6 +70,8 @@ export function planVoice(project, options = {}) {
       silent: silent ? line.silent : null,
       text,
       hash,
+      rate: lineRate,
+      pitch: linePitch,
       fileName,
       needRender: !silent && (!sameText || !previous.fileExists),
       durationSeconds: silent ? line.silent : sameText ? previous.durationSeconds : null,
@@ -171,8 +176,8 @@ export async function synthesizeVoice(project, options = {}) {
             line.text,
             '--voice',
             plan.voice,
-            `--rate=${plan.rate}`,
-            `--pitch=${plan.pitch}`,
+            `--rate=${line.rate ?? plan.rate}`,
+            `--pitch=${line.pitch ?? plan.pitch}`,
             '--write-media',
             mp3,
           ],

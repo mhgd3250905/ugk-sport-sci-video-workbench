@@ -83,8 +83,9 @@ test('buildTimelineAsset：场景/节拍/字幕齐活，^ 不进字幕', async (
     assert.deepEqual(asset.scenes.tag, [8, 10])
     assert.equal(asset.beats.hook.length, 3, '沿用模板期望的 beat 数量')
     assert.equal(asset.beats.tag.length, 2)
-    assert.equal(asset.subs.length, 3, 'hook 三句字幕（| 与 ^ 都当分隔符），tag 静音没字幕')
+    assert.equal(asset.subs.length, 2, '只有 | 切字幕（^ 是画面节拍），tag 静音没字幕')
     assert.ok(asset.subs.every((row) => !row[0].includes('^')), '字幕里不能有 ^')
+    assert.ok(asset.subs.every((row) => !row[0].includes('|')), '字幕里不能有 |')
     assert.ok(asset.subs.every((row) => row[1] >= 0 && row[2] <= 10))
   } finally {
     cleanTempDir(root)
@@ -101,20 +102,28 @@ test('buildTimelineAsset：模板没给 beat 形状时兜底 6 拍', () => {
   assert.equal(asset.subs.length, 1)
 })
 
-test('defaultSampleTimes：场景够多时取场景中点，场景少时按总时长均分', () => {  const scenes = Array.from({ length: 8 }, (_, i) => ({ start: i * 10, end: i * 10 + 10 }))
-  const times = defaultSampleTimes({ totalSeconds: 80, scenes }, 6)
+test('defaultSampleTimes：按「开始+0.5 / 叠加线显现后 / 切镜前」抽，不取中点，片尾 tag 单抽一个', () => {
+  const scenes = [
+    { key: 'hook', start: 0, end: 5 },
+    { key: 'load', start: 5, end: 12 },
+    { key: 'ex1', start: 12, end: 20 },
+    { key: 'tag', start: 20, end: 22, silent: true },
+  ]
+  const times = defaultSampleTimes({ totalSeconds: 22, scenes }, 6)
   assert.equal(times.length, 6)
-  assert.ok(times.every((value) => value > 0 && value < 80))
-  assert.deepEqual(
-    times,
-    [...times].sort((a, b) => a - b),
-    '时间点必须递增（渲染器按它抽帧）',
-  )
-
-  const few = defaultSampleTimes({ totalSeconds: 10, scenes: [{ start: 0, end: 10 }] }, 6)
-  assert.deepEqual(few, [0.83, 2.5, 4.17, 5.83, 7.5, 9.17])
+  assert.ok(times.every((value) => value > 0 && value < 22))
+  assert.deepEqual(times, [...times].sort((a, b) => a - b), '时间点必须递增')
+  // 第一个点应是第一个场景的 start+0.5，不是中点 2.5
+  assert.equal(times[0], 0.5)
+  // 最后一个是片尾 tag 的 start+0.3
+  assert.equal(times[times.length - 1], 20.3)
+  // 都不应该是场景中点
+  assert.ok(!times.includes(2.5) && !times.includes(8.5), '不能取中点')
 
   assert.deepEqual(defaultSampleTimes({ totalSeconds: 0, scenes: [] }, 6), [])
+  const few = defaultSampleTimes({ totalSeconds: 10, scenes: [{ key: 'hook', start: 0, end: 10 }] }, 6)
+  assert.ok(few.length >= 3, '单场景至少给 3 个点（开始+0.5 / 显现后 / 切镜前）')
+  assert.ok(few[0] > 0 && few[0] < 1, '第一个点在场景开头附近')
 })
 
 test('素材单 approve 前必须有「样帧被看过」的记录', async () => {

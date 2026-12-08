@@ -159,12 +159,14 @@ export function assembleMix(input, outFile) {
     const file = input.voiceFiles.get(scene.key)
     if (!file) continue
     const wav = readWav(file)
-    const offsetSamples = Math.round(scene.start * sampleRate)
+    // 语音从 speechStart 开始（场景开头有 LEAD 留白）；没有就用 start
+    const at = Number.isFinite(scene.speechStart) ? scene.speechStart : scene.start
+    const offsetSamples = Math.round(at * sampleRate)
     const offsetBytes = offsetSamples * 2
     const available = Math.max(0, buffer.length - offsetBytes)
     const bytes = Math.min(wav.data.length, available)
     wav.data.copy(buffer, offsetBytes, 0, bytes)
-    placed.push({ key: scene.key, start: scene.start, bytes: wav.data.length, copiedBytes: bytes })
+    placed.push({ key: scene.key, start: at, bytes: wav.data.length, copiedBytes: bytes })
   }
 
   writeWav(outFile, { sampleRate, channels: MIX_CHANNELS, data: buffer })
