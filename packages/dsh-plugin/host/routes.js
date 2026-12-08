@@ -453,11 +453,23 @@ async function readBoundedBody(req) {  const chunks = []
 }
 
 /**
- * 失败响应：只回中文业务消息，不把内部路径/调用栈回显给页面。
+ * 统一失败文案（Hark 2026-12-09）：中文前缀 + 原始错误（英文异常也附在中文后面），覆盖所有接口。
+ * @param {unknown} error
+ * @returns {{ code: string, message: string, hasChinese: boolean }}
+ */
+export function describeFailure(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : 'operation-failed'
+  const hasChinese = /[\u4e00-\u9fff]/u.test(message)
+  const detail = message.trim() === '' ? '' : '：' + message.trim()
+  return { code, message: hasChinese ? message : '工作台操作未完成，请查看宿主日志' + detail, hasChinese }
+}
+
+/**
+ * 失败响应：中文前缀 + 原始错误（英文错误也附在中文后面）。
  */
 function sendFailure(res, error, logger) {
-  const message = error instanceof Error ? error.message : String(error)
-  const safe = /[\u4e00-\u9fff]/.test(message) ? message : '工作台操作未完成，请查看宿主日志。'
-  if (!/[\u4e00-\u9fff]/.test(message)) logger.error('video-workbench route failure:', error)
-  sendJson(res, 400, { ok: false, code: 'operation-failed', message: safe })
+  const { message, hasChinese, code } = describeFailure(error)
+  if (!hasChinese) logger.error('video-workbench route failure:', error)
+  sendJson(res, 400, { ok: false, code, message })
 }

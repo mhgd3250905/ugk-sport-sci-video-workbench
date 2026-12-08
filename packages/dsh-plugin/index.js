@@ -46,7 +46,7 @@ export const inject = ['commands']
  * @param {Console} logger
  * @returns {() => void}
  */
-function installModelAdapter(ctx, logger) {
+export function installModelAdapter(ctx, logger) {
   const llm = ctx.get?.('llm')
   if (!llm) {
     logger.info?.('video-workbench: 宿主没有 llm 服务，模型阶段只在有环境变量 key 时可用。')
