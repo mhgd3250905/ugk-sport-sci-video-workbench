@@ -95,12 +95,13 @@ function installModelAdapter(ctx, logger) {
             messages: requestMessages,
             ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
             purpose: 'session-title',
+            sessionId: 'video-workbench',
             signal,
           }
           try {
             appendFileSync(
               join(tmpdir(), 'vwb-model-diag.log'),
-              JSON.stringify({ at: new Date().toISOString(), kind: 'request', provider: selection.provider, model: selection.model, maxTokens: budget, purpose: options.purpose, reasoningEffort: usedEffort, systemLen: String(systemText ?? '').length, messageRoles: requestMessages.map((m) => m.role), contentBlocks: requestMessages.map((m) => m.content.length) }) + '\n',
+              JSON.stringify({ at: new Date().toISOString(), kind: 'request', provider: selection.provider, model: selection.model, maxTokens: budget, purpose: options.purpose, reasoningEffort: usedEffort, systemLen: String(systemText ?? '').length, messageRoles: requestMessages.map((m) => m.role), sessionId: 'video-workbench', contentBlocks: requestMessages.map((m) => m.content.length) }) + '\n',
               'utf8',
             )
           } catch {
@@ -144,10 +145,10 @@ function installModelAdapter(ctx, logger) {
           /* ignore */
         }
       }
-      let result = await runOnce(1024)
+      // 正式路径预算（Hark 2026-12-09）：至少 4096，1024 只用于诊断\n      let result = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
       if (!result.text.trim()) {
         diag({ ...result, attempt: 1, sample: result.text.slice(0, 120) })
-        const retry = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
+        const retry = await runOnce(8192)
         if (!retry.text.trim()) diag({ ...retry, attempt: 2, sample: retry.text.slice(0, 120) })
         result = retry.text.trim() !== '' ? retry : result
       }
