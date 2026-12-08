@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ugk.local/schemas/w9-shots.schema.json",
+  "title": "W9 镜头引擎 shots.json（SHOTS.md + S08 卡第 9 节 ⊕ 扩展）",
+  "description": "S08 交件产物：镜头引擎按这份文件把每一段画面画出来。时间一律相对本 key（start/end/bN±偏移），不写绝对秒；位置只用预设 + scale/dy(/dx) 微调。带 _ 前缀的字段是注释，忽略。",
+  "type": "object",
+  "required": ["keys"],
+  "properties": {
+    "_about": { "type": "string" },
+    "_source": { "type": "string" },
+    "_partial": { "type": "boolean", "description": "true = 只写了部分 key（片段项目/引擎验收用），不要求覆盖时间线全部段落" },
+    "episode": { "type": "string" },
+    "lang": { "enum": ["zh", "en"] },
+    "names": {
+      "type": "object",
+      "description": "标准名一处定义；所有文字写 @name / @name:<key> / @short / @short:<key>（S08 卡第 9 节）",
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "name": { "type": "string" }, "short": { "type": "string" } },
+        "required": ["name"],
+        "additionalProperties": false
+      }
+    },
+    "keys": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/keyRow" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "timeExpr": {
+      "type": "string",
+      "description": "本 key 内的时间写法：start / end / bN（口播第 N 个节拍），可加 ±偏移（b2+0.3、end-0.1、start+1.5）",
+      "pattern": "^(start|end|b[0-9]+)([+-][0-9]+(\\.[0-9]+)?)?$"
+    },
+    "color": { "enum": ["white", "coral", "teal", "yellow", "green", "red", "grey"] },
+    "place": { "enum": ["full", "close", "left", "right", "top", "bottom"] },
+    "pos": { "enum": ["top", "mid", "low", "section"] },
+    "placeSpec": {
+      "type": "object",
+      "description": "位置预设 + 微调。full=中心 x540 y905 宽 980；close=宽 1250 按 focus 关节居中；left/right=x300/780 宽 560；top/bottom=y760/1100 宽 700",
+      "properties": {
+        "place": { "$ref": "#/$defs/place" },
+        "scale": { "type": "number", "minimum": 0.5, "maximum": 1.6, "description": "SHOTS.md 允许 0.7–1.4；验收反推原片机位时可用精确值" },
+        "dy": { "type": "number", "minimum": -200, "maximum": 200, "description": "纵向微调像素（SHOTS.md：−120~+120）" },
+        "dx": { "type": "number", "minimum": -200, "maximum": 200, "description": "⊕ 横向微调像素（dy 的对称扩展，验收对齐原片机位用；不写就用预设 x）" },
+        "focus": { "type": "string", "description": "close 时对准的关节名" }
+      },
+      "additionalProperties": true
+    },
+    "play": {
+      "type": "object",
+      "description": "素材怎么动。loop=实速循环；hold=停帧（≤2 s）；drive=按口播驱动到源帧；sections=按素材自带分段真实速度播一轮",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["loop", "hold", "drive", "sections"] },
+        "frame": { "type": "integer", "minimum": 0, "description": "hold：停在第 N 源帧" },
+        "keys": {
+          "type": "array",
+          "description": "drive：[[时间写法, 源帧], …]，中间缓动、两端停住",
+          "minItems": 2,
+          "items": { "type": "array", "prefixItems": [{ "$ref": "#/$defs/timeExpr" }, { "type": "integer", "minimum": 0 }], "minItems": 2, "maxItems": 2 }
+        },
+        "ease": { "enum": ["linear"], "description": "⊕ drive 匀速（默认缓入缓出）" },
+        "speed": { "type": "number", "minimum": 0.2, "maximum": 1.5 },
+        "speedKeys": {
+          "type": "array",
+          "description": "⊕ loop 中途降速：[[时间写法, 倍速], …]，相位连续",
+          "items": { "type": "array", "prefixItems": [{ "$ref": "#/$defs/timeExpr" }, { "type": "number", "minimum": 0.1, "maximum": 2 }], "minItems": 2, "maxItems": 2 }
+        },
+        "startFrame": { "type": "integer", "minimum": 0, "description": "⊕ loop 从某源帧起，接上一镜相位" },
+        "order": { "type": "array", "description": "sections：分段顺序（默认 down/hold/up）", "items": { "enum": ["still-in", "down", "hold", "up", "still-out"] } },
+        "at": { "$ref": "#/$defs/timeExpr", "description": "sections：从哪一拍起播（不写=主镜头 from）" }
+      },
+      "additionalProperties": true
+    },
+    "keyRow": {
+      "type": "object",
+      "required": ["key", "shots"],
+      "properties": {
+        "key": { "type": "string", "description": "S02 定的段名（hook/load/gap/kit/setup/ex1..ex3/dose/broom/app/outro …）" },
+        "shots": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/shot" } }
+      },
+      "additionalProperties": true,
+      "description": "主镜头按时间先后列，首尾相接覆盖本段 [start,end]（引擎与检查器都会核）"
+    },
+    "shot": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["clip", "ab-cut", "compare", "tiles", "section", "app"] },
+        "from": { "$ref": "#/$defs/timeExpr" },
+        "to": { "$ref": "#/$defs/timeExpr" },
+        "overlays": { "type": "array", "items": { "$ref": "#/$defs/overlay" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "clip" } } },
+          "then": {
+            "required": ["asset"],
+            "properties": {
+              "asset": { "type": "string" },
+              "play": { "$ref": "#/$defs/play" }
+            },
+            "anyOf": [{ "$ref": "#/$defs/placeSpec" }, { "type": "object", "not": { "required": ["place"] } }]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "ab-cut" } } },
+          "then": {
+            "required": ["assetA", "assetB", "cut"],
+            "properties": {
+              "assetA": { "type": "string" },
+              "assetB": { "type": "string" },
+              "cut": { "$ref": "#/$defs/timeExpr" },
+              "restFrame": { "type": "integer", "minimum": 0, "description": "A 停的起始帧，默认 8" },
+              "playB": { "$ref": "#/$defs/play" },
+              "placeA": { "$ref": "#/$defs/placeSpec" },
+              "placeB": { "$ref": "#/$defs/placeSpec" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "compare" } } },
+          "then": {
+            "required": ["wrong", "right"],
+            "properties": {
+              "wrong": { "type": "string" },
+              "right": { "type": "string" },
+              "layout": { "enum": ["side", "seq"] },
+              "switch": { "$ref": "#/$defs/timeExpr" },
+              "labelWrong": { "type": "string" },
+              "labelRight": { "type": "string" },
+              "playWrong": { "$ref": "#/$defs/play" },
+              "playRight": { "$ref": "#/$defs/play" },
+              "wrongFrom": { "$ref": "#/$defs/timeExpr" },
+              "rightFrom": { "$ref": "#/$defs/timeExpr" },
+              "before": { "enum": ["show", "hidden", "dim"] },
+              "placeWrong": { "$ref": "#/$defs/placeSpec" },
+              "placeRight": { "$ref": "#/$defs/placeSpec" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "tiles" } } },
+          "then": {
+            "required": ["items"],
+            "properties": {
+              "layout": { "enum": ["row-3", "grid-2x2"] },
+              "rows": { "type": "array", "maxItems": 2, "items": { "type": "object", "required": ["title"], "properties": { "title": { "type": "string", "maxLength": 16 }, "at": { "$ref": "#/$defs/timeExpr" } } } },
+              "items": {
+                "type": "array", "minItems": 2, "maxItems": 4,
+                "items": {
+                  "type": "object", "required": ["asset"],
+                  "properties": { "asset": { "type": "string" }, "label": { "type": "string", "maxLength": 8 }, "at": { "$ref": "#/$defs/timeExpr" }, "labelAt": { "$ref": "#/$defs/timeExpr" }, "play": { "$ref": "#/$defs/play" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "section" } } },
+          "then": {
+            "required": ["title"],
+            "properties": { "step": { "type": "string", "maxLength": 12 }, "title": { "type": "string", "maxLength": 16 }, "color": { "$ref": "#/$defs/color" } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "app" } } },
+          "then": {
+            "required": ["appClip"],
+            "properties": {
+              "appClip": { "type": "string" },
+              "clips": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" }, "at": { "$ref": "#/$defs/timeExpr" }, "label": { "type": "string", "maxLength": 8 } } } },
+              "iconAt": { "$ref": "#/$defs/timeExpr" },
+              "nameAt": { "$ref": "#/$defs/timeExpr" },
+              "cta": { "type": "string" },
+              "ctaAt": { "$ref": "#/$defs/timeExpr" }
+            }
+          }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "overlay": {
+      "type": "object",
+      "required": ["type", "at"],
+      "properties": {
+        "type": {
+          "enum": ["title", "chip", "stamp", "ring", "arc-arrow", "line-arrow", "muscle", "checklist", "tempo", "question", "view", "sectionBar", "joint-line", "mark", "timer"]
+        },
+        "at": { "$ref": "#/$defs/timeExpr" },
+        "until": { "$ref": "#/$defs/timeExpr" },
+        "pos": { "$ref": "#/$defs/pos" },
+        "color": { "$ref": "#/$defs/color" },
+        "size": { "type": "number", "description": "⊕ 字号/半径覆盖（默认按类型给：title 100 / chip 56 / stamp 70 / ring 34）" },
+        "on": { "enum": ["A", "B", "wrong", "right"], "description": "⊕ 点取哪个素材（ab-cut / compare）" },
+        "frame": { "type": "integer", "minimum": 0, "description": "⊕ 点取固定源帧（定格帧等）" },
+        "joint": { "description": "关节名 / 关节数组（whenBelow）/ {joint,frame}", "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }, { "type": "object", "required": ["joint"] }] },
+        "whenBelow": { "type": "number", "description": "⊕ 关节数组里只取 y > 阈值的（撑地那只）" },
+        "dir": { "enum": ["left", "right", "front", "up", "down", "turn", "spin"] },
+        "path": { "type": "object", "description": "⊕ 方向弧穿过道具真实轨迹：{joint, from, to}", "required": ["joint"], "properties": { "joint": { "type": "string" }, "from": { "type": "integer" }, "to": { "type": "integer" } } },
+        "labelAt": { "enum": ["mid"], "description": "⊕ 弧箭头文字放弧中段外侧（front 用）" },
+        "label": { "type": "string", "maxLength": 14 },
+        "from": { "description": "line-arrow 起点：关节名 / [x,y]（place 内 0..1）/ {joint,frame}", "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "number" } }, { "type": "object" }] },
+        "to": { "description": "line-arrow 终点（同 from）" },
+        "offset": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "⊕ 直线箭头起止相对关节的像素偏移 [dx0,dy0,dx1,dy1]" },
+        "region": { "enum": ["forearm", "serratus", "hip-flexor", "glute", "core", "hamstring", "shoulder"] },
+        "side": { "enum": ["left", "right"], "description": "⊕ muscle 左右侧" },
+        "items": { "type": "array", "minItems": 2, "maxItems": 4, "items": { "type": "object", "required": ["text", "mark"], "properties": { "text": { "type": "string", "maxLength": 8 }, "mark": { "enum": ["ok", "q", "x"] }, "at": { "$ref": "#/$defs/timeExpr" } } } },
+        "segments": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["label", "sec"], "properties": { "label": { "type": "string", "maxLength": 8 }, "sec": { "type": "number", "exclusiveMinimum": 0 }, "at": { "$ref": "#/$defs/timeExpr", "description": "⊕ 该段点亮时间（原片按节拍点亮，不写=按累计秒）" } } } },
+        "text": { "type": "string", "description": "文字（title ≤10 / chip ≤8 / 段落条 ≤16 / stamp ≤5 字）" },
+        "style": { "enum": ["burst"], "description": "⊕ stamp 爆炸贴纸" },
+        "round": { "type": "boolean", "description": "⊕ stamp 圆章" },
+        "xy": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "⊕ stamp 位置" },
+        "joints": { "type": "array", "items": { "type": "string" }, "description": "⊕ joint-line 关节连线" },
+        "bend": { "type": "number", "description": "⊕ joint-line 弯曲偏移" },
+        "mark": { "enum": ["x", "check"], "description": "⊕ mark 叠加（关节上打 ✗/✓）" },
+        "value": { "description": "⊕ timer 剂量值" },
+        "unit": { "type": "string", "description": "⊕ timer 单位" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "title" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "chip" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "stamp" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "ring" } } }, "then": { "required": ["joint"] } },
+        { "if": { "properties": { "type": { "const": "arc-arrow" } } }, "then": { "required": ["joint", "dir"] } },
+        { "if": { "properties": { "type": { "const": "line-arrow" } } }, "then": { "required": ["from", "to"] } },
+        { "if": { "properties": { "type": { "const": "muscle" } } }, "then": { "required": ["region"] } },
+        { "if": { "properties": { "type": { "const": "checklist" } } }, "then": { "required": ["items"] } },
+        { "if": { "properties": { "type": { "const": "tempo" } } }, "then": { "required": ["segments"] } },
+        { "if": { "properties": { "type": { "const": "question" } } }, "then": {} },
+        { "if": { "properties": { "type": { "const": "view" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "sectionBar" } } }, "then": { "required": ["text"] } },
+        { "if": { "properties": { "type": { "const": "joint-line" } } }, "then": { "required": ["joints"] } },
+        { "if": { "properties": { "type": { "const": "mark" } } }, "then": { "required": ["joint"] } },
+        { "if": { "properties": { "type": { "const": "timer" } } }, "then": { "required": ["value"] } }
+      ],
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:#000;overflow:hidden}
+canvas{display:block}
+</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script type="module">
+// 镜头引擎薄页面：引引擎 + episode.json + shots.json + 时间线（tl-zh.json），其余全交给 shots-engine.js
+// 用法：shots-engine.html?data=/src/&shots=/shots.json
+//   data   = 数据根（episode.json / assets/ 所在目录，默认当前目录）
+//   shots  = shots.json 的 URL（默认 <data>shots.json）
+//   timeline / episode / assets / pose / media 可覆盖
+import { boot } from './shots-engine.js';
+const qs = new URLSearchParams(location.search);
+window.READY = boot({ params: qs }).then(api => {
+  window.shotsEngine = api;
+  window.renderAt = api.renderAt;
+  window.boxesAt = api.boxesAt;
+  window.frameJPEG = api.frameJPEG;
+  window.framePNG = api.framePNG;
+  window.FPS = api.engineInfo().fps;
+  window.DURATION = api.engineInfo().duration;
+  return api;
+});
+</script></body></html>
