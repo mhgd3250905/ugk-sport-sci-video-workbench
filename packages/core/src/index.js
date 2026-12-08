@@ -29,7 +29,9 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
-export { ASSET_IMPORT, computeAlphaBox, convertKeypoints, dirSizeBytes, gitShowToFile, importDeliveryClips, importRgbAlphaClip, importWebpSequence, linkSlots, poseFrameFile, renderImportReport, sha256OfFile, updatePoseManifest, verifyAgainstIndex } from './import-assets.js'
+export { POSEHUB, POSEHUB_CHANNELS, downloadVerified, findAction, importPoseHubAction, loadCatalog, parseActionRef, readChannel, searchCatalog } from './posehub.js'
+export { computeHands, handsOfFrame } from './import-assets.js'
+export { ASSET_IMPORT, computeAlphaBox, convertKeypoints, dirSizeBytes, gitShowToFile, importDeliveryClips, importRgbAlphaClip, importWebpSequence, linkPoseAliases, linkSlots, poseFrameFile, renderImportReport, sha256OfFile, updatePoseManifest, verifyAgainstIndex } from './import-assets.js'
 export { EN_PRESET, EN_TITLE_MAX_WIDTH, applySwaps, buildEn, buildEnMix, checkEnLines, countMarks, estimateWidth, prepareEnWorkspace, saveEnCopy } from './en.js'
 export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArchive } from './archive.js'
 export { buildAssetSpec, latestAssetSpecDir, listSampleFrames, readSampleReview, recordSampleReview, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'

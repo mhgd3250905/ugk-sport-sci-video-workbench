@@ -18,6 +18,7 @@ import { buildArchive, verifyArchive } from './archive.js'
 import { buildEn, checkEnLines, saveEnCopy } from './en.js'
 import { buildContactSheet, buildContactSheetFromVideo } from './contact-sheet.js'
 import { importDeliveryClips, renderImportReport } from './import-assets.js'
+import { POSEHUB_CHANNELS, importPoseHubAction, loadCatalog, readChannel, searchCatalog } from './posehub.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -71,6 +72,9 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
   contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> 或 --video <成片/素材视频> [--times 5,20,40]
+  posehub channels       看 PoseHub 通道（dev/beta/stable）                 
+  posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
+  posehub import <id@rev> 从 PoseHub 导入一个动作：--pack <历史 pack> [--start N --count N --step N] [--target <assets>]
   import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
       [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
   en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
@@ -192,6 +196,8 @@ export async function main(argv, io = {}) {
         return await cmdContactSheet(positionals, flags, roots, { out, json })
       case 'import-assets':
         return await cmdImportAssets(positionals, flags, { out, json })
+      case 'posehub':
+        return await cmdPoseHub(positionals, flags, { out, json })
       case 'archive':
         return await cmdArchive(positionals, flags, roots, { out, json })
       case 'en-check':
@@ -835,6 +841,77 @@ async function cmdCompose(positionals, flags, roots, { out, json }) {
   out(`  pose 资产：${result.manifest.hasPoseAssets ? '有' : '无（模板会缺画面，先按素材单导素材）'}`)
   out('  下一步：`vwb contact-sheet` 抽关键帧自查，或直接 `vwb render --engine template`。')
   return 0
+}
+
+async function cmdPoseHub(positionals, flags, { out, json }) {
+  const sub = positionals[0]
+  if (!sub || sub === 'channels') {
+    const rows = []
+    for (const name of POSEHUB_CHANNELS) {
+      try {
+        const channel = await readChannel(name)
+        rows.push({ name, pack: channel.pack, catalog: channel.catalog, sha: channel.catalog_sha256 })
+      } catch (error) {
+        rows.push({ name, error: String(error?.message ?? error) })
+      }
+    }
+    if (json) {
+      out(JSON.stringify({ ok: true, channels: rows }, null, 2))
+      return 0
+    }
+    for (const row of rows) {
+      if (row.error) out(`  ${row.name.padEnd(7)} ✗ ${row.error}`)
+      else out(`  ${row.name.padEnd(7)} pack ${row.pack}  catalog ${row.sha?.slice(0, 12)}…`)
+    }
+    return 0
+  }
+
+  if (sub === 'catalog') {
+    const loaded = await loadCatalog({ channel: flags.channel, pack: flags.pack })
+    const picked = searchCatalog(loaded.catalog, flags.search, flags.limit ? Number(flags.limit) : 50)
+    if (json) {
+      out(JSON.stringify({ ok: true, pack: loaded.pack, catalogSha: loaded.catalogSha, pinned: loaded.catalogShaPinned, actions: picked }, null, 2))
+      return 0
+    }
+    out(`PoseHub pack ${loaded.pack}（catalog ${loaded.catalogSha.slice(0, 12)}…${loaded.catalogShaPinned ? '，通道已 pin' : '，本地自算'}）`)
+    out(`动作总数 ${loaded.catalog.actions.length}，命中 ${picked.length}${flags.search ? `（搜索「${flags.search}」）` : ''}`)
+    for (const action of picked) {
+      out(`  ${action.id.padEnd(34)} ${String(action.revision ?? '').padEnd(28)} ${action.nameZh}${action.frames ? ` · ${action.frames} 帧` : ''}`)
+    }
+    return 0
+  }
+
+  if (sub === 'import') {
+    const refText = positionals[1]
+    if (!refText) throw new Error('用法：vwb posehub import <id@rev> [--pack r2-v39] [--start N --count N --step N] [--target <assets>]')
+    const assetsDir = flags.target
+      ? String(flags.target)
+      : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+    out(`从 PoseHub 导入 ${refText}${flags.pack ? `（pack ${flags.pack}）` : ''}`)
+    const result = await importPoseHubAction({
+      ref: String(refText),
+      pack: flags.pack ? String(flags.pack) : undefined,
+      channel: flags.channel ? String(flags.channel) : undefined,
+      assetsDir,
+      start: flags.start ? Number(flags.start) : undefined,
+      count: flags.count ? Number(flags.count) : undefined,
+      step: flags.step ? Number(flags.step) : undefined,
+      onLog: (line) => {
+        if (!json) out(`  ${line}`)
+      },
+    })
+    if (json) {
+      out(JSON.stringify({ ok: true, ...result }, null, 2))
+      return 0
+    }
+    out('')
+    out(`✓ ${result.id} @ ${result.rev}：${result.entry.frames} 帧 · fps ${result.entry.fps} · box ${result.entry.box.map((v) => v.toFixed(3)).join(', ')}`)
+    out(`  hands：${result.hands} 帧有点位（共 ${result.entry.frames} 帧）`)
+    out(`  revision：${result.entry.revision}`)
+    return 0
+  }
+
+  throw new Error(`不认识的 posehub 子命令：${sub}（可用：channels / catalog / import）`)
 }
 
 async function cmdImportAssets(positionals, flags, { out, json }) {

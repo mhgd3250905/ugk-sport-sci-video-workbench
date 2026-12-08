@@ -5170,7 +5170,7 @@ function TimelinePage(props) {
 var import_react24 = __toESM(require("react"), 1);
 var KIND_LABEL = { video: "视频", image: "图片", audio: "音频" };
 var DEFAULT_RUN_DIR = "F:\\PoseHub-v3\\runs\\20261206_ep05-revisions-c5e396e5";
-var DEFAULT_REVIEWER = "开哥";
+var DEFAULT_REVIEWER = "";
 var DEFAULT_ASSETS_REPO = "E:\\AII-3D\\3D-Pose-Hub";
 var DEFAULT_ASSETS_REF = "fd841453";
 var DEFAULT_ASSETS_DIR = "deliver/ep05-wrist";
@@ -5886,7 +5886,7 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
         id: "vwb-review-by",
         label: "谁看的",
         required: true,
-        hint: "默认「开哥」；写清是谁，approve 时 core 才认这条记录。"
+        hint: "写谁真正看了样帧（默认空、必填）。审核记录不能替别人签；approve 时 core 会认这条记录。"
       },
       /* @__PURE__ */ import_react24.default.createElement(
         "input",
@@ -5896,7 +5896,7 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
           type: "text",
           value: reviewBy,
           onChange: (event) => setReviewBy(event.target.value),
-          placeholder: DEFAULT_REVIEWER,
+          placeholder: "写你的名字（真实看样帧的人）",
           autoComplete: "off",
           disabled: reviewBusy,
           "data-autofocus": true

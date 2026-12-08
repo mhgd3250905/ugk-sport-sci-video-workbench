@@ -27,8 +27,8 @@ const KIND_LABEL = { video: '视频', image: '图片', audio: '音频' }
 /** run 目录的示例占位值（渲染机上 EP.05 那次 run 的真实路径格式）。 */
 const DEFAULT_RUN_DIR = 'F:\\PoseHub-v3\\runs\\20261206_ep05-revisions-c5e396e5'
 
-/** 样帧查看记录里默认的「谁看的」（Hark 定的是开哥）。 */
-const DEFAULT_REVIEWER = '开哥'
+/** 样帧查看记录：必须写真实操作者，不预设具体人（Hark 2026-12-08 更正）。 */
+const DEFAULT_REVIEWER = ''
 
 /** 从渲染机导入 RGB-alpha 素材的默认值（Hark 给的 EP.05 交付口径）。 */
 const DEFAULT_ASSETS_REPO = 'E:\\AII-3D\\3D-Pose-Hub'
@@ -1142,7 +1142,7 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
             id="vwb-review-by"
             label="谁看的"
             required
-            hint="默认「开哥」；写清是谁，approve 时 core 才认这条记录。"
+            hint="写谁真正看了样帧（默认空、必填）。审核记录不能替别人签；approve 时 core 会认这条记录。"
           >
             <input
               id="vwb-review-by"
@@ -1150,7 +1150,7 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
               type="text"
               value={reviewBy}
               onChange={(event) => setReviewBy(event.target.value)}
-              placeholder={DEFAULT_REVIEWER}
+              placeholder="写你的名字（真实看样帧的人）"
               autoComplete="off"
               disabled={reviewBusy}
               data-autofocus

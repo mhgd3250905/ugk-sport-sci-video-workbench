@@ -68,6 +68,9 @@ export function verifyAgainstIndex(index, file, fileName) {
  * @param {string} [options.kpFile] keypoints json
  * @param {string} [options.revision] 来源描述（分支+commit+文件名）
  * @param {number} [options.step]
+ * @param {number} [options.startFrame] 起始源帧（库动作按 (start, count, step) 取段）
+ * @param {number} [options.count] 取多少帧（与 step 一起决定结束帧）
+ * @param {boolean} [options.hands] 是否算支撑手位置（移植 prep_assets.py 的 skin()/hands()）
  * @param {string} [options.ffmpeg]
  * @param {any} [options.roots]
  * @param {(line: string) => void} [options.onLog]
@@ -76,18 +79,26 @@ export async function importRgbAlphaClip(options) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
   const spec = ASSET_IMPORT
   const step = Number(options.step) || spec.step
+  const startFrame = Number.isFinite(options.startFrame) ? Math.max(0, Math.round(options.startFrame)) : null
+  const count = Number.isFinite(options.count) ? Math.max(1, Math.round(options.count)) : null
   const outDir = join(options.assetsDir, 'pose', options.id)
   rmSync(outDir, { recursive: true, force: true })
   mkdirSync(outDir, { recursive: true })
 
-  options.onLog?.(`[${options.id}] 还原 RGB/alpha → 抽帧（step=${step}）→ ${spec.size}px WebP q${spec.websQuality}`)
+  options.onLog?.(
+    `[${options.id}] 还原 RGB/alpha → 抽帧（step=${step}${startFrame !== null ? `，start=${startFrame}，count=${count}` : ''}）→ ${spec.size}px WebP q${spec.websQuality}`,
+  )
+  // 库动作按 (start, count, step) 取段；没给 start 就整段每 step 帧取一帧
+  const selectExpr = startFrame === null
+    ? `not(mod(n\\,${step}))`
+    : `between(n\\,${startFrame}\\,${startFrame + count * step - 1})*not(mod(n-${startFrame}\\,${step}))`
   // 注意：filter_complex 里每一段都要用标签连起来，否则 select 接不到 alphamerge 的输出
   const filter = [
     '[0:v]split=2[top][bottom]',
     `[top]crop=${spec.sourceWidth}:${spec.rgbHeight}:0:0[rgb]`,
     `[bottom]crop=${spec.sourceWidth}:${spec.rgbHeight}:0:${spec.rgbHeight}[lum]`,
     '[rgb][lum]alphamerge[merged]',
-    `[merged]select='not(mod(n\\,${step}))'[picked]`,
+    `[merged]select='${selectExpr}'[picked]`,
     `[picked]scale=${spec.size}:${spec.size}:flags=lanczos[out]`,
   ].join(';')
   const encode = await runProcess({
@@ -118,6 +129,7 @@ export async function importRgbAlphaClip(options) {
   if (kp) {
     writeJson(join(options.assetsDir, `kp-${options.id}.json`), kp)
   }
+  const hands = options.hands ? await computeHands(options.video, ffmpeg, filter, options.roots, frames, options.onLog) : null
 
   return {
     id: options.id,
@@ -127,10 +139,123 @@ export async function importRgbAlphaClip(options) {
       step,
       box,
       revision: options.revision ?? '',
+      ...(hands ? { hands } : {}),
     },
     kp: kp ? { joints: kp.joints.length, frames: kp.frames.length } : null,
     dir: outDir,
   }
+}
+
+/**
+ * 算每帧的「支撑手」位置（移植 Hark 的 prep_assets.py：skin() + hands()，阈值不改）。
+ *
+ * 做法：用与抽帧完全相同的 filter 再跑一遍 ffmpeg，输出 rawvideo RGBA，在 JS 里判像素：
+ *  - skin: r>180, g>140, b>110, 30<r-b<100, 8<g-b<45, 15<r-g<60
+ *  - 只留下 alpha>200 的皮肤像素；没到 20 个就当这帧没有手
+ *  - 取最底部 5% 的像素，按最大 x 间隙分成左右两簇，各簇 ≥6 个点就算一只手
+ *  - 手位 = [mean(x)/640, (min(y) - 640*0.012)/640]
+ *
+ * @param {string} video
+ * @param {string} ffmpeg
+ * @param {string} filter 与抽帧相同的 filter_complex
+ * @param {any} roots
+ * @param {number} expectFrames
+ * @param {(line: string) => void} [onLog]
+ */
+export async function computeHands(video, ffmpeg, filter, roots, expectFrames, onLog) {
+  const SIZE = ASSET_IMPORT.size
+  const dir = join(ASSET_IMPORT_TMP_ROOT(), 'hands')
+  mkdirSync(dir, { recursive: true })
+  const rawFile = join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.raw`)
+  try {
+    const pass = await runProcess({
+      file: ffmpeg,
+      args: [
+        '-y', '-loglevel', 'error',
+        '-i', video,
+        '-filter_complex', filter.replace(`scale=${SIZE}:${SIZE}:flags=lanczos[out]`, `scale=${SIZE}:${SIZE}:flags=lanczos[out]`),
+        '-map', '[out]',
+        '-vsync', '0',
+        '-f', 'rawvideo',
+        '-pix_fmt', 'rgba',
+        rawFile,
+      ],
+      roots,
+      timeoutMs: 30 * 60 * 1000,
+    })
+    if (pass.code !== 0) {
+      onLog?.('⚠️ hands 原始帧提取失败，hands 用空数组')
+      return []
+    }
+    const buffer = readFileSync(rawFile)
+    const frameBytes = SIZE * SIZE * 4
+    const total = Math.floor(buffer.length / frameBytes)
+    if (total === 0) return []
+    /** @type {number[][]} */
+    const out = []
+    for (let frame = 0; frame < Math.min(total, expectFrames); frame += 1) {
+      out.push(handsOfFrame(buffer, frame * frameBytes, SIZE))
+    }
+    return out
+  } finally {
+    rmSync(rawFile, { force: true })
+  }
+}
+
+/** 放在 E 盘临时根下（避免往 C 盘写）。 */
+function ASSET_IMPORT_TMP_ROOT() {
+  const base = process.env.VWB_TMP_DIR || join(process.cwd(), '.vwb-tmp')
+  return join(base, 'asset-import')
+}
+
+/** 单帧 hands（见 computeHands 的文档）。 */
+export function handsOfFrame(buffer, offset, size) {
+  const xs = []
+  const ys = []
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = offset + (y * size + x) * 4
+      const r = buffer[i]
+      const g = buffer[i + 1]
+      const b = buffer[i + 2]
+      const a = buffer[i + 3]
+      if (a > 200 && r > 180 && g > 140 && b > 110
+        && (r - b) > 30 && (r - b) < 100
+        && (g - b) > 8 && (g - b) < 45
+        && (r - g) > 15 && (r - g) < 60) {
+        xs.push(x)
+        ys.push(y)
+      }
+    }
+  }
+  if (ys.length < 20) return []
+  const ymax = Math.max(...ys)
+  const threshold = ymax - size * 0.05
+  /** @type {[number, number][]} */
+  const bottom = []
+  for (let i = 0; i < ys.length; i += 1) if (ys[i] > threshold) bottom.push([xs[i], ys[i]])
+  bottom.sort((a, b) => a[0] - b[0])
+  /** @type {[number, number][][]} */
+  let groups = [bottom]
+  let maxGap = 0
+  let gapIndex = -1
+  for (let i = 1; i < bottom.length; i += 1) {
+    const gap = bottom[i][0] - bottom[i - 1][0]
+    if (gap > maxGap) {
+      maxGap = gap
+      gapIndex = i
+    }
+  }
+  if (maxGap > size * 0.04 && gapIndex > 0) groups = [bottom.slice(0, gapIndex), bottom.slice(gapIndex)]
+  /** @type {number[][]} */
+  const out = []
+  for (const group of groups) {
+    if (group.length < 6) continue
+    const meanX = group.reduce((sum, point) => sum + point[0], 0) / group.length
+    const minY = group.reduce((min, point) => Math.min(min, point[1]), Number.POSITIVE_INFINITY)
+    out.push([round4(meanX / size), round4((minY - size * 0.012) / size)])
+  }
+  return out
 }
 
 /**
@@ -291,6 +416,30 @@ export function linkSlots(assetsDir, aliases) {
   writeJson(join(assetsDir, 'pose.json'), poseJson)
   writeJson(join(assetsDir, 'slots.json'), slots)
   return { pose: poseJson, slots }
+}
+
+/**
+ * 给已导入的 pose 建别名（EP.05 的 episode.json 用 `handstand`/`sidehold`/`frog`，
+ * 而 PoseHub 的 id 是 `t-wall-handstand-hold` 这类）。别名表由调用方传入，不写死。
+ *
+ * @param {string} assetsDir
+ * @param {Record<string, string>} aliases 别名 → 已导入的 pose id
+ */
+export function linkPoseAliases(assetsDir, aliases) {
+  const poseJson = readJson(join(assetsDir, 'pose.json'), { actions: {} })
+  const linked = []
+  for (const [alias, sourceId] of Object.entries(aliases ?? {})) {
+    const source = poseJson.actions?.[sourceId]
+    if (!source) throw new Error(`链接别名失败：pose.json 里没有 ${sourceId}`)
+    const sourceDir = join(assetsDir, 'pose', sourceId)
+    const targetDir = join(assetsDir, 'pose', alias)
+    rmSync(targetDir, { recursive: true, force: true })
+    cpSync(sourceDir, targetDir, { recursive: true })
+    poseJson.actions[alias] = { ...source, aliasOf: sourceId }
+    linked.push({ alias, sourceId })
+  }
+  writeJson(join(assetsDir, 'pose.json'), poseJson)
+  return linked
 }
 
 /** 导入报告（给 CLI/界面显示 frames + box 清单）。 */

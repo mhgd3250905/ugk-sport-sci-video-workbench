@@ -72,3 +72,15 @@
 | G5 | 🟢 B 机位 box 越界 | `pronation-B` 等 box 是 `0,0,...`（顶到画边） | alpha 外框真实越界 | 模板摆放时是否需要额外 offset，等 EP.05 模板渲一帧再核 |
 | G6 | 🟢 kp 帧数 vs 抽帧帧数 | kp 保留原始 30fps 帧（165），pose 是 15fps（83） | 模板 `kpJ(id,f,..)` 用的是源帧索引 | 若模板按 15fps 索引取 kp，需要再降采样；等真渲验证 |
 | G7 | 🟢 af-q34 的 step | 也用 STEP=2（62 帧） | 与 slot 同规则 | 若 af 需要 30fps 播放可改 step=1 |
+
+## H. PoseHub 来源 / 素材导入（2026-12-08 下午）
+
+| # | 项 | 结论 / 处理 | 待定 |
+|---|---|---|---|
+| H1 | ✅ hook 别名 | `hook-handstand→intro-handstand-A`、`hook-freeze→intro-sanjiaocheng-A`、`hook-flare→intro-thomas-A` **Hark 已确认**（不是猜） | — |
+| H2 | ❌ handstand/sidehold/thomas 的 intro-* 别名 | **作废**（动作不同）；handstand/sidehold 改走 PoseHub 的 `t-wall-handstand-hold@r2-v20`、`t-flare-side-hold@r2-v18` | — |
+| H3 | 🟡 历史 pack 的 catalog sha | r2-v39 的 catalog 没有公布 sha（通道只 pin 当前 pack），本地算得 `ea8793e01664…` 写进 revision，标 `(sha 本地自算)` | 若 Hark 要求历史 pack 也 pin，需要 PoseHub 那边提供 pack 级 sha 清单 |
+| H4 | 🟡 hands 阈值 | 按 `prep_assets.py` 的 `skin()`/`hands()` 原样移植（r>180,g>140,b>110, 30<r-b<100, 8<g-b<45, 15<r-g<60；底部 5%、x 间隙 4%、y 偏移 1.2%），未改阈值 | 模板里箭头锚点用 hands 还是 kp，需 Hark 确认（C1 原本说 kp） |
+| H5 | 🔴 app flex/ext | 还没做（要从 ugk-wrist 1c67233 的 `assets/videos/wrist_flexion.mp4`/`wrist_extension.mp4` 取 + `wrist_clips()` 绿幕抠像）；现在 compose 只写空 `app.json` 占位 | 下一步实现 |
+| H6 | 🔴 thomas | 模板 hook 场景要用 `thomas`（hookC），但库中没有这段，需按 `prep_thomas.mjs` + `prep_assets.py --thomas` 手渲一次再走「已抠好序列」导入 | 下一步手跑 |
+| H7 | 🟡 审核记录测试数据 | ep99-smoke 的 sample-review.json（v003）与 w8-verify2 的记录，是**测试时我代点的「开哥」**，不是本人审核；界面默认已改为空、必填 | 测试项目可忽略；真实项目必须由本人填 |
