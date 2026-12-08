@@ -185,3 +185,31 @@ test('分段保序：拼回去等于原顺序；连续切段；第一句开场�
   assert.equal(refs.sections[0].name, '开场钩子')
   assert.equal(refs.sections[refs.sections.length - 1].name, '结尾')
 })
+test('app/outro/tag 都归结尾段（EP.05 app 句不再落进动作三）', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '开场。' },
+    { key: 'ex1', text: '动作一。' },
+    { key: 'ex2', text: '动作二。' },
+    { key: 'ex3', text: '动作三。' },
+    { key: 'app', text: '打开 App 跟着练。' },
+  ])
+  const refs = buildStageRefs(project, 'script')
+  const tail = refs.items[refs.items.length - 1]
+  assert.equal(tail.id, 'app')
+  assert.equal(tail.section, '结尾', 'app 句应归结尾')
+})
+
+test('需重看镜卡：口播取最新版并给旧→新', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '兄弟们，|俯卧撑改个做法。' },
+  ])
+  // storyboard 里 hook 的口播还是旧句
+  await saveStoryboard(project, [
+    { scene: 'hook', copy: '兄弟们，|俯卧撑稍微改一下。', picture: '画面', asset: 'a', seconds: 2 },
+  ])
+  const refs = buildStageRefs(project, 'storyboard')
+  const item = refs.items.find((entry) => entry.id === 'hook')
+  assert.equal(item.sayChanged, true)
+  assert.equal(item.sayOld, '兄弟们，|俯卧撑稍微改一下。')
+  assert.equal(item.say, '兄弟们，|俯卧撑改个做法。')
+})

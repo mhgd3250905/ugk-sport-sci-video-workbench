@@ -16,6 +16,7 @@ import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
+import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -272,6 +273,75 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
  * estimatedSeconds / maxSec），前端不自写公式、不出现第二套数字。
  * 进度条宽度 = estimatedSeconds / maxSec；≤ maxSec 绿、> maxSec 红。
  */
+/** P3 分镜预览：逐镜卡（关键帧占位/口播/字幕/时长）+ 逐镜通过/要改 + 进度条。 */
+function PreviewPanel({ items, progress, busyKey, onPass, onReject }) {
+  const derived = derivePreviewProgress(progress)
+  return (
+    <div className="vwb-preview-page">
+      <div className="vwb-estbar" data-tone={derived.allPassed ? 'ok' : 'over'} aria-label="逐镜预览进度">
+        <div className="vwb-estbar-head">
+          <span>逐镜通过</span>
+          <span className="vwb-mono">
+            {derived.passed} / {derived.total}
+          </span>
+          <span className="vwb-muted">
+            {derived.allPassed ? '✓ 全部通过，可点「预览通过」' : '还差 ' + derived.pending + ' 镜，全部通过后「预览通过」才可点'}
+          </span>
+        </div>
+        <div className="vwb-estbar-track">
+          <div
+            className="vwb-estbar-fill"
+            style={{ width: (derived.total ? Math.round((derived.passed / derived.total) * 100) : 0) + '%' }}
+          />
+        </div>
+      </div>
+      <div className="vwb-v2-grid" role="list" aria-label="逐镜检查">
+        {items.map((item, index) => {
+          const shot = progress?.shots?.[item.id] ?? null
+          const state = shot?.ok === true ? 'pass' : shot?.ok === false ? 'reject' : 'pending'
+          const caption = String(item.say ?? '').replace(/[|^]/g, '').trim()
+          return (
+            <article className="vwb-ref-card vwb-preview-card" data-state={state} data-vwb-ref={item.id} key={item.id}>
+              <header className="vwb-ref-card-head">
+                <span className="vwb-ref-card-no">{String(index + 1).padStart(2, '0')}</span>
+                <code className="vwb-ref-card-id">@{item.id}</code>
+                <span className={'vwb-chip ' + (state === 'pass' ? 'vwb-chip--ok' : state === 'reject' ? 'vwb-chip--warn' : '')}>
+                  {shotStateLabel(shot)}
+                </span>
+                {Number(item.seconds) > 0 ? <span className="vwb-muted">{Number(item.seconds).toFixed(1)} s</span> : null}
+              </header>
+              <div className="vwb-preview-frame" aria-label="关键帧占位">
+                <span className="vwb-muted">关键帧 / 样帧：{item.frames?.length ? item.frames.length + ' 帧' : '暂无（P3 占位）'}</span>
+              </div>
+              <p className="vwb-ref-card-say">
+                <span className="vwb-ref-card-tag">口播</span>
+                {item.say || '（无口播）'}
+              </p>
+              <p className="vwb-ref-card-text">
+                <span className="vwb-ref-card-tag">画面</span>
+                {item.text || '（无画面描述）'}
+              </p>
+              <p className="vwb-ref-card-meta">
+                <span className="vwb-ref-card-tag">字幕</span>
+                {caption || '（无）'}
+              </p>
+              <div className="vwb-inline-actions">
+                <button type="button" className="vwb-btn vwb-btn--xs" disabled={busyKey === item.id} onClick={() => onPass(item)}>
+                  {state === 'pass' ? '再点一次确认通过' : '通过'}
+                </button>
+                <button type="button" className="vwb-btn vwb-btn--xs" disabled={busyKey === item.id} onClick={() => onReject(item)}>
+                  要改
+                </button>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+
 function EstimateBar({ metrics }) {
   const total = Number(metrics?.estimatedSeconds ?? 0)
   const maxSec = Number(metrics?.maxSec ?? 90)
@@ -372,6 +442,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [history, setHistory] = useState([])
   const [progress, setProgress] = useState(null)
   const [progressError, setProgressError] = useState('')
+  const [previewBusyKey, setPreviewBusyKey] = useState('')
   const [selected, setSelected] = useState([])
   const [versions, setVersions] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1119,6 +1190,14 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 )
               })}
             </div>
+          ) : uiStage === 'preview' ? (
+            <PreviewPanel
+              items={items}
+              progress={progress}
+              busyKey={previewBusyKey}
+              onPass={(item) => markShot(item, true)}
+              onReject={(item) => markShot(item, false)}
+            />
           ) : (
             <div
               className="vwb-v2-grid"

@@ -250,7 +250,7 @@ function sectionNamesFor(items) {
   return list.map((item, index) => {
     const key = String(item?.id ?? '').toLowerCase()
     if (index === 0) return (current = '开场钩子')
-    if (index === list.length - 1 || /^(tag|end|outro|close|ending)/.test(key)) return (current = '结尾')
+    if (index === list.length - 1 || /^(tag|end|outro|close|ending|app)/.test(key)) return (current = '结尾')
     const action = /^ex(\d+)/.exec(key)
     if (action) {
       current = '动作' + (CN_NUM[Number(action[1]) - 1] || action[1])
@@ -279,14 +279,25 @@ function buildSections(items) {
 
 function storyboardRefs(project, stage) {
   const board = readStoryboard(project)
-  const items = (board?.rows ?? []).map((row) => ({
-    id: row.scene ?? row.key,
-    label: row.scene ?? row.key,
-    text: String(row.picture ?? row.text ?? ''),
-    say: String(row.say ?? row.text ?? ''),
-    asset: String(row.asset ?? ''),
-    kind: 'shot',
-  }))
+  const copy = readCopy(project)
+  const copyByKey = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
+  const items = (board?.rows ?? []).map((row) => {
+    const id = row.scene ?? row.key
+    const rowSay = String(row.copy ?? row.say ?? row.text ?? '')
+    const latestSay = copyByKey.get(id)
+    const sayChanged = typeof latestSay === 'string' && latestSay !== '' && latestSay !== rowSay
+    return {
+      id,
+      label: id,
+      text: String(row.picture ?? row.text ?? ''),
+      say: sayChanged ? latestSay : rowSay,
+      sayOld: sayChanged ? rowSay : '',
+      sayChanged,
+      asset: String(row.asset ?? ''),
+      seconds: Number(row.seconds) || 0,
+      kind: 'shot',
+    }
+  })
   return { stage, items, source: board?.version ?? null }
 }
 
