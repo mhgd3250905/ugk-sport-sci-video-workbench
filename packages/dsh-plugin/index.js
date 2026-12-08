@@ -55,9 +55,7 @@ function installModelAdapter(ctx, logger) {
     name: 'dsh',
     model: selection.model,
     async complete({ messages, system, maxTokens, signal }) {
-      // 照抄 DSH 会话标题生成（@deepseek-ai/dsh-session-title-llm/lib/index.js:181-220）：
-      //   prepareCall -> call.stream({...call.config, messages, system, purpose}) -> 收 text-delta
-      //   推理模型可能吃预算：maxTokens 至少 8192；chunk 类型计数/finish/异常写一行诊断日志。
+      // 照抄 DSH 会话标题，但去掉自定义 purpose/sessionId（中转不一定认）；空回时降预算重试一次。
       const toBlocks = (content) =>
         typeof content === 'string' ? [{ type: 'text', text: content }] : content
       const requestMessages = (Array.isArray(messages) ? messages : [])
@@ -67,59 +65,77 @@ function installModelAdapter(ctx, logger) {
         typeof system === 'string'
           ? system
           : (Array.isArray(messages) ? messages.find((m) => m?.role === 'system') : null)?.content
-      const budget = Math.max(Number(maxTokens) || 0, 8192)
-      const started = Date.now()
-      /** @type {Record<string, number>} */
-      const counts = {}
-      let finished = ''
-      let failure = ''
-      /** @type {string[]} */
-      const parts = []
-      /** @type {string[]} */
-      const blockTexts = []
-      try {
-        const call = await llm.prepareCall(
-          { provider: selection.provider, model: selection.model, maxTokens: budget },
-          signal,
-          (controls) => controls,
-        )
-        const options = {
-          ...call.config,
-          messages: requestMessages,
-          ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
-          purpose: 'video-workbench',
-          signal,
+      const runOnce = async (budget) => {
+        const started = Date.now()
+        /** @type {Record<string, number>} */
+        const counts = {}
+        /** @type {string[]} */
+        const parts = []
+        /** @type {string[]} */
+        const blockTexts = []
+        let finishRaw = ''
+        let failure = ''
+        try {
+          const call = await llm.prepareCall(
+            { provider: selection.provider, model: selection.model, maxTokens: budget },
+            signal,
+            (controls) => controls,
+          )
+          const options = {
+            ...call.config,
+            messages: requestMessages,
+            ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
+            signal,
+          }
+          for await (const chunk of call.stream(options)) {
+            const type = String(chunk?.type ?? 'unknown')
+            counts[type] = (counts[type] || 0) + 1
+            if (type === 'text-delta' && typeof chunk.text === 'string') parts.push(chunk.text)
+            else if (type === 'block-end') {
+              const block = chunk?.block
+              if (block?.type === 'text' && typeof block.text === 'string') blockTexts.push(block.text)
+            } else if (type === 'finish') {
+              try {
+                finishRaw = JSON.stringify(chunk.reason)
+              } catch {
+                finishRaw = String(chunk.reason ?? '')
+              }
+            }
+          }
+        } catch (error) {
+          failure = error instanceof Error ? error.message : String(error)
         }
-        for await (const chunk of call.stream(options)) {
-          const type = String(chunk?.type ?? 'unknown')
-          counts[type] = (counts[type] || 0) + 1
-          if (type === 'text-delta' && typeof chunk.text === 'string') parts.push(chunk.text)
-          else if (type === 'block-end') {
-            // 有的适配器不吐 text-delta，只在 block-end 里给整块 text（会话标题用 BlockAssembler 能拿到，我们手动收集就要兜底）
-            const block = chunk?.block
-            if (block?.type === 'text' && typeof block.text === 'string') blockTexts.push(block.text)
-          } else if (type === 'finish') finished = String(chunk.reason ?? '')
-        }
-      } catch (error) {
-        failure = error instanceof Error ? error.message : String(error)
+        const text = parts.join('') !== '' ? parts.join('') : blockTexts.join('\n')
+        return { text, finishRaw, failure, counts, ms: Date.now() - started, budget }
       }
-      const text = parts.join('') !== '' ? parts.join('') : blockTexts.join('\n')
-      try {
-        appendFileSync(
-          join(tmpdir(), 'vwb-model-diag.log'),
-          JSON.stringify({ at: new Date().toISOString(), provider: selection.provider, model: selection.model, textLen: text.length, finish: finished, counts, failure: failure || null, sample: text.slice(0, 120) }) + '\n',
-          'utf8',
-        )
-      } catch {
-        /* 诊断写失败不影响主流程 */
+      const diag = (entry) => {
+        try {
+          appendFileSync(
+            join(tmpdir(), 'vwb-model-diag.log'),
+            JSON.stringify({ at: new Date().toISOString(), provider: selection.provider, model: selection.model, ...entry }) + "\n",
+            'utf8',
+          )
+        } catch {
+          /* 诊断失败不影响主流程 */
+        }
+      }
+      let result = await runOnce(Math.max(Number(maxTokens) || 0, 8192))
+      if (!result.text.trim()) {
+        diag({ ...result, attempt: 1, sample: result.text.slice(0, 120) })
+        const retry = await runOnce(4096)
+        if (!retry.text.trim()) diag({ ...retry, attempt: 2, sample: retry.text.slice(0, 120) })
+        result = retry.text.trim() !== '' ? retry : result
+      }
+      if (result.failure) throw new Error('模型调用失败：' + result.failure)
+      const finish = result.finishRaw || '{}'
+      if (result.text.trim() === '') {
+        throw new Error('模型返回为空（' + selection.provider + '/' + selection.model + '），finish=' + finish + '，chunks=' + JSON.stringify(result.counts))
       }
       logger?.info?.(
-        'video-workbench: model ' + selection.provider + '/' + selection.model +
-          ' text=' + text.length + ' finish=' + (finished || '-') + ' ms=' + (Date.now() - started) +
-          ' chunks=' + JSON.stringify(counts) + (failure ? ' error=' + failure : ''),
+        'video-workbench: model ' + selection.provider + '/' + selection.model + ' text=' + result.text.length +
+          ' finish=' + finish + ' ms=' + result.ms + ' chunks=' + JSON.stringify(result.counts),
       )
-      if (failure) throw new Error(failure)
-      return { text, model: selection.model }
+      return { text: result.text, model: selection.model }
     },
   })
 }
