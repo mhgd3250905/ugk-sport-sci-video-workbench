@@ -1,0 +1,2 @@
+[WARN] 位置: ex1/s-kneel-hipflex: 人物 y 597–1213 超出 600–1270，contact sheet 重点看
+--- 0 FAIL, 1 WARN

@@ -1,8 +1,34 @@
 {
- "lines": [
-  {
-   "key": "hook",
-   "text": "Bros, | tweak your push-up a little, | and it becomes a B-boy push-up."
-  }
- ]
+ "script-en.json": {
+  "lines": [
+   {"key": "hook", "text": "Handstands. |Freezes. |Flares. |All that body weight, |where does it end up? |Your wrists.", "rate": "+8%"},
+   {"key": "kit", "text": "Today, |three wrist exercises. |Find a flat surface for your forearm, |a stool ^or a table. |Then a handle |with some weight on one end, |like a dumbbell ^or a broom.", "rate": "+8%"},
+   {"key": "ex3", "text": "Number three: |the dumbbell wrist lever. |Slowly press your wrist forward and down, |then lift it back up.", "rate": "+8%"},
+   {"key": "outro", "text": "Your wrists are your biggest asset, |so make training them a habit.", "rate": "+8%"},
+   {"key": "tag", "text": "", "silent": 2.6}
+  ]
+ },
+ "text-en.json": {
+  "episode": {
+   "series": "BREAKING SCIENCE",
+   "title": "3 Wrist Exercises",
+   "section": "Wrist Training",
+   "names": {
+    "ex1": {"name": "Dumbbell Pronation", "short": "Pronation"},
+    "ex2": {"name": "Dumbbell Supination", "short": "Supination"},
+    "ex3": {"name": "Dumbbell Wrist Lever", "short": "Wrist Lever"}
+   },
+   "app": {"name": "Wrist Trainer", "sub": "iOS · ANDROID", "badges": ["app-store-en.svg", "google-play-en.svg"]},
+   "credit": "3D motion: UGK Pose-Hub"
+  },
+  "texts": [
+   {"key": "hook", "shot": 0, "overlay": 1, "field": "text", "kind": "chip", "zh": "全身的重量", "en": "Full body weight"},
+   {"key": "load", "shot": 0, "overlay": 2, "field": "text", "kind": "muscle-label", "zh": "前臂肌群", "en": "Forearm muscles"},
+   {"key": "gap", "shot": 0, "overlay": 3, "field": "text", "kind": "stamp", "zh": "被忽略", "en": "OVERLOOKED"},
+   {"key": "ex1", "shot": 1, "overlay": 2, "field": "label", "kind": "arc-arrow", "zh": "往左倒 ←", "en": "← Tip left"},
+   {"key": "ex3", "shot": 1, "overlay": 2, "field": "label", "kind": "arc-arrow", "zh": "往前压 ↘", "en": "Press ↘", "rejected": ["Press forward ↘（B 近景右上空间小，压到头）"]},
+   {"key": "outro", "shot": 0, "overlay": 0, "field": "text", "kind": "stamp", "zh": "本钱", "en": "ASSET"}
+  ]
+ },
+ "note": "口播取自 EP.05 en v1.1 lines/en.json 原文（每句拍数与中文相等：hook 6、kit 9、ex3 4、outro 2）；画面字取自 en-swaps.json，shot/overlay 序号为示意（工作台按 shots.json 实际下标填）"
 }

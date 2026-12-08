@@ -17,25 +17,11 @@
   "assets.json",
   "asset-spec.md"
  ],
- "checks": [
-  {
-   "name": "清单覆盖",
-   "rule": "storyboard 所有素材都在 assets.json"
-  },
-  {
-   "name": "版本固定",
-   "rule": "posehub 来源都带 @版本"
-  },
-  {
-   "name": "新做单字段全",
-   "rule": "asset-spec.md 含模板 C 全部字段"
-  },
-  {
-   "name": "🛑 样帧",
-   "rule": "只有新做素材时：PoseHub 机器人回样帧后开哥确认，才能进 S05"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S04-assets.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

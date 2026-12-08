@@ -1,0 +1,62 @@
+{
+ "_about": "对 ep05-v2-guides-placeholder-4frames.jpg（EP.05 v2，2026-12-06 21:30，带 guides：红 = 安全区外，绿线 = y600 / y1270）的审查。结构已对（深色、全渲染槽位、口播驱动），但素材还没到，画面是「待渲染」占位框。这时只能做时间线和拼图，不能进 S10 出整片（EP.02 用占位渲了 943 帧白费）。",
+ "sheet": "contact-sheet-ep05-v2-guides.jpg",
+ "frames": [
+  {
+   "t": 38.5,
+   "key": "ex1",
+   "ok": false,
+   "type": "占位未替换",
+   "issue": "A 是「待渲染 t-supported-db-pronation-A」框；段落条名字「往左偏」（v2.1 才改标准名）",
+   "fix": {
+    "station": "S05-import",
+    "key": "ex1",
+    "path": "—",
+    "to": "等渲染机交 t-supported-db-pronation-A/B 后导入"
+   }
+  },
+  {
+   "t": 40.5,
+   "key": "ex1",
+   "ok": false,
+   "type": "占位未替换",
+   "issue": "B 占位；手腕圈和「← 往左」弧画在占位框中间（anchors 是样帧手量的默认点），素材到后要按 keypoints 重新对",
+   "fix": {
+    "station": "S05-import",
+    "key": "ex1",
+    "path": "—",
+    "to": "导入时带 keypoints（rightWrist、dumbbellHeadCenter）"
+   }
+  },
+  {
+   "t": 42.0,
+   "key": "ex1",
+   "ok": true,
+   "checks": "chip「再回来」在绿线 y600 以上、不压人物区；占位框在 y600–1270 内；字幕在 y≥1272"
+  },
+  {
+   "t": 44.0,
+   "key": "ex2",
+   "ok": false,
+   "type": "占位未替换",
+   "issue": "A 占位",
+   "fix": {
+    "station": "S05-import",
+    "key": "ex2",
+    "path": "—",
+    "to": "同上"
+   }
+  }
+ ],
+ "auto": {
+  "_note": "人眼结论（当时没有自动检查）",
+  "3D检出": "0/4（占位框不算 3D）",
+  "待渲染": 3
+ },
+ "extraFrames": [],
+ "askKaige": {
+  "needed": false,
+  "reason": "开哥 21:10 已给出结构要求，这一版按要求返工；等素材到货后的拼图再请他看"
+ },
+ "pass": false
+}

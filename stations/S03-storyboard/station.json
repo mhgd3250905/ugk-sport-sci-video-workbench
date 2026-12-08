@@ -4,7 +4,8 @@
  "kind": "model",
  "confirm": false,
  "deps": [
-  "S02-script"
+  "S02-script",
+  "S05-import"
  ],
  "downstream": [
   "S04-assets",
@@ -19,29 +20,11 @@
  "outputs": [
   "storyboard.json"
  ],
- "checks": [
-  {
-   "name": "覆盖",
-   "rule": "script 每个 key（除 tag）都有一条"
-  },
-  {
-   "name": "素材存在",
-   "rule": "写了 id 的都在 catalog 里"
-  },
-  {
-   "name": "节拍越界",
-   "rule": "events.beat 不超过该段节拍数"
-  },
-  {
-   "name": "禁用画法",
-   "rule": "picture 里不含 示意图/手绘/静图/图标 字样"
-  },
-  {
-   "name": "新素材描述",
-   "rule": "new 素材都有机位与状态"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S03-storyboard.js",
  "needsStyleBlock": true,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

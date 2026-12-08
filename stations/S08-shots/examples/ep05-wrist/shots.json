@@ -1,0 +1,296 @@
+{
+ "_about": "EP.05 三个手腕训练动作 zh v2.2（2026-12-07 定稿画面）反推成 shots.json。源：breaking-sci/ep05-wrist/src/index.html 的 sceneHook…sceneOutro。时间全部用本 key 的节拍写（看 lines-zh.json 的 | 和 ^，句首 = b0），秒数见 tl-zh.json。带 _ 的字段是注释，检查器忽略。标 ⊕ 的字段是 SHOTS.md 还没有的扩展（见 STATION.md「结构变更」）。",
+ "episode": "EP.05",
+ "lang": "zh",
+ "names": {
+  "ex1": { "name": "单头哑铃内旋", "short": "内旋" },
+  "ex2": { "name": "单头哑铃外旋", "short": "外旋" },
+  "ex3": { "name": "单头哑铃前压抬起", "short": "前压抬起" }
+ },
+ "keys": [
+  {
+   "key": "hook",
+   "_beats": "b0 倒立 | b1 定格 | b2 Flare | b3 全身的重量 | b4 最后都压在哪？ | b5 手腕。",
+   "_why": "三招各自连续循环，每招一拍；说到「手腕」Flare 降到 0.3× 慢放而不是定帧（v1 定帧被换掉）。b0 之前的 BREAKING 片头字是固定层。",
+   "shots": [
+    { "type": "clip", "asset": "hook-handstand", "from": "start", "to": "b1", "place": "full", "scale": 0.78, "dy": -5,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "chip", "text": "倒立", "at": "b0", "until": "b1", "pos": "top", "color": "yellow" },
+       { "type": "ring", "joint": "rightWrist", "at": "b0+0.2", "until": "b1" }
+      ] },
+    { "type": "clip", "asset": "hook-freeze", "from": "b1", "to": "b2", "place": "full", "scale": 0.71, "dy": 25,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "chip", "text": "定格", "at": "b1", "until": "b2", "pos": "top", "color": "yellow" },
+       { "type": "ring", "joint": "rightWrist", "at": "b1+0.15", "until": "b2" }
+      ] },
+    { "type": "clip", "asset": "hook-flare", "from": "b2", "to": "end", "place": "full", "scale": 0.92, "dy": -25,
+      "play": { "mode": "loop", "speedKeys": [["b5", 0.3]], "_⊕": "speedKeys：从 b5 起降到 0.3×，相位接着走，不从头播" },
+      "overlays": [
+       { "type": "chip", "text": "Flare", "at": "b2", "until": "b3", "pos": "top", "color": "coral" },
+       { "type": "line-arrow", "from": [0.367, 0.19], "to": [0.367, 0.30], "at": "b3", "until": "b4" },
+       { "type": "line-arrow", "from": [0.5, 0.19], "to": [0.5, 0.30], "at": "b3+0.075", "until": "b4" },
+       { "type": "line-arrow", "from": [0.633, 0.19], "to": [0.633, 0.30], "at": "b3+0.15", "until": "b4" },
+       { "type": "chip", "text": "全身的重量", "at": "b3", "until": "b4", "pos": "top", "color": "yellow" },
+       { "type": "question", "at": "b4+0.1", "until": "b5" },
+       { "type": "ring", "joint": "rightWrist", "at": "b5" },
+       { "type": "title", "text": "手腕", "at": "b5", "pos": "mid", "color": "coral", "_real": "原片在手旁 (260,760)，110 px" }
+      ] }
+   ]
+  },
+  {
+   "key": "load",
+   "_beats": "b0 不管哪一招 | b1 它都要扛住全身重量 | b2 撑地时 | b3 前臂肌群把它锁住 | b4 换手时 | b5 还要带着体重 | b6 来回转向",
+   "_why": "撑地那段 v1 是定帧 44，v2 改成 Air Flare 源帧 30→52 线性慢放；换手段回到实速循环，圈跟着撑地那只手。",
+   "shots": [
+    { "type": "tiles", "from": "start", "to": "b1", "layout": "row-3",
+      "items": [
+       { "asset": "handstand", "label": "", "at": "start" },
+       { "asset": "sidehold", "label": "", "at": "start+0.12" },
+       { "asset": "thomas", "label": "", "at": "start+0.24" }
+      ],
+      "overlays": [
+       { "type": "chip", "text": "WHY · 手腕扛全身", "at": "start", "pos": "section", "color": "coral", "_⊕": "pos section = 左上段落条 (100,400)，不计入文字层上限" }
+      ] },
+    { "type": "clip", "asset": "handstand", "from": "b1", "to": "b2", "place": "full", "scale": 0.78, "dy": -5,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "chip", "text": "WHY · 手腕扛全身", "at": "b1", "pos": "section", "color": "coral" },
+       { "type": "line-arrow", "from": [0.34, 0.08], "to": "supportHand", "at": "b1+0.2", "_note": "原片是三支循环下落的箭头；supportHand 来自 pose.json hands（promo 素材没有 keypoints），见 STATION.md 踩坑 9" },
+       { "type": "ring", "joint": "supportHand", "at": "b1+0.2" },
+       { "type": "title", "text": "全身重量 ↓ 手腕", "at": "b1+0.2", "pos": "mid", "color": "coral" }
+      ] },
+    { "type": "clip", "asset": "af-q34", "from": "b2", "to": "b4", "place": "full", "scale": 0.80, "dy": 30,
+      "play": { "mode": "drive", "ease": "linear", "keys": [["b2-0.05", 30], ["b4-0.05", 52]], "_⊕": "ease linear = 匀速慢放（默认 ease 是缓入缓出）" },
+      "overlays": [
+       { "type": "chip", "text": "WHY · 手腕扛全身", "at": "b2", "pos": "section", "color": "coral" },
+       { "type": "ring", "joint": "leftWrist", "at": "b2" },
+       { "type": "chip", "text": "撑地", "at": "b2", "until": "b3", "pos": "top", "color": "yellow" },
+       { "type": "muscle", "region": "forearm", "side": "left", "label": "前臂肌群", "at": "b3", "_⊕": "side：取 leftWrist→leftShoulder 0.27 处" },
+       { "type": "chip", "text": "锁住", "at": "b3+0.3", "pos": "top", "color": "teal" },
+       { "type": "view", "text": "慢放", "at": "b2", "_⊕": "view = 右下角灰色小字 (960,1250)，不计入文字层上限" }
+      ] },
+    { "type": "clip", "asset": "af-q34", "from": "b4", "to": "end", "place": "full", "scale": 0.80, "dy": 30,
+      "play": { "mode": "loop", "startFrame": 16, "_⊕": "startFrame：循环从源帧 16 起，接上一镜 52 附近的相位" },
+      "overlays": [
+       { "type": "chip", "text": "WHY · 手腕扛全身", "at": "b4", "pos": "section", "color": "coral" },
+       { "type": "ring", "joint": ["leftWrist", "rightWrist"], "whenBelow": 0.72, "at": "b4", "_⊕": "两只手腕里 y>0.72（撑地）的那只才画圈" },
+       { "type": "chip", "text": "换手", "at": "b4", "until": "b5", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "带着体重", "at": "b5", "until": "b6", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "来回转向", "at": "b6", "pos": "top", "color": "coral" },
+       { "type": "arc-arrow", "joint": ["leftWrist", "rightWrist"], "whenBelow": 0.72, "dir": "spin", "at": "b6", "_⊕": "dir spin = 绕撑地手腕转的扁弧 (squash 0.4)" }
+      ] }
+   ]
+  },
+  {
+   "key": "gap",
+   "_beats": "b0 可手腕的专项训练 | b1 总是最容易被忽略 | b2 其实手腕的训练动作 | b3 非常简单 | b4 对场地和器械的要求 | b5 也很低",
+   "_why": "v1 的清单卡片、柱状表被开哥否（手绘/low）。v2：青蛙撑循环 + 关键词清单；后半段用内旋 A 整轮循环。",
+   "shots": [
+    { "type": "clip", "asset": "frog", "from": "start", "to": "b2", "place": "full", "scale": 0.78, "dy": 25,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "chip", "text": "专项训练", "at": "start", "pos": "section", "color": "teal" },
+       { "type": "checklist", "items": [
+         { "text": "力量", "mark": "ok", "at": "start+0.1" },
+         { "text": "柔韧", "mark": "ok", "at": "start+0.22" },
+         { "text": "核心", "mark": "ok", "at": "start+0.34" },
+         { "text": "手腕", "mark": "q", "at": "start+0.5" } ] },
+       { "type": "stamp", "text": "被忽略", "at": "b1+0.1", "color": "coral" }
+      ] },
+    { "type": "clip", "asset": "t-supported-db-pronation-A", "from": "b2", "to": "end", "place": "full", "scale": 0.78, "dy": 25,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "chip", "text": "专项训练", "at": "b2", "pos": "section", "color": "teal" },
+       { "type": "chip", "text": "手腕训练动作", "at": "b2", "until": "b3", "pos": "top", "color": "teal" },
+       { "type": "stamp", "text": "非常简单", "style": "burst", "at": "b3", "until": "b4", "_⊕": "style burst = 黄红爆炸贴纸" },
+       { "type": "chip", "text": "场地 · 器械", "at": "b4", "pos": "top", "color": "teal", "_real": "原片是两个 chip「场地」「器械」+ 章「要求低」= 3 个文字层，超了上限；这里合成一个 chip" },
+       { "type": "stamp", "text": "要求低", "at": "b5+0.05", "color": "green" }
+      ] }
+   ]
+  },
+  {
+   "key": "kit",
+   "_beats": "b0 今天分享 | b1 三个手腕训练动作 | b2 找一个能搭前臂的平面 | b3 凳子 ^ b4 桌子都行 | b5 再找一个握把 | b6 一头带点重量 | b7 哑铃 ^ b8 扫帚都可以",
+   "_why": "三个 B 近景小窗同时循环，名字读 names；道具转台动画说到哪个才出现。",
+   "shots": [
+    { "type": "tiles", "from": "start", "to": "b2", "layout": "row-3",
+      "items": [
+       { "asset": "t-supported-db-pronation-B", "label": "@name:ex1", "at": "b0+0.1", "labelAt": "b1+0.1" },
+       { "asset": "t-supported-db-supination-B", "label": "@name:ex2", "at": "b0+0.25", "labelAt": "b1+0.25" },
+       { "asset": "t-supported-db-wrist-lever-B", "label": "@name:ex3", "at": "b0+0.4", "labelAt": "b1+0.4" }
+      ],
+      "overlays": [
+       { "type": "chip", "text": "今天 · 3 个动作", "at": "start", "pos": "section", "color": "yellow" },
+       { "type": "chip", "text": "3 个手腕动作", "at": "b0+0.05", "pos": "top", "color": "coral" }
+      ] },
+    { "type": "tiles", "from": "b2", "to": "end", "layout": "grid-2x2",
+      "rows": [ { "title": "① 能搭前臂的平面", "at": "b2" }, { "title": "② 一头带点重量的握把", "at": "b5" } ],
+      "_⊕": "rows：2×2 每行一个行标题（黄字左对齐），不计入文字层上限",
+      "items": [
+       { "asset": "props-stool", "label": "凳子", "at": "b3" },
+       { "asset": "props-table", "label": "桌子", "at": "b4" },
+       { "asset": "props-dumbbell", "label": "哑铃", "at": "b7" },
+       { "asset": "props-broom", "label": "扫帚", "at": "b8" }
+      ],
+      "overlays": [
+       { "type": "chip", "text": "今天 · 3 个动作", "at": "b2", "pos": "section", "color": "yellow" },
+       { "type": "chip", "text": "一头带重量", "at": "b6", "until": "b7", "pos": "mid", "color": "coral" }
+      ],
+      "_known": "b2→b3 约 1.9 s 只有行标题、格子空着（storyboard 已知待定）。新做时第一个道具放 b2。" }
+   ]
+  },
+  {
+   "key": "setup",
+   "_beats": "b0 前臂搭稳 | b1 手腕伸出边沿 | b2 握住握把 | b3 重的一头朝上 | b4 只动手腕",
+   "_why": "setup-A 本身是推镜（全身→前臂特写）；拉伸到整句，特写正好落在「只动手腕」。v1 是手绘侧面静图，被开哥否。",
+   "shots": [
+    { "type": "clip", "asset": "setup-A", "from": "start", "to": "end", "place": "full", "scale": 0.78, "dy": 25,
+      "play": { "mode": "drive", "ease": "linear", "keys": [["start", 0], ["b4+0.3", 119]] },
+      "overlays": [
+       { "type": "chip", "text": "准备 · 起始姿势", "at": "start", "pos": "section", "color": "teal" },
+       { "type": "chip", "text": "前臂搭稳", "at": "b0", "until": "b1", "pos": "top", "color": "teal" },
+       { "type": "chip", "text": "手腕伸出边沿", "at": "b1", "until": "b2", "pos": "top", "color": "coral" },
+       { "type": "chip", "text": "握住握把", "at": "b2", "until": "b3", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "重的一头朝上", "at": "b3", "until": "b4", "pos": "top", "color": "coral" },
+       { "type": "line-arrow", "from": "dumbbellHeadCenter", "to": "dumbbellHeadCenter", "offset": [130, 70, 130, -60], "at": "b3", "until": "b4", "_⊕": "offset：起点/终点相对关节的像素偏移 [dx0,dy0,dx1,dy1]；画在铃头右侧、向上" },
+       { "type": "ring", "joint": "rightWrist", "at": "b4" },
+       { "type": "stamp", "text": "只动手腕", "at": "b4+0.05", "color": "coral", "xy": [820, 470], "_⊕": "xy：章的位置。v2.2 从默认位置挪到 (820,470) 才不压头" }
+      ] }
+   ]
+  },
+  {
+   "key": "ex1",
+   "_beats": "b0 第一个 | b1 单头哑铃内旋 | b2 慢慢往左倒下去 | b3 再回来",
+   "_why": "A 全景只停 1.75 s（39.50 切）→ B 同一静止姿势切入，0.2 s 后开始倒，到「再回来」到底，停 0.35 s，约 1.75 s 回正。切点 = min(b2−0.15, max(start+1.5, b1+0.8)) = b1+0.8。",
+   "shots": [
+    { "type": "ab-cut", "assetA": "t-supported-db-pronation-A", "assetB": "t-supported-db-pronation-B",
+      "from": "start", "to": "end", "cut": "b1+0.8", "restFrame": 8,
+      "placeA": { "place": "full", "scale": 0.78, "dy": 25 }, "placeB": { "place": "full", "scale": 0.80, "dy": 35 },
+      "playB": { "mode": "drive", "keys": [["b1+1.0", 15], ["b3-0.1", 75], ["b3+0.25", 90], ["b3+2.0", 150]] },
+      "overlays": [
+       { "type": "chip", "text": "STEP 1/3 · @name", "at": "start", "pos": "section", "color": "coral" },
+       { "type": "title", "text": "@name", "at": "b1", "until": "b1+1.4", "pos": "top", "color": "coral" },
+       { "type": "view", "text": "斜前 · 全身", "at": "start", "until": "b1+0.8" },
+       { "type": "view", "text": "右肩后方 · 近景", "at": "b1+0.8" },
+       { "type": "ring", "joint": "rightWrist", "on": "B", "at": "b1+1.0" },
+       { "type": "arc-arrow", "joint": "rightWrist", "on": "B", "dir": "left", "path": { "joint": "dumbbellHeadCenter", "from": 15, "to": 75 },
+         "label": "往左倒 ←", "at": "b3-0.8", "until": "b3+0.8", "_⊕": "path：弧以 rightWrist@f15 为心，起止角 = 铃头 f15→f75 的方向，半径 = 铃头距离 + 70 px" },
+       { "type": "chip", "text": "再回来", "at": "b3", "pos": "top", "color": "teal" }
+      ] }
+   ]
+  },
+  {
+   "key": "ex2",
+   "_beats": "b0 第二个 | b1 单头哑铃外旋 | b2 慢慢往右倒下去 | b3 再回来",
+   "_why": "和 ex1 同一配方，只换素材、方向、颜色。切点 b1+0.8 = 45.62 s。外旋 B 铃头往画面右倒（kp 已核对）。",
+   "shots": [
+    { "type": "ab-cut", "assetA": "t-supported-db-supination-A", "assetB": "t-supported-db-supination-B",
+      "from": "start", "to": "end", "cut": "b1+0.8", "restFrame": 8,
+      "placeA": { "place": "full", "scale": 0.78, "dy": 25 }, "placeB": { "place": "full", "scale": 0.80, "dy": 35 },
+      "playB": { "mode": "drive", "keys": [["b1+1.0", 15], ["b3-0.1", 75], ["b3+0.25", 90], ["b3+2.0", 150]] },
+      "overlays": [
+       { "type": "chip", "text": "STEP 2/3 · @name", "at": "start", "pos": "section", "color": "teal" },
+       { "type": "title", "text": "@name", "at": "b1", "until": "b1+1.4", "pos": "top", "color": "coral" },
+       { "type": "view", "text": "斜前 · 全身", "at": "start", "until": "b1+0.8" },
+       { "type": "view", "text": "右肩后方 · 近景", "at": "b1+0.8" },
+       { "type": "ring", "joint": "rightWrist", "on": "B", "at": "b1+1.0" },
+       { "type": "arc-arrow", "joint": "rightWrist", "on": "B", "dir": "right", "path": { "joint": "dumbbellHeadCenter", "from": 15, "to": 75 },
+         "label": "往右倒 →", "at": "b3-0.8", "until": "b3+0.8" },
+       { "type": "chip", "text": "再回来", "at": "b3", "pos": "top", "color": "teal" }
+      ] }
+   ]
+  },
+  {
+   "key": "ex3",
+   "_beats": "b0 第三个 | b1 单头哑铃前压抬起 | b2 手腕慢慢往前压下去 | b3 再抬回来",
+   "_why": "v2.1 A 静止约 4 s、口播「重的一头朝前」与起始姿势矛盾 → v2.2 删句、A 只停 1.77 s（51.85 切）。B = 右侧正侧面、不翻转，前臂朝画面右，铃头往画面右下压（开哥 21:14 更正）。前压的字放在弧中段外侧，不压铃头。",
+   "shots": [
+    { "type": "ab-cut", "assetA": "t-supported-db-wrist-lever-A", "assetB": "t-supported-db-wrist-lever-B",
+      "from": "start", "to": "end", "cut": "b1+0.8", "restFrame": 8,
+      "placeA": { "place": "full", "scale": 0.78, "dy": 25 }, "placeB": { "place": "full", "scale": 0.80, "dy": 35 },
+      "playB": { "mode": "drive", "keys": [["b1+1.0", 15], ["b3-0.1", 75], ["b3+0.25", 90], ["b3+2.0", 150]] },
+      "overlays": [
+       { "type": "chip", "text": "STEP 3/3 · @name", "at": "start", "pos": "section", "color": "yellow" },
+       { "type": "title", "text": "@name", "at": "b1", "until": "b1+1.4", "pos": "top", "color": "coral" },
+       { "type": "view", "text": "斜前 · 全身", "at": "start", "until": "b1+0.8" },
+       { "type": "view", "text": "右侧 · 正侧面", "at": "b1+0.8" },
+       { "type": "ring", "joint": "rightWrist", "on": "B", "at": "b1+1.0" },
+       { "type": "arc-arrow", "joint": "rightWrist", "on": "B", "dir": "front", "path": { "joint": "dumbbellHeadCenter", "from": 15, "to": 75 },
+         "label": "往前压 ↘", "labelAt": "mid", "at": "b3-0.8", "until": "b3+0.8", "_⊕": "labelAt mid：字放弧中段外侧 +110 px（front 专用）" },
+       { "type": "chip", "text": "再抬回来", "at": "b3", "pos": "top", "color": "teal" }
+      ] }
+   ]
+  },
+  {
+   "key": "dose",
+   "_beats": "b0 都是慢下两秒 | b1 停半秒 | b2 慢回两秒",
+   "_why": "按素材真实速度完整一轮（下 2 / 停 0.5 / 回 2 s），从第一个字开始；节奏条播放头跟着走。timeline MINAFTER dose b0 4.75 s 保证一轮走完。",
+   "shots": [
+    { "type": "clip", "asset": "t-supported-db-pronation-B", "from": "start", "to": "end", "place": "full", "scale": 0.685, "dy": -85,
+      "play": { "mode": "sections", "order": ["down", "hold", "up"], "at": "b0" },
+      "overlays": [
+       { "type": "chip", "text": "节奏 · 每一下", "at": "start", "pos": "section", "color": "teal" },
+       { "type": "ring", "joint": "rightWrist", "at": "start" },
+       { "type": "tempo", "segments": [ { "label": "慢下 2 秒", "sec": 2 }, { "label": "停", "sec": 0.5 }, { "label": "慢回 2 秒", "sec": 2 } ], "at": "b0" }
+      ] }
+   ]
+  },
+  {
+   "key": "broom",
+   "_beats": "b0 用扫帚的话 | b1 握住扫帚把的下端 | b2 扫帚头就是配重 | b3 手往扫帚头那边挪 | b4 就轻一点",
+   "_why": "A 全身（握住下端）→ B 近景按口播倒下（配重圈在扫帚头）→ 滑手素材，箭头 = 手腕 f15→f59。v1 的手绘扫帚/力臂括号删掉。",
+   "_violation": "原片 A 静止 start→b2 = 2.75 s，超过 2 s 规则。这里写的是规则版（Hark 推荐，未经开哥看）：A 停到 b1+0.8 切 B，B 停在 f15 到 b2−0.1 再倒。",
+   "shots": [
+    { "type": "ab-cut", "assetA": "broom-pronation-A", "assetB": "broom-pronation-B",
+      "from": "start", "to": "b3", "cut": "b1+0.8", "restFrame": 8,
+      "placeA": { "place": "full", "scale": 0.78, "dy": 70 }, "placeB": { "place": "full", "scale": 0.80, "dy": 35 },
+      "playB": { "mode": "drive", "keys": [["b2-0.1", 15], ["b3-0.2", 75]] },
+      "overlays": [
+       { "type": "chip", "text": "没有哑铃？用扫帚", "at": "start", "pos": "section", "color": "yellow" },
+       { "type": "chip", "text": "扫帚", "at": "b0", "until": "b1", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "握住下端", "at": "b1", "until": "b2", "pos": "top", "color": "yellow" },
+       { "type": "ring", "joint": "rightWrist", "on": "A", "at": "b1", "until": "b1+0.8" },
+       { "type": "chip", "text": "扫帚头 = 配重", "at": "b2", "pos": "top", "color": "coral" },
+       { "type": "ring", "joint": "broomHeadCenter", "on": "B", "at": "b2+0.2", "color": "yellow" },
+       { "type": "view", "text": "斜前 · 全身", "at": "start", "until": "b1+0.8" },
+       { "type": "view", "text": "近景", "at": "b1+0.8" }
+      ] },
+    { "type": "clip", "asset": "broom-slide-A", "from": "b3", "to": "end", "place": "full", "scale": 0.78, "dy": 25,
+      "play": { "mode": "drive", "ease": "linear", "keys": [["b3-0.05", 0], ["end", 89]] },
+      "overlays": [
+       { "type": "chip", "text": "没有哑铃？用扫帚", "at": "b3", "pos": "section", "color": "yellow" },
+       { "type": "line-arrow", "from": { "joint": "rightWrist", "frame": 15 }, "to": { "joint": "rightWrist", "frame": 59 }, "at": "b3", "_⊕": "{joint, frame}：点取该源帧的关键点（滑手前/后的拳头）" },
+       { "type": "chip", "text": "往扫帚头挪", "at": "b3", "until": "b4", "pos": "top", "color": "coral" },
+       { "type": "chip", "text": "轻一点", "at": "b4", "pos": "top", "color": "green" },
+       { "type": "view", "text": "斜前 · 全身", "at": "b3" }
+      ] }
+   ]
+  },
+  {
+   "key": "app",
+   "_beats": "b0 手腕往下勾 | b1 往上翘 | b2 可以打开 | b3 我们的手腕 App | b4 跟着练",
+   "shots": [
+    { "type": "app", "from": "start", "to": "end",
+      "appClip": "flex", "clips": [ { "id": "flex", "at": "b0", "label": "往下勾" }, { "id": "ext", "at": "b1", "label": "往上翘" } ],
+      "iconAt": "b2", "nameAt": "b3", "cta": "跟着练 ▶", "ctaAt": "b4",
+      "_⊕": "clips/iconAt/nameAt/ctaAt：App 手部动画两段（1.6× 速）→ 图标 → 名称 → CTA，各自按节拍出现",
+      "overlays": [ { "type": "chip", "text": "跟着 App 练", "at": "start", "pos": "section", "color": "teal" } ] }
+   ]
+  },
+  {
+   "key": "outro",
+   "_beats": "b0 手腕是你的本钱 | b1 平时就练起来",
+   "shots": [
+    { "type": "clip", "asset": "thomas", "from": "start", "to": "end", "place": "full", "scale": 0.92, "dy": -25,
+      "play": { "mode": "loop" },
+      "overlays": [
+       { "type": "ring", "joint": "supportHand", "at": "start", "_note": "原片只在循环帧 ≤50（撑地段）画圈" },
+       { "type": "stamp", "text": "本钱", "round": true, "at": "b0+0.5", "color": "coral" },
+       { "type": "chip", "text": "平时就练起来", "at": "b1", "pos": "top", "color": "teal" }
+      ] }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+{
+ "series": "BREAKING 科普",
+ "ep": "EP.05",
+ "title": "三个手腕训练动作",
+ "section": "手腕训练",
+ "app": {
+  "name": "手腕训练助手",
+  "sub": "Wrist Trainer",
+  "icon": "icon.png",
+  "badges": [
+   {
+    "file": "app-store-zh-cn.svg",
+    "ratio": 2.7213
+   },
+   {
+    "file": "google-play-zh-cn.svg",
+    "ratio": 3.3718
+   }
+  ]
+ },
+ "credit": "3D 动作：UGK Pose-Hub",
+ "clips": {
+  "hookA": "handstand",
+  "hookB": "sidehold",
+  "hookC": "thomas",
+  "hookSlots": [
+   "hook-handstand",
+   "hook-freeze",
+   "hook-flare"
+  ],
+  "load": "handstand",
+  "af": "af-q34",
+  "gapA": "frog",
+  "ex1": {
+   "A": "t-supported-db-pronation-A",
+   "B": "t-supported-db-pronation-B",
+   "dir": "left",
+   "name": "单头哑铃内旋"
+  },
+  "ex2": {
+   "A": "t-supported-db-supination-A",
+   "B": "t-supported-db-supination-B",
+   "dir": "right",
+   "name": "单头哑铃外旋"
+  },
+  "ex3": {
+   "A": "t-supported-db-wrist-lever-A",
+   "B": "t-supported-db-wrist-lever-B",
+   "dir": "front",
+   "name": "单头哑铃前压抬起"
+  },
+  "gapB": "t-supported-db-pronation-A",
+  "props": {
+   "stool": "props-stool",
+   "table": "props-table",
+   "dumbbell": "props-dumbbell",
+   "broom": "props-broom"
+  },
+  "setup": "setup-A",
+  "dose": "t-supported-db-pronation-B",
+  "broomA": "broom-pronation-A",
+  "broomB": "broom-pronation-B",
+  "broomSlide": "broom-slide-A"
+ },
+ "exPlace": {
+  "A": {
+   "x": 540,
+   "y": 930,
+   "s": 760
+  },
+  "B": {
+   "x": 540,
+   "y": 940,
+   "s": 780
+  }
+ },
+ "anchors": {},
+ "_anchorsHelp": "v2.2: all overlay points come from the delivered keypoints (assets/kp-<id>.json): wrist = rightWrist, head = dumbbellHeadCenter / broomHeadCenter, handLow/handHigh = broom-slide rightWrist at f15/f59. anchors{} kept as a manual override only.",
+ "sections": {},
+ "exercises": {},
+ "_note": "EP.05 v2 (2026-12-06 21:xx): dark theme as EP.01-03; every picture is a rendered clip read by file name from ../../media/ep05-wrist/<id>.rgb-alpha.mp4 via prep_assets.py; a missing clip shows a dark box with 「待渲染：<file>」. No drawn illustrations. Swap steps at the top of README.md. v1 placeholder kept as *-v1ph.* | v2.1 (2026-12-06 22:xx): exercise names = standard names (clips.exN.name); 往左倒/往右倒/往前压 only as direction hints on the picture. | v2.2 (2026-12-06 22:xx): render-machine clips wired in (3D-Pose-Hub codex/vid-ep05-wrist @fd841453 deliver/ep05-wrist, 17 clips); overlays from keypoints; A shots hold the rest pose with a push-in; clip edges that cut the subject fade out."
+}

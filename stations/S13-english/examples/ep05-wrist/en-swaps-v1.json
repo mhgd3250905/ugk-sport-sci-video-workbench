@@ -1,0 +1,215 @@
+[
+ [
+  "const HOT = /本钱|只动手腕|单头哑铃内旋|单头哑铃外旋|单头哑铃前压抬起|非常简单/;",
+  "const HOT = /asset|only the wrist|pronation|supination|wrist lever|really simple/i;"
+ ],
+ [
+  "ctx.fillText('？', 0, 0); ctx.restore();",
+  "ctx.fillText('?', 0, 0); ctx.restore();"
+ ],
+ [
+  "ctx.fillText('待渲染', pl.x",
+  "ctx.fillText('NOT RENDERED', pl.x"
+ ],
+ [
+  "label('科普 · ' + EP.ep,",
+  "label('SCIENCE · ' + EP.ep,"
+ ],
+ [
+  "const names = ['倒立', '定格', 'Flare'];",
+  "const names = ['Handstand', 'Freeze', 'Flare'];"
+ ],
+ [
+  "topChip('全身的重量', bs[3], t);",
+  "topChip('Full body weight', bs[3], t);"
+ ],
+ [
+  "tlabel('手腕', 260, 760, C.coral, a, { size: 110 });",
+  "tlabel('Wrists', 260, 760, C.coral, a, { size: 96 });"
+ ],
+ [
+  "sectionChip('WHY · 手腕扛全身', s0, t, C.coralR);",
+  "sectionChip('WHY · WRISTS CARRY IT ALL', s0, t, C.coralR);"
+ ],
+ [
+  "tlabel('全身重量', 250, 760, C.coral, a, { size: 56 }); tlabel('↓ 手腕', 250, 840, C.coral, a, { size: 56 });",
+  "tlabel('Full weight', 250, 760, C.coral, a, { size: 54 }); tlabel('↓ Wrists', 250, 840, C.coral, a, { size: 54 });"
+ ],
+ [
+  "topChip('撑地', bs[2], t, C.yellowR, 60);",
+  "topChip('Plant', bs[2], t, C.yellowR, 60);"
+ ],
+ [
+  "callout('前臂肌群', fa, [270, 800], C.tealR, a, { size: 54 }); topChip('锁住', bs[3] + .3, t, C.tealR, 60);",
+  "callout('Forearm muscles', fa, [280, 800], C.tealR, a, { size: 48 }); topChip('Locked in', bs[3] + .3, t, C.tealR, 60);"
+ ],
+ [
+  "label('慢放', 960, 1250,",
+  "label('SLOW-MO', 960, 1250,"
+ ],
+ [
+  "topChip(i === 4 ? '换手' : i === 5 ? '带着体重' : '来回转向', bs[i],",
+  "topChip(i === 4 ? 'Switch hands' : i === 5 ? 'Carrying your weight' : 'Twisting back & forth', bs[i],"
+ ],
+ [
+  "sectionChip('专项训练', s0, t, C.tealR);",
+  "sectionChip('WRIST TRAINING', s0, t, C.tealR);"
+ ],
+ [
+  "['力量', '柔韧', '核心'].forEach((w, k) => chip(w + ' ✓', 220,",
+  "['Strength', 'Flexibility', 'Core'].forEach((w, k) => chip(w + ' ✓', 220,"
+ ],
+ [
+  "chip('手腕 ？', 220, 970,",
+  "chip('Wrists ?', 220, 970,"
+ ],
+ [
+  "stamp('被忽略', 300, 1110, C.coralR, bs[1] + .1, t, { size: 62, rot: -.12 });",
+  "stamp('OVERLOOKED', 300, 1110, C.coralR, bs[1] + .1, t, { size: 50, rot: -.12 });"
+ ],
+ [
+  "topChip('手腕训练动作', bs[2], t, C.tealR, 54);",
+  "topChip('Wrist exercises', bs[2], t, C.tealR, 54);"
+ ],
+ [
+  "burst('非常\\n简单', 250, 760, 130, bs[3], t, { size: 60, rot: -.08 });",
+  "burst('REALLY\\nSIMPLE', 250, 760, 130, bs[3], t, { size: 44, rot: -.08 });"
+ ],
+ [
+  "chip('场地', 280, 545, C.tealR, bs[4], t, { size: 50 }); chip('器械', 560, 545, C.tealR, bs[4] + .15, t, { size: 50 });",
+  "chip('Space', 250, 545, C.tealR, bs[4], t, { size: 50 }); chip('Gear', 520, 545, C.tealR, bs[4] + .15, t, { size: 50 });"
+ ],
+ [
+  "stamp('要求低', 830, 545, C.greenR, bs[5] + .05, t, { size: 48, rot: -.08 });",
+  "stamp('MINIMAL', 790, 545, C.greenR, bs[5] + .05, t, { size: 44, rot: -.08 });"
+ ],
+ [
+  "sectionChip('今天 · 3 个动作', s0, t, C.yellowR);",
+  "sectionChip('TODAY · 3 EXERCISES', s0, t, C.yellowR);"
+ ],
+ [
+  "topChip('3 个手腕动作', bs[0] + .05, t, C.coralR, 60);",
+  "topChip('3 wrist exercises', bs[0] + .05, t, C.coralR, 60);"
+ ],
+ [
+  "const s = EP.clips[k].name, x = 200 + n * 340,",
+  "const s = EP.clips[k].short || EP.clips[k].name, x = 200 + n * 340,"
+ ],
+ [
+  "label('① 能搭前臂的平面', 110, 605,",
+  "label('1 · A flat surface for your forearm', 110, 605,"
+ ],
+ [
+  "cell('stool', 380, 775, '凳子', bs[3]); cell('table', 700, 775, '桌子', bs[4]);",
+  "cell('stool', 380, 775, 'Stool', bs[3]); cell('table', 700, 775, 'Table', bs[4]);"
+ ],
+ [
+  "label('② 一头带点重量的握把', 110, 968,",
+  "label('2 · A handle weighted at one end', 110, 968,"
+ ],
+ [
+  "cell('dumbbell', 380, 1125, '哑铃', bs[7]); cell('broom', 700, 1125, '扫帚', bs[8]);",
+  "cell('dumbbell', 380, 1125, 'Dumbbell', bs[7]); cell('broom', 700, 1125, 'Broom', bs[8]);"
+ ],
+ [
+  "chip('一头带重量', CX, 1125, C.coralR, bs[6], t, { size: 50 });",
+  "chip('Weight on one end', CX, 1125, C.coralR, bs[6], t, { size: 46 });"
+ ],
+ [
+  "const cues = [['前臂搭稳', C.tealR], ['手腕伸出边沿', C.coralR], ['握住握把', C.yellowR], ['重的一头朝上', C.coralR]];",
+  "const cues = [['Forearm rested', C.tealR], ['Wrist off the edge', C.coralR], ['Grip the handle', C.yellowR], ['Heavy end up', C.coralR]];"
+ ],
+ [
+  "stamp('只动手腕', 820, 470, C.coralR, bs[4] + .05, t, { size: 64, rot: -.06 });",
+  "stamp('WRIST ONLY', 728, 470, C.coralR, bs[4] + .05, t, { size: 46, rot: -.06 });"
+ ],
+ [
+  "topChip('重的一头朝前', bs[2], t, C.coralR, 56);",
+  "topChip('Heavy end forward', bs[2], t, C.coralR, 56);"
+ ],
+ [
+  "topChip(key === 'ex3' ? '再抬回来' : '再回来', bBack,",
+  "topChip(key === 'ex3' ? 'Lift it back up' : 'Bring it back', bBack,"
+ ],
+ [
+  "sideLabel(dir === 'front' ? '右侧 · 正侧面' : '右肩后方 · 近景', 960, 1250, 1);",
+  "sideLabel(dir === 'front' ? 'RIGHT SIDE VIEW' : 'OVER RIGHT SHOULDER · CLOSE-UP', 960, 1250, 1);"
+ ],
+ [
+  "sectionChip('节奏 · 每一下', s0, t, C.tealR);",
+  "sectionChip('TEMPO · EVERY REP', s0, t, C.tealR);"
+ ],
+ [
+  "segs = [['慢下 2 秒', 2, C.coralR], ['停', .5, C.yellowR], ['慢回 2 秒', 2, C.tealR]]",
+  "segs = [['2 s down', 2, C.coralR], ['Hold', .5, C.yellowR], ['2 s up', 2, C.tealR]]"
+ ],
+ [
+  "sectionChip('没有哑铃？用扫帚', s0, t, C.yellowR);",
+  "sectionChip('NO DUMBBELL? USE A BROOM', s0, t, C.yellowR);"
+ ],
+ [
+  "if (i === 0) topChip('扫帚', bs[0], t, C.yellowR, 60);",
+  "if (i === 0) topChip('Broom', bs[0], t, C.yellowR, 60);"
+ ],
+ [
+  "topChip('握住下端', bs[1], t, C.yellowR, 58);",
+  "topChip('Hold the bottom end', bs[1], t, C.yellowR, 58);"
+ ],
+ [
+  "topChip('扫帚头 = 配重', bs[2], t, C.coralR, 56);",
+  "topChip('Broom head = weight', bs[2], t, C.coralR, 56);"
+ ],
+ [
+  "sideLabel('近景', 960, 1250, 1);",
+  "sideLabel('CLOSE-UP', 960, 1250, 1);"
+ ],
+ [
+  "if (i === 3) topChip('往扫帚头挪', bs[3], t, C.coralR, 56);",
+  "if (i === 3) topChip('Slide toward the head', bs[3], t, C.coralR, 56);"
+ ],
+ [
+  "if (i >= 4) topChip('轻一点', bs[4], t, C.greenR, 60);",
+  "if (i >= 4) topChip('Lighter', bs[4], t, C.greenR, 60);"
+ ],
+ [
+  "sectionChip('跟着 App 练', s0, t, C.tealR);",
+  "sectionChip('TRAIN WITH THE APP', s0, t, C.tealR);"
+ ],
+ [
+  "topChip(i <= 0 ? '往下勾' : '往上翘', bs[Math.max(0, i)],",
+  "topChip(i <= 0 ? 'Curl down' : 'Lift up', bs[Math.max(0, i)],"
+ ],
+ [
+  "if (i >= 4) topChip('跟着练 ▶', bs[4], t, C.coralR, 60);",
+  "if (i >= 4) topChip('Follow along ▶', bs[4], t, C.coralR, 60);"
+ ],
+ [
+  "stamp('本钱', 270, 720, C.coralR, bs[0] + .5, t, { size: 80, rot: -.14, round: true });",
+  "stamp('ASSET', 270, 720, C.coralR, bs[0] + .5, t, { size: 64, rot: -.14, round: true });"
+ ],
+ [
+  "if (i >= 1) topChip('平时就练起来', bs[1], t, C.tealR, 58);",
+  "if (i >= 1) topChip('Make it a habit', bs[1], t, C.tealR, 58);"
+ ],
+ [
+  "sideLabel('斜前 · 全身', 960, 1250, 1);",
+  "sideLabel('3/4 VIEW', 960, 1250, 1);",
+  3
+ ],
+ [
+  "sectionChip('准备 · 起始姿势', s0, t, C.tealR);",
+  "sectionChip('START POSITION', s0, t, C.tealR);"
+ ],
+ [
+  "  tlabel(txt, lx, ly, C.coral, a, { size: 60 });\n}",
+  "  // EN: keep the whole label inside x 24..940; 'Press ↘' sits top-right above the arc (fades with the arc before the 'Lift it back up' chip)\n  ctx.save(); ctx.font = font(60, 900); ctx.letterSpacing = '3px'; const hw = ctx.measureText(txt).width / 2 + 6; ctx.restore();\n  if (dir === 'front') tlabel(txt, 940 - hw, 628, C.coral, a, { size: 60 });\n  else tlabel(txt, clamp(lx, 24 + hw, 940 - hw), ly, C.coral, a, { size: 60 });\n}"
+ ],
+ [
+  "const txt = dir === 'left' ? '往左倒 ←' : dir === 'right' ? '往右倒 →' : '往前压 ↘';",
+  "const txt = dir === 'left' ? '← Tip left' : dir === 'right' ? 'Tip right →' : 'Press ↘';"
+ ],
+ [
+  "dirArrow(dir, ex.B, pl, w, a, eOut(prog(t, tb - .7, tb)));",
+  "dirArrow(dir, ex.B, pl, w, dir === 'front' ? a * (1 - prog(t, bBack, bBack + .2)) : a, eOut(prog(t, tb - .7, tb)));   // EN: front label sits near the chip row"
+ ]
+]

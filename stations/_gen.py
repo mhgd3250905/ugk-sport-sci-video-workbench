@@ -1,4 +1,6 @@
-# 生成 14 张工位卡（STATION.md + station.json + output.example.json）。改卡请改本文件后重跑：python stations/_gen.py
+# 只生成 14 个 station.json（机器读的依赖/输入输出/检查器名）。
+# STATION.md、output.example.json、examples/ 自 2026-12-08 起为手写经验卡，本脚本不再覆盖它们。
+# 检查项以各 STATION.md 的「合格标准」节为准，station.json 只放 checksSpec 指针。
 import json, os
 D = os.path.dirname(os.path.abspath(__file__))
 
@@ -46,7 +48,7 @@ st(id="S02-script", name="口播稿", kind="model", confirm=True, deps=["S01-bri
  handoff="附字数、估算时长；改稿时逐条写改了哪句、为什么。",
  example={"version":"v1","lines":[{"key":"hook","text":"兄弟们，|俯卧撑稍微改一下，|就是 B-Boy 专用俯卧撑。"},{"key":"how","text":"撑到顶端，|手臂伸直以后，|^再把地往下推一点，|肩胛往前送。"},{"key":"tag","text":"","silent":2.6}],"chars":38,"estSec":14.5,"changes":[]})
 
-st(id="S03-storyboard", name="分镜", kind="model", confirm=False, deps=["S02-script"],
+st(id="S03-storyboard", name="分镜", kind="model", confirm=False, deps=["S02-script", "S05-import"],
  purpose="给每段口播定画面：用什么动作素材、在哪个节拍发生什么。只写意图和素材需求，不写坐标。",
  inputs=[("script.json", "S02 定稿版"), ("PoseHub 动作目录", "工作台提供的 catalog 摘要：id、名称、机位、帧数、sections、有无 keypoints"), ("brief.json", "")],
  outputs=[("storyboard.json", "每个 key：画面意图、用到的素材（现成 id 或「需新做」描述）、节拍事件")],
@@ -90,7 +92,7 @@ st(id="S05-import", name="素材导入", kind="auto", confirm=False, deps=["S04-
  checks=[("sha256", "与 catalog / index.json 一致"), ("规格", "720×1440、30 fps、帧数对"), ("keypoints", "assets.json 要求的关节都在"), ("抽查拼图", "0/中/末帧拼图已生成（给 S09 用）")],
  reject=["sha 不符", "缺 keypoints"], handoff="自动生成导入报告。", example=None)
 
-st(id="S06-voice", name="配音", kind="auto", confirm=False, deps=["S02-script"],
+st(id="S06-voice", name="配音", kind="auto", confirm=False, deps=["S02-script", "S05-import"],
  purpose="把定稿口播配成每段一个音频 + 逐字时间。",
  inputs=[("script.json（已定稿）", "")], outputs=[("voice/zh/NN-key.wav + .words.json", "")],
  how="现有配音工具：edge-tts zh-CN-YunjianNeural +6% −2Hz → tighten 0.26。只重配改动的段，未改段 md5 不变。不换声线。",
@@ -176,13 +178,10 @@ for s in ST:
           "## 6. 合格标准（检查器逐条跑）"] + [f"- [ ] **{a}**：{b}" if b else f"- [ ] **{a}**" for a,b in s["checks"]] + ["",
           "## 7. 退回条件"] + ([f"- {r}" for r in s["reject"]] or ["- 合格标准任一条不过"]) + ["",
           "## 8. 交接", s["handoff"], "", "交件时附 `handoff.json`：`{notes, questions[≤3], upstreamIssue: null | {station, what}}`。", ""]
-    open(os.path.join(d, "STATION.md"), "w").write("\n".join(md))
     js = {"id":s["id"],"name":s["name"],"kind":s["kind"],"confirm":s["confirm"],"deps":s["deps"],"downstream":DOWN[s["id"]],
           "inputs":[a for a,_ in s["inputs"]],"outputs":[a for a,_ in s["outputs"]],
-          "checks":[{"name":a,"rule":b} for a,b in s["checks"]],"checker":f"packages/core/src/stations/checks/{s['id']}.js",
+          "checksSpec":"STATION.md 合格标准一节（机器检查项=检查器逐条实现）","checker":f"packages/core/src/stations/checks/{s['id']}.js",
           "needsStyleBlock": s["id"] in ("S01-brief","S02-script","S03-storyboard","S08-shots","S13-english"),
-          "attach": ["stations/SHOTS.md"] if s["id"]=="S08-shots" else []}
+          "attach": (["stations/SHOTS.md"] if s["id"]=="S08-shots" else []) + ["output.example.json", "examples/"]}
     open(os.path.join(d, "station.json"), "w").write(json.dumps(js, ensure_ascii=False, indent=1))
-    if s["example"] is not None:
-        open(os.path.join(d, "output.example.json"), "w").write(json.dumps(s["example"], ensure_ascii=False, indent=1))
 print(len(ST), "stations")

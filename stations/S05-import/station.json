@@ -7,6 +7,8 @@
   "S04-assets"
  ],
  "downstream": [
+  "S03-storyboard",
+  "S06-voice",
   "S08-shots"
  ],
  "inputs": [
@@ -17,25 +19,11 @@
   "media/index.json",
   "src/assets/pose/"
  ],
- "checks": [
-  {
-   "name": "sha256",
-   "rule": "与 catalog / index.json 一致"
-  },
-  {
-   "name": "规格",
-   "rule": "720×1440、30 fps、帧数对"
-  },
-  {
-   "name": "keypoints",
-   "rule": "assets.json 要求的关节都在"
-  },
-  {
-   "name": "抽查拼图",
-   "rule": "0/中/末帧拼图已生成（给 S09 用）"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S05-import.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

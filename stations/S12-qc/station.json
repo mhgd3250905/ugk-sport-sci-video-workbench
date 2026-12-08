@@ -17,21 +17,11 @@
   "qc.json + 6 帧拼图",
   "qc-review.json"
  ],
- "checks": [
-  {
-   "name": "qc 全过",
-   "rule": "无 fail"
-  },
-  {
-   "name": "模型判定",
-   "rule": "6 帧全 ok"
-  },
-  {
-   "name": "🛑 开哥看成片",
-   "rule": ""
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S12-qc.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

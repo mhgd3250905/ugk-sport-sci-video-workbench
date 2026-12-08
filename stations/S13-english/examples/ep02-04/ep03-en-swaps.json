@@ -1,0 +1,314 @@
+[
+ [
+  "const HOT = /王牌动作|坐姿四字拉伸|四字|买一送一|免费送/;",
+  "const HOT = /\\bace\\b|figure four|buy one|yours free/i;"
+ ],
+ [
+  "stamp('0 元', x + 400 * sc, y,",
+  "stamp('FREE', x + 400 * sc, y,"
+ ],
+ [
+  "ctx.fillText('¥999', -20, 4);",
+  "ctx.fillText('$999', -20, 4);"
+ ],
+ [
+  "label('科普 · ' + EP.ep,",
+  "label('SCIENCE · ' + EP.ep,"
+ ],
+ [
+  "const tags = [['上班', C.coralR], ['上课', C.tealR], ['玩游戏', C.yellowR]];",
+  "const tags = [['Work', C.coralR], ['Class', C.tealR], ['Gaming', C.yellowR]];"
+ ],
+ [
+  "label('久坐 ×' + n, 110, 700,",
+  "label('Sitting ×' + n, 110, 700,"
+ ],
+ [
+  "chip('站起来 · 感受一下', CX, 545,",
+  "chip('Stand up · check in', CX, 545,"
+ ],
+ [
+  "ctx.strokeText('？', 0, 0); ctx.fillStyle = C.coral; ctx.shadowColor = C.coral; ctx.shadowBlur = 30; ctx.fillText('？', 0, 0);",
+  "ctx.strokeText('?', 0, 0); ctx.fillStyle = C.coral; ctx.shadowColor = C.coral; ctx.shadowBlur = 30; ctx.fillText('?', 0, 0);"
+ ],
+ [
+  "chip('腰呢？', CX, 545,",
+  "chip('Lower back?', CX, 545,"
+ ],
+ [
+  "sectionChip('WHY · 为什么',",
+  "sectionChip('WHY · THE CAUSE',"
+ ],
+ [
+  "chip(i === 0 ? '坐久了' : '髋关节 · 一直弯着', CX, 545,",
+  "chip(i === 0 ? 'Sitting all day' : 'Hips · bent 90°', CX, 545,"
+ ],
+ [
+  "callout('髂腰肌', p, [225, 760],",
+  "callout('Iliopsoas', p, [235, 760],"
+ ],
+ [
+  "stamp('紧', 225, 870, C.redR, bs[3], t, { size: 60, rot: -.15 });",
+  "stamp('TIGHT', 235, 870, C.redR, bs[3], t, { size: 52, rot: -.15 });"
+ ],
+ [
+  "callout('臀大肌', p, [855, 1150],",
+  "callout('Glute max', p, [800, 1150],"
+ ],
+ [
+  "stamp('懒', 855, 1040, C.greyR, bs[5], t, { size: 60, rot: .12 });",
+  "stamp('LAZY', 820, 1040, C.greyR, bs[5], t, { size: 52, rot: .12 });"
+ ],
+ [
+  "chip('臀肌失忆', CX, 545,",
+  "chip('Glute amnesia', CX, 545,"
+ ],
+ [
+  "callout('梨状肌', p, [855, 640],",
+  "callout('Piriformis', p, [790, 640],"
+ ],
+ [
+  "stamp('紧', 855, 760, C.redR, bs[8], t, { size: 60, rot: .15 });",
+  "stamp('TIGHT', 810, 760, C.redR, bs[8], t, { size: 52, rot: .15 });"
+ ],
+ [
+  "sideLabel('示意', 905, 1250, eOut(prog(t, bs[2], bs[2] + .2)));",
+  "sideLabel('Illustration', 905, 1250, eOut(prog(t, bs[2], bs[2] + .2)));"
+ ],
+ [
+  "sectionChip('WHY · 发力链',",
+  "sectionChip('WHY · POWER CHAIN',"
+ ],
+ [
+  "tlabel('紧', f[0] - 120, f[1] - 40, C.red, 1, { size: 72 });",
+  "tlabel('TIGHT', f[0] - 140, f[1] - 40, C.red, 1, { size: 60 });"
+ ],
+ [
+  "tlabel('懒', g[0] + 130, g[1] + 70, C.grey,",
+  "tlabel('LAZY', g[0] + 140, g[1] + 70, C.grey,"
+ ],
+ [
+  "chip('加班中', 830, w[1] - 140,",
+  "chip('On overtime', 800, w[1] - 140,"
+ ],
+ [
+  "chip('结果呢？', CX, 545,",
+  "chip('The result?', CX, 545,"
+ ],
+ [
+  "const N = [['腰', SLP.waist, 0], ['背', SLP.back, 1], ['髋', SLP.hip, 2], ['臀', SLP.glute, 3]]",
+  "const N = [['Low back', SLP.waist, 0], ['Upper back', SLP.back, 1], ['Hips', SLP.hip, 2], ['Glutes', SLP.glute, 3]]"
+ ],
+ [
+  "chip('发力链', CX, 545,",
+  "chip('Power chain', CX, 545,"
+ ],
+ [
+  "stamp('使不上劲', CX, 530,",
+  "stamp('NO POWER', CX, 530,"
+ ],
+ [
+  "chip('腰酸背痛', CX, 545,",
+  "chip('Stiff back', CX, 545,"
+ ],
+ [
+  "label('这辈子', CX, 700, { size: 70, w: 800, color: C.dim, ls: 10,",
+  "label(\"YOU'LL NEVER\", CX, 700, { size: 64, w: 800, color: C.dim, ls: 6,"
+ ],
+ [
+  "slam('都别想练出', CX, 900,",
+  "slam('LAND THESE', CX, 900,"
+ ],
+ [
+  "jokeCard('鲤鱼打挺', 'KIP-UP', t0, t);",
+  "jokeCard('Kip-up', '', t0, t);"
+ ],
+ [
+  "jokeCard('后空翻', 'BACKFLIP', t0, t);",
+  "jokeCard('Backflip', '', t0, t);"
+ ],
+ [
+  "ctx.textAlign = 'center'; ctx.font = font(130, 900); ctx.letterSpacing = '6px'; ctx.fillStyle = C.white; ctx.fillText(zh, 0, -10);",
+  "ctx.textAlign = 'center'; let js = 130; ctx.font = font(js, 900); ctx.letterSpacing = '2px'; while (ctx.measureText(zh).width > 600 && js > 60) { js -= 4; ctx.font = font(js, 900); } ctx.fillStyle = C.white; ctx.fillText(zh, 0, 30);"
+ ],
+ [
+  "stamp('练不了', card ? JX + 110",
+  "stamp('NOPE', card ? JX + 110"
+ ],
+ [
+  "tlabel('？'.repeat(q), 850, 980,",
+  "tlabel('?'.repeat(q), 850, 980,"
+ ],
+ [
+  "slam('走过路过', CX + 60, 830, bs[0], t, { size: 150,",
+  "slam('STEP RIGHT UP', CX + 60, 830, bs[0], t, { size: 120, maxW: 760,"
+ ],
+ [
+  "slam('不要错过！', CX, 1020,",
+  "slam(\"DON'T MISS OUT!\", CX, 1020,"
+ ],
+ [
+  "chip('今日特价', CX, 600,",
+  "chip('Today only', CX, 600,"
+ ],
+ [
+  "burst('王牌\\n动作', CX, 730, 210, bs[2], t, { size: 88, rot: -.1 });",
+  "burst('ACE\\nMOVE', CX, 730, 210, bs[2], t, { size: 80, rot: -.1 });"
+ ],
+ [
+  "label('久坐拉伸', CX, 1010,",
+  "label('FOR DESK SITTERS', CX, 1010,"
+ ],
+ [
+  "slam('坐姿四字拉伸', CX, 1015,",
+  "slam('Seated Figure 4', CX, 1015,"
+ ],
+ [
+  "['不用垫子', '不用换衣服', '不用离开工位'].forEach(",
+  "['No mat', 'No outfit change', 'Stay at your desk'].forEach("
+ ],
+ [
+  "chip('一把椅子', 220, 1160,",
+  "chip('One chair', 220, 1160,"
+ ],
+ [
+  "label('秒', 870, 690, { size: 64, w: 900,",
+  "label('SEC', 868, 690, { size: 52, w: 900,"
+ ],
+ [
+  "burst('超简单', 225, 905, 115, bs[4], t, { size: 46, rot: -.15 });",
+  "burst('SO\\nEASY', 225, 905, 115, bs[4], t, { size: 44, rot: -.15 });"
+ ],
+ [
+  "sectionChip('王牌动作 · ' + EP.section,",
+  "sectionChip('ACE MOVE · ' + EP.section,"
+ ],
+ [
+  "chip('看好了！', CX, 545,",
+  "chip('Watch this!', CX, 545,"
+ ],
+ [
+  "callout('前半段', p, [855, 1150],",
+  "callout('Front of seat', p, [790, 1150],"
+ ],
+ [
+  "callout('右脚踝', an, [870, 780], C.tealR, on(2), { size: 46 }); callout('左膝', kn, [870, 1060],",
+  "callout('Right ankle', an, [800, 780], C.tealR, on(2), { size: 44 }); callout('Left knee', kn, [810, 1060],"
+ ],
+ [
+  "tlabel('自然下落', 200, 1110,",
+  "tlabel('Let it drop', 220, 1110,"
+ ],
+ [
+  "tlabel('背挺直', 190, 760, C.green, a, { size: 56 });",
+  "tlabel('Back straight', 230, 760, C.green, a, { size: 46 });"
+ ],
+ [
+  "tlabel('胸口 → 小腿', 860, 700,",
+  "tlabel('Chest → shin', 790, 700,"
+ ],
+ [
+  "callout('屁股外侧', p, [190, 880], C.coralR, a, { size: 50 }); stamp('紧', 190, 1000,",
+  "callout('Outer glute', p, [215, 880], C.coralR, a, { size: 46 }); stamp('TIGHT', 215, 1000,"
+ ],
+ [
+  "chip('✓ 就是这个感觉', CX, 545,",
+  "chip(\"✓ That's the spot\", CX, 545,"
+ ],
+ [
+  "sideLabel('示意', 905, 1250, i >= 1 ? 1 : 0);",
+  "sideLabel('Illustration', 905, 1250, i >= 1 ? 1 : 0);"
+ ],
+ [
+  "sectionChip('注意 · 别做错',",
+  "sectionChip(\"HEADS UP · DON'T DO THIS\","
+ ],
+ [
+  "ctx.fillText('⚠ 注意', 0, 0);",
+  "ctx.fillText('⚠ HEADS UP', 0, 0);"
+ ],
+ [
+  "tlabel('弓背', 150, 850,",
+  "tlabel('Hunched', 170, 850,"
+ ],
+ [
+  "stamp('不算', WL.x, 640,",
+  "stamp('NOPE', WL.x, 640,"
+ ],
+ [
+  "tlabel('拉到：腰', L.x, 1225,",
+  "tlabel('Hits: lower back', L.x, 1225,"
+ ],
+ [
+  "tlabel('屁股', g[0] - 90, g[1] + 12,",
+  "tlabel('Glutes', g[0] - 90, g[1] + 12,"
+ ],
+ [
+  "tlabel('胸口往前', R.x, 1225,",
+  "tlabel('Chest forward', R.x, 1225,"
+ ],
+ [
+  "stamp('正品', WR.x, 640,",
+  "stamp('LEGIT', WR.x, 640,"
+ ],
+ [
+  "tlabel('头往下', h[0] + 70, h[1] - 50,",
+  "tlabel('Head down', h[0] + 70, h[1] - 50,"
+ ],
+ [
+  "label('占位素材 · 待换 坐姿四字 弓背/挺背', CX, 1262,",
+  "label('PLACEHOLDER · figure-4 hunched / straight', CX, 1262,"
+ ],
+ [
+  "burst('买一\\n送一', 800, 650, 150, bs[0], t, { size: 64, rot: .14 });",
+  "burst('BUY 1\\nGET 1', 800, 650, 150, bs[0], t, { size: 50, rot: .14 });"
+ ],
+ [
+  "chip('左边 ✓', 230, 560,",
+  "chip('Left ✓', 230, 560,"
+ ],
+ [
+  "chip('右边 · 再来一遍', 290, 1160,",
+  "chip('Now the right', 290, 1160,"
+ ],
+ [
+  "sectionChip('怎么用 · ' + EP.section,",
+  "sectionChip('HOW TO · ' + EP.section,"
+ ],
+ [
+  "ctx.fillText('每边', 250, 612);",
+  "ctx.fillText('per side', 250, 612);"
+ ],
+ [
+  "chip('每坐 1 小时 · 1 组', 620, 600,",
+  "chip('1 set / hour sitting', 620, 600,"
+ ],
+ [
+  "callout('膝盖不舒服？', p, [230, 1150],",
+  "callout('Knee feels off?', p, [250, 1150],"
+ ],
+ [
+  "tlabel('脚踝往外挪', 820, 760,",
+  "tlabel('Ankle out', 800, 760,"
+ ],
+ [
+  "chip('先别往前靠', 770, 700,",
+  "chip('Skip the lean', 760, 700,"
+ ],
+ [
+  "stamp('免费送', 285, 665, C.redR, bs[0] + .3, t, { size: 72,",
+  "stamp('FREE', 285, 665, C.redR, bs[0] + .3, t, { size: 72,"
+ ],
+ [
+  "tlabel('收藏', 830, 940,",
+  "tlabel('SAVE', 830, 940,"
+ ],
+ [
+  "chip('坐久了？', 220, 1000,",
+  "chip('Sat too long?', 240, 1000,"
+ ],
+ [
+  "chip('跟着做 ▶', 220, 1110,",
+  "chip('Follow along ▶', 240, 1110,"
+ ]
+]

@@ -13,33 +13,11 @@
  "outputs": [
   "brief.json"
  ],
- "checks": [
-  {
-   "name": "必填字段齐",
-   "rule": "audience/claim/hook/structure/app/facts 都在且非空"
-  },
-  {
-   "name": "钩子长度",
-   "rule": "hook ≤ 15 字"
-  },
-  {
-   "name": "论点长度",
-   "rule": "claim ≤ 30 字"
-  },
-  {
-   "name": "出处",
-   "rule": "facts 每条都有 source"
-  },
-  {
-   "name": "禁词",
-   "rule": "全文无禁词（PROMPTS 风格块）"
-  },
-  {
-   "name": "🛑 开哥确认",
-   "rule": "界面点「通过」才算"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S01-brief.js",
  "needsStyleBlock": true,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

@@ -1,0 +1,53 @@
+{
+ "wgs-q34": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist",
+  "head"
+ ],
+ "wgs-side": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist",
+  "head"
+ ],
+ "wgs-wrong": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist"
+ ],
+ "wgs-right": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist"
+ ],
+ "_note": "head \u662f EP.04 index.html HEAD \u8868\u624b\u91cf\u7684\uff08keypoints \u6ca1\u6709 head\uff09\uff0c\u65b0\u671f\u8981\u5728 S04 \u7d20\u6750\u5355\u91cc\u8981 head \u5173\u952e\u70b9"
+}

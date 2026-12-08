@@ -15,25 +15,11 @@
   "script-en.json",
   "text-en.json"
  ],
- "checks": [
-  {
-   "name": "节拍数一致",
-   "rule": "逐段相等"
-  },
-  {
-   "name": "词数预算",
-   "rule": "2.7 词/秒 × 中文口播时长"
-  },
-  {
-   "name": "禁词",
-   "rule": "英文表"
-  },
-  {
-   "name": "无中文残留",
-   "rule": ""
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S13-english.js",
  "needsStyleBlock": true,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

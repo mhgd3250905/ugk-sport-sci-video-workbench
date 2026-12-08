@@ -1,0 +1,27 @@
+{
+ "out/mix-zh.meta.json": {
+  "lang": "zh",
+  "timelineVersion": "v007",
+  "voiceVersion": "v003",
+  "music": "score",
+  "musicKeys": {"firstKey": "hook", "dropKey": "demo", "tag": "tag"},
+  "measuredInputI": -18.03,
+  "measuredInputTP": -5.48,
+  "target": {"I": -14, "TP": -2.2, "LRA": 11, "limiter": 0.52, "voiceRms": -18, "musicRms": -19, "duck": -9},
+  "sampleRate": 48000,
+  "channels": 2
+ },
+ "mp4": {
+  "file": "out/breaking-sci-ep03-sit-fig4-zh-1080x1920-v1.mp4",
+  "title": "BREAKING 科普 EP.03 · <标题>",
+  "duration": 84.667,
+  "videoDuration": 84.6658,
+  "frames": 2540,
+  "sizeMB": 79.3,
+  "lufs": -14.1,
+  "truePeak": "<实测，须 ≤ -1.0>",
+  "audio": {"codec": "aac", "profile": "LC", "sampleRate": 48000, "channels": 2, "kbps": 196}
+ },
+ "m4a": {"file": "audio/zh.m4a", "duration": 84.667},
+ "note": "数值取自 EP.03 zh v1 真片（ffprobe 与 run-full-v1.log 的 mixed 行）；版本号 v007/v003 与 truePeak 为示意"
+}

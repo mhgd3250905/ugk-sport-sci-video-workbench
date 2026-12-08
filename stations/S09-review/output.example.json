@@ -1,15 +1,64 @@
 {
+ "_about": "格式示例：41.4 是 EP.05 v2.2 真实通过的一帧；53.6 / 54.5 两条问题是 EP.05 真实出过的错（v1ph 前压画成左下、英文 label 出界），放在 v2.2 的时间点上演示怎么写 fix。path 对的是 S08 examples/ep05-wrist/shots.json 的 ex3（overlays[5] = arc-arrow）。",
+ "sheet": "out/check/contact-sheet-ep05-zh-v2.2.jpg",
+ "times": [
+  41.4,
+  53.6,
+  54.5
+ ],
  "frames": [
   {
-   "t": 12.4,
+   "t": 41.4,
+   "key": "ex1",
+   "beat": "b3-0.27",
+   "say": "慢慢往左倒下去",
+   "ok": true,
+   "checks": "3D✓ 位置✓ 弧以手腕为心、在铃头外侧✓ 方向 = 口播「往左」✓ label 不压头✓ 字幕✓"
+  },
+  {
+   "t": 53.6,
+   "key": "ex3",
+   "beat": "b2+0.73",
+   "say": "手腕慢慢往前压下去",
    "ok": false,
-   "issue": "箭头在肘部，不在手腕",
+   "type": "方向错",
+   "issue": "铃头往画面左下压；口播是往前压，B 近景（右侧正侧面不翻转）应往画面右下",
    "fix": {
-    "key": "how",
-    "path": "shots[0].overlays[1].joint",
-    "to": "rightWrist"
+    "station": "S08-shots",
+    "key": "ex3",
+    "path": "shots[0].overlays[5].dir",
+    "to": "front"
+   }
+  },
+  {
+   "t": 54.5,
+   "key": "ex3",
+   "beat": "b3-0.3",
+   "say": "手腕慢慢往前压下去",
+   "ok": false,
+   "type": "字出框或缺字",
+   "issue": "方向提示 label 右端到 x≈965，超出 x 940",
+   "fix": {
+    "station": "S08-shots",
+    "key": "ex3",
+    "path": "shots[0].overlays[5].labelAt",
+    "to": "mid"
    }
   }
  ],
+ "auto": {
+  "3D检出": "3/3 ≥ 0.02",
+  "文字框越界": 1,
+  "文字框互压": 0,
+  "锚点偏移>40px": 0,
+  "待渲染": 0,
+  "缺字": 0
+ },
+ "extraFrames": [],
+ "askKaige": {
+  "needed": false,
+  "reason": "",
+  "questions": []
+ },
  "pass": false
 }

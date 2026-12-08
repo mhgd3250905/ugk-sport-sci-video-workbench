@@ -1,0 +1,13 @@
+24,25c24,28
+< music = read_wav(music_wav)[:N]
+< music = np.pad(music, ((0, N - len(music)), (0, 0)))
+---
+> if music_wav == 'none':   # ai-dancer: voice only (开哥 12:05 自己配乐)
+>     music = np.zeros((N, 2))
+> else:
+>     music = read_wav(music_wav)[:N]
+>     music = np.pad(music, ((0, N - len(music)), (0, 0)))
+36c39
+< music *= 10 ** (-19 / 20) / np.sqrt((music ** 2).mean())
+---
+> if music.any(): music *= 10 ** (-19 / 20) / np.sqrt((music ** 2).mean())

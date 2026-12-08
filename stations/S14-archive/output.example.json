@@ -1,0 +1,18 @@
+{
+ "branch": "video/breaking-sci",
+ "remote": "https://github.com/mhgd3250905/3D-Pose-Hub.git",
+ "parent": "c30c9a88eef4d560848637ac13106033d8055a1f",
+ "sha": "c5e396e5113d9f9c6bff397b28b2f8636635a6ca",
+ "author": "uuugk2 <uuugk2@users.noreply.github.com>",
+ "message": "Breaking 科普 EP.05 手腕训练 zh v2.2 + en v1.1：ex3 删「重的一头朝前」改「手腕慢慢往前压下去」（只重配 ex3），A 全景静止缩到 ~1.7–2 s、B 同帧切入即动；zh 78.600 s / 2358 帧 −14.4 LUFS，en 73.567 s / 2207 帧 −14.0 LUFS，待本机出 1080 成片",
+ "episodeDir": "breaking-sci/ep05-wrist",
+ "pushed": ["src", "src-en", "media", "audio/zh.m4a", "audio/en.m4a", "breaking-sci/README.md"],
+ "sizeMB": 84.2,
+ "mp4InBranch": 0,
+ "renderRows": [
+  {"ep": "EP.05", "lang": "zh v2.2", "project": "ep05-wrist/src", "frames": 2358, "duration": 78.6, "audio": "audio/zh.m4a", "lufs": -14.4, "output": "breaking-sci-ep05-wrist-zh-1080x1920-v2.2.mp4", "selfCheck": [41.4, 51.9, 54.5, 78.0]},
+  {"ep": "EP.05", "lang": "en v1.1", "project": "ep05-wrist/src-en", "frames": 2207, "duration": 73.567, "audio": "audio/en.m4a", "lufs": -14.0, "output": "breaking-sci-ep05-wrist-en-1080x1920-v1.1.mp4", "selfCheck": [37.8, 48.1, 50.3, 72.8]}
+ ],
+ "localKept": ["script-v10.txt", "script-v11.txt", "src/voice/zh-v11/", "src/index-v2.2pre.html", "out/mix-zh-v2.1.wav", "out/en-v1.m4a"],
+ "note": "数值取自真实提交 c5e396e5（EP.05 zh v2.2 + en v1.1，2026-12-06 23:54 CST）；pushed 列表与 sizeMB 为该期目录现状"
+}

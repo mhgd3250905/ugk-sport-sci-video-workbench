@@ -13,13 +13,11 @@
  "outputs": [
   "分支提交"
  ],
- "checks": [
-  {
-   "name": "推送成功",
-   "rule": ""
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S14-archive.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

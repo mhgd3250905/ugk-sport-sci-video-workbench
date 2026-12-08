@@ -1,0 +1,14 @@
+{
+ "_about": "EP.01 ex1 按现行规则改（Hark 推荐写法，未出过片）：标题卡 ≤1.2 s 后立刻上动作；动作名大字只在名字那拍；提示 chip ≤8 字。剂量圈（30s 每侧保持）SHOTS 里没有类型，用 ⊕ timer。",
+ "_partial": true,
+ "keys": [
+  { "key": "ex1",
+    "shots": [
+     { "type": "section", "step": "STEP 1", "title": "先拉开前侧", "from": "start", "to": "start+1.0" },
+     { "type": "clip", "asset": "s-kneel-hipflex", "from": "start+1.0", "to": "end", "place": "full", "play": { "mode": "loop" },
+       "overlays": [ { "type": "chip", "text": "STEP 1 · 先拉开前侧", "at": "start+1.0", "pos": "section", "color": "teal" },
+                     { "type": "title", "text": "半跪髋前侧拉伸", "at": "b2-0.05", "until": "b3", "pos": "top" },
+                     { "type": "timer", "value": "30s", "unit": "每侧保持", "at": "b2", "_⊕": "timer：左上剂量圈，随场景走满" },
+                     { "type": "chip", "text": "呼气 · 往下放松", "at": "b3", "pos": "low", "color": "teal" } ] } ] }
+ ]
+}

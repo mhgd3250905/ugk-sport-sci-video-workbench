@@ -1,0 +1,8 @@
+121c121
+<     sparse = S['ex1'][0] - .5 < t < S['ex1'][0] + .4        # drop-out bar before the app section
+---
+>     sparse = S['demo'][0] - .5 < t < S['demo'][0] + .4        # drop-out bar before the app section
+146c146
+< add(riser(1.6), S['ex1'][0] - 1.6, 0, .25)
+---
+> add(riser(1.6), S['demo'][0] - 1.6, 0, .25)

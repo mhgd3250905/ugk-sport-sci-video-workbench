@@ -1,0 +1,52 @@
+[
+ {
+  "key": "hook",
+  "text": "One move. |How'd it earn the name \"world's greatest stretch\"? |Let's break it down!",
+  "rate": "+8%"
+ },
+ {
+  "key": "cause",
+  "text": "Most stretches hit one spot. |This one chains four: |Lunge, ^opening the back-leg hip flexor. |Elbow drop, ^opening the inner thigh and glute. |Rotate and reach up, ^for thoracic rotation. |Sit back, ^and the front hamstring gets it too. |Hips, ^hamstrings, ^thoracic spine, ^shoulders: |the mobility breaking needs most, |all in one!",
+  "rate": "+8%"
+ },
+ {
+  "key": "sell",
+  "text": "Today we bring you |the GOAT of warm-ups: |the world's greatest stretch!",
+  "rate": "+16%"
+ },
+ {
+  "key": "pitch",
+  "text": "No equipment, |just a mat, |under a minute per set. |Knock it out in your warm-up!",
+  "rate": "+16%"
+ },
+ {
+  "key": "demo",
+  "text": "Watch this! |Start in a high plank. |Right foot outside your right hand. |Back leg straight, ^hips sink. |Right elbow drops inside the foot. |Right hand up, |open the chest, ^point to the sky, |eyes on your hand. |Hand back down, |sit your hips back, |front leg straight, ^toes up.",
+  "rate": "+8%"
+ },
+ {
+  "key": "wrong",
+  "text": "But heads up, folks! |Your chest rotates, |your hips don't flip! |Flip the pelvis, ^you fall onto your side, |and your thoracic spine gets zero work.",
+  "rate": "+8%"
+ },
+ {
+  "key": "bogo",
+  "text": "Buy one, get one! |Right side done, |now the left!",
+  "rate": "+16%"
+ },
+ {
+  "key": "dose",
+  "text": "Five reps a side, |slow, no swinging. |Two sets before you train, |and you're loose!",
+  "rate": "+8%"
+ },
+ {
+  "key": "outro",
+  "text": "The world's greatest stretch, |yours free! |Save it now, |and follow along at your next warm-up!",
+  "rate": "+16%"
+ },
+ {
+  "key": "tag",
+  "text": "More Thomas flare training? |Search \"FlareLab\"",
+  "rate": "+22%"
+ }
+]

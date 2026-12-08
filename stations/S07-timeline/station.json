@@ -20,25 +20,11 @@
   "timing.json",
   "assets/tl-zh.json"
  ],
- "checks": [
-  {
-   "name": "总长",
-   "rule": "duration ≤ 90 s"
-  },
-  {
-   "name": "tag",
-   "rule": "≤ 3 s"
-  },
-  {
-   "name": "演示时间",
-   "rule": "MINAFTER 都满足"
-  },
-  {
-   "name": "回填",
-   "rule": "时间写回 storyboard.json 的 time 字段"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S07-timeline.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

@@ -1,0 +1,54 @@
+{
+ "duration": 78.6,
+ "frames": 2358,
+ "scenes": {
+  "ex3": [
+   50.078,
+   57.047
+  ],
+  "dose": [
+   57.047,
+   61.825
+  ],
+  "tag": [
+   76.011,
+   78.611
+  ]
+ },
+ "beats": {
+  "ex3": [
+   50.331,
+   51.046,
+   52.868,
+   54.797
+  ],
+  "dose": [
+   57.075,
+   58.414,
+   59.368
+  ]
+ },
+ "cuts": {
+  "ex1": {
+   "tc": 39.503,
+   "aHold": 1.751,
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  },
+  "ex2": {
+   "tc": 45.618,
+   "aHold": 1.696,
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  },
+  "ex3": {
+   "tc": 51.846,
+   "aHold": 1.768,
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  }
+ },
+ "timelineVersion": "f07eb8ba9bf51716",
+ "voiceVersion": "v12",
+ "_note": "tl-zh.json 新增字段示例（工具输出，摘录）：frames / cuts / timelineVersion / voiceVersion；真实值 EP.05 v2.2。"
+}

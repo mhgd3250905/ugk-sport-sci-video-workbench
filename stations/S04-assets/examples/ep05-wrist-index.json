@@ -1,0 +1,893 @@
+{
+ "frameBase": 0,
+ "endFramesInclusive": true,
+ "clips": [
+  {
+   "id": "t-supported-db-pronation",
+   "camera": "A",
+   "file": "t-supported-db-pronation-A.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "a25276e1fee1ecb7fa881841474eb1110b649725e21717469078600eb5147092",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86",
+   "cameraTransform": {
+    "eye": [
+     -1.19,
+     1.09,
+     1.43
+    ],
+    "target": [
+     -0.08,
+     0.56,
+     0.12
+    ],
+    "fov": 53
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-pronation-A.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "t-supported-db-pronation",
+   "camera": "B",
+   "file": "t-supported-db-pronation-B.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "7e687bb71473c8631c5e1a06a06bdbbdf79945d39c21f685df6068496984fdc8",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86",
+   "cameraTransform": {
+    "eye": [
+     -0.48,
+     1.3,
+     0
+    ],
+    "target": [
+     -0.3,
+     0.76,
+     0.43
+    ],
+    "fov": 49
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-pronation-B.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "t-supported-db-supination",
+   "camera": "A",
+   "file": "t-supported-db-supination-A.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "7c265a310e805c443a65ca189082ee681725da3297582f15919d8310840b6a25",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "b0c563e86c3757d773d6b134ac985aa96e47b4e6d839788d1561637f16a547f3",
+   "cameraTransform": {
+    "eye": [
+     -1.19,
+     1.09,
+     1.43
+    ],
+    "target": [
+     -0.08,
+     0.56,
+     0.12
+    ],
+    "fov": 53
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-supination-A.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "t-supported-db-supination",
+   "camera": "B",
+   "file": "t-supported-db-supination-B.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "788f1600dc4c4da37315e579d6dff3d00469a6d4fee894bf6b09e6a86fba9772",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "b0c563e86c3757d773d6b134ac985aa96e47b4e6d839788d1561637f16a547f3",
+   "cameraTransform": {
+    "eye": [
+     -0.58,
+     1.3,
+     0
+    ],
+    "target": [
+     -0.4,
+     0.76,
+     0.43
+    ],
+    "fov": 49
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-supination-B.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "t-supported-db-wrist-lever",
+   "camera": "A",
+   "file": "t-supported-db-wrist-lever-A.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "0f82bc2fa14e4ee87111847db6087f77cad9098f7ef3132320a0752bcab7e11a",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "4763af4f16ec30b64ae3e06bf66fdb9b3411a98261a171c647cd820f35c20622",
+   "cameraTransform": {
+    "eye": [
+     -1.19,
+     1.09,
+     1.43
+    ],
+    "target": [
+     -0.08,
+     0.56,
+     0.12
+    ],
+    "fov": 53
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-wrist-lever-A.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "t-supported-db-wrist-lever",
+   "camera": "B",
+   "file": "t-supported-db-wrist-lever-B.rgb-alpha.mp4",
+   "frames": 165,
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "sha256": "8b309d520258928a2aac5a6242ede35f8e91d14009bf1f3a71bd3a54559b1bf6",
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+   "recipeSha256": "4763af4f16ec30b64ae3e06bf66fdb9b3411a98261a171c647cd820f35c20622",
+   "cameraTransform": {
+    "eye": [
+     -1.17,
+     0.755,
+     0.545
+    ],
+    "target": [
+     -0.29,
+     0.755,
+     0.545
+    ],
+    "fov": 42
+   },
+   "horizontalFlip": false,
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "t-supported-db-wrist-lever-B.kp.json",
+   "loop": true,
+   "seconds": 5.5
+  },
+  {
+   "id": "intro-handstand-A",
+   "file": "hook-handstand.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "630af778b9a4bf185773052471a27be9910a0bb3fa9ffe9c0b76b4bddcb0330a",
+   "loop": true,
+   "sections": [
+    {
+     "phase": "定格",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "action": "vid-d-bboy-handstand-q34",
+    "sourceCommit": "b4cfcef8f3a1e87ee46ba84567ae0810abb637a3",
+    "recipeSha256": "84df2cb77a7fcb7410ddb5c5f3b8dbdc11d106aff36d446dc834078e09ceebb9",
+    "knownSourceSolverWarnings": [
+     "左手腕已限制在原始手臂能够到达的位置。",
+     "右手腕已限制在原始手臂能够到达的位置。"
+    ],
+    "frameMapping": "fixed source f0 for 90 frames"
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "intro-handstand-A.kp.json",
+   "seconds": 3.0,
+   "deliveredFile": "intro-handstand-A.rgb-alpha.mp4"
+  },
+  {
+   "id": "intro-sanjiaocheng-A",
+   "file": "hook-freeze.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "f04d4d0cc69061aa6651ca842726500502e5acd67c8b15925191e285ddfd7560",
+   "loop": true,
+   "sections": [
+    {
+     "phase": "定格",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "action": "vr7-baby-freeze-v7-q34",
+    "sourceCommit": "b4cfcef8f3a1e87ee46ba84567ae0810abb637a3",
+    "recipeSha256": "3f87b89902f370a414d1d30a01876881141758b9360b3a64f3ab08f41d22a26a",
+    "knownSourceSolverWarnings": [],
+    "frameMapping": "fixed source f0 for 90 frames"
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "intro-sanjiaocheng-A.kp.json",
+   "seconds": 3.0,
+   "deliveredFile": "intro-sanjiaocheng-A.rgb-alpha.mp4"
+  },
+  {
+   "id": "intro-thomas-A",
+   "file": "hook-flare.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "0e6ac9dd67d3ec93d6e3a87bf69bba9bd3db04841b4fcf588548065400c17e44",
+   "loop": true,
+   "sections": [
+    {
+     "phase": "循环",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "action": "vid-d-thomas-loop-q34",
+    "sourceCommit": "d8cc4034d2aaa6fd10f5a724d7cc8a0148876ed8",
+    "camera": {
+     "p": [
+      -2.2787,
+      2.2337,
+      4.1954
+     ],
+     "t": [
+      0.0022,
+      0.7822,
+      0.0482
+     ],
+     "f": 30
+    },
+    "frameMapping": "one full 162-frame source cycle sampled to 90 frames (floor(i*162/90))"
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "intro-thomas-A.kp.json",
+   "seconds": 3.0,
+   "deliveredFile": "intro-thomas-A.rgb-alpha.mp4"
+  },
+  {
+   "id": "props-stool",
+   "file": "props-stool.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "turntable",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "441952defa7d6a93e5ef0ac18d62e4b0af634d9e266199ecf18b7f179756fcfd",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "转台",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "kind": "stool",
+     "eye": [
+      -0.8569604335635578,
+      0.5549838998316374,
+      0.8977680732570607
+     ],
+     "worldBodySize": [
+      0.24400000274181366,
+      0.5929999862015247,
+      0.35899999737739563
+     ]
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "props-stool.kp.json",
+   "seconds": 3.0
+  },
+  {
+   "id": "props-table",
+   "file": "props-table.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "turntable",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "b2309e4936aeff5a03d47fa1b1a85fa3c7b73ca5ae4f63c0c393c47e13b9de6a",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "转台",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "kind": "table",
+     "eye": [
+      -1.5216654384692294,
+      0.985459522056263,
+      1.5941256974439548
+     ],
+     "worldBodySize": [
+      0.7599999904632568,
+      0.7400000029057264,
+      0.7599999904632568
+     ]
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "props-table.kp.json",
+   "seconds": 3.0
+  },
+  {
+   "id": "props-dumbbell",
+   "file": "props-dumbbell.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "turntable",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "671fe95a3d3e96069748958e05d3f787e5370f6b92fdb5e1a17997096fb8c462",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "转台",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "kind": "dumbbell",
+     "eye": [
+      -0.5525359244977783,
+      0.3578327891985612,
+      0.5788471589976726
+     ],
+     "worldBodySize": [
+      0.2112651069460199,
+      0.14050822230981014,
+      0.40017494978070633
+     ]
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "props-dumbbell.kp.json",
+   "seconds": 3.0
+  },
+  {
+   "id": "props-broom",
+   "file": "props-broom.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "turntable",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "169fd23cf36e5cdca4c1606e4d5072f9702dd5a4bbfb919fc1075bba99ed6f45",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "转台",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "kind": "broom",
+     "eye": [
+      -1.7437086198333678,
+      1.1292589157016097,
+      1.8267423636349571
+     ],
+     "worldBodySize": [
+      0.4310000091791153,
+      1.4306518602371217,
+      0.05900000035762787
+     ]
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "props-broom.kp.json",
+   "seconds": 3.0
+  },
+  {
+   "id": "setup-A",
+   "file": "setup-A.rgb-alpha.mp4",
+   "frames": 120,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "8edbff8ee27bf22f0a5d3e3ed2dd5310a6deac04eb37b6bd072b39b5b41b54b5",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "推镜",
+     "startFrame": 0,
+     "endFrame": 119
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "start": {
+      "eye": [
+       -1.19,
+       1.09,
+       1.43
+      ],
+      "target": [
+       -0.08,
+       0.56,
+       0.12
+      ],
+      "fov": 53
+     },
+     "end": {
+      "eye": [
+       -1.14,
+       0.91,
+       1.14
+      ],
+      "target": [
+       -0.3,
+       0.76,
+       0.44
+      ],
+      "fov": 35
+     }
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "setup-A.kp.json",
+   "seconds": 4.0
+  },
+  {
+   "id": "broom-pronation-A",
+   "file": "broom-pronation-A.rgb-alpha.mp4",
+   "frames": 165,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "ed587c814c15b1a8d00a1c65ae348f13fbb718916e4d7f294fb1d9b4e2d10ab4",
+   "loop": true,
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "eye": [
+      -1.76,
+      1.58,
+      1.92
+     ],
+     "target": [
+      -0.09,
+      1,
+      0.21
+     ],
+     "fov": 60
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "broom-pronation-A.kp.json",
+   "seconds": 5.5
+  },
+  {
+   "id": "broom-pronation-B",
+   "file": "broom-pronation-B.rgb-alpha.mp4",
+   "frames": 165,
+   "camera": "B",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "c20bbe265a4100a97ebd8937d15634bdf1c9c7220f18f85e08de3a808a8b42e1",
+   "loop": true,
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "eye": [
+      -0.48,
+      2.43,
+      -0.64
+     ],
+     "target": [
+      -0.22,
+      1.25,
+      0.43
+     ],
+     "fov": 65
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "broom-pronation-B.kp.json",
+   "seconds": 5.5
+  },
+  {
+   "id": "broom-slide-A",
+   "file": "broom-slide-A.rgb-alpha.mp4",
+   "frames": 90,
+   "camera": "A",
+   "fps": 30,
+   "size": [
+    720,
+    1440
+   ],
+   "sha256": "01be1fb27813cfbf7c5153f032ba0d4959a1753c47f2cc45d1c67fccba6c65b1",
+   "loop": false,
+   "sections": [
+    {
+     "phase": "静止",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "滑手",
+     "startFrame": 15,
+     "endFrame": 59
+    },
+    {
+     "phase": "停",
+     "startFrame": 60,
+     "endFrame": 89
+    }
+   ],
+   "source": {
+    "sourceCommit": "bf4dcf1c4a9c39d997c8888c54beb2a7e95308d1",
+    "sourceRecipe": {
+     "path": "catalog/production/wrist-db-r1/recipes/t-supported-db-pronation.json",
+     "sha256": "338dab62cb30b3d7620b33dfa0c6dcc0ee6bc9762f5dc612b5045e9f19b1be86"
+    },
+    "propsSha256": "4281a10c669ea910e10002a30cffc68f85211226b7a16427df5403d554fa5bd2",
+    "cameraTransform": {
+     "eye": [
+      -1.76,
+      1.79,
+      1.92
+     ],
+     "target": [
+      -0.24,
+      1.14,
+      0.38
+     ],
+     "fov": 61
+    },
+    "solverWarningFrames": []
+   },
+   "alphaLayout": "top RGB / bottom alpha",
+   "keypoints": "broom-slide-A.kp.json",
+   "seconds": 3.0
+  }
+ ],
+ "_note": "Copied from 3D-Pose-Hub codex/vid-ep05-wrist @fd841453 deliver/ep05-wrist/index.json; intro-handstand-A/intro-sanjiaocheng-A/intro-thomas-A renamed to hook-handstand/hook-freeze/hook-flare (file field rewritten, original in deliveredFile); *.kp.json renamed *.keypoints.json."
+}

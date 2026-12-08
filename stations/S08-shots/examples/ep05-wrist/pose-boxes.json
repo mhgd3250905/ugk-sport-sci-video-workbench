@@ -1,0 +1,248 @@
+{
+ "af-q34": {
+  "frames": 124,
+  "fps": 30.0,
+  "step": 1,
+  "box": [
+   0.0531,
+   0.0812,
+   0.9453,
+   0.9156
+  ]
+ },
+ "t-supported-db-pronation-A": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.2,
+   0.0938,
+   0.8047,
+   0.9406
+  ]
+ },
+ "t-supported-db-pronation-B": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0,
+   0.0,
+   0.6844,
+   0.9984
+  ]
+ },
+ "t-supported-db-supination-A": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.2,
+   0.0938,
+   0.8047,
+   0.9406
+  ]
+ },
+ "t-supported-db-supination-B": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0,
+   0.0219,
+   0.8922,
+   0.9984
+  ]
+ },
+ "t-supported-db-wrist-lever-A": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.2,
+   0.0938,
+   0.8047,
+   0.9406
+  ]
+ },
+ "t-supported-db-wrist-lever-B": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0,
+   0.0,
+   0.8984,
+   0.9984
+  ]
+ },
+ "props-stool": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.2188,
+   0.1031,
+   0.7797,
+   0.9266
+  ]
+ },
+ "props-table": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.1141,
+   0.1781,
+   0.8844,
+   0.8938
+  ]
+ },
+ "props-dumbbell": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.1031,
+   0.3453,
+   0.8734,
+   0.7891
+  ]
+ },
+ "props-broom": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.3703,
+   0.0797,
+   0.6203,
+   0.8422
+  ]
+ },
+ "setup-A": {
+  "frames": 60,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0,
+   0.0,
+   0.9109,
+   0.9984
+  ]
+ },
+ "broom-pronation-A": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.3016,
+   0.0781,
+   0.8578,
+   0.8938
+  ]
+ },
+ "broom-pronation-B": {
+  "frames": 83,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0922,
+   0.0547,
+   0.7141,
+   0.9984
+  ]
+ },
+ "broom-slide-A": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.3078,
+   0.1375,
+   0.65,
+   0.8938
+  ]
+ },
+ "hook-handstand": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.4266,
+   0.0953,
+   0.5844,
+   0.8469
+  ]
+ },
+ "hook-freeze": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.2797,
+   0.275,
+   0.8203,
+   0.7891
+  ]
+ },
+ "hook-flare": {
+  "frames": 45,
+  "fps": 15.0,
+  "step": 2,
+  "box": [
+   0.0531,
+   0.1625,
+   0.9438,
+   0.8344
+  ]
+ },
+ "handstand": {
+  "frames": 30,
+  "fps": 10,
+  "step": 1,
+  "box": [
+   0.2313,
+   0.0688,
+   0.7688,
+   0.9313
+  ],
+  "hasHands": true
+ },
+ "sidehold": {
+  "frames": 30,
+  "fps": 10,
+  "step": 1,
+  "box": [
+   0.0688,
+   0.0813,
+   0.9313,
+   0.9187
+  ],
+  "hasHands": true
+ },
+ "frog": {
+  "frames": 30,
+  "fps": 10,
+  "step": 1,
+  "box": [
+   0.0688,
+   0.2219,
+   0.9313,
+   0.7859
+  ],
+  "hasHands": true
+ },
+ "thomas": {
+  "frames": 81,
+  "fps": 30,
+  "step": 1,
+  "box": [
+   0.0359,
+   0.1469,
+   0.875,
+   0.8172
+  ],
+  "hasHands": true
+ }
+}

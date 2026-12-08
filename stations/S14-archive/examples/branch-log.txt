@@ -1,0 +1,12 @@
+56066a16552ce66f44d447f0396b9ed3fe7444a8 mhgd3250905 2026-12-08 13:16:59 +0800
+    Add AI dancer second-batch motion clips and keypoints
+5ab5c7eccd5e2440905a2cb20a4554b76c7a5a3b mhgd3250905 2026-12-08 11:33:30 +0800
+    Add AI dancer Air Flare and medal clips
+c5e396e5113d9f9c6bff397b28b2f8636635a6ca uuugk2 2026-12-06 15:54:25 +0000
+    Breaking 科普 EP.05 手腕训练 zh v2.2 + en v1.1：ex3 删「重的一头朝前」改「手腕慢慢往前压下去」（只重配 ex3），A 全景静止缩到 ~1.7–2 s、B 同帧切入即动；zh 78.600 s / 2358 帧 −14.4 LUFS，en 73.567 s / 2207 帧 −14.0 LUFS，待本机出 1080 成片
+c30c9a88eef4d560848637ac13106033d8055a1f uuugk2 2026-12-06 14:43:43 +0000
+    Breaking 科普 EP.05 手腕训练 en v1：src-en（AndrewNeural，74.533 s / 2236 帧，−14.0 LUFS）+ audio/en.m4a，待本机出 1080 成片
+899953dae3d6ea44938d18be2c37c0085e65bb80 uuugk2 2026-12-06 14:17:18 +0000
+    Breaking 科普 EP.05 三个手腕训练动作 zh v2.1：接入渲染机素材（codex/vid-ep05-wrist @fd841453），待本机出 1080 成片
+898dbb4905e543b0b5aa7156dfe90b71b45421db uuugk2 2026-12-03 15:43:51 +0000
+    Breaking 科普 EP.01–04 中英工程：取景框居中（x0 115 / x1 965）

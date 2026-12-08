@@ -15,17 +15,11 @@
  "outputs": [
   "out/video-zh.h264"
  ],
- "checks": [
-  {
-   "name": "帧数",
-   "rule": "= 时间线 duration × 30"
-  },
-  {
-   "name": "闸门",
-   "rule": "上游无过期"
-  }
- ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
  "checker": "packages/core/src/stations/checks/S10-render.js",
  "needsStyleBlock": false,
- "attach": []
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
 }

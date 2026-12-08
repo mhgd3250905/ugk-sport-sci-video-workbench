@@ -34,3 +34,18 @@
 ## 禁止
 - 不改 stations/ 下的卡（gaps 里提）；不对外发布、不花钱、不合别的项目 main。
 - 中途发现 core 问题记 issues，不要求重启；需要重启时整批做完一起报 Hark。
+
+## 附：经验卡落地后的追加要求（2026-12-08 23:0x，Hark）
+卡已重写为经验卡（STATION.md + examples/）。以下覆盖或补充前文：
+1. **任务包**：拼 README 通用规则 + 本站 STATION.md + output.example.json + examples/（按卡里点名的文件）+ 上游产物；需要风格块的站再拼 PROMPTS §0。
+2. **检查器**：逐条实现各卡「合格标准」里的机器检查项与阈值；station.json 已不带 checks 列表（看 checksSpec）。S08 可参考 `stations/S08-shots/examples/ref_check_shots.py`（Python 参考实现，EP.05/04/03 正例 0 FAIL、两个反例被拦）。
+3. **镜头引擎（第 3 步）**：按 SHOTS.md 第 9 节实现扩展；每帧导出 `boxes.json`（每个文字层/叠加层的外框坐标），供 S09 几何检查（字出界、印章压 chip、箭头偏）。
+4. **core 与卡不一致，第 1–4 步里一起改**：
+   - `mix.js`：现在是单声道纯人声（AI 舞者特例），改为系列默认＝人声+配乐，参数照 S11 卡（−18/−19/−9 dB、limiter 0.52、两遍 loudnorm TP −2.2、AAC 192k 48k、−14 LUFS ±0.5）。
+   - `qc.js`：3D 检测改为逐 key 抽 3 帧、取最大值 ≥0.02，统计区排除字幕区（y≥1272），并与 S10 渲染记录交叉核对（S12 卡）。
+   - `archive.js`：按 S14 卡推 3D-Pose-Hub `video/breaking-sci` 分支（worktree、排除清单、README 渲染表），mp4 不进分支；推送属于归档确认点后自动步骤。
+   - S13 英文字数：硬线 ×3.6 词/秒中文时长，2.7 只作提醒；`check_lines.py` 处理静音 tag。
+   - S05 导入：老素材（handstand/sidehold/frog/thomas）把 pose.json 撑地手点导出为关节 `supportHand`；S04 素材单要求带 `head` 等关键点。
+   - S06 依赖 S05（station.json 已改）。
+5. 第 5 步验收照 22:34 改单：界面新建一集到可发布成片一次走通，交成片 + 全程截图 + 一页使用说明。
+

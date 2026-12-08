@@ -1,0 +1,16 @@
+{"rows": [
+ ["三个手腕训练动作 (header title)", "3 Wrist Exercises"],
+ ["BREAKING 科普", "BREAKING SCIENCE"],
+ ["手腕训练 (episode.json section)", "Wrist Training"],
+ ["单头哑铃内旋 / 单头哑铃外旋 / 单头哑铃前压抬起 (episode.json clips.exN.name: STEP chip, A title)", "Dumbbell Pronation / Dumbbell Supination / Dumbbell Wrist Lever"],
+ ["kit 小窗名 (same names)", "Pronation / Supination / Wrist Lever (clips.exN.short)"],
+ ["手腕训练助手 · Wrist Trainer + zh-cn store badges (app scene + end tag)", "Wrist Trainer · iOS · ANDROID + official English App Store / Google Play badges"],
+ ["3D 动作：UGK Pose-Hub", "3D motion: UGK Pose-Hub"]
+],
+"notes": [
+ "Voice en-US-AndrewNeural +8% on every line (EP.03/04 explanation pace; no hype lines in this episode), tighten 0.26; tag stays silent (music only, 2.6 s).",
+ "Names: standard English names Dumbbell Pronation / Dumbbell Supination / Dumbbell Wrist Lever; 'one-ended' is carried by the kit line ('a handle with some weight on one end, like a dumbbell or a broom') and setup ('heavy end up'), so the names stay short. 往左倒/往右倒/往前压 are only direction cues: narration 'Slowly tip it to the left/right', 'press your wrist forward and down'; picture hints '← Tip left' / 'Tip right →' / 'Press ↘'.",
+ "本钱 → 'your biggest asset' (stamp ASSET); 平时就练起来 → 'make training them a habit'. 被忽略 → overlooked; 要求低 → 'Next to nothing' (stamp MINIMAL).",
+ "Every line keeps the zh beat count ('|' + '^'), so the frame-driven A/B cut, direction arcs, edge fades and chips land on the same idea on the new timeline.",
+ "No medical / outcome wording: banned-word scan (therapy, rehab, injury, prevent, pain, relief, heal, treat, recover, protect …) clean in narration, on-screen text and episode.json."
+]}

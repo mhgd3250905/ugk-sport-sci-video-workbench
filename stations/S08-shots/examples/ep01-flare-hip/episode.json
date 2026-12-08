@@ -1,0 +1,68 @@
+{
+ "series": "BREAKING 科普",
+ "ep": "EP.01",
+ "title": "托马斯找不到腰？可能是你坐太久了",
+ "app": {
+  "name": "托马斯训练助手",
+  "sub": "FlareLab",
+  "icon": "icon.png",
+  "badges": [
+   {
+    "file": "app-store-zh-cn.svg",
+    "ratio": 2.7213
+   },
+   {
+    "file": "google-play-zh-cn.svg",
+    "ratio": 3.3718
+   }
+  ]
+ },
+ "credit": "3D 动作与托马斯动画：UGK Pose-Hub / FlareLab",
+ "sections": {
+  "ex1": {
+   "step": "STEP 1",
+   "title": "先拉开前侧",
+   "tip": "每侧 30 秒，呼气往下放松"
+  },
+  "ex4": {
+   "step": "STEP 2",
+   "title": "再唤醒臀部",
+   "tip": "顶髋的感觉，记住它"
+  }
+ },
+ "exercises": {
+  "ex1": {
+   "clip": "s-kneel-hipflex",
+   "name": "半跪髋前侧拉伸",
+   "dose": "30s",
+   "unit": "每侧保持",
+   "clipBeat": 2
+  },
+  "ex2": {
+   "clip": "s-pigeon",
+   "name": "鸽子式",
+   "dose": "30s",
+   "unit": "每侧保持"
+  },
+  "ex3": {
+   "clip": "n-straddle-fold",
+   "name": "坐姿分腿体前屈",
+   "dose": "30s",
+   "unit": "保持"
+  },
+  "ex4": {
+   "clip": "glute-max-A",
+   "name": "单腿臀桥",
+   "dose": "10–12",
+   "unit": "次 / 每侧",
+   "clipBeat": 2
+  },
+  "ex5": {
+   "clip": "erectors-A",
+   "name": "反向平板抬髋",
+   "dose": "10–12",
+   "unit": "次"
+  }
+ },
+ "_note": "v2: the n / N counter is computed per section (ex1-3 -> 1/3..3/3, ex4-5 -> 1/2, 2/2). clipBeat = caption chunk index where the clip starts (earlier chunks show the section card)."
+}

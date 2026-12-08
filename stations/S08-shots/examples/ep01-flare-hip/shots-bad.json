@@ -1,0 +1,12 @@
+{
+ "_about": "反例（EP.01 v3.1 的真实写法，2026-11-30）：① ex1 段落标题卡从 start 一直挂到 b2（2.79 s 只有字没有动作）；② effect 的「塌腰」用 thomas 定帧 40 冒充新动作（hold 到下一拍，≈1.2 s 定帧 + 手画红圈）；③ cause 素材缺失时画手绘人偶（mannequin），本表无法表达——新流程里缺素材 = S05 报错停下，不许画人偶。",
+ "_partial": true,
+ "keys": [
+  { "key": "ex1",
+    "shots": [
+     { "type": "section", "step": "STEP 1", "title": "先拉开前侧", "from": "start", "to": "b2" },
+     { "type": "clip", "asset": "s-kneel-hipflex", "from": "b2", "to": "end", "place": "full", "play": { "mode": "loop" },
+       "overlays": [ { "type": "title", "text": "半跪髋前侧拉伸", "at": "b2-0.05", "pos": "top" },
+                     { "type": "chip", "text": "每侧 30 秒，呼气往下放松", "at": "b2+0.1", "pos": "low", "color": "teal" } ] } ] }
+ ]
+}

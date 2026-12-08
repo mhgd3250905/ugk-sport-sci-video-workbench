@@ -38,7 +38,7 @@
 **play（素材怎么动）**——讲解型素材不要自己循环乱播，按口播驱动：
 - `{"mode":"loop"}`：实速循环（钩子、氛围段可用）。
 - `{"mode":"hold","frame":N}`：停在第 N 帧（只允许 ≤2 s，引擎检查）。
-- `{"mode":"drive","keys":[["b1",15],["b3-0.1",75],["b3+0.25",90],["end-0.1",150]]}`：在这些时间点到这些源帧，中间缓动，两端停住。源帧号从素材 `sections`（start/down/hold/up）或 keypoints 找，**不要估**。
+- `{"mode":"drive","keys":[["b1",15],["b3-0.1",75],["b3+0.25",90],["end-0.1",150]]}`：在这些时间点到这些源帧，中间缓动，两端停住。源帧号从素材 `sections`（start/down/hold/up = index.json 的 首静/下/停/回）或 keypoints 找，**不要估**。
 - `{"mode":"sections","order":["down","hold","up"],"at":"b2"}`：从 b2 起按素材自带分段真实速度播一轮（dose 段用）。
 
 ## 3. 叠加层（挂在某个主镜头上，`overlays: [...]`）
@@ -66,7 +66,7 @@
 
 ```json
 {
-  "key": "ex-1",
+  "key": "ex1",
   "shots": [
     { "type": "section", "step": "STEP 1/3", "title": "单头哑铃内旋", "from": "start", "to": "start+0.9" },
     { "type": "ab-cut", "assetA": "t-supported-db-pronation-A", "assetB": "t-supported-db-pronation-B",
@@ -87,3 +87,15 @@
 - 新文件 `TEMPLATE/engine/shots-engine.js`：读 `episode.json` + `shots.json` + 时间线，`renderAt(t)` 依次画固定层底 → 每个 key 的主镜头与叠加层 → 字幕 → 页头 → 收尾。只依赖 t。
 - 每个镜头类型、叠加类型一个函数，直接从 TEMPLATE/src/index.html 现有函数搬（`drawImg`/`slot`/`drive`/`edgeFaded`/`anchor`/`dirArrow`/`wristRing`/`slam`/`chip`/`stamp`/`ring`/`sceneTag` 等），不要重写画法。
 - 引擎验收：用 shots.json 重新表达 EP.05 的 `hook`、`ex1`、`dose` 三个 key，与原片同时间点抽帧对比 PSNR ≥ 28 dB（只为证明引擎画得对，不再做整片复现）。
+
+## 9. 以 S08 卡为准的扩展与修正（2026-12-08，Hark 审定）
+S08 卡「第 9 节」列的 22 项 ⊕ 扩展全部并入本镜头库，镜头引擎按它实现，检查器按它放行。要点：
+- compare 两半各自驱动、各自出场：`playWrong/playRight/wrongFrom/rightFrom`。
+- 叠加点：`frame`（取定格帧 keypoints）、`on`（A/B/wrong/right 哪个素材）；方向弧 `path` 穿过道具真实轨迹；`ease:linear`、`speedKeys`（循环中途降速）。
+- 标准名只在 `episode.json clips.exN.name` 定义一次，镜头里用 `@name` 引用。
+- 新增叠加类型：段落条 `sectionBar`、机位小字 `camLabel`、关节连线 `jointLine`、✗✓ `verdict`、剂量圈 `dose`。
+- `full` 不是固定 980 宽：按素材外框缩放到人物 y≈600–1270（EP.05 A 素材约 0.78 倍）。
+- 「同时 ≤2 个文字层」：compare 每半边各算；段落条、机位小字不计。
+- 「hold ≤2 s」：compare 讲解定格例外，条件是每 2 s 内有新叠加出现。
+- `ab-cut` 的切点不由 S08 填：读 S07 `cuts[key].tc`；弧箭头在「再回来」拍前 0.8 s（`b3-0.8`）出现。
+- 英文字长：方向提示 ≤ 14 字符、名字大字按 x≤940 clamp（细则见 S13）。

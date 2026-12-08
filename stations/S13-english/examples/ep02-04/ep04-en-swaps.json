@@ -1,0 +1,266 @@
+[
+ [
+  "const HOT = /热身界的神|世界最伟大|一套全包|买一送一|免费送/;",
+  "const HOT = /GOAT|world's greatest|all in one|buy one|yours free/i;"
+ ],
+ [
+  "stamp('0 元', x + 390 * sc, y + 10,",
+  "stamp('FREE', x + 390 * sc, y + 10,"
+ ],
+ [
+  "ctx.fillStyle = C.ink; ctx.fillText('？', 8, 8); ctx.lineWidth = 10; ctx.strokeStyle = C.ink; ctx.strokeText('？', 0, 0); ctx.fillStyle = color; ctx.fillText('？', 0, 0);",
+  "ctx.fillStyle = C.ink; ctx.fillText('?', 8, 8); ctx.lineWidth = 10; ctx.strokeStyle = C.ink; ctx.strokeText('?', 0, 0); ctx.fillStyle = color; ctx.fillText('?', 0, 0);"
+ ],
+ [
+  "label('科普 · ' + EP.ep,",
+  "label('SCIENCE · ' + EP.ep,"
+ ],
+ [
+  "chip('一个动作', CX, 545,",
+  "chip('One move', CX, 545,"
+ ],
+ [
+  "chip('世界最伟大？', CX, 545,",
+  "chip(\"World's greatest?\", CX, 545,"
+ ],
+ [
+  "chip('今天 · 说道说道', CX, 545,",
+  "chip(\"Let's break it down\", CX, 545,"
+ ],
+ [
+  "const SEG = ['弓步', '沉肘', '转体', '后坐'];",
+  "const SEG = ['Lunge', 'Elbow', 'Rotate', 'Sit back'];"
+ ],
+ [
+  "{ n: '髋', id: 'side'",
+  "{ n: 'Hips', id: 'side'"
+ ],
+ [
+  "{ n: '腿后侧', id: 'side'",
+  "{ n: 'Hamstrings', id: 'side'"
+ ],
+ [
+  "{ n: '胸椎', id: 'q34'",
+  "{ n: 'T-spine', id: 'q34'"
+ ],
+ [
+  "{ n: '肩', id: 'side'",
+  "{ n: 'Shoulders', id: 'side'"
+ ],
+ [
+  "sectionChip('WHY · 凭什么',",
+  "sectionChip('WHY · WHAT MAKES IT GREAT',"
+ ],
+ [
+  "tlabel('一般拉伸', 320, 710, C.grey, clamp(a), { size: 50, align: 'left' }); tlabel('只管 1 块', 320, 785,",
+  "tlabel('Most stretches', 320, 710, C.grey, clamp(a), { size: 46, align: 'left' }); tlabel('hit 1 spot', 320, 785,"
+ ],
+ [
+  "tlabel('一个动作', 320, 710, C.red, clamp(a), { size: 50, align: 'left' }); tlabel('串起 4 段', 320, 785,",
+  "tlabel('This one move', 320, 710, C.red, clamp(a), { size: 46, align: 'left' }); tlabel('chains 4', 320, 785,"
+ ],
+ [
+  "callout('髋屈肌（后腿）', [p[0], p[1] + 14], [330, 740], C.redR, a, { size: 52 });",
+  "callout('Hip flexor (back leg)', [p[0], p[1] + 14], [400, 740], C.redR, a, { size: 42 });"
+ ],
+ [
+  "callout('大腿内侧', it, [250, 760], C.tealR, a, { size: 50 }); callout('臀', gl, [520, 700],",
+  "callout('Inner thigh', it, [250, 760], C.tealR, a, { size: 44 }); callout('Glute', gl, [540, 700],"
+ ],
+ [
+  "callout('胸椎旋转', c, [250, 720], C.tealR, a, { size: 52 });",
+  "callout('Thoracic rotation', c, [330, 720], C.tealR, a, { size: 44 });"
+ ],
+ [
+  "callout('腿后侧（前腿）', [p[0], p[1] + 12], [560, 760], C.redR, a, { size: 52 });",
+  "callout('Hamstring (front leg)', [p[0], p[1] + 12], [560, 760], C.redR, a, { size: 42 });"
+ ],
+ [
+  "sideLabel('示意', 960, 1250, 1);",
+  "sideLabel('Illustration', 920, 1250, 1);"
+ ],
+ [
+  "chip('BREAKING 最吃的活动度', CX, 545,",
+  "chip('Mobility breaking needs most', CX, 545,"
+ ],
+ [
+  "stamp('一套全包', CX, 935, C.redR, bs[15] + .1, t, { size: 96,",
+  "stamp('ALL IN ONE', CX, 935, C.redR, bs[15] + .1, t, { size: 80,"
+ ],
+ [
+  "chip('今日特价', CX, 600,",
+  "chip('Today only', CX, 600,"
+ ],
+ [
+  "burst('热身界\\n的神', CX, by, 225 * bsz, bs[1], t, { size: 92 * bsz,",
+  "burst('WARM-UP\\nGOAT', CX, by, 225 * bsz, bs[1], t, { size: 54 * bsz,"
+ ],
+ [
+  "slam('世界最伟大拉伸', CX, 1060,",
+  "slam(\"World's Greatest Stretch\", CX, 1060,"
+ ],
+ [
+  "['不用器械', '一块垫子'].forEach(",
+  "['No equipment', 'Just a mat'].forEach("
+ ],
+ [
+  "ctx.fillText('分钟', 14, -40); ctx.font = font(36, 800); ctx.fillStyle = C.teal; ctx.fillText('/ 一组', 16, 4);",
+  "ctx.fillText('MIN', 14, -40); ctx.font = font(36, 800); ctx.fillStyle = C.teal; ctx.fillText('/ set', 16, 4);"
+ ],
+ [
+  "burst('顺手\\n做完', 200, 1110, 110, bs[3], t, { size: 50, rot: -.15 });",
+  "burst('EASY\\nWIN', 200, 1110, 110, bs[3], t, { size: 44, rot: -.15 });"
+ ],
+ [
+  "const STEPS = ['', '1/5 高平板', '2/5 弓步', '3/5 沉肘', '4/5 转体指天', '5/5 后坐'];",
+  "const STEPS = ['', '1/5 High plank', '2/5 Lunge', '3/5 Elbow drop', '4/5 Rotate & reach', '5/5 Sit back'];"
+ ],
+ [
+  "sectionChip('跟练 · ' + EP.section,",
+  "sectionChip('FOLLOW ALONG · ' + EP.section,"
+ ],
+ [
+  "label(side ? '侧面' : '斜前', 960, 520,",
+  "label(side ? 'SIDE VIEW' : '3/4 VIEW', 930, 490,"
+ ],
+ [
+  "chip('看好了！', CX, 545,",
+  "chip('Watch this!', CX, 545,"
+ ],
+ [
+  "tlabel('右脚 → 右手外侧', 330, 760, C.red, on(2), { size: 50 });",
+  "tlabel('Right foot → outside hand', 400, 760, C.red, on(2), { size: 40 });"
+ ],
+ [
+  "tlabel('后腿伸直', 300, 860, C.green, on(3), { size: 54 });",
+  "tlabel('Back leg straight', 330, 860, C.green, on(3), { size: 46 });"
+ ],
+ [
+  "tlabel('髋往下沉', h[0], h[1] - 200,",
+  "tlabel('Hips sink', h[0], h[1] - 200,"
+ ],
+ [
+  "tlabel('右肘 ↓ 脚内侧', 760, 760, C.red, on(5), { size: 50 });",
+  "tlabel('Right elbow ↓ inside foot', 600, 760, C.red, on(5), { size: 40 });"
+ ],
+ [
+  "tlabel('右手抬起来', 280, 720,",
+  "tlabel('Right hand up', 290, 720,"
+ ],
+ [
+  "tlabel('胸口打开', 270, 760, C.teal, on(7), { size: 54 });",
+  "tlabel('Open chest', 270, 760, C.teal, on(7), { size: 50 });"
+ ],
+ [
+  "tlabel('手指天 ↑', w[0] + 190, w[1] + 40,",
+  "tlabel('Point up ↑', w[0] + 190, w[1] + 40,"
+ ],
+ [
+  "tlabel('眼睛跟着手', 830, 725, C.red, on(9), { size: 44 });",
+  "tlabel('Eyes on hand', 780, 725, C.red, on(9), { size: 42 });"
+ ],
+ [
+  "tlabel('手放回来', 800, 760,",
+  "tlabel('Hand down', 780, 760,"
+ ],
+ [
+  "tlabel('屁股往后坐', h[0], h[1] - 190,",
+  "tlabel('Hips back', h[0], h[1] - 190,"
+ ],
+ [
+  "tlabel('前腿伸直', 720, 880, C.green, on(12), { size: 54 });",
+  "tlabel('Front leg straight', 640, 880, C.green, on(12), { size: 46 });"
+ ],
+ [
+  "tlabel('脚尖勾起来', 820, 990,",
+  "tlabel('Toes up', 820, 990,"
+ ],
+ [
+  "sideLabel('右腿在前', 960, 1250,",
+  "sideLabel('Right leg forward', 920, 1250,"
+ ],
+ [
+  "sectionChip('注意 · 别做错',",
+  "sectionChip(\"HEADS UP · DON'T DO THIS\","
+ ],
+ [
+  "ctx.fillStyle = C.ink; ctx.fillText('⚠ 注意', 7, 7); ctx.fillStyle = C.red; ctx.fillText('⚠ 注意', 0, 0);",
+  "ctx.fillStyle = C.ink; ctx.fillText('⚠ HEADS UP', 7, 7); ctx.fillStyle = C.red; ctx.fillText('⚠ HEADS UP', 0, 0);"
+ ],
+ [
+  "tlabel('胸口在转', WR.x, 1205,",
+  "tlabel('Chest rotates', WR.x, 1205,"
+ ],
+ [
+  "stamp('对', WR.x + 30, 650,",
+  "stamp('RIGHT', WR.x + 10, 650,"
+ ],
+ [
+  "tlabel(['', '', '屁股翻过去 ✗', '骨盆一翻', '人就侧躺了', '胸椎：没练到 ✗'][i], WL.x, 1205,",
+  "tlabel(['', '', 'Hips flip ✗', 'Pelvis flips', 'On your side', 'T-spine: zero ✗'][i], WL.x, 1205,"
+ ],
+ [
+  "stamp('侧躺了', WL.x - 10, 650, C.redR, bs[4], t, { size: 64,",
+  "stamp('SIDEWAYS', WL.x + 10, 650, C.redR, bs[4], t, { size: 52,"
+ ],
+ [
+  "const s = '占位素材 · 待换  骨盆侧翻 错/对 对齐素材',",
+  "const s = 'PLACEHOLDER · pelvis-flip wrong/right pair',"
+ ],
+ [
+  "burst('买一\\n送一', 845, 650, 135, bs[0], t, { size: 60, rot: .14 });",
+  "burst('BUY 1\\nGET 1', 830, 650, 135, bs[0], t, { size: 46, rot: .14 });"
+ ],
+ [
+  "chip('右边 ✓', CX - 120, 545,",
+  "chip('Right ✓', CX - 120, 545,"
+ ],
+ [
+  "chip('左边 · 再来一遍', CX - 90, 545,",
+  "chip('Now the left', CX - 90, 545,"
+ ],
+ [
+  "sectionChip('怎么用 · 每边 5 次',",
+  "sectionChip('HOW TO · 5 REPS / SIDE',"
+ ],
+ [
+  "ctx.fillText('次 / 每边', 262, 640);",
+  "ctx.fillText('reps / side', 262, 640);"
+ ],
+ [
+  "chip('慢慢做 · 别甩', 760, 545,",
+  "chip('Slow · no swinging', 700, 545,"
+ ],
+ [
+  "chip('练前 × 2 组', 760, 545,",
+  "chip('2 sets pre-training', 700, 545,"
+ ],
+ [
+  "burst('打开\\n了！', 840, 760, 120, bs[3], t, { size: 50, rot: .12 });",
+  "burst('LOOSE!', 830, 760, 120, bs[3], t, { size: 44, rot: .12 });"
+ ],
+ [
+  "chip('世界最伟大拉伸', CX, 545, C.redR, bs[0] + .1, t, { size: 54 });",
+  "chip(\"World's Greatest Stretch\", CX, 545, C.redR, bs[0] + .1, t, { size: 50 });"
+ ],
+ [
+  "stamp('免费送', 260, 720,",
+  "stamp('FREE', 260, 720,"
+ ],
+ [
+  "tlabel('收藏', 880, 1130,",
+  "tlabel('SAVE', 880, 1130,"
+ ],
+ [
+  "chip('热身 · 跟着做 ▶', CX, 545,",
+  "chip('Warm-up · follow along ▶', CX, 545,"
+ ],
+ [
+  "ctx.save(); ctx.globalAlpha *= a; ctx.font = font(size, w); ctx.letterSpacing = '3px'; ctx.textAlign = align; ctx.lineJoin = 'round';\n",
+  "ctx.save(); ctx.globalAlpha *= a; ctx.font = font(size, w); ctx.letterSpacing = '2px'; ctx.textAlign = align; ctx.lineJoin = 'round';\n  { const L = xx => align === 'center' ? xx - ctx.measureText(str).width / 2 : align === 'right' ? xx - ctx.measureText(str).width : xx, tw = ctx.measureText(str).width; if (L(x) + tw > 940) x -= L(x) + tw - 940; if (L(x) < 24) x += 24 - L(x); }   // EN: keep inside x 24..940\n"
+ ],
+ [
+  "ctx.fillText('¥999', -20, 4);",
+  "ctx.fillText('$999', -20, 4);"
+ ]
+]
