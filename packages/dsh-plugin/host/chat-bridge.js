@@ -273,6 +273,7 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
         commands.register({
           name: 'vwb',
           description: '工作台：open <slug> / stage <阶段> / refs / gates（关卡只能界面按钮）',
+          input: { hint: '[open <slug>|stage <阶段>|refs|gates]' },
           handler: (invocation) => handleVwbCommand(service, invocation?.rawInput ?? ''),
         }),
       logger,

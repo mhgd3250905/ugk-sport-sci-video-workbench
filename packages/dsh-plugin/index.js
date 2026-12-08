@@ -100,8 +100,11 @@ export function apply(ctx, config = {}) {
     }
   }, 'video-workbench: queue runner')
 
-  // UI v2：把阶段技能 / 项目上下文 / refs 工具接进 DSH 对话（容器服务缺失时安静降级）
-  ctx.effect(() => installDshChat(ctx, { service, logger }), 'video-workbench: dsh chat bridge')
+  // UI v2：把阶段技能 / 项目上下文 / refs 工具 / 命令接进 DSH 对话。
+  // 注意：必须在正常 apply 上下文里直接调用（ctx.inject 在 ctx.effect 回调里不生效），
+  // 再把返回的 disposer 交给 effect 管理生命周期。
+  const disposeChatBridge = installDshChat(ctx, { service, logger })
+  ctx.effect(() => disposeChatBridge, 'video-workbench: dsh chat bridge')
 
   registerRoutes(ctx, { service, logger })
 
