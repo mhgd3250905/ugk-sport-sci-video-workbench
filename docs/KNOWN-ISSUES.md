@@ -7,7 +7,7 @@
 
 | # | 问题 | 严重度 | 阻塞 | 说明 / 缓解 |
 |---|---|---|---|---|
-| B1 | **EP.05 的 TEMPLATE 资产（`assets/pose/*`、`slots`、`app` 帧）不在本机** | 🔴 | 是（仅"逐帧重渲真画面"这条） | F 盘 `work\breaking-sci-…` 只有 ep01–ep04；`runs\20261206_ep05-…` 只有成片产物。→ 换真画面目前走「导入 video-only」；要本机重渲需把 `ep05-wrist/src/assets` 拷到 E 盘 |
+| B1 | **EP.05 不在本机重渲（Hark 2026-12-08 定 (b)）** | 🔴 | 否（已决定不走这条路） | **引擎就绪、资产在渲染机、本机缺 `src/assets`**：`core/src/template.js` + `vwb template-render` 能跑真渲染器（ep04 实测 Chromium + ANGLE/RTX 4080，60 帧 3.5 s）；但 `F:\PoseHub-v3\work\breaking-sci-…` 只有 ep01–ep04，`runs\20261206_ep05-…` 只有成片产物，EP.05 的 `ep05-wrist/src/assets` 不在本机，且模板对 pose 缺失**不兜底**（hook 场景直接抛错）。**换真画面走「导入渲染机 video-only」已验证可用**（77.2 s / QC 21/21） |
 | B2 | **改过 `packages/core` 后必须重启 DSH 才生效** | 🟡 | 否（运维问题） | HMR 只重载插件包内模块，core 是另一个工作区包。表现：接口 400 / `core.xxx is not a function`。→ 走飞书申请重启，由 Anti 执行 |
 | B3 | **发布环节（平台规格/封面/标题/话题）未做** | 🟡 | 否（不在本轮范围） | 工作台只负责"到成片"，发布仍手工 |
 
