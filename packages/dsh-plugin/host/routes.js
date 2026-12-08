@@ -272,6 +272,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
           if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
           if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...service.getImportedAssets(slug) })
+          if (action === 'posehub') return sendJson(res, 200, { ok: true, ...(await service.getPoseHubCatalog(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams))) })
           if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
           if (action === 'import-run') return sendJson(res, 200, { ok: true, ...service.getImportedRun(slug) })
           if (action === 'storyboard') {
@@ -332,6 +333,7 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'compose') return sendJson(res, 200, { ok: true, ...(await service.runCompose(slug, body)) })
         if (action === 'contact-sheet') return sendJson(res, 200, { ok: true, ...(await service.runContactSheet(slug, body)) })
         if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...(await service.importAssets(slug, body)) })
+        if (action === 'posehub-import') return sendJson(res, 200, { ok: true, ...(await service.importPoseHubAction(slug, body)) })
         if (action === 'mix') return sendJson(res, 200, { ok: true, ...service.startMix(slug) })
         if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug, body) })
         if (action === 'qc') return sendJson(res, 200, { ok: true, ...(await service.runQcNow(slug)) })

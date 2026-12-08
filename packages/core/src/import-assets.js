@@ -410,6 +410,10 @@ export function linkSlots(assetsDir, aliases) {
     const targetDir = join(assetsDir, 'pose', slotId)
     rmSync(targetDir, { recursive: true, force: true })
     cpSync(sourceDir, targetDir, { recursive: true })
+    // 模板的 SLOT 图读的是 assets/slots/<slot>/NNN.webp（与 pose 目录分开）
+    const slotDir = join(assetsDir, 'slots', slotId)
+    rmSync(slotDir, { recursive: true, force: true })
+    cpSync(sourceDir, slotDir, { recursive: true })
     poseJson.actions[slotId] = { ...source, slotOf: sourceId }
     slots[slotId] = { frames: source.frames, step: source.step ?? ASSET_IMPORT.step, slotOf: sourceId }
   }

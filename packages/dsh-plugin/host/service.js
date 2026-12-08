@@ -577,6 +577,38 @@ export function createService({ config = {}, logger = console } = {}) {
       return { report: result.report, assetsDir }
     },
 
+    /** PoseHub 动作库：通道 → catalog（校验 sha）→ 搜索。 */
+    async getPoseHubCatalog(slug, options = {}) {
+      const project = resolveProject(slug)
+      const loaded = await core.loadCatalog({ channel: options.channel, pack: options.pack })
+      const actions = core.searchCatalog(loaded.catalog, options.search, Number(options.limit) || 60)
+      return {
+        pack: loaded.pack,
+        catalogSha: loaded.catalogSha,
+        catalogShaPinned: loaded.catalogShaPinned,
+        channel: loaded.channel,
+        total: loaded.catalog.actions.length,
+        actions,
+      }
+    },
+
+    /** 从 PoseHub 导入一个动作（id@rev + start/count/step），默认写项目 src/template/assets。 */
+    async importPoseHubAction(slug, options = {}) {
+      if (!options.ref) throw new Error('缺少动作引用（id@rev 或 id）。')
+      const project = resolveProject(slug)
+      const assetsDir = options.target ? String(options.target) : join(project.dir, 'src', 'template', 'assets')
+      const result = await core.importPoseHubAction({
+        ref: String(options.ref),
+        pack: options.pack ? String(options.pack) : undefined,
+        channel: options.channel ? String(options.channel) : undefined,
+        start: Number.isFinite(options.start) ? Number(options.start) : undefined,
+        count: Number.isFinite(options.count) ? Number(options.count) : undefined,
+        step: Number.isFinite(options.step) ? Number(options.step) : undefined,
+        assetsDir,
+      })
+      return { ...result, assetsDir }
+    },
+
     /** 素材导入报告（frames/box 清单给界面显示）。 */
     getImportedAssets(slug) {
       const project = resolveProject(slug)
