@@ -463,7 +463,14 @@ export function createService({ config = {}, logger = console } = {}) {
       if (episode !== '' && !/^EP\.\d{1,3}$/.test(episode)) {
         throw new Error('期号格式应为 EP.05 这种（EP. + 数字）。')
       }
-      const slug = makeSlug(title, episode)
+      const baseSlug = makeSlug(title, episode)
+      // Hark 2026-12-09：名字退化撞已有目录时不要 400，自动加 -2/-3 后缀
+      let slug = baseSlug
+      let suffix = 2
+      while (existsSync(join(roots.projectsRoot, slug))) {
+        slug = `${baseSlug}-${suffix}`
+        suffix += 1
+      }
       core.ensureRoots(roots)
       const project = core.Project.create({
         projectsRoot: roots.projectsRoot,
@@ -1484,12 +1491,13 @@ function suggestEpisode(projects) {
   return `EP.${String(max + 1).padStart(2, '0')}`
 }
 
-/** 从标题生成 slug；中文标题退化为 ep-NN。 */
+/** 从标题生成 slug；中文标题退化为可读的 ep-号（无期号用 ep-日期），撞目录由调用方加后缀。 */
 function makeSlug(title, episode) {
   const fromTitle = core.slugify(title)
   if (fromTitle !== 'ep') return fromTitle
   const number = /^EP\.(\d+)$/.exec(episode)?.[1]
-  return number ? `ep-${String(Number(number)).padStart(2, '0')}` : fromTitle
+  if (number) return `ep-${String(Number(number))}`
+  return 'ep'
 }
 
 function firstLine(text) {

@@ -257,3 +257,9 @@ S01/S02/S03 已按卡 §6.1 逐条实现（`packages/core/src/stations/checks/S0
     `missingGlyphs/missingChars` 或 review 帧内联缺字；有缺字时必须存在一条 `type:"字出框或缺字"` +
     `fix.station:"S10-render"` 的 fail，否则 FAIL。真正做字体子集校验需工作台导出缺字表。
 
+
+## 2026-12-09 · DSH 客户端：新会话第一条就发 `/vwb` 不渲染（非本插件问题）
+
+- 现象：全新 DSH 会话里第一次输入就从 `/` 弹窗选中 `/vwb` 并回车，`commands/execute` 已返回 success（服务端 handler 已执行），但新会话视图不打开、命令结果不渲染；命令看起来「没生效」。
+- 绕法：先在该会话发一句普通消息（如 `hi`）建立会话，再走同一 `/vwb` 弹窗流程即可正常显示结果。
+- 定位：DSH 客户端 `client-ui-conversation` / `client-ui-commands` 的时序问题（新会话首次提交的命令事件没有被会话视图接住），不在工作台插件（host commands 注册与执行都正常）。已用改造后的弹窗流程复现并记录，等工作台之外的 DSH 升级再验证。
