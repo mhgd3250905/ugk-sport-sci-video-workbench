@@ -95,3 +95,7 @@
 | H11 | 🟡 绿箭头保留 | 抠像保留了画面里的绿色运动箭头（这是动画内容的一部分，不是背景） |
 
 | H12 | 🟡 thomas hands 78/81 | 手渲 81 帧、box `0.0359, 0.1469, 0.8750, 0.8172` 与对照（0.036, 0.147, 0.875, 0.817）一致；但 54/55/57 三帧 `hands` 为空：这三帧「底部 5% 皮肤像素」只有 6–9 个，手在画面上可见但像素不满足 skin() 阈值（呈暗部/被身体遮挡）。按「不改阈值」原则未动 | 需 Hark 定：接受 78/81，还是允许放宽「支撑手」判定（或改用 kp） |
+
+| H13 | ✅ 同题对照（原片时间线+原片配音） | 用 EP.05 原片 `tl-zh.json` + `audio/zh.m4a`（F:\codex-worktrees\...\breaking-sci\ep05-wrist）做 hook+load+ex1 片段：hook/load 时间码与原片一致、ex1 前移 24.56s；`compose --tl` 支持导入原片时间线、`render --picture template --reuse-mix` 用原片混音不重配 | 7 个对比点 PSNR：hook 42.7/42.2/40.5 dB、load 30.2/34.1 dB、ex1 31.3/31.7 dB；差异见 REPORT-original-timeline.md |
+| H14 | 🟡 af-q34 step | 之前按默认 step=2 导入（62 帧/15fps），导致模板 `seqAt()` 用 fps 算帧、load 换手相位错；已改 **step=1 / 124 帧 / 30fps**（PSNR 24.5→34.1 dB） | 以后视频库动作导入要按模板期望 fps 设 step（30fps 源 → step 1） |
+| H15 | 🟡 section 标签下划线 | 我们画面在「WHY · 手腕扛全身」下方多一条绿色高亮线（`sectionChip` 动画相位不同） | 待核模板 sectionChip 的动画起点是否该用 S[key][0]（原片没有这条线） |

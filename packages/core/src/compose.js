@@ -155,6 +155,7 @@ export function markTimings(source, hint, speechStart, speechSpan) {
  * @param {object} options
  * @param {string} options.src TEMPLATE `src` 目录
  * @param {string} [options.lang] zh / en
+ * @param {string} [options.tlFile] 直接用这份 tl（原片时间线导入，同题对照用）
  * @param {string} [options.note]
  */
 export async function composeProject(project, options) {
@@ -189,7 +190,19 @@ export async function composeProject(project, options) {
     writeJson(appJson, {})
     options.onLog?.('app.json 缺失 → 写空表占位（真 app 手部动画待素材导入）')
   }
-  const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
+  // tl 定制：`--tl <file>` 时直接用导入的原片时间线（同题对照时用原片配音+时间线，不重算 beats）
+  /** @type {any} */
+  let asset
+  if (options.tlFile) {
+    const imported = readJson(options.tlFile, null)
+    if (!imported || typeof imported !== 'object' || !imported.scenes || !imported.beats) {
+      throw new Error(`--tl 指定的不是合法时间线资产（需要 scenes/beats）：${options.tlFile}`)
+    }
+    asset = { duration: imported.duration, scenes: imported.scenes, beats: imported.beats, subs: imported.subs ?? [], voice: imported.voice ?? [], precision: imported.precision ?? {} }
+    options.onLog?.(`使用导入的原片时间线：${Object.keys(asset.scenes).length} 场景 / ${asset.subs.length} 条字幕 / ${asset.duration}s`)
+  } else {
+    asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
+  }
 
   const assetsDir = join(workspace, 'assets')
   mkdirSync(assetsDir, { recursive: true })

@@ -72,6 +72,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   review-samples [<项目>]  记录「样帧被看过」：--by <谁> [--note]（素材单 approve 前必须有）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
+      [--tl <文件>]       直接用导入的原片时间线（同题对照）
   contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> 或 --video <成片/素材视频> [--times 5,20,40]
   posehub channels       看 PoseHub 通道（dev/beta/stable）                 
   posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
@@ -87,7 +88,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
       --picture run       用已导入的 run 真画面（不叠我们的字幕）
-      --picture template  用 EP.05 模板本机逐帧重渲 + 烧我们自己的字幕（需要 --src）
+      --picture template  用 EP.05 模板本机逐帧重渲 + 烧我们自己的字幕（需要 --src；可加 --reuse-mix 用已有混音）
   qc [<项目>]             成片质检（规格/响度/完整性逐项绿红）
   final [<项目>]          看当前成片与混音状态
   import-run [<项目>]     从渲染机 run 目录导入真画面：--from <runDir> [--lang zh]
@@ -834,7 +835,12 @@ async function cmdScaffold(positionals, flags, roots, { out, json }) {
 async function cmdCompose(positionals, flags, roots, { out, json }) {
   if (!flags.src) throw new Error('用法：vwb compose <项目> --src <TEMPLATE/src 目录>')
   const project = resolveProject(positionals[0], roots)
-  const result = await composeProject(project, { src: String(flags.src), lang: flags.lang, note: flags.note })
+  const result = await composeProject(project, {
+    src: String(flags.src),
+    lang: flags.lang,
+    note: flags.note,
+    tlFile: flags.tl ? String(flags.tl) : undefined,
+  })
   if (json) {
     out(JSON.stringify({ ok: true, ...result }, null, 2))
     return 0
@@ -1243,6 +1249,7 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
       lang: flags.lang ? String(flags.lang) : 'zh',
       which: flags.which ? String(flags.which) : 'all',
       force: Boolean(flags.force),
+      reuseMix: Boolean(flags['reuse-mix']),
       roots,
       onLog: (line) => { if (!json) out('  ' + line) },
     })
