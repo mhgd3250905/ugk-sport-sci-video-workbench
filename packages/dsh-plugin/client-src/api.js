@@ -943,6 +943,24 @@ function mockTickQueue(queue) {
   const now = Date.now()
   for (const job of queue.jobs) {
     if (!job || typeof job !== 'object') continue
+    // W6 取消：运行中的任务写「取消信号」，下一次轮询按「ffmpeg 已收尾」落成 cancelled。
+    if (job._cancelPending && job.status === 'running') {
+      delete job._cancelPending
+      job.status = 'cancelled'
+      job.finishedAt = new Date(now).toISOString()
+      job.finishedAtLabel = shanghaiLabel(new Date(now))
+      job.error = 'cancelled'
+      job.progress = {
+        percent: Number(job.progress?.percent) || 0,
+        line: '当前 ffmpeg 已收尾，已产出的文件保留',
+      }
+      job.exitSummary = {
+        code: null,
+        durationMs: job.startedAtMs ? now - job.startedAtMs : 0,
+        stdoutTail: '任务被取消：当前 ffmpeg 已收尾，已产出的文件保留',
+      }
+      continue
+    }
     if (job.status === 'queued') {
       job.status = 'running'
       job.startedAtMs = now
@@ -1356,7 +1374,9 @@ function mockFinishW5(slug, kind) {
     ...bundle.final,
     exists: true,
     createdAt: label,
-    mode: 'placeholder-subtitles',
+    // 导入过 run 真画面的项目，重渲后模式保持不变（真机由 --picture run 决定）。
+    mode:
+      bundle.final?.mode === 'imported-run-video' ? 'imported-run-video' : 'placeholder-subtitles',
     file: `out/${base}.mp4`,
     name: `${base}.mp4`,
     contactSheet: `out/check/${base}-frames.jpg`,
@@ -1402,6 +1422,175 @@ function mockSetCurrentVersion(slug, stageId, versionId) {
   stage.current = version
   stage.versions = stage.versions.map((item) => ({ ...item, current: item.id === version }))
   return { stage: stageId, current: version }
+}
+
+// ── W6 mock 实现（版本清理 / run 素材导入 / 队列取消；仍然一个网络请求都不发）──
+
+/**
+ * GET /import-run 的 mock：manifest 里补上 `video` / `url`（与 core.readImportedRun 同形）。
+ * 默认数据里一个都没导入；其它项目没有 manifest → `{ exists: false }`。
+ */
+function mockGetImportedRun(slug) {
+  const state = mockState()
+  const manifest = state.importedRuns?.[slug] ?? null
+  if (!manifest) return { run: { exists: false } }
+  const video =
+    (manifest.copied ?? []).find((item) => /video-only/.test(String(item.rel ?? ''))) ?? null
+  return {
+    run: {
+      exists: Boolean(video),
+      ...clone(manifest),
+      video: video ? clone(video) : null,
+      url: video ? 'data:video/mp4;base64,' : null,
+    },
+  }
+}
+
+/**
+ * POST /import-run 的 mock：把 video-only.mp4 与参考成片「复制」进 assets/run-<lang>/，
+ * 素材列表就地多出两条（真机是写文件后重新扫描 assets，这里直接改 mock 数据）。
+ */
+function mockImportRun(slug, options = {}) {
+  const state = mockState()
+  const from = String(options.from ?? '').trim()
+  const lang = String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh'
+  if (from === '') throw new Error('缺少 run 目录路径（from）。')
+
+  const runName = from.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || 'run'
+  const copied = [
+    { file: `assets/run-${lang}/video-only.mp4`, rel: `assets/run-${lang}/video-only.mp4`, bytes: 62_914_560 },
+    {
+      file: `assets/run-${lang}/${runName}-final.mp4`,
+      rel: `assets/run-${lang}/${runName}-final.mp4`,
+      bytes: 63_176_704,
+    },
+  ]
+  const manifest = {
+    importedAt: shanghaiLabel(),
+    source: from,
+    lang,
+    copied,
+    sourceMeta: {
+      durationSeconds: 78.6,
+      width: 1080,
+      height: 1920,
+      fps: 30,
+      frames: 2358,
+      hasAudio: false,
+      framesInRun: 2358,
+    },
+    note: '只读源 run；这里复制的是 video-only.mp4（真画面、无音轨）与参考成片，帧序列没复制',
+    dir: `${from.replace(/[\\/]+$/, '')}\\${lang}`,
+  }
+  if (!state.importedRuns || typeof state.importedRuns !== 'object') state.importedRuns = {}
+  state.importedRuns[slug] = clone(manifest)
+
+  const doc = state.assets?.[slug]
+  if (doc) {
+    const known = new Set((doc.items ?? []).map((item) => item.rel))
+    const added = copied
+      .filter((item) => !known.has(item.rel))
+      .map((item) => ({
+        id: `run-${lang}-${String(item.rel).split('/').pop().replace(/\.[^.]+$/, '')}`,
+        file: String(item.rel).split('/').pop(),
+        rel: item.rel,
+        kind: 'video',
+        bytes: item.bytes,
+        modifiedAtLabel: shanghaiLabel(),
+      }))
+    if (added.length > 0) {
+      doc.items = [...added, ...(doc.items ?? [])]
+      doc.counts = { ...(doc.counts ?? {}), video: Number(doc.counts?.video ?? 0) + added.length }
+      doc.total = doc.items.length
+    }
+  }
+
+  return {
+    imported: clone(manifest),
+    run: { exists: true, ...clone(manifest), video: clone(copied[0]), url: 'data:video/mp4;base64,' },
+  }
+}
+
+/**
+ * POST /versions/prune 的 mock：`confirm !== true` 只出计划（dryRun），确认后才真的从列表删掉。
+ * 规则和 core.pruneVersions 一致：每阶段永远保留 current + 最近 keep 个。
+ */
+function mockPruneVersions(slug, options = {}) {
+  const state = mockState()
+  const bundle = state.versions?.[slug] ?? null
+  if (!bundle) throw new Error('这个项目还没有任何版本，不用清理。')
+
+  const rawKeep = Number(options.keep)
+  const keep = Math.min(20, Math.max(1, Number.isFinite(rawKeep) ? Math.trunc(rawKeep) : 3))
+  const dryRun = options.confirm !== true
+
+  const results = (bundle.stages ?? []).map((stage) => {
+    const ids = (stage.versions ?? [])
+      .map((item) => item.id)
+      .sort((a, b) => String(a).localeCompare(String(b)))
+    const keepSet = new Set(ids.slice(-keep))
+    if (stage.current) keepSet.add(stage.current)
+    const removed = ids.filter((id) => !keepSet.has(id))
+    const kept = ids.filter((id) => keepSet.has(id))
+    if (!dryRun && removed.length > 0) {
+      stage.versions = (stage.versions ?? []).filter((item) => !removed.includes(item.id))
+    }
+    return { stage: stage.id, keep, current: stage.current, dryRun, kept, removed }
+  })
+  const removedTotal = results.reduce((sum, item) => sum + item.removed.length, 0)
+
+  if (!dryRun && removedTotal > 0) {
+    if (!Array.isArray(bundle.history)) bundle.history = []
+    // 真机 core.pruneProject 是逐阶段删、逐阶段记一条 history；这里保持一致。
+    for (const item of results) {
+      if (item.removed.length === 0) continue
+      bundle.history.unshift({
+        at: new Date().toISOString(),
+        atLabel: shanghaiLabel(),
+        action: 'prune',
+        stage: item.stage,
+        version: null,
+        note: `清理 ${item.removed.length} 个旧版本（保留 current + 最近 ${keep} 个）`,
+        by: '开哥',
+      })
+    }
+  }
+
+  return { plan: { dryRun, stages: results, removedTotal }, versions: mockGetVersions(slug) }
+}
+
+/**
+ * POST /queue { action: 'cancel' } 的 mock：排队中直接取消；运行中写「取消信号」，
+ * 下一次轮询（mockTickQueue）按「ffmpeg 收尾」标记为 cancelled。
+ */
+function mockCancelJob(id) {
+  const queue = mockQueueState()
+  const job = queue.jobs.find((item) => item.id === id) ?? null
+  if (!job) throw new Error(`任务不存在：${id}`)
+  if (['completed', 'failed', 'cancelled', 'interrupted'].includes(job.status)) {
+    return { changed: false, status: job.status, summary: clone(mockQueueSummary(queue)) }
+  }
+  if (job.status === 'queued') {
+    job.status = 'cancelled'
+    job.finishedAt = new Date().toISOString()
+    job.finishedAtLabel = shanghaiLabel()
+    job.error = 'cancelled before start'
+    job.progress = { percent: 0, line: '排队中，没有开始跑' }
+    queue.summary = mockQueueSummary(queue)
+    return { changed: true, status: 'cancelled', summary: clone(queue.summary) }
+  }
+  job._cancelPending = true
+  job.progress = {
+    percent: Number(job.progress?.percent) || 0,
+    line: '取消信号已发出，等当前 ffmpeg 收尾…',
+  }
+  queue.summary = mockQueueSummary(queue)
+  return {
+    changed: true,
+    status: 'running',
+    note: '取消信号已写入，等待 runner 收尾',
+    summary: clone(queue.summary),
+  }
 }
 
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
@@ -1638,10 +1827,14 @@ export async function startMix(slug) {
   return request(`/projects/${encodeURIComponent(slug)}/mix`, { method: 'POST', body: {} })
 }
 
-/** POST /projects/<slug>/render → { queued: true, job: JobView }（入队跑 CLI render） */
-export async function startRender(slug) {
+/**
+ * POST /projects/<slug>/render → { queued: true, job: JobView }（入队跑 CLI render）
+ * @param {string} slug
+ * @param {{picture?: 'run'}} [options] picture:'run' 时用已导入的 run 真画面渲染
+ */
+export async function startRender(slug, options = {}) {
   if (isMockMode()) return offline(() => mockStartW5Job(slug, 'render'))
-  return request(`/projects/${encodeURIComponent(slug)}/render`, { method: 'POST', body: {} })
+  return request(`/projects/${encodeURIComponent(slug)}/render`, { method: 'POST', body: options })
 }
 
 /** POST /projects/<slug>/qc → { report }（同步跑质检，几秒内返回完整报告） */
@@ -1663,4 +1856,44 @@ export async function setCurrentVersion(slug, stage, version) {
     method: 'POST',
     body: { stage, version },
   })
+}
+
+// ── W6：版本清理 / run 素材导入 / 队列取消 ────────────────────────────────
+
+/**
+ * POST /projects/<slug>/versions/prune → { plan, versions }
+ * 不带 `confirm` 只返回计划（dryRun），带了才真删。`project: true` = 所有阶段一起清。
+ */
+export async function pruneVersions(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockPruneVersions(slug, options))
+  const body = { keep: Number(options.keep) || 3, project: true }
+  if (options.confirm === true) body.confirm = true
+  return request(`/projects/${encodeURIComponent(slug)}/versions/prune`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/** GET /projects/<slug>/import-run → { run: { exists, video?, sourceMeta?, ... } } */
+export async function getImportedRun(slug) {
+  if (isMockMode()) return offline(() => mockGetImportedRun(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/import-run`)
+}
+
+/** POST /projects/<slug>/import-run { from, lang } → { imported, run }（只读源目录，复制进项目） */
+export async function importRunFrom(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockImportRun(slug, options))
+  return request(`/projects/${encodeURIComponent(slug)}/import-run`, {
+    method: 'POST',
+    body: {
+      from: String(options.from ?? ''),
+      lang: String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh',
+    },
+  })
+}
+
+/** POST /queue { action: 'cancel', id } → { changed, status, note?, summary } */
+export async function cancelQueueJob(id) {
+  if (isMockMode()) return offline(() => mockCancelJob(id))
+  return request('/queue', { method: 'POST', body: { action: 'cancel', id } })
 }

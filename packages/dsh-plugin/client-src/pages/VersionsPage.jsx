@@ -5,15 +5,26 @@
  *  - 右列：选中阶段的版本表（版本 / 创建时间 / 备注 / 文件数 / 大小），
  *    `current` 高亮标「当前」；非当前版本给「设为当前」（POST versions → 只挪指针，不删不覆盖）。
  *  - 点版本号展开：契约的 versionReport 只给 files/bytes 计数、没有逐文件名，所以只展示汇总。
- *  - 底部：最近操作时间线（history，用 atLabel；通过绿 / 退回红 / 执行蓝 / 播种灰）。
+ *  - 底部：最近操作时间线（history，用 atLabel；通过绿 / 退回红 / 执行蓝 / 播种灰 / 清理黄）。
+ *  - W6「清理旧版本…」：弹确认框，先 `POST versions/prune`（不带 confirm）拿预览计划，
+ *    列清每个阶段将删哪些版本，**预览过且 N 没改**才能点「确认删除」（不可恢复）。
  */
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import * as api from '../api.js'
 import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
 import Icon from '../components/Icons.jsx'
+import Modal from '../components/Modal.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
 import { STATE_TONE, actionLabel, actionTone } from '../components/Utils.jsx'
+
+const PRUNE_KEEP_MIN = 1
+const PRUNE_KEEP_MAX = 20
+const DEFAULT_KEEP = 3
+
+/** history.action 里 W6 新增的清理动作（Utils.jsx 的 ACTION_LABEL 没有它，这里补一条）。 */
+const HISTORY_LABEL = { prune: '清理' }
+const HISTORY_TONE = { prune: 'warn' }
 
 function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
@@ -132,6 +143,91 @@ function VersionsPageInner({ slug, pushToast }) {
     [load, pushToast, slug, switching],
   )
 
+  // ── W6 清理旧版本：先预览，再确认删除 ──────────────────────────────────
+  const [pruneOpen, setPruneOpen] = useState(false)
+  const [keep, setKeep] = useState(DEFAULT_KEEP)
+  const [preview, setPreview] = useState(null)
+  const [previewing, setPreviewing] = useState(false)
+  const [pruning, setPruning] = useState(false)
+  const [pruneError, setPruneError] = useState('')
+
+  const openPrune = useCallback(() => {
+    setKeep(DEFAULT_KEEP)
+    setPreview(null)
+    setPruneError('')
+    setPruneOpen(true)
+  }, [])
+
+  const closePrune = useCallback(() => {
+    if (previewing || pruning) return
+    setPruneOpen(false)
+    setPruneError('')
+  }, [previewing, pruning])
+
+  /** 改保留数量就作废预览：必须重新看一遍清单才能确认删除（防误删）。 */
+  const changeKeep = useCallback((raw) => {
+    const parsed = Number.parseInt(String(raw ?? ''), 10)
+    const next = Number.isFinite(parsed)
+      ? Math.min(PRUNE_KEEP_MAX, Math.max(PRUNE_KEEP_MIN, parsed))
+      : PRUNE_KEEP_MIN
+    setKeep(next)
+    setPreview(null)
+    setPruneError('')
+  }, [])
+
+  const previewPrune = useCallback(async () => {
+    if (!slug || previewing || pruning) return
+    setPreviewing(true)
+    setPruneError('')
+    try {
+      const data = await api.pruneVersions(slug, { keep })
+      const plan = data?.plan ?? null
+      if (!plan || !Array.isArray(plan.stages)) throw new Error('服务端没有返回清理计划。')
+      setPreview({ plan, keep })
+    } catch (cause) {
+      setPreview(null)
+      setPruneError(messageOf(cause))
+    } finally {
+      setPreviewing(false)
+    }
+  }, [keep, previewing, pruning, slug])
+
+  const previewed = Boolean(preview && preview.keep === keep && preview.plan?.dryRun === true)
+  const removable = previewed ? Number(preview.plan?.removedTotal) || 0 : 0
+  const canConfirm = previewed && removable > 0 && !previewing && !pruning
+  const confirmHint = !previewed
+    ? '先点「先看会删什么」，看过清单才能确认删除'
+    : removable === 0
+      ? '所有阶段都在保留范围内，没有要删的版本'
+      : '删除后不可恢复，请先核对上面的清单'
+
+  const confirmPrune = useCallback(async () => {
+    if (!canConfirm) return
+    setPruning(true)
+    setPruneError('')
+    try {
+      const data = await api.pruneVersions(slug, { keep, confirm: true })
+      const removedTotal = Number(data?.plan?.removedTotal) || 0
+      const next = data?.versions ?? null
+      if (next) {
+        setData({
+          stages: Array.isArray(next.stages) ? next.stages : [],
+          history: Array.isArray(next.history) ? next.history : [],
+        })
+      }
+      setPruneOpen(false)
+      setPreview(null)
+      pushToast?.(`已清理 ${removedTotal} 个旧版本`, 'ok')
+      // 以服务端最新读数为准再刷一次（失败时 load 自己会提示，不挡成功文案）。
+      await load({ silent: true })
+    } catch (cause) {
+      setPruneError(messageOf(cause))
+      pushToast?.(`清理旧版本失败：${messageOf(cause)}`, 'bad')
+    } finally {
+      setPruning(false)
+    }
+  }, [canConfirm, keep, load, pushToast, slug])
+
   return (
     <div className="vwb-page vwb-ver-page">
       <div className="vwb-page-head">
@@ -146,6 +242,17 @@ function VersionsPageInner({ slug, pushToast }) {
           </p>
         </div>
         <div className="vwb-page-actions">
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={openPrune}
+            disabled={loading || Boolean(error)}
+            aria-label="清理旧版本（先预览将删除的版本目录）"
+            title="保留每个阶段当前版本 + 最近 N 个，其余版本目录永久删除；先预览再确认"
+          >
+            <Icon name="alert" size={13} />
+            清理旧版本…
+          </button>
           <button
             type="button"
             className="vwb-btn vwb-btn--sm"
@@ -328,16 +435,14 @@ function VersionsPageInner({ slug, pushToast }) {
               <ol className="vwb-hist-list">
                 {history.map((entry, index) => {
                   const stage = stages.find((item) => item.id === entry.stage) ?? null
+                  const label = HISTORY_LABEL[entry.action] ?? actionLabel(entry.action)
+                  const tone = HISTORY_TONE[entry.action] ?? actionTone(entry.action)
                   return (
                     <li className="vwb-hist-item" key={`${entry.at ?? ''}-${index}`}>
-                      <span
-                        className="vwb-hist-dot"
-                        data-tone={actionTone(entry.action)}
-                        aria-hidden="true"
-                      />
+                      <span className="vwb-hist-dot" data-tone={tone} aria-hidden="true" />
                       <div className="vwb-hist-body">
                         <p className="vwb-hist-line">
-                          <strong>{actionLabel(entry.action)}</strong>
+                          <strong>{label}</strong>
                           <span className="vwb-muted">
                             {stage ? stage.title : (
                               <span className="vwb-mono">{entry.stage || '项目'}</span>
@@ -357,6 +462,127 @@ function VersionsPageInner({ slug, pushToast }) {
           </section>
         </>
       )}
+
+      {pruneOpen ? (
+        <Modal
+          title="清理旧版本"
+          description={
+            <>
+              保留每个阶段<strong>当前版本 + 最近 {keep} 个</strong>，其余版本目录会被
+              <strong>永久删除</strong>（不可恢复）。
+            </>
+          }
+          onClose={closePrune}
+          busy={previewing || pruning}
+          footer={
+            <>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={closePrune}
+                disabled={previewing || pruning}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={previewPrune}
+                disabled={previewing || pruning}
+                data-autofocus
+                aria-label={`预览保留 ${keep} 个时会删除哪些版本`}
+              >
+                {previewing ? '正在扫描…' : '先看会删什么'}
+              </button>
+              <button
+                type="button"
+                className={`vwb-btn vwb-btn--sm${canConfirm ? ' vwb-btn--danger' : ''}`}
+                onClick={confirmPrune}
+                disabled={!canConfirm}
+                title={confirmHint}
+                aria-label={
+                  canConfirm
+                    ? `确认删除预览里的 ${removable} 个旧版本（不可恢复）`
+                    : `确认删除（${confirmHint}）`
+                }
+              >
+                {pruning ? '删除中…' : '确认删除'}
+              </button>
+            </>
+          }
+        >
+          <div className="vwb-prune-form">
+            <label className="vwb-field-label" htmlFor="vwb-prune-keep">
+              保留最近
+            </label>
+            <input
+              id="vwb-prune-keep"
+              className="vwb-input vwb-prune-keep"
+              type="number"
+              inputMode="numeric"
+              min={PRUNE_KEEP_MIN}
+              max={PRUNE_KEEP_MAX}
+              step={1}
+              value={keep}
+              disabled={previewing || pruning}
+              onChange={(event) => changeKeep(event.target.value)}
+            />
+            <span className="vwb-prune-unit">个</span>
+          </div>
+          <p className="vwb-field-hint">
+            范围 {PRUNE_KEEP_MIN}–{PRUNE_KEEP_MAX}；每个阶段的当前版本永远保留，不受 N 影响。
+            改了 N 就要重新预览一次。
+          </p>
+
+          {previewed ? (
+            <div className="vwb-prune-plan" aria-label="清理预览">
+              <p className="vwb-prune-plan-head">
+                {removable > 0
+                  ? `将删除 ${removable} 个版本目录（预览，还没有删任何东西）`
+                  : '没有需要清理的版本：所有阶段都在保留范围内'}
+              </p>
+              <ul className="vwb-prune-stages">
+                {(preview.plan.stages ?? []).map((planStage) => {
+                  const title =
+                    stages.find((item) => item.id === planStage.stage)?.title ?? planStage.stage
+                  const removed = Array.isArray(planStage.removed) ? planStage.removed : []
+                  return (
+                    <li
+                      className="vwb-prune-stage"
+                      key={planStage.stage}
+                      data-tone={removed.length > 0 ? 'bad' : 'ok'}
+                    >
+                      <span className="vwb-prune-stage-title">{title}</span>
+                      {removed.length > 0 ? (
+                        <span className="vwb-prune-stage-del">
+                          将删除 <span className="vwb-mono">{removed.join('、')}</span>（共{' '}
+                          {removed.length} 个）
+                        </span>
+                      ) : (
+                        <span className="vwb-prune-stage-none">无需清理</span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="vwb-prune-note">
+                预览口径：保留脚本按版本号排序的最近 {preview.keep} 个 + 当前版本；删除的是
+                stages/&lt;阶段&gt;/v00x 目录本身。确认前不会动任何文件。
+              </p>
+            </div>
+          ) : (
+            <p className="vwb-note-box">
+              还没预览。先点「先看会删什么」列出每个阶段将删除的版本号，核对完「确认删除」才可点。
+            </p>
+          )}
+
+          {pruneError ? (
+            <p className="vwb-dialog-error" role="alert">
+              {pruneError}
+            </p>
+          ) : null}
+        </Modal>
+      ) : null}
     </div>
   )
 }

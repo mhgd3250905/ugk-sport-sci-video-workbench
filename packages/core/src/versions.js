@@ -4,7 +4,7 @@
  * 铁律（HANDBOOK 0.4 / PLAN 数据面）：**永远不覆盖、不删除旧版**。
  * 每次产出都是一次新版本目录 `v001 / v002 / …`；`current` 只是指针。
  */
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { ensureDir, nowIso, writeText } from './atomic.js'
 
@@ -172,4 +172,66 @@ function* walkFiles(dir) {
   }
 }
 
+/**
+ * 清理旧版本：**永远保留 current + 最近 keep 个**，其余目录删除。
+ *
+ * 铁律：绝不删 current 指向的版本；dryRun 时只返回将要删的清单。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {string} stageId
+ * @param {{keep?: number, dryRun?: boolean}} [options]
+ */
+export function pruneVersions(project, stageId, options = {}) {
+  const keep = Math.max(1, Math.trunc(Number(options.keep ?? 3)) || 3)
+  const dryRun = Boolean(options.dryRun)
+  const ids = listVersionIds(project, stageId)
+  const record = project.stage(stageId)
+  const current = record.version
+
+  const keepSet = new Set(ids.slice(-keep))
+  if (current) keepSet.add(current)
+  const removable = ids.filter((id) => !keepSet.has(id))
+
+  if (dryRun || removable.length === 0) {
+    return { stage: stageId, dryRun, keep, current, kept: ids.filter((id) => keepSet.has(id)), removed: dryRun ? removable : [] }
+  }
+
+  for (const id of removable) {
+    rmSync(join(project.dir, 'stages', stageId, id), { recursive: true, force: true })
+  }
+
+  const versions = (Array.isArray(record.versions) ? record.versions : []).filter(
+    (item) => !removable.includes(item.id),
+  )
+  project.setStage(stageId, { versions })
+  project.recordHistory({
+    action: 'prune',
+    stage: stageId,
+    note: `清理 ${removable.length} 个旧版本（保留 current + 最近 ${keep}）`,
+  })
+  project.save()
+
+  return { stage: stageId, dryRun: false, keep, current, kept: listVersionIds(project, stageId), removed: removable }
+}
+
+/**
+ * 整个项目一起清理：对每个有版本的阶段跑一遍 prune。
+ * @param {import('./project.js').Project} project
+ * @param {{keep?: number, dryRun?: boolean, stages?: string[]}} [options]
+ */
+export function pruneProject(project, options = {}) {
+  const stages = options.stages?.length
+    ? options.stages
+    : Object.keys(project.data.stages).filter((id) => listVersionIds(project, id).length > 0)
+  const results = stages.map((stageId) =>
+    pruneVersions(project, stageId, { keep: options.keep, dryRun: options.dryRun }),
+  )
+  return {
+    dryRun: Boolean(options.dryRun),
+    stages: results,
+    removedTotal: results.reduce((sum, item) => sum + item.removed.length, 0),
+  }
+}
+
+/** 延迟拿 fs（保持本文件顶部导入最小）。 */
 // 保留给未来 diff 用的占位（W3 版本对比）：这里不做任何 IO。

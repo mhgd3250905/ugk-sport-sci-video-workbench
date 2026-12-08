@@ -78,6 +78,27 @@ export function apply(ctx, config = {}) {
   const service = createService({ config, logger })
 
   ctx.effect(() => installModelAdapter(ctx, logger), 'video-workbench: model adapter')
+
+  // 队列执行器：界面只入队，必须有东西消费队列。
+  // 每 2 秒试跑一个任务；Queue 内部用 runner.lock 做全局串行，抢不到锁就跳过。
+  ctx.effect(() => {
+    let stopped = false
+    const timer = setInterval(async () => {
+      if (stopped) return
+      try {
+        const outcome = await service.runQueueOnce()
+        if (outcome.ran) logger.info?.(`video-workbench: 队列跑完 ${outcome.job?.label ?? outcome.job?.id}（${outcome.job?.status}）`)
+      } catch (error) {
+        logger.warn?.('video-workbench: 队列执行出错', error)
+      }
+    }, 2000)
+    timer.unref?.()
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, 'video-workbench: queue runner')
+
   registerRoutes(ctx, { service, logger })
 
   logger.info(

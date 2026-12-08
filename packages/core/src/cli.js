@@ -21,6 +21,7 @@ import { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
+import { importRun, inspectRun, readImportedRun } from './import-run.js'
 import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
 import { buildMix, readMix } from './mix.js'
 import { readFinal, renderFilm } from './render.js'
@@ -28,7 +29,7 @@ import { runQc } from './qc.js'
 import { buildTimeline, readTimeline, saveTimeline } from './timeline.js'
 import { planVoice, synthesizeVoice } from './voice.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
-import { createVersion, currentVersionDir, listVersionIds, setCurrent } from './versions.js'
+import { createVersion, currentVersionDir, listVersionIds, pruneProject, pruneVersions, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
 
 export const VERSION = '0.1.0'
@@ -59,8 +60,13 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   assets [<项目>]         素材清单与「分镜要但还没到」的对账
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
+      --picture run       用已导入的 run 真画面（不叠我们的字幕）
   qc [<项目>]             成片质检（规格/响度/完整性逐项绿红）
   final [<项目>]          看当前成片与混音状态
+  import-run [<项目>]     从渲染机 run 目录导入真画面：--from <runDir> [--lang zh]
+  run-inspect <目录>      只读查看一个 run 目录里有什么（不写任何文件）
+  versions-prune <阶段>   清理旧版本（永远保留 current + 最近 N 个，默认 N=3）
+      [<项目>] [--keep 3] [--prune-project] [--yes]（不带 --yes 只预览）
   diff <阶段> [<项目>] [--from v001] [--to v002]  逐句/逐行对比两个版本
   model <动作> [<项目>]   跑模型动作（write-copy / review-copy / storyboard / asset-spec）
       [--comment "开哥意见"]；只出草稿，不自动落盘
@@ -161,6 +167,12 @@ export async function main(argv, io = {}) {
         return await cmdQc(positionals, flags, roots, { out, json })
       case 'final':
         return cmdFinal(positionals, roots, { out, json })
+      case 'import-run':
+        return await cmdImportRun(positionals, flags, roots, { out, json })
+      case 'run-inspect':
+        return cmdRunInspect(positionals, { out, json })
+      case 'versions-prune':
+        return cmdVersionsPrune(positionals, flags, roots, { out, json })
       case 'diff':
         return cmdDiff(positionals, flags, roots, { out, json })
       case 'model':
@@ -646,6 +658,86 @@ function cmdAssets(positionals, roots, { out, json }) {
   return report.ok ? 0 : 1
 }
 
+async function cmdImportRun(positionals, flags, roots, { out, json }) {
+  if (!flags.from) throw new Error('用法：vwb import-run <项目> --from <runDir> [--lang zh]')
+  const project = resolveProject(positionals[0], roots)
+  const result = await importRun(project, {
+    from: String(flags.from),
+    lang: flags.lang ? String(flags.lang) : 'zh',
+    extra: { ffmpeg: flags.ffmpeg, ffprobe: flags.ffprobe, roots },
+    onProgress: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, imported: result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 已导入 run 素材（${result.lang}）到 ${result.dir}`)
+  out(`  源：${result.source}`)
+  out(`  画面：${result.sourceMeta.width}×${result.sourceMeta.height} · ${result.sourceMeta.fps}fps · ${result.sourceMeta.durationSeconds}s · ${result.sourceMeta.frames} 帧`)
+  out(`  复制：${result.copied.map((item) => item.rel).join('、')}`)
+  out('  渲染时用：vwb render ' + project.slug + ' --picture run')
+  return 0
+}
+
+function cmdRunInspect(positionals, { out, json }) {
+  const dir = positionals[0]
+  if (!dir) throw new Error('用法：vwb run-inspect <runDir>')
+  const info = inspectRun(dir)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...info }, null, 2))
+    return 0
+  }
+  out(`run：${info.root}`)
+  for (const entry of info.langs) {
+    out('')
+    out(`  [${entry.lang}]`)
+    out(`    画面源 video-only：${entry.videoOnly ?? '无'}`)
+    out(`    参考成片：${entry.final ?? '无'}`)
+    out(`    帧序列：${entry.frames} 帧`)
+    out(`    音轨：${entry.audio ?? '无'}`)
+  }
+  return 0
+}
+
+function cmdVersionsPrune(positionals, flags, roots, { out, json }) {
+  const keep = flags.keep ? Number(flags.keep) : 3
+  const confirm = Boolean(flags.yes)
+  const project = resolveProject(positionals[1] ?? flags.project, roots)
+
+  if (flags['prune-project']) {
+    const plan = pruneProject(project, { keep, dryRun: !confirm })
+    if (json) {
+      out(JSON.stringify({ ok: true, ...plan }, null, 2))
+      return 0
+    }
+    out(plan.dryRun ? '（预览，不会删任何东西）' : '✓ 已清理')
+    for (const item of plan.stages) {
+      out(`  ${item.stage.padEnd(14)}保留 ${item.kept.length} 个${item.removed.length ? ` · 删除 ${item.removed.join('、')}` : ''}`)
+    }
+    if (plan.dryRun && plan.removedTotal > 0) out(`\n要真的删除，加 --yes（共 ${plan.removedTotal} 个版本目录）`)
+    return 0
+  }
+
+  const stageId = positionals[0]
+  if (!stageId) throw new Error('用法：vwb versions-prune <阶段> [<项目>] [--keep 3] [--yes]')
+  const plan = pruneVersions(project, stageId, { keep, dryRun: !confirm })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...plan }, null, 2))
+    return 0
+  }
+  out(`阶段 ${stageId}：保留 ${plan.kept.length} 个（current ${plan.current ?? '—'}）`)
+  if (plan.removed.length === 0) {
+    out(plan.dryRun ? '没有需要清理的版本。' : '已清理完毕。')
+    return 0
+  }
+  out(`${plan.dryRun ? '将删除' : '已删除'}：${plan.removed.join('、')}`)
+  if (plan.dryRun) out('\n要真的删除，加 --yes')
+  return 0
+}
+
 function cmdFinal(positionals, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   const final = readFinal(project)
@@ -692,11 +784,20 @@ async function cmdMix(positionals, flags, roots, { out, json }) {
 
 async function cmdRender(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
+  /** 画面源：默认占位；`--picture run` 用导入的 run 真画面。 */
+  let picture = { mode: 'placeholder' }
+  if (flags.picture === 'run') {
+    const imported = readImportedRun(project)
+    if (!imported.exists) throw new Error('还没有导入 run 画面：先 `vwb import-run <项目> --from <runDir>`。')
+    picture = { mode: 'video', file: join(project.dir, imported.video.rel) }
+    if (!json) out(`画面源：导入的真画面 ${imported.video.rel}（${imported.sourceMeta?.durationSeconds}s / ${imported.sourceMeta?.frames} 帧）`)
+  }
   const startedAt = Date.now()
   const result = await renderFilm(project, {
     ffmpeg: flags.ffmpeg,
     roots,
     tighten: flags.tighten !== false,
+    picture,
     onProgress: (progress) => {
       if (!json) out(`  [${String(progress.percent).padStart(3)}%] ${progress.line ?? progress.stage}`)
     },
