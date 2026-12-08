@@ -75,3 +75,28 @@ UI v2 的「每阶段一页 = 画布 + 底部对话框」有两种落地：
 3. client：项目页阶段条 + StageLayout（画布 + 对话坞）+ 选中/多选 → @ 标签 + 补丁对比采用（复用 ChatPage/
    ConfirmGates/RearProgress）。
 4. 自测：mock 走「选题→口播稿」两阶段，AI 返回 vwb-card 与 vwb-patch，页面渲染并可「采用/不要/再改」。
+
+## 6. 契约核对（P1 开始前，按 Hark 要求查 d.ts，不猜）
+
+来源：DSH 0.2.2-rc.5 安装目录 `@deepseek-ai/dsh/node_modules/@deepseek-ai/{dsh-skill,dsh-system-prompt,dsh-tools}`。
+
+- **skills**（`dsh-skill/lib/types/index.d.ts`）：`ctx.skills.register(skill: SkillRegistration): () => void`，
+  `SkillRegistration = Omit<SkillDefinition,'invocation'|'provider'> & { invocation?: SkillInvocationPolicy; provider?: string }`，
+  `SkillDefinition extends SkillSummary { content: string; metadata? }`，
+  `SkillSummary = { name: kebab-case; description; whenToUse?; path?; invocation:{modelInvocable,userInvocable}; source; provider; resourceBase? }`。
+  → 阶段技能按 `{name:'vwb-topic', description, content:<md 原文>, invocation:{modelInvocable:true,userInvocable:true}}` 注册即可；
+  名字必须 kebab-case（`isSkillName` 校验）。
+- **systemPrompt**（`dsh-system-prompt/lib/types/index.d.ts`）：`ctx.systemPrompt.context(ctx: PromptContext): () => void`；
+  `PromptContext = { name(唯一，重复注册会 throw); order; text: string | ((assembly: AssembleContext) => string); interpolate?; required? }`。
+  → 用 `context()`（不是 `section()`）注入「项目/阶段/关卡/选中 id」；`text` 用回调按 assembly 现算；
+  回调拿不到项目参数，所以**项目/阶段/选中状态由插件自己的 state 提供**（界面打开项目时写），context 只读该 state。
+- **tools**（`dsh-tools/lib/types/contracts.d.ts`）：`ctx.tools.register(definition: ToolDefinition, options?)`；
+  `ToolDefinition extends ToolSchema { output: { schema, render(args,value): ContentBlock[] }; execute(args, exec): Promise<unknown> }`，
+  `execute` 必须转发 `exec.signal`；`output.schema` 是 raw JSON Schema，`render` 把 canonical value 转成 ContentBlock。
+  → `vwb_refs` / `vwb_patch_apply` 各写 `{name, description, parameters, output:{schema, render}, execute}`；
+  **不在工具层提供「通过关卡」**（按要求）。
+- **commands**（`dsh-commands` 包）：具体 handler 形状 P1 实现时再核（`dsh-commands/lib/types`），
+  先只做 `/vwb` 的注册入口，handler 内部只做「读状态/切阶段/打开页面」，**不通过关卡**。
+
+**结论**：P0 的三条方案与真实签名一致，无需改方案；P1 按上面形状实现，先 core 的 refs/patch 校验（纯 Node、可测），
+再接 host 的 skills/context/tools，最后 client 画布与对话坞。
