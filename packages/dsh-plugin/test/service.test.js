@@ -3,11 +3,21 @@
  * 临时目录优先用 os.tmpdir()（跨平台），可以用 VWB_TEST_ROOT 覆盖到 E 盘。
  */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createService } from '../host/service.js'
+
+/** 读文件（同步、UTF-8），测试里断言队列落盘 JSON 用。 */
+function require_read(file) {
+  return readFileSync(file, 'utf8')
+}
+
+/** 写文件（同步、UTF-8）。 */
+function writeText(file, text) {
+  writeFileSync(file, text, 'utf8')
+}
 
 const TEST_ROOT = process.env.VWB_TEST_ROOT ?? tmpdir()
 mkdirSync(TEST_ROOT, { recursive: true })
@@ -413,6 +423,81 @@ test('配音：只重配指定句时，队列任务带上 --keys 且标签点名
 
     const job = ctx.service.getQueue().jobs.find((item) => item.id === started.job.id)
     assert.ok(job, '任务应出现在队列里')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+// ── W7：host 里「拼 args 入队」的函数必须有合同测试 ──────────────────────
+// 教训：startRender 的 args 声明被批量替换漏掉，靠真机才抓到；入队参数是它唯一的产出，
+// 所以直接读队列落盘文件断言 command.args（真产物，不是内存对象）。
+
+/** 读队列里某个 job 的落盘 JSON（入队即写盘）。 */
+function readQueuedJob(ctx, jobId) {
+  return JSON.parse(
+    require_read(join(ctx.root, 'projects', '.queue', 'jobs', `${jobId}.json`)),
+  )
+}
+
+test('startRender：不带 picture 时入队 args 是 render <项目目录> --root <projectsRoot>', async () => {
+  const ctx = makeService('render-plain')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const started = ctx.service.startRender(created.project.slug)
+    assert.equal(started.queued, true)
+    assert.ok(started.job?.id)
+
+    const job = readQueuedJob(ctx, started.job.id)
+    assert.ok(Array.isArray(job.command.args), 'args 必须是数组（曾因未声明 args 直接 400）')
+    assert.equal(job.command.args[1], 'render')
+    assert.equal(job.command.args[2], created.project.dir)
+    assert.equal(job.command.args[3], '--root')
+    assert.equal(job.command.args[4], join(ctx.root, 'projects'))
+    assert.ok(!job.command.args.includes('--picture'), '默认不能带 --picture')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('startRender：picture=run 且已导入时追加 --picture run，label 标真画面', async () => {
+  const ctx = makeService('render-picture')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+    // 造一份「已导入」清单 + 文件
+    const dir = join(created.project.dir, 'assets', 'run-zh')
+    mkdirSync(dir, { recursive: true })
+    writeText(join(dir, 'video-only.mp4'), 'fake')
+    writeText(
+      join(created.project.dir, 'assets', 'run-zh.json'),
+      JSON.stringify({
+        lang: 'zh',
+        source: 'fake',
+        copied: [{ rel: 'assets/run-zh/video-only.mp4', bytes: 4 }],
+      }),
+    )
+
+    const started = ctx.service.startRender(slug, { picture: 'run' })
+    assert.equal(started.queued, true)
+    assert.match(started.job.label, /真画面/)
+
+    const job = readQueuedJob(ctx, started.job.id)
+    const pictureAt = job.command.args.indexOf('--picture')
+    assert.ok(pictureAt > 0, 'args 里应有 --picture')
+    assert.equal(job.command.args[pictureAt + 1], 'run')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('startRender：picture=run 但没导入时给中文错误且不入队', async () => {
+  const ctx = makeService('render-picture-missing')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const before = ctx.service.getQueue().summary.total
+    assert.throws(() => ctx.service.startRender(created.project.slug, { picture: 'run' }), /还没有导入 run 真画面/)
+    const after = ctx.service.getQueue().summary.total
+    assert.equal(after, before, '报错时不能往队列里塞任务')
   } finally {
     ctx.cleanup()
   }

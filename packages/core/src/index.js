@@ -29,6 +29,14 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export {
+  RENDER_ENV,
+  encodeFramesToVideo,
+  inspectTemplate,
+  prepareTemplateWorkspace,
+  renderFilmWithTemplate,
+  renderTemplateFrames,
+} from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {

@@ -22,6 +22,7 @@ import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
 import { importRun, inspectRun, readImportedRun } from './import-run.js'
+import { encodeFramesToVideo, inspectTemplate, prepareTemplateWorkspace, renderFilmWithTemplate, renderTemplateFrames } from './template.js'
 import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
 import { buildMix, readMix } from './mix.js'
 import { readFinal, renderFilm } from './render.js'
@@ -173,6 +174,10 @@ export async function main(argv, io = {}) {
         return cmdRunInspect(positionals, { out, json })
       case 'versions-prune':
         return cmdVersionsPrune(positionals, flags, roots, { out, json })
+      case 'template-inspect':
+        return cmdTemplateInspect(positionals, { out, json })
+      case 'template-render':
+        return await cmdTemplateRender(positionals, flags, roots, { out, json })
       case 'diff':
         return cmdDiff(positionals, flags, roots, { out, json })
       case 'model':
@@ -656,6 +661,49 @@ function cmdAssets(positionals, roots, { out, json }) {
     out(`缺素材：${report.missing.join('、')}`)
   }
   return report.ok ? 0 : 1
+}
+
+function cmdTemplateInspect(positionals, { out, json }) {
+  const src = positionals[0]
+  if (!src) throw new Error('用法：vwb template-inspect <TEMPLATE/src 目录>')
+  const info = inspectTemplate(src)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...info }, null, 2))
+    return 0
+  }
+  out(`TEMPLATE：${info.dir}`)
+  out(`  期号：${info.episode || '—'} · 标题：${info.title || '—'}`)
+  out(`  语言：${info.languages.join('、') || '未发现 tl-*.json'}`)
+  out(`  pose 资源：${info.hasPosAssets ? `${info.poseGroups} 组` : '无（模板会画占位）'}`)
+  out(`  字体：${info.fonts.join('、') || '无（回退系统字体）'}`)
+  out(`  图标：${info.hasIcon ? '有' : '无'}`)
+  return 0
+}
+
+async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb template-render <项目> --src <TEMPLATE/src 目录> [--lang zh] [--which range:0:60]')
+  const project = resolveProject(positionals[0], roots)
+  out('TEMPLATE 逐帧重渲：复制工作区 → 混音 → Chromium 出帧 → 编码…')
+  const result = await renderFilmWithTemplate(project, {
+    src: String(flags.src),
+    lang: flags.lang ? String(flags.lang) : 'zh',
+    which: flags.which ? String(flags.which) : 'all',
+    reuseMix: Boolean(flags['reuse-mix']),
+    roots,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, final: result }, null, 2))
+    return 0
+  }
+  out('')
+  out('✓ 逐帧重渲完成')
+  out(`  ${result.file}`)
+  out(`  ${result.frames} 帧 · ${result.durationSeconds}s · 渲染耗时 ${(result.renderCostMs / 1000).toFixed(1)}s`)
+  out(`  画面来源：${result.picture.source}（TEMPLATE index.html）`)
+  return 0
 }
 
 async function cmdImportRun(positionals, flags, roots, { out, json }) {
