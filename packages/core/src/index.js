@@ -29,6 +29,9 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export { buildAssetSpec, latestAssetSpecDir, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
+export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
+export { buildContactSheet, defaultSampleTimes } from './contact-sheet.js'
 export {
   RENDER_ENV,
   encodeFramesToVideo,
