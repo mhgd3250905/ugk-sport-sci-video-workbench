@@ -2,7 +2,7 @@
 用法：python ref_check_brief.py brief.json [--kai-structure '["…"]'] [--kai-hook '…']
 """
 import re, sys, json, argparse
-from common import BANNED, BBOY, count, strip, R, load, verdict
+from common import BANNED, BBOY, count, strip, R, load, verdict, apply_levels
 
 GENERIC = ["breaking爱好者", "bboy", "bgirl", "舞者", "练托马斯的人", "练breaking的人", "初学者"]
 ABSOLUTE = ["一定", "绝对", "100%", "完全没事", "根本不", "没事，"]
@@ -50,7 +50,7 @@ def check(b, kai_structure=None, kai_hook=None):
         out.append(R("kai-structure", "PASS" if b.get("structure") == kai_structure else "FAIL"))
     if kai_hook:
         out.append(R("kai-hook", "PASS" if strip(kai_hook) in strip(b.get("hook", "")) else "FAIL"))
-    return out
+    return apply_levels("S01-brief", out)
 
 
 if __name__ == "__main__":

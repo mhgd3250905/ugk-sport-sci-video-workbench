@@ -156,7 +156,7 @@
 | `events-min` | 每段至少 1 个 event；script 里 `demo:true` 的段至少 3 个 event | 补事件 |
 | `asset-exists` | 每个 `assets[]`：`new:true`，或 `id` 在 catalog/上期 media 清单里且 `from` 非空；`role:"app"` 可 `id:null` 但 `from` 非空 | 改成真实 id，或标需新做 |
 | `asset-see` | 带 `see` 的素材，`see` 指向的 key 里有同 id 的完整新素材描述 | 补完整描述 |
-| `new-spec` | `new:true` 且无 `see` 的素材（不许写「同 A」「同 ex1」这类引用，要写全）：`kind` ∈ {body, prop}；`camera` ∈ {q34, side, front, back, top, turntable}；`state`、`timing`、`onlyMoves` 非空；`timing` 含数字和「s」或「帧」；`kind:body` 时 `geometry.side` 与 `geometry.front` 都存在（不适用写 `-`，但不能两个都是 `-`）且 `mode` ∈ {主动, 被动, -}；`keypoints` 为数组 | 按第 4 步补全 |
+| `new-spec` | `new:true` 且无 `see` 的素材（字段不许只写「同 ex1」「同 setup」这类引用，要写全；唯一例外：`-B` 素材的 `onlyMoves`/`state` 可写「同 A」「与 A 同帧对齐」，指它配对的 `-A`）：`kind` ∈ {body, prop}；`camera` ∈ {q34, side, front, back, top, turntable}；`state`、`timing`、`onlyMoves` 非空；`timing` 含数字和「s」或「帧」；`kind:body` 时 `geometry.side` 与 `geometry.front` 都存在（不适用写 `-`，但不能两个都是 `-`）且 `mode` ∈ {主动, 被动, -}；`keypoints` 为数组 | 按第 4 步补全 |
 | `ab-pair` | 同一前缀的 `-A` / `-B` 新素材：`timing` 逐字相同；B 的 `state` 含「同帧对齐」或「与 A 同」 | A/B 写成同一动作逐帧对齐 |
 | `banned-pictures` | `picture`、`events[].what`、新素材 `state` 先删掉「App 图标」（片尾/App 段的品牌图标允许）后，不含：`示意图` `示意` `手绘` `图标` `火柴人` `静图` `静帧切换` `定帧` `文字卡` `幻灯` | 换成 3D 动画 |
 | `hold-limit` | `picture` 或 events 里出现「静止」「停在」时，同句含 `≤2 s`、`1.7 s` 这类 ≤2 s 的时长 | 写清静止时长 ≤2 s |

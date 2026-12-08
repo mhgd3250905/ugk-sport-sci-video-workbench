@@ -1,0 +1,832 @@
+{
+ "version": "v2.1",
+ "basedOn": {
+  "script": "v12",
+  "catalog": "3D-Pose-Hub main catalog/vid-library/index.json"
+ },
+ "keys": [
+  {
+   "key": "hook",
+   "picture": "倒立 → 定格 → Flare 三招各自实速循环；说到「全身的重量」下压箭头，「压在哪」大问号；「手腕」时 Flare 降到 0.3× 慢放，红圈跟撑地手腕",
+   "beatText": [
+    "倒立、",
+    "定格、",
+    "Flare，",
+    "全身的重量",
+    "最后都压在哪？",
+    "手腕。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "id": "t-wall-handstand-hold",
+     "from": "catalog r2-v20"
+    },
+    {
+     "role": "main",
+     "id": "t-flare-side-hold",
+     "from": "catalog r2-v18"
+    },
+    {
+     "role": "main",
+     "id": "flare-arm8legs-v3r3",
+     "from": "上期 media（V5 托马斯循环）"
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "倒立循环"
+    },
+    {
+     "beat": "b1",
+     "what": "切定格循环"
+    },
+    {
+     "beat": "b2",
+     "what": "切 Flare 循环"
+    },
+    {
+     "beat": "b3",
+     "what": "下压箭头「全身的重量」"
+    },
+    {
+     "beat": "b4",
+     "what": "大问号"
+    },
+    {
+     "beat": "b5",
+     "what": "Flare 0.3× 慢放 + 手腕红圈"
+    }
+   ],
+   "literal": [
+    {
+     "say": "倒立、定格、Flare",
+     "show": "三个动作按顺序各出现一次，名字和动作一一对应"
+    },
+    {
+     "say": "手腕",
+     "show": "红圈套在撑地那只手的手腕上"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "load",
+   "picture": "倒立 + 重量箭头 → Air Flare 单手撑地慢放（源帧 30→52）+ 关键词「锁住」→ Air Flare 实速循环，红圈按 keypoints 跟撑地手腕",
+   "beatText": [
+    "不管哪一招，",
+    "它都要扛住全身重量：",
+    "撑地时，",
+    "前臂肌群把它锁住；",
+    "换手时，",
+    "还要带着体重",
+    "来回转向。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "id": "t-wall-handstand-hold",
+     "from": "catalog r2-v20"
+    },
+    {
+     "role": "main",
+     "id": "af-q34",
+     "from": "deliver/r8b-airflare-loop-r9f（带 keypoints）"
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "倒立 + 全身重量箭头"
+    },
+    {
+     "beat": "b2",
+     "what": "切 Air Flare 撑地慢放"
+    },
+    {
+     "beat": "b3",
+     "what": "关键词「锁住」"
+    },
+    {
+     "beat": "b4",
+     "what": "Air Flare 实速循环"
+    },
+    {
+     "beat": "b6",
+     "what": "红圈跟撑地手腕、关键词「转向」"
+    }
+   ],
+   "literal": [
+    {
+     "say": "撑地时",
+     "show": "手撑在地上的那一刻"
+    },
+    {
+     "say": "换手时",
+     "show": "Air Flare 两手交替撑地"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "gap",
+   "picture": "青蛙撑循环 + 清单关键词「力量✓ 柔韧✓ 核心✓ 手腕？」+「被忽略」章 →「非常简单」：单头哑铃内旋 A 整轮循环",
+   "beatText": [
+    "可手腕的专项训练，",
+    "总是最容易被忽略。",
+    "其实手腕的训练动作",
+    "非常简单，",
+    "对场地和器械的要求",
+    "也很低。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "id": "t-frog-stand",
+     "from": "catalog r2-v24"
+    },
+    {
+     "role": "main",
+     "new": true,
+     "id": "t-supported-db-pronation-A",
+     "see": "ex1",
+     "geometry": {
+      "side": "前臂始终水平贴凳，铃杆从竖直往人的左侧倒",
+      "front": "铃头往画面左倒，前臂不转、肘不抬"
+     }
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "「被忽略」盖章"
+    },
+    {
+     "beat": "b2",
+     "what": "切内旋 A 循环"
+    },
+    {
+     "beat": "b3",
+     "what": "关键词「非常简单」"
+    }
+   ],
+   "literal": [
+    {
+     "say": "非常简单",
+     "show": "一个人坐着只动手腕的完整动作"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "kit",
+   "picture": "三个 B 近景小窗同时循环，下面三个标准名 → 说到「凳子」「桌子」「哑铃」「扫帚」时对应道具转台动画逐个出现（2×2）",
+   "beatText": [
+    "今天分享",
+    "三个手腕训练动作。",
+    "找一个能搭前臂的平面，",
+    "凳子、",
+    "桌子都行；",
+    "再找一个握把，",
+    "一头带点重量，",
+    "哑铃、",
+    "扫帚都可以。"
+   ],
+   "assets": [
+    {
+     "role": "tile",
+     "new": true,
+     "id": "t-supported-db-pronation-B",
+     "see": "ex1"
+    },
+    {
+     "role": "tile",
+     "new": true,
+     "id": "t-supported-db-supination-B",
+     "see": "ex2"
+    },
+    {
+     "role": "tile",
+     "new": true,
+     "id": "t-supported-db-wrist-lever-B",
+     "see": "ex3"
+    },
+    {
+     "role": "prop",
+     "new": true,
+     "id": "props-stool",
+     "kind": "prop",
+     "camera": "turntable",
+     "shot": "-",
+     "state": "空凳子，能搭前臂",
+     "timing": "转台 3 s 90 帧，循环",
+     "loop": true,
+     "onlyMoves": "整体匀速转",
+     "keypoints": []
+    },
+    {
+     "role": "prop",
+     "new": true,
+     "id": "props-table",
+     "kind": "prop",
+     "camera": "turntable",
+     "shot": "-",
+     "state": "空桌子，能搭前臂",
+     "timing": "转台 3 s 90 帧，循环",
+     "loop": true,
+     "onlyMoves": "整体匀速转",
+     "keypoints": []
+    },
+    {
+     "role": "prop",
+     "new": true,
+     "id": "props-dumbbell",
+     "kind": "prop",
+     "camera": "turntable",
+     "shot": "-",
+     "state": "单头哑铃：只有一头带配重",
+     "timing": "转台 3 s 90 帧，循环",
+     "loop": true,
+     "onlyMoves": "整体匀速转",
+     "keypoints": []
+    },
+    {
+     "role": "prop",
+     "new": true,
+     "id": "props-broom",
+     "kind": "prop",
+     "camera": "turntable",
+     "shot": "-",
+     "state": "普通扫帚，扫帚头在一端",
+     "timing": "转台 3 s 90 帧，循环",
+     "loop": true,
+     "onlyMoves": "整体匀速转",
+     "keypoints": []
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "三个小窗 + 三个标准名"
+    },
+    {
+     "beat": "b2",
+     "what": "行标题「① 能搭前臂的平面」"
+    },
+    {
+     "beat": "b3",
+     "what": "凳子转台出现"
+    },
+    {
+     "beat": "b4",
+     "what": "桌子转台出现"
+    },
+    {
+     "beat": "b5",
+     "what": "行标题「② 一头带点重量的握把」"
+    },
+    {
+     "beat": "b7",
+     "what": "哑铃转台出现"
+    },
+    {
+     "beat": "b8",
+     "what": "扫帚转台出现"
+    }
+   ],
+   "literal": [
+    {
+     "say": "凳子、桌子都行",
+     "show": "说到凳子出凳子、说到桌子出桌子"
+    },
+    {
+     "say": "哑铃、扫帚都可以",
+     "show": "说到哪个出哪个"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "setup",
+   "picture": "setup-A 推镜头：全身 → 前臂/手/哑铃特写，特写落在「只动手腕」；五个关键词按字出现，「只动手腕」盖章",
+   "beatText": [
+    "前臂搭稳，",
+    "手腕伸出边沿，",
+    "握住握把，",
+    "重的一头朝上，",
+    "只动手腕。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "new": true,
+     "id": "setup-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "坐姿，右前臂平放凳面，手腕伸出凳边，握单头哑铃，重的一头朝上，人静止不动",
+     "geometry": {
+      "side": "前臂水平贴凳，铃杆竖直朝上",
+      "front": "躯干直立，前臂朝前"
+     },
+     "mode": "-",
+     "timing": "推镜 4 s 120 帧（全身 → 手腕/哑铃特写），S08 拉伸到 0.8× 让特写落在「只动手腕」",
+     "loop": false,
+     "onlyMoves": "只有镜头动，人和哑铃不动",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "全身，关键词「前臂搭稳」"
+    },
+    {
+     "beat": "b1",
+     "what": "关键词「手腕伸出边沿」"
+    },
+    {
+     "beat": "b3",
+     "what": "关键词「重的一头朝上」，铃头在上"
+    },
+    {
+     "beat": "b4",
+     "what": "推到特写，「只动手腕」盖章"
+    }
+   ],
+   "literal": [
+    {
+     "say": "重的一头朝上",
+     "show": "铃头竖直朝上"
+    },
+    {
+     "say": "手腕伸出边沿",
+     "show": "手腕在凳边外"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "ex1",
+   "picture": "A 斜前全景起始静止帧 ≤1.7 s（大字「单头哑铃内旋」）→ 切 B 近景同一静止帧，按口播驱动：下 → 停 →「再回来」回正；「往左倒 ←」弧箭头只作方向提示",
+   "beatText": [
+    "第一个，",
+    "单头哑铃内旋。",
+    "慢慢往左倒下去，",
+    "再回来。"
+   ],
+   "assets": [
+    {
+     "role": "A",
+     "new": true,
+     "id": "t-supported-db-pronation-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "setup 姿势起，单头哑铃内旋一次",
+     "geometry": {
+      "side": "前臂始终水平贴凳，铃杆从竖直往人的左侧倒",
+      "front": "铃头往画面左倒，前臂不转、肘不抬"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "只有手腕和哑铃动，前臂、肘、肩、躯干不动",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    },
+    {
+     "role": "B",
+     "new": true,
+     "id": "t-supported-db-pronation-B",
+     "kind": "body",
+     "camera": "back",
+     "shot": "B",
+     "state": "与 A 同一动作同一帧对齐",
+     "geometry": {
+      "side": "-",
+      "front": "机位在右肩后上方（避免镜像），铃头画面左倒"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "同 A",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "A 起始静止帧 ≤1.7 s + 慢推镜"
+    },
+    {
+     "beat": "b1",
+     "what": "大字「单头哑铃内旋」"
+    },
+    {
+     "beat": "b2",
+     "what": "切 B（同一静止帧），0.2 s 后开始下（sections.下 15→74），「往左倒 ←」箭头"
+    },
+    {
+     "beat": "b3",
+     "what": "停 0.35 s 后回正（sections.回 90→149）"
+    }
+   ],
+   "literal": [
+    {
+     "say": "往左倒下去",
+     "show": "铃头在画面里往左倒"
+    },
+    {
+     "say": "再回来",
+     "show": "回到铃头朝上"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "ex2",
+   "picture": "同 ex1，标题「单头哑铃外旋」，方向提示「往右倒 →」",
+   "beatText": [
+    "第二个，",
+    "单头哑铃外旋。",
+    "慢慢往右倒下去，",
+    "再回来。"
+   ],
+   "assets": [
+    {
+     "role": "A",
+     "new": true,
+     "id": "t-supported-db-supination-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "setup 姿势起（重的一头朝上），单头哑铃外旋一次，铃头往人的右侧倒",
+     "geometry": {
+      "side": "前臂水平贴凳",
+      "front": "铃头往人的右侧（画面右）倒"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "只有手腕和哑铃动，前臂、肘、肩、躯干不动",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    },
+    {
+     "role": "B",
+     "new": true,
+     "id": "t-supported-db-supination-B",
+     "kind": "body",
+     "camera": "back",
+     "shot": "B",
+     "state": "与 A 同帧对齐",
+     "geometry": {
+      "side": "-",
+      "front": "右肩后上方，铃头画面右倒"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "同 A",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "大字「单头哑铃外旋」"
+    },
+    {
+     "beat": "b2",
+     "what": "切 B 开始下，「往右倒 →」"
+    },
+    {
+     "beat": "b3",
+     "what": "回正"
+    }
+   ],
+   "literal": [
+    {
+     "say": "往右倒下去",
+     "show": "铃头在画面里往右倒"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "ex3",
+   "picture": "A 全景起始静止帧 ~1.7 s（大字）→ 切 B：右侧水平正侧面原图不翻转，前臂朝画面右，铃头往画面右下压；「往前压 ↘」弧箭头",
+   "beatText": [
+    "第三个，",
+    "单头哑铃前压抬起。",
+    "手腕慢慢往前压下去，",
+    "再抬回来。"
+   ],
+   "assets": [
+    {
+     "role": "A",
+     "new": true,
+     "id": "t-supported-db-wrist-lever-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "同 setup 起始（重的一头朝上），手腕往前压下去再抬回",
+     "geometry": {
+      "side": "前臂水平贴凳，铃杆从竖直往前倒",
+      "front": "铃头朝人的前方压，不往左右偏"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "只有手腕和哑铃动",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    },
+    {
+     "role": "B",
+     "new": true,
+     "id": "t-supported-db-wrist-lever-B",
+     "kind": "body",
+     "camera": "side",
+     "shot": "B",
+     "state": "与 A 同帧对齐",
+     "geometry": {
+      "side": "右侧水平正侧面，不翻转；前臂朝画面右，铃头往画面右下",
+      "front": "-"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "同 A",
+     "keypoints": [
+      "rightWrist",
+      "dumbbellHeadCenter",
+      "dumbbellGrip"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "大字「单头哑铃前压抬起」"
+    },
+    {
+     "beat": "b2",
+     "what": "切 B 0.2 s 后开始压，「往前压 ↘」"
+    },
+    {
+     "beat": "b3",
+     "what": "抬回"
+    }
+   ],
+   "literal": [
+    {
+     "say": "往前压下去",
+     "show": "正侧面看铃头往前下方走（斜前机位会被透视压扁，看不出）"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "dose",
+   "picture": "B 近景从第一个字起按真实速度完整一轮（下 2 / 停 0.5 / 回 2）+ 节奏条与播放头",
+   "beatText": [
+    "都是慢下两秒，",
+    "停半秒，",
+    "慢回两秒。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "new": true,
+     "id": "t-supported-db-pronation-B",
+     "see": "ex1"
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "B 按 sections 实速播一轮 + 节奏条「下 2 s」"
+    },
+    {
+     "beat": "b1",
+     "what": "节奏条「停 0.5 s」"
+    },
+    {
+     "beat": "b2",
+     "what": "节奏条「回 2 s」"
+    }
+   ],
+   "literal": [
+    {
+     "say": "慢下两秒，停半秒，慢回两秒",
+     "show": "动画真实时长与口播秒数一致"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "broom",
+   "picture": "broom-pronation-A 全身（「扫帚」「握住下端」）→ broom-pronation-B 近景下倒（「扫帚头就是配重」）→ broom-slide-A 手沿扫帚把滑向扫帚头（「往扫帚头挪」「轻一点」）",
+   "beatText": [
+    "用扫帚的话，",
+    "握住扫帚把的下端，",
+    "扫帚头就是配重。",
+    "手往扫帚头那边挪，",
+    "就轻一点。"
+   ],
+   "assets": [
+    {
+     "role": "A",
+     "new": true,
+     "id": "broom-pronation-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "同 setup，握扫帚把下端，扫帚头朝上",
+     "geometry": {
+      "side": "前臂水平贴凳",
+      "front": "扫帚头往画面左倒（同内旋）"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "只有手腕和扫帚动",
+     "keypoints": [
+      "rightWrist",
+      "broomHeadCenter",
+      "broomGrip"
+     ]
+    },
+    {
+     "role": "B",
+     "new": true,
+     "id": "broom-pronation-B",
+     "kind": "body",
+     "camera": "back",
+     "shot": "B",
+     "state": "与 broom-pronation-A 同帧对齐",
+     "geometry": {
+      "side": "-",
+      "front": "右肩后上方"
+     },
+     "mode": "主动",
+     "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
+     "loop": true,
+     "onlyMoves": "同 A",
+     "keypoints": [
+      "rightWrist",
+      "broomHeadCenter",
+      "broomGrip"
+     ]
+    },
+    {
+     "role": "main",
+     "new": true,
+     "id": "broom-slide-A",
+     "kind": "body",
+     "camera": "q34",
+     "shot": "A",
+     "state": "握扫帚把下端，扫帚头朝上，静止",
+     "geometry": {
+      "side": "手沿扫帚把往扫帚头方向滑",
+      "front": "-"
+     },
+     "mode": "主动",
+     "timing": "静止 0.5 / 滑手 1.5 / 停 1，共 3 s 90 帧",
+     "loop": false,
+     "onlyMoves": "只有手沿扫帚把滑，扫帚不倒",
+     "keypoints": [
+      "rightWrist",
+      "broomHeadCenter",
+      "broomGrip"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "beat": "b1",
+     "what": "关键词「握住下端」"
+    },
+    {
+     "beat": "b2",
+     "what": "切 B 下倒，关键词「扫帚头 = 配重」"
+    },
+    {
+     "beat": "b3",
+     "what": "切 broom-slide-A，手往扫帚头滑"
+    },
+    {
+     "beat": "b4",
+     "what": "关键词「轻一点」"
+    }
+   ],
+   "literal": [
+    {
+     "say": "握住扫帚把的下端",
+     "show": "手在远离扫帚头的那一端"
+    },
+    {
+     "say": "手往扫帚头那边挪",
+     "show": "手朝扫帚头滑动"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "app",
+   "picture": "App 里的 3D 手部动画（往下勾 / 往上翘）→ App 图标 + 名称 →「跟着练 ▶」",
+   "beatText": [
+    "手腕往下勾、",
+    "往上翘，",
+    "可以打开",
+    "我们的手腕 App ",
+    "跟着练。"
+   ],
+   "assets": [
+    {
+     "role": "app",
+     "from": "现成：ugk-wrist C2 手部动画（App 素材，不在动作 catalog，S08 用 app 镜头）",
+     "id": null
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "手往下勾"
+    },
+    {
+     "beat": "b1",
+     "what": "手往上翘"
+    },
+    {
+     "beat": "b3",
+     "what": "App 图标 + 名称"
+    },
+    {
+     "beat": "b4",
+     "what": "「跟着练 ▶」"
+    }
+   ],
+   "literal": [
+    {
+     "say": "往下勾、往上翘",
+     "show": "App 动画的手按这个顺序动"
+    }
+   ],
+   "compare": null
+  },
+  {
+   "key": "outro",
+   "picture": "托马斯循环 + 撑地手腕红圈，「本钱」圆章，「平时就练起来」",
+   "beatText": [
+    "手腕是你的本钱，",
+    "平时就练起来。"
+   ],
+   "assets": [
+    {
+     "role": "main",
+     "id": "flare-arm8legs-v3r3",
+     "from": "上期 media（V5 托马斯循环）"
+    }
+   ],
+   "events": [
+    {
+     "beat": "b0",
+     "what": "托马斯循环 + 手腕红圈 +「本钱」章"
+    },
+    {
+     "beat": "b1",
+     "what": "关键词「平时就练起来」"
+    }
+   ],
+   "literal": [],
+   "compare": null
+  }
+ ],
+ "newAssets": 12,
+ "reuseAssets": 5
+}
