@@ -29,6 +29,7 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArchive } from './archive.js'
 export { buildAssetSpec, latestAssetSpecDir, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
 export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
 export { buildContactSheet, defaultSampleTimes } from './contact-sheet.js'

@@ -13,6 +13,7 @@ import { parseBrief, writeBrief } from './brief.js'
 import { assetsReport } from './assets.js'
 import { listSampleFrames, readSampleReview, recordSampleReview, saveAssetSpec } from './asset-spec.js'
 import { composeProject, scaffoldProject } from './compose.js'
+import { buildArchive, verifyArchive } from './archive.js'
 import { buildContactSheet } from './contact-sheet.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
@@ -67,6 +68,8 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
   contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> [--times 5,20,40] 出拼图
+  archive [<项目>]        交付归档：打成 deliver/<期号>-<lang>-<时间>/ 包（manifest 带 sha256，不上传）
+      [--lang zh] [--verify <交付包目录>]
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
       --picture run       用已导入的 run 真画面（不叠我们的字幕）
@@ -178,6 +181,8 @@ export async function main(argv, io = {}) {
         return await cmdCompose(positionals, flags, roots, { out, json })
       case 'contact-sheet':
         return await cmdContactSheet(positionals, flags, roots, { out, json })
+      case 'archive':
+        return await cmdArchive(positionals, flags, roots, { out, json })
       case 'mix':
         return await cmdMix(positionals, flags, roots, { out, json })
       case 'render':
@@ -678,6 +683,35 @@ function cmdReviewSamples(positionals, flags, roots, { out, json }) {
   else out('  注意：素材单版本目录 media/ 里没有样帧文件（记录已写，但"看过什么"是空的）')
   if (before) out(`  （覆盖了之前的记录：${before.by} / ${before.at}）`)
   out('  现在可以 `vwb approve asset-spec <项目>` 了。')
+  return 0
+}
+
+async function cmdArchive(positionals, flags, roots, { out, json }) {
+  if (flags.verify) {
+    const result = verifyArchive(String(flags.verify))
+    if (json) {
+      out(JSON.stringify({ ok: result.ok, ...result }, null, 2))
+      return result.ok ? 0 : 1
+    }
+    out(result.ok ? `✓ 交付包完整：${result.files} 个文件 sha256 全部匹配` : `✗ 交付包有问题：${result.problems.length} 个文件`)
+    for (const problem of result.problems.slice(0, 10)) out(`  ! ${problem.name}：${problem.reason}`)
+    return result.ok ? 0 : 1
+  }
+  const project = resolveProject(positionals[0], roots)
+  const result = await buildArchive(project, {
+    lang: flags.lang ? String(flags.lang) : 'zh',
+    note: flags.note ? String(flags.note) : undefined,
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ 交付包 ${result.version}：${result.dir}`)
+  out(`  ${result.manifest.totals.files} 个文件 / ${(result.manifest.totals.bytes / 1024 / 1024).toFixed(2)} MB（manifest 带 sha256）`)
+  out(`  成片：${result.manifest.specs.width}×${result.manifest.specs.height} / ${result.manifest.specs.durationSeconds ?? '—'}s`)
+  if (result.manifest.audio) out(`  音频：${result.manifest.audio.lufs} LUFS / 真峰 ${result.manifest.audio.truePeak}`)
+  out('  校验：vwb archive --verify <交付包目录>')
+  out('  注意：只打包，不上传任何平台；发布规格写在包里的 README.md。')
   return 0
 }
 
