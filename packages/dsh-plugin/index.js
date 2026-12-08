@@ -55,7 +55,8 @@ function installModelAdapter(ctx, logger) {
     name: 'dsh',
     model: selection.model,
     async complete({ messages, system, maxTokens, signal }) {
-      // 照抄 DSH 会话标题，但去掉自定义 purpose/sessionId（中转不一定认）；空回时降预算重试一次。
+      // 完全照抄 DSH 会话标题（dsh-session-title-llm/lib/index.js:180-220）：
+      //   prepareCall + reasoningEffort（取 model.reasoning.efforts[0]）+ purpose:'session-title' + 小预算
       const toBlocks = (content) =>
         typeof content === 'string' ? [{ type: 'text', text: content }] : content
       const requestMessages = (Array.isArray(messages) ? messages : [])
@@ -74,18 +75,36 @@ function installModelAdapter(ctx, logger) {
         /** @type {string[]} */
         const blockTexts = []
         let finishRaw = ''
+        let usageRaw = ''
         let failure = ''
+        /** @type {any} */
+        let call = null
+        let usedEffort = null
         try {
-          const call = await llm.prepareCall(
+          call = await llm.prepareCall(
             { provider: selection.provider, model: selection.model, maxTokens: budget },
             signal,
-            (controls) => controls,
+            (controls, model) => {
+              const effort = model?.reasoning?.efforts?.[0]?.id
+              usedEffort = effort ?? null
+              return effort === undefined ? controls : { ...controls, reasoningEffort: effort }
+            },
           )
           const options = {
             ...call.config,
             messages: requestMessages,
             ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
+            purpose: 'session-title',
             signal,
+          }
+          try {
+            appendFileSync(
+              join(tmpdir(), 'vwb-model-diag.log'),
+              JSON.stringify({ at: new Date().toISOString(), kind: 'request', provider: selection.provider, model: selection.model, maxTokens: budget, purpose: options.purpose, reasoningEffort: usedEffort, systemLen: String(systemText ?? '').length, messageRoles: requestMessages.map((m) => m.role), contentBlocks: requestMessages.map((m) => m.content.length) }) + '\n',
+              'utf8',
+            )
+          } catch {
+            /* ignore */
           }
           for await (const chunk of call.stream(options)) {
             const type = String(chunk?.type ?? 'unknown')
@@ -100,41 +119,42 @@ function installModelAdapter(ctx, logger) {
               } catch {
                 finishRaw = String(chunk.reason ?? '')
               }
+            } else if (type === 'usage') {
+              try {
+                usageRaw = JSON.stringify(chunk.usage)
+              } catch {
+                usageRaw = String(chunk.usage ?? '')
+              }
             }
           }
         } catch (error) {
           failure = error instanceof Error ? error.message : String(error)
         }
         const text = parts.join('') !== '' ? parts.join('') : blockTexts.join('\n')
-        return { text, finishRaw, failure, counts, ms: Date.now() - started, budget }
+        return { text, finishRaw, usageRaw, failure, counts, ms: Date.now() - started, budget, effort: usedEffort }
       }
       const diag = (entry) => {
         try {
           appendFileSync(
             join(tmpdir(), 'vwb-model-diag.log'),
-            JSON.stringify({ at: new Date().toISOString(), provider: selection.provider, model: selection.model, ...entry }) + "\n",
+            JSON.stringify({ at: new Date().toISOString(), kind: 'result', provider: selection.provider, model: selection.model, ...entry }) + '\n',
             'utf8',
           )
         } catch {
-          /* 诊断失败不影响主流程 */
+          /* ignore */
         }
       }
-      let result = await runOnce(Math.max(Number(maxTokens) || 0, 8192))
+      let result = await runOnce(1024)
       if (!result.text.trim()) {
         diag({ ...result, attempt: 1, sample: result.text.slice(0, 120) })
-        const retry = await runOnce(4096)
+        const retry = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
         if (!retry.text.trim()) diag({ ...retry, attempt: 2, sample: retry.text.slice(0, 120) })
         result = retry.text.trim() !== '' ? retry : result
       }
       if (result.failure) throw new Error('模型调用失败：' + result.failure)
-      const finish = result.finishRaw || '{}'
       if (result.text.trim() === '') {
-        throw new Error('模型返回为空（' + selection.provider + '/' + selection.model + '），finish=' + finish + '，chunks=' + JSON.stringify(result.counts))
+        throw new Error('模型返回为空（' + selection.provider + '/' + selection.model + '），finish=' + (result.finishRaw || '{}') + '，usage=' + (result.usageRaw || '{}') + '，chunks=' + JSON.stringify(result.counts))
       }
-      logger?.info?.(
-        'video-workbench: model ' + selection.provider + '/' + selection.model + ' text=' + result.text.length +
-          ' finish=' + finish + ' ms=' + result.ms + ' chunks=' + JSON.stringify(result.counts),
-      )
       return { text: result.text, model: selection.model }
     },
   })
