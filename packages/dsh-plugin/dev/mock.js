@@ -788,6 +788,78 @@ export function analyzeMockCopy(rawLines) {
   return { rows, metrics, problems }
 }
 
+/**
+ * 段名：与 core/chat.js 的 sectionOf 逐字一致——能看出语义的 key 归到开场 / 结尾，其余算主体。
+ * 界面把「连续同段名」的句卡归成一节，段头显示段名 / 句数 / 段估时。
+ */
+export function sectionOfKey(key) {
+  const value = String(key ?? '').toLowerCase()
+  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
+  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
+  return '主体'
+}
+
+/**
+ * 段分组：与 core/chat.js 的 buildSections 同口径（只有一种段名时返回空数组：全稿一段，界面不分段头）。
+ * @param {{id: string, section?: string, seconds?: number}[]} items
+ */
+export function buildCopySections(items) {
+  const order = []
+  const map = new Map()
+  for (const item of items) {
+    const name = item.section || '主体'
+    if (!map.has(name)) {
+      map.set(name, [])
+      order.push(name)
+    }
+    map.get(name).push(item.id)
+  }
+  if (order.length <= 1) return []
+  return order.map((name) => {
+    const ids = map.get(name)
+    const seconds = items
+      .filter((item) => ids.includes(item.id))
+      .reduce((sum, item) => sum + Number(item.seconds || 0), 0)
+    return { name, ids, seconds: round1(seconds) }
+  })
+}
+
+/**
+ * 口播稿 refs 的「检查口径」补充字段（core.checkCopy 的 mock 版，真机由 core scriptRefs 给）：
+ *  - 每句：seconds（字数/5，不含停顿）、chars、problems、section（段名）；
+ *  - sections：段分组（段名 / 句 key / 段估时）；只有一种段名时为空；
+ *  - metrics：总估时（口播 + 每句 0.35 停顿 + Tag 3s + 示范动作 2s/个）、上限 90s、字数、pause 等。
+ * `|` `^` 不计字数（同 core.countChars：汉字按字、拉丁/数字串各计 1、标点不计）。
+ *
+ * @param {{key: string, text: string, silent?: number|null}[]} rawLines
+ */
+export function copyRefExtras(rawLines) {
+  const analysis = analyzeMockCopy(rawLines)
+  const items = analysis.rows.map((row) => ({
+    id: row.key,
+    seconds: round1(Number(row.seconds || 0)),
+    chars: row.chars,
+    problems: row.problems,
+    section: sectionOfKey(row.key),
+  }))
+  const sections = buildCopySections(items)
+  const metrics = {
+    chars: analysis.metrics.chars,
+    lines: analysis.metrics.lines,
+    estimatedSeconds: analysis.metrics.estimatedSeconds,
+    spokenSeconds: analysis.metrics.spokenSeconds,
+    demoActions: analysis.metrics.demoActions,
+    maxSec: analysis.metrics.maxSec,
+    maxChars: analysis.metrics.maxChars,
+    overChars: analysis.metrics.overChars,
+    overSeconds: analysis.metrics.overSeconds,
+    cps: COPY_OPTIONS.cps,
+    pause: COPY_OPTIONS.pause,
+    demoSec: COPY_OPTIONS.demoSec,
+  }
+  return { items, sections, metrics }
+}
+
 /** 逐句对比（同 core.diffCopyVersions 的 key 对齐规则）。 */
 export function diffMockCopy(fromRaw, toRaw) {
   const from = normalizeCopyLines(fromRaw)
@@ -1033,13 +1105,30 @@ const MODEL_ACTIONS = [
   { id: 'asset-spec', label: '写素材单', description: '把需新做的素材写成派单' },
 ]
 
+/**
+ * UI v2 对话坞的动作（P2）：动作条按阶段过滤后，每颗按钮一个 id。
+ * 这些 id 只在本坞里用（不发给 Host：`/chat/ai` 只收 stage/requirement/selected），
+ * 但 mock 的 `mockChatModel` 会校验 action 在 `model.actions` 里，所以这里并进可用动作表；
+ * 前 4 条仍是与 host 一致的那一组，改 id 会破坏真机 parity。
+ */
+const CHAT_DOCK_ACTIONS = [
+  { id: 'topic-card', label: '给我一张选题卡', description: '按题目出一张选题卡（人点「定题」才过关卡）' },
+  { id: 'topic-audience', label: '聊聊受众', description: '聊受众 / 钩子 / 论点，先不落盘' },
+  { id: 'keyframe', label: '看关键帧', description: '逐镜看关键帧 / 样帧，要改就只改被引用那一镜' },
+  { id: 'produce-status', label: '看出片进度', description: '后段 8 步跑到哪一步、哪一步失败' },
+  { id: 'produce-qc', label: '看 QC 摘要', description: '成片质检摘要与失败项，不改上游' },
+]
+
+/** GET /model 的可用动作：4 个宿主动作 + 5 个对话坞动作（mock 里都要能用）。 */
+const MOCK_MODEL_ACTIONS = [...MODEL_ACTIONS, ...CHAT_DOCK_ACTIONS]
+
 /** 可用态：预览默认用它。 */
 const modelAvailable = {
   available: true,
   provider: 'dsh',
   model: 'deepseek-v4.1-flash',
   reason: '',
-  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+  actions: MOCK_MODEL_ACTIONS.map((item) => ({ ...item })),
 }
 
 /** 不可用态：`preview.html?model=off` 时切到这一套，用来验证禁用态。 */
@@ -1048,7 +1137,7 @@ const modelUnavailable = {
   provider: null,
   model: null,
   reason: '没有可用的模型：宿主 DSH 没挂模型供应商，或会话里还没配置模型。',
-  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+  actions: MOCK_MODEL_ACTIONS.map((item) => ({ ...item })),
 }
 
 const wantsUnavailableModel = (() => {
@@ -2617,6 +2706,11 @@ const CHAT_PREVIEW = {
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
+  /**
+   * 示例数据角标（P2）：`sample: true` 时界面顶栏在「演示数据」后追加 `sample`，
+   * 一眼能认出这张截图/这个页面跑的是 dev/mock.js 的手写样例，不是真项目。
+   */
+  sample: true,
   defaults: {
     episode: 'EP.08',
     projectsRoot: PROJECTS_ROOT,
@@ -2647,6 +2741,11 @@ export const mock = {
   analyzeCopy: analyzeMockCopy,
   diffCopy: diffMockCopy,
   analyzeStoryboard: analyzeMockStoryboard,
+  // UI v2 P2：口播稿页的「检查口径」补充字段（每句 seconds/chars/problems/段名 + 段分组 + 总 metrics）。
+  // api.js mock 层的 mockChatRefs(script) 直接调它，口径与 core.chat.scriptRefs 一致。
+  copyRefExtras,
+  sectionOfKey,
+  buildCopySections,
   // ── W4 ──────────────────────────────────────────────────────────────────
   // 配音 / 时间线 / 素材按 slug 分档；api.js 的 mock 层直接读写这里，
   // 「开始配音」会就地往 queue 里插任务、轮询时推进进度并改这一份 voice。

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { readCopy, saveCopy } from './copy.js'
 import { readStoryboard, saveStoryboard } from './storyboard.js'
+import { checkCopy } from './stages/copy-check.js'
 import { readStationsState, listStations, stationTree } from './stations/index.js'
 
 const SKILLS_DIR = new URL('../prompts/skills/', import.meta.url)
@@ -199,20 +200,71 @@ function topicRefs(project) {
   return { stage: 'topic', items, source: version ?? null }
 }
 
-/** 口播句 refs（阶段 script）：id = key，text 带 | ^。 */
+/** 口播句 refs（阶段 script）：id = key；秒数/问题用 core S02 唯一口径 checkCopy。 */
 function scriptRefs(project) {
   const copy = readCopy(project)
-  const items = (copy?.lines ?? []).map((line) => ({
-    id: line.key,
-    label: line.key,
-    text: String(line.text ?? ''),
-    silent: line.silent ?? null,
-    kind: 'line',
-  }))
-  return { stage: 'script', items, source: copy?.version ?? null }
+  const lines = copy?.lines ?? []
+  const checked = checkCopy(lines)
+  const rows = new Map(checked.rows.map((row) => [row.key, row]))
+  const items = lines.map((line) => {
+    const row = rows.get(line.key)
+    return {
+      id: line.key,
+      label: line.key,
+      text: String(line.text ?? ''),
+      silent: line.silent ?? null,
+      seconds: row ? Math.round(row.seconds * 10) / 10 : 0,
+      chars: row ? row.chars : 0,
+      problems: row ? row.problems : [],
+      section: sectionOf(line.key),
+      kind: 'line',
+    }
+  })
+  const sections = buildSections(items)
+  const metrics = {
+    chars: checked.totals.chars,
+    lines: checked.totals.spokenLines,
+    estimatedSeconds: Math.round(checked.totals.estimatedSeconds * 10) / 10,
+    spokenSeconds: Math.round(checked.totals.spokenSeconds * 10) / 10,
+    demoActions: checked.totals.demoActions,
+    maxSec: checked.options.maxSec,
+    maxChars: checked.options.maxChars,
+    overChars: checked.totals.overChars,
+    overSeconds: checked.totals.overSeconds,
+    cps: checked.options.cps,
+    pause: checked.options.pause,
+    demoSec: checked.options.demoSec,
+  }
+  return { stage: 'script', items, sections, metrics, source: copy?.version ?? null }
 }
 
-/** 分镜 refs（阶段 storyboard / preview）：id = key。 */
+/** 段落名：能看出语义的 key 归到开场/主体/结尾；看不出就全稿一段。 */
+function sectionOf(key) {
+  const value = String(key ?? '').toLowerCase()
+  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
+  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
+  return '主体'
+}
+
+function buildSections(items) {
+  const order = []
+  const map = new Map()
+  for (const item of items) {
+    const name = item.section || '主体'
+    if (!map.has(name)) {
+      map.set(name, [])
+      order.push(name)
+    }
+    map.get(name).push(item.id)
+  }
+  if (order.length <= 1) return []
+  return order.map((name) => {
+    const ids = map.get(name)
+    const seconds = items.filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + Number(item.seconds || 0), 0)
+    return { name, ids, seconds: Math.round(seconds * 10) / 10 }
+  })
+}
+
 function storyboardRefs(project, stage) {
   const board = readStoryboard(project)
   const items = (board?.rows ?? []).map((row) => ({
@@ -369,7 +421,16 @@ export async function applyPatches(project, input) {
   })
   project.recordHistory({ action: 'chat-patch', stage: STAGE_STATION[stage], version, note: `对话坞应用 ${byId.size} 处补丁` })
   project.save()
-  return { stage, version, applied: preview.results, downstream, affectedShots, state }
+  const afterCopy = stage === 'script' ? readCopy(project) : null
+  return {
+    stage,
+    version,
+    applied: preview.results,
+    downstream,
+    affectedShots,
+    state,
+    copy: afterCopy ? { metrics: afterCopy.metrics, problems: afterCopy.problems } : null,
+  }
 }
 
 const HISTORY_DIR = 'chat'

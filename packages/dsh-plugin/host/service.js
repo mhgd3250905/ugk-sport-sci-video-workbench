@@ -339,7 +339,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const stage = String(options.stage ?? '').trim() || (core.CHAT_STAGES.includes(savedStage) ? savedStage : core.CHAT_STAGES[1])
       const refs = core.buildStageRefs(project, stage)
       const state = core.readChatState(project)
-      return { stage, refs, selection: state.selection ?? [], gates: core.gates(project), stages: core.stageStates(project) }
+      return { stage, refs, lastPatch: state.lastPatch ?? null, selection: state.selection ?? [], gates: core.gates(project), stages: core.stageStates(project) }
     },
 
     /** 写对话坞状态（切阶段 / 选中 id）。 */

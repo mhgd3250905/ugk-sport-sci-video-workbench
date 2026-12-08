@@ -10,6 +10,7 @@ import { saveStoryboard } from '../src/storyboard.js'
 import {
   gates,
   affectedDownstream,
+  buildStageRefs,
   previewProgress,
   markPreviewShot,
   requirePreviewPassed,
@@ -145,4 +146,20 @@ test('受影响下游：口播改字只列配音/时间线/渲染/混音/QC/归�
   assert.equal(board.includes('S06-voice'), false, '分镜改动不重配音')
   assert.deepEqual(affectedDownstream('preview'), ['S10-render', 'S11-mix', 'S12-qc', 'S14-archive'])
   assert.deepEqual(affectedDownstream('topic'), [])
+})
+
+test('口播稿 refs 的估时与 CLI 唯一口径一致（core S02 checkCopy）', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '兄弟们，|俯卧撑稍微改一下。' },
+    { key: 'how', text: '撑到顶端，|再推一点。' },
+    { key: 'tag', text: '', silent: 2.6 },
+  ])
+  const refs = buildStageRefs(project, 'script')
+  const { readCopy: readCopyFn } = await import('../src/copy.js')
+  const canonical = readCopyFn(project)
+  assert.equal(refs.metrics.estimatedSeconds, canonical.metrics.estimatedSeconds, '总估时必须等于 CLI 口径')
+  assert.equal(refs.metrics.maxSec, canonical.metrics.maxSec)
+  const hookItem = refs.items.find((item) => item.id === 'hook')
+  assert.ok(hookItem && hookItem.seconds > 0, `hook 应有秒数，实际 ${hookItem?.seconds}`)
+  assert.equal(refs.items.find((item) => item.id === 'tag').seconds, 2.6)
 })

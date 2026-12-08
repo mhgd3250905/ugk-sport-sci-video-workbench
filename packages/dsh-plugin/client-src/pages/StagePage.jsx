@@ -16,7 +16,6 @@ import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
-import { estimateLineSeconds, estimateTotalSeconds, segmentLines, estimateTone } from '../lib/copy-metrics.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -101,6 +100,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
     setDraft(String(item.text ?? ''))
   }, [item.text])
   const kindAllowsEdit = stage === 'script' && kind === 'line' && Boolean(onInlineSave)
+  const lineProblems = Array.isArray(item.problems) ? item.problems : []
   const commit = async () => {
     setSaving(true)
     setSaveError('')
@@ -145,8 +145,11 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           </span>
         ) : null}
         {silent > 0 ? <span className="vwb-chip">静音 {silent} s</span> : null}
-        {kind === 'shot' && !String(item.asset ?? '').trim() ? (
-          <span className="vwb-chip vwb-chip--warn">新画面</span>
+        {kind === 'shot' && item.needsReview ? (
+          <span className="vwb-chip vwb-chip--need">需重看</span>
+        ) : null}
+        {kind === 'shot' && (!String(item.asset ?? '').trim() || /^(demo-|new-)/i.test(String(item.asset ?? ''))) ? (
+          <span className="vwb-chip vwb-chip--warn">需新做素材</span>
         ) : null}
       </header>
 
@@ -201,7 +204,10 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         <p className="vwb-ref-card-text">
           {item.text || <span className="vwb-muted">（空，等 AI 或你补）</span>}
           {kind === 'line' ? (
-            <span className="vwb-ref-card-est"> ≈ {estimateLineSeconds(item).toFixed(1)} s</span>
+            <span className="vwb-ref-card-est"> ≈ {Number(item.seconds ?? 0).toFixed(1)} s</span>
+          ) : null}
+          {lineProblems.length > 0 ? (
+            <span className="vwb-inline-error"> {lineProblems.join('；')}</span>
           ) : null}
         </p>
       )}
@@ -223,16 +229,20 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   )
 }
 
-/** 口播稿总估时条：≤90s 绿、>90s 红。 */
-function EstimateBar({ items }) {
-  const total = estimateTotalSeconds(items)
-  const tone = estimateTone(total)
-  const ratio = Math.min(100, Math.round((total / 90) * 100))
+/** 口播稿总估时条：口径来自服务端 refs.metrics（core S02 checkCopy），≤maxSec 绿、超红。 */
+function EstimateBar({ metrics }) {
+  const total = Number(metrics?.estimatedSeconds ?? 0)
+  const maxSec = Number(metrics?.maxSec ?? 90)
+  const tone = total <= maxSec ? 'ok' : 'over'
+  const ratio = Math.min(100, Math.round((total / Math.max(1, maxSec)) * 100))
   return (
     <div className="vwb-estbar" data-tone={tone} aria-label="总估时">
       <div className="vwb-estbar-head">
-        <span>总估时 ≈ {total.toFixed(1)} s</span>
-        <span className="vwb-muted">{tone === 'ok' ? '≤ 90 s' : '超过 90 s，需要删句'}</span>
+        <span>总估时</span>
+        <span className="vwb-mono">
+          {total.toFixed(1)} s / {maxSec} s
+        </span>
+        <span className="vwb-muted">{tone === 'ok' ? '✓ 在上限内' : '超过上限，需要删句'}</span>
       </div>
       <div className="vwb-estbar-track">
         <div className="vwb-estbar-fill" style={{ width: ratio + '%' }} />
@@ -343,6 +353,9 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const chatStages = chat?.stages ?? {}
   const chatGates = chat?.gates ?? {}
   const currentVersion = refs.source ?? null
+  const lastPatch = chat?.lastPatch ?? refs.lastPatch ?? null
+  const affectedShots = Array.isArray(lastPatch?.affectedShots) ? lastPatch.affectedShots.map(String) : []
+  const needsReview = (id) => affectedShots.includes(String(id))
 
   const loadStageData = useCallback(
     async (nextUi, options = {}) => {
@@ -452,8 +465,10 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           patches: [{ id: item.id, before: String(item.text ?? ''), after: String(after), why: '内联改字' }],
         })
         await loadStageData(uiStage, { silent: true, keepSelection: true })
-        pushToast?.(`已保存 ${item.id}：新版本 ${data?.version ?? ''}`, 'ok')
-        return { ok: true, version: data?.version }
+        const lineProblems = (data?.copy?.problems ?? []).filter((problem) => problem.key === item.id)
+        if (lineProblems.length > 0) pushToast?.(`${item.id}：${lineProblems.map((problem) => problem.message).join('；')}`, 'warn')
+        else pushToast?.(`已保存 ${item.id}：新版本 ${data?.version ?? ''}`, 'ok')
+        return { ok: true, version: data?.version, problems: lineProblems.map((problem) => problem.message) }
       } catch (cause) {
         return { ok: false, problems: [messageOf(cause)] }
       }
@@ -875,39 +890,47 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             </div>
           ) : uiStage === 'script' ? (
             <div className="vwb-script-page">
-              <EstimateBar items={items} />
-              {segmentLines(items, 4).map((segment) => (
-                <section className="vwb-segment" key={segment.name}>
-                  <header className="vwb-seg-head">
-                    <span className="vwb-seg-name">{segment.name}</span>
-                    <span className="vwb-muted">
-                      {segment.items.length} 句 · ≈ {segment.seconds.toFixed(1)} s
-                    </span>
-                  </header>
-                  <div
-                    className="vwb-v2-grid"
-                    role="listbox"
-                    aria-multiselectable="true"
-                    aria-label={`${segment.name}口播句`}
-                  >
-                    {segment.items.map((item) => {
-                      const index = items.findIndex((entry) => entry.id === item.id)
-                      return (
-                        <RefCard
-                          key={item.id}
-                          item={item}
-                          index={index}
-                          stage={uiStage}
-                          version={currentVersion}
-                          selected={selected.includes(item.id)}
-                          onSelect={handleSelect}
-                          onInlineSave={saveInline}
-                        />
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
+              <EstimateBar metrics={refs.metrics} />
+              {(Array.isArray(refs.sections) && refs.sections.length > 0
+                ? refs.sections
+                : [{ name: '全稿', ids: items.map((item) => item.id), seconds: refs.metrics?.estimatedSeconds ?? 0 }]
+              ).map((segment) => {
+                const segmentItems = segment.ids
+                  .map((id) => items.find((item) => item.id === id))
+                  .filter(Boolean)
+                return (
+                  <section className="vwb-segment" key={segment.name}>
+                    <header className="vwb-seg-head">
+                      <span className="vwb-seg-name">{segment.name}</span>
+                      <span className="vwb-muted">
+                        {segmentItems.length} 句 · ≈ {Number(segment.seconds ?? 0).toFixed(1)} s
+                      </span>
+                    </header>
+                    <div
+                      className="vwb-v2-grid"
+                      role="listbox"
+                      aria-multiselectable="true"
+                      aria-label={`${segment.name}口播句`}
+                    >
+                      {segmentItems.map((item) => {
+                        const index = items.findIndex((entry) => entry.id === item.id)
+                        return (
+                          <RefCard
+                            key={item.id}
+                            item={item}
+                            index={index}
+                            stage={uiStage}
+                            version={currentVersion}
+                            selected={selected.includes(item.id)}
+                            onSelect={handleSelect}
+                            onInlineSave={saveInline}
+                          />
+                        )
+                      })}
+                    </div>
+                  </section>
+                )
+              })}
             </div>
           ) : (
             <div
@@ -916,7 +939,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               aria-multiselectable="true"
               aria-label="画布对象"
             >
-              {items.map((item, index) => (
+              {(uiStage === 'storyboard' ? items.map((item) => ({ ...item, needsReview: needsReview(item.id) })) : items).map((item, index) => (
                 <RefCard
                   key={item.id}
                   item={item}

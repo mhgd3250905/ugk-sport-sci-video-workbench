@@ -50,6 +50,8 @@ import { ConfirmGatesPage } from './components/ConfirmGates.jsx'
 import MediaOverlay from './MediaOverlay.jsx'
 
 const MOCK = api.isMockMode()
+/** 示例数据角标：dev/mock.js 里 `sample: true`（P2 起），"全 mock 也能走通"的截图靠它一眼认出来。 */
+const SAMPLE = MOCK && Boolean(typeof window !== 'undefined' && window.__VWB_MOCK__?.sample)
 
 const DEFAULT_ROUTE = { name: 'projects' }
 
@@ -474,8 +476,16 @@ export default function App({ openMedia }) {
 
         <div className="vwb-topbar-actions">
           {MOCK ? (
-            <span className="vwb-mock-chip" title="独立预览页使用 dev/mock.js 的手写数据，不连 Host">
-              演示数据
+            <span
+              className="vwb-mock-chip"
+              data-sample={SAMPLE ? 'true' : 'false'}
+              title={
+                SAMPLE
+                  ? '示例数据（dev/mock.js sample:true）：手写样例，不连 Host；点到「采用」也只改演示内存'
+                  : '独立预览页使用 dev/mock.js 的手写数据，不连 Host'
+              }
+            >
+              {SAMPLE ? '演示数据 · sample' : '演示数据'}
             </span>
           ) : null}
           <button
