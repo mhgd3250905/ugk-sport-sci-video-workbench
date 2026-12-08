@@ -99,6 +99,10 @@ export async function renderTemplateFrames(options) {
   const lang = options.lang ?? 'zh'
   const framesDir = resolve(options.framesDir ?? join(workspace, 'frames'))
   const which = options.which ?? 'all'
+  // 每次重渲前清空帧目录：否则时间线变短后，旧时长残留的帧会被算进帧数（#7 相关）
+  if (!options.keepFrames) {
+    rmSync(framesDir, { recursive: true, force: true })
+  }
   mkdirSync(framesDir, { recursive: true })
 
   const renderer = join(workspace, 'render.mjs')
