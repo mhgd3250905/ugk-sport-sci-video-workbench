@@ -6,12 +6,13 @@ import assert from 'node:assert/strict'
 import { installDshChat, buildStageContext } from '../host/chat-bridge.js'
 
 function fakeCtx() {
-  const captured = { skills: [], contexts: [], tools: [] }
+  const captured = { skills: [], contexts: [], tools: [], commands: [] }
   const ctx = {
     get(name) {
       if (name === 'skills') return { register: (skill) => { captured.skills.push(skill); return () => {} } }
       if (name === 'systemPrompt') return { context: (entry) => { captured.contexts.push(entry); return () => {} } }
       if (name === 'tools') return { register: (def) => { captured.tools.push(def); return () => {} } }
+      if (name === 'commands') return { register: (def) => { captured.commands.push(def); return () => {} } }
       return undefined
     },
   }
@@ -72,4 +73,17 @@ test('工具：vwb_refs 返回 refs；vwb_patch_apply 走服务端；没有「�
 
 test('buildStageContext：没有活动项目时返回空串', () => {
   assert.equal(buildStageContext({ activeChat: () => null }), '')
+})
+
+test('命令 /vwb：切阶段成功；通过关卡被拒', async () => {
+  const { ctx, captured } = fakeCtx()
+  installDshChat(ctx, { service: { ...fakeService, getChat: () => ({ stage: 'script', gates: {} }), setChatState: () => ({ state: { stage: 'topic' } }) }, logger: { info() {}, warn() {} } })
+  assert.equal(captured.commands.length, 1)
+  const command = captured.commands[0]
+  assert.equal(command.name, 'vwb')
+  const ok = await command.handler({ rawInput: 'stage topic' })
+  assert.equal(ok.kind, 'success')
+  const deny = await command.handler({ rawInput: 'pass' })
+  assert.equal(deny.kind, 'error')
+  assert.match(deny.text, /关卡不能由命令/)
 })

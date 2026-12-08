@@ -111,6 +111,44 @@ function textBlocks(value) {
   return [{ type: 'text', text: JSON.stringify(value, null, 2) }]
 }
 
+/** `/vwb` 命令（切阶段/看状态；**不通过关卡**——关卡只认界面按钮）。 */
+export async function handleVwbCommand(service, rawInput) {
+  const text = String(rawInput ?? '').trim()
+  const [sub = '', ...rest] = text.split(/\s+/)
+  try {
+    if (sub === 'open') {
+      const slug = rest[0]
+      if (!slug) return { kind: 'error', text: '用法：/vwb open <项目 slug>' }
+      const chat = service.getChat(slug, {})
+      return { kind: 'success', text: `已打开 ${slug}（阶段 ${chat.stage}；关卡 ${JSON.stringify(chat.gates)}）` }
+    }
+    if (sub === 'stage') {
+      const stage = rest[0]
+      const active = service.activeChat?.()
+      if (!active) return { kind: 'error', text: '还没有活动项目：先 /vwb open <slug>' }
+      const chat = service.setChatState(active.slug, { stage })
+      return { kind: 'success', text: `已切到阶段 ${chat.state.stage}（项目 ${active.slug}）` }
+    }
+    if (sub === 'refs') {
+      const active = service.activeChat?.()
+      if (!active) return { kind: 'error', text: '还没有活动项目：先 /vwb open <slug>' }
+      const refs = service.chatRefs(active.slug, active.stage)
+      return { kind: 'success', text: `阶段 ${active.stage}：${refs.refs.items.length} 项（${refs.refs.items.map((item) => item.id).slice(0, 12).join('、')}）` }
+    }
+    if (sub === 'gates') {
+      const active = service.activeChat?.()
+      if (!active) return { kind: 'error', text: '还没有活动项目：先 /vwb open <slug>' }
+      return { kind: 'success', text: `关卡：${JSON.stringify(active.gates)}（只能由开哥在界面点按钮）` }
+    }
+    if (['pass', 'approve', '通过'].includes(sub)) {
+      return { kind: 'error', text: '关卡不能由命令/AI 通过：只能在界面点「通过」（Hark 约定）' }
+    }
+    return { kind: 'success', text: '用法：/vwb open <slug> | stage <topic|script|storyboard|preview|produce> | refs | gates（关卡只认界面按钮）' }
+  } catch (error) {
+    return { kind: 'error', text: `vwb 命令失败：${error instanceof Error ? error.message : error}` }
+  }
+}
+
 /**
  * 安装 DSH 对话集成。返回 disposer 列表（由 ctx.effect 调用方收集）。
  *
@@ -224,6 +262,22 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
     if (patchTool) disposers.push(patchTool)
   } else {
     logger?.info?.('video-workbench: 宿主没有 tools 服务，vwb_refs/vwb_patch_apply 不注册。')
+  }
+
+  // 4) /vwb 命令（切阶段/看状态；不通过关卡）
+  const commands = ctx.get?.('commands')
+  if (commands?.register) {
+    const disposer = safe(
+      () =>
+        commands.register({
+          name: 'vwb',
+          description: '工作台：open <slug> / stage <阶段> / refs / gates（关卡只能界面按钮）',
+          handler: (invocation) => handleVwbCommand(service, invocation?.rawInput ?? ''),
+        }),
+      logger,
+      'command /vwb',
+    )
+    if (disposer) disposers.push(disposer)
   }
 
   return () => {
