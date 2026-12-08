@@ -260,14 +260,26 @@ export async function renderFilmWithTemplate(project, options) {
   {
     const tlPath = join(workspace, 'assets', `tl-${lang}.json`)
     const tlDoc = readJson(tlPath, null)
+    const composeDoc = readJson(join(workspace, 'compose.json'), null)
     const mixSeconds = Number(mix?.durationSeconds ?? 0)
     const tlSeconds = Number(tlDoc?.duration ?? 0)
+    const mixTimeline = String(mix?.timelineVersion ?? '')
+    const composeTimeline = String(composeDoc?.timelineVersion ?? '')
     const tolerance = 1 / 30 + 1e-6
-    if (tlSeconds > 0 && mixSeconds > 0 && Math.abs(tlSeconds - mixSeconds) > tolerance) {
+    const durationMismatch = tlSeconds > 0 && mixSeconds > 0 && Math.abs(tlSeconds - mixSeconds) > tolerance
+    const versionMismatch = mixTimeline !== '' && composeTimeline !== '' && mixTimeline !== composeTimeline
+    if (durationMismatch || versionMismatch) {
       options.onLog?.(
-        `画面/音配时长的对齐：tl ${tlSeconds.toFixed(3)}s ≠ mix ${mixSeconds.toFixed(3)}s → 按当前配音重排画面`,
+        versionMismatch
+          ? `合成用的时间线（${composeTimeline}）与混音（${mixTimeline}）不是同一版 → 按当前配音重排画面`
+          : `画面/音配时长的对齐：tl ${tlSeconds.toFixed(3)}s ≠ mix ${mixSeconds.toFixed(3)}s → 按当前配音重排画面`,
       )
       await rewriteTimelineWorkspace(project, workspace, lang)
+      // 同步更新 compose.json 的时间线版本，避免下次重复重排
+      if (composeDoc && typeof composeDoc === 'object') {
+        composeDoc.timelineVersion = mixTimeline || composeDoc.timelineVersion
+        writeJson(join(workspace, 'compose.json'), composeDoc)
+      }
       recomposed = true
     }
   }
