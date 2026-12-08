@@ -78,6 +78,9 @@ export function createService({ config = {}, logger = console } = {}) {
   let settings = loadSettings(config)
   let roots = rootsOf(settings)
 
+  /** 界面最近打开的项目（DSH 系统提示/工具用；只存 slug，不缓存项目对象）。 */
+  let activeChatSlug = null
+
   const refresh = () => {
     settings = loadSettings(config)
     roots = rootsOf(settings)
@@ -316,6 +319,7 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 当前阶段 refs + 关卡状态（对话坞/画布用）。 */
     getChat(slug, options = {}) {
       const project = resolveProject(slug)
+      activeChatSlug = project.slug
       const stage = String(options.stage ?? '').trim() || core.CHAT_STAGES[1]
       const refs = core.buildStageRefs(project, stage)
       const state = core.readChatState(project)
@@ -325,6 +329,7 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 写对话坞状态（切阶段 / 选中 id）。 */
     setChatState(slug, patch = {}) {
       const project = resolveProject(slug)
+      activeChatSlug = project.slug
       const next = core.writeChatState(project, {
         ...(patch.stage ? { stage: patch.stage } : {}),
         ...(Array.isArray(patch.selected) ? { selected: patch.selected.map(String) } : {}),
@@ -341,7 +346,32 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 应用 vwb-patch（生成新版本，返回受影响下游）。 */
     async applyChatPatches(slug, body = {}) {
       const project = resolveProject(slug)
+      activeChatSlug = project.slug
       return core.applyPatches(project, body)
+    },
+
+    /** buildStageRefs 直通（工具 vwb_refs 用）。 */
+    chatRefs(slug, stage) {
+      return this.getChat(slug, { stage })
+    },
+
+    /** 界面当前项目/阶段/选中/关卡（systemPrompt.context 用）。 */
+    activeChat() {
+      if (!activeChatSlug) return null
+      try {
+        const project = resolveProject(activeChatSlug)
+        const state = core.readChatState(project)
+        return {
+          slug: project.slug,
+          episode: project.data.episode ?? '',
+          title: project.data.title ?? '',
+          stage: state.stage ?? 'script',
+          selection: state.selected ?? [],
+          gates: core.gates(project),
+        }
+      } catch {
+        return null
+      }
     },
 
     listProjects() {

@@ -13,6 +13,7 @@
 import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
+import { installDshChat } from './host/chat-bridge.js'
 
 export const name = 'video-workbench'
 
@@ -98,6 +99,9 @@ export function apply(ctx, config = {}) {
       clearInterval(timer)
     }
   }, 'video-workbench: queue runner')
+
+  // UI v2：把阶段技能 / 项目上下文 / refs 工具接进 DSH 对话（容器服务缺失时安静降级）
+  ctx.effect(() => installDshChat(ctx, { service, logger }), 'video-workbench: dsh chat bridge')
 
   registerRoutes(ctx, { service, logger })
 
