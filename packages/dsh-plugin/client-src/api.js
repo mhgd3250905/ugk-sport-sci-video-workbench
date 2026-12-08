@@ -2435,3 +2435,30 @@ function mockPoseHubImport(slug, body) {
     assetsDir: `projects/${slug}/src/template/assets`,
   }
 }
+
+// ── W8：模板渲染（TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕）────────────────
+
+/**
+ * POST /projects/<slug>/template-render { src, force? } → { job, summary }
+ * 产物是 `template-frames` 成片：画面由 TEMPLATE src 逐帧渲，字幕仍烧工作台自己的，
+ * 不需要导入 run 画面（等同 CLI `vwb render --picture template --reuse-mix`）。
+ */
+export async function startTemplateRender(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('模板渲染需要 TEMPLATE src 路径。')
+  if (isMockMode()) {
+    return offline(() => ({
+      job: {
+        id: 'j-mock-template',
+        label: `模板渲染 ${slug}`,
+        status: 'queued',
+        progress: null,
+      },
+      summary: {},
+    }))
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/template-render`, {
+    method: 'POST',
+    body: { src },
+  })
+}

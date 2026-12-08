@@ -9,6 +9,9 @@
  *  - QC 面板用 QcTable；6 帧抽图用 contactSheetUrl，点开走右栏 openMedia（rel 从 url 的 query 里解）。
  *  - **W8 渲染前置三步条**（P0-2）：05 工程搭建 → 08 画面合成 → 09 关键帧自查，每步一个按钮，
  *    走完显示 ✓；09 没做过时禁用「渲染成片」并在队列面板里给「先做关键帧自查」一键入口。
+ *  - **W8 模板渲染卡**（P0-3）：三步条下方、渲染队列上方的独立小卡片，按钮直接入队
+ *    `POST /projects/<slug>/template-render`（TEMPLATE 逐帧渲画面 + 烧我们自己的字幕，
+ *    等同 CLI `render --picture template`，不需要导入 run 画面）。
  *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、取消任务、失败看日志+重试、跑质检。
  *
  * 关于「用导入的真画面渲染」勾选（W6）：Host 的 startRender 只接收 slug，不透传 body.picture，
@@ -133,6 +136,14 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   const [sheetResult, setSheetResult] = useState(null)
   const [sheetResultBroken, setSheetResultBroken] = useState(false)
   const flowLockRef = useRef('')
+
+  // ── W8：模板渲染（TEMPLATE 自己渲画面 + 烧我们自己的字幕）──────────────────
+  const [templateBusy, setTemplateBusy] = useState(false)
+  const [templateError, setTemplateError] = useState('')
+  const [templateJob, setTemplateJob] = useState(null)
+  /** 队列面板的重挂载计数：加一 = 复用面板自己的 GET /queue 读取，把新任务刷出来。 */
+  const [queueNonce, setQueueNonce] = useState(0)
+  const templateLockRef = useRef(false)
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -269,6 +280,56 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
     },
     [load, loadProject, pushToast, slug, srcPath, timesText, videoRel],
   )
+
+  /**
+   * 模板渲染：TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕（= CLI `render --picture template`），
+   * 产物是 template-frames 成片。这里只负责入队 + 让队列面板重读一次；
+   * 进度由队列面板自己的轮询/刷新显示，不在成片页另起一条轮询。
+   */
+  const runTemplateRender = useCallback(async () => {
+    if (!slug) return
+    if (templateLockRef.current) {
+      pushToast?.('模板渲染正在提交：等这一下返回，别重复点（重复点不会多入队）。', 'info')
+      return
+    }
+    if (renderBlocked) {
+      setTemplateError('09 关键帧自查还没跑过：先做关键帧自查，再模板渲染。')
+      pushToast?.('先做 09 关键帧自查，再模板渲染。', 'info')
+      return
+    }
+    templateLockRef.current = true
+    setTemplateBusy(true)
+    setTemplateError('')
+    try {
+      const data = await api.startTemplateRender(slug, { src: srcPath })
+      const job = data?.job ?? null
+      // 不管有没有任务号，都让队列面板重挂载读一次 GET /queue：真机这里已经把任务排进去了。
+      setQueueNonce((value) => value + 1)
+      if (!job?.id) {
+        setTemplateError('服务端没有返回任务号：看下面「渲染队列」里有没有排进去。')
+        return
+      }
+      setTemplateJob(job)
+      await load({ silent: true })
+      pushToast?.(`模板渲染已入队：${job.label ?? `模板渲染 ${slug}`}。进度在下面「渲染队列」里看。`, 'ok')
+    } catch (cause) {
+      const message = messageOf(cause)
+      setTemplateError(`模板渲染失败：${message}`)
+      pushToast?.(`模板渲染失败：${message}`, 'bad')
+    } finally {
+      templateLockRef.current = false
+      setTemplateBusy(false)
+    }
+  }, [load, pushToast, renderBlocked, slug, srcPath])
+
+  const templateRenderDisabled = templateBusy || renderBlocked || Boolean(flowBusy)
+  const templateRenderTitle = renderBlocked
+    ? '前置阶段没走完：先做关键帧自查（09）再模板渲染'
+    : templateBusy
+      ? '正在提交：等这一下返回'
+      : flowBusy
+        ? '三步流程还在跑：等它跑完再模板渲染'
+        : '入队跑 CLI template-render：TEMPLATE 逐帧渲画面 + 烧我们自己的字幕，不需要导入 run 画面'
 
   const flowSteps = useMemo(
     () =>
@@ -706,8 +767,54 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
             ) : null}
           </section>
 
+          <section className="vwb-panel vwb-template-render" aria-label="模板渲染">
+            <div className="vwb-panel-head">
+              <h3 className="vwb-panel-title">
+                模板渲染（自己渲画面）
+                <span className="vwb-panel-count">TEMPLATE 逐帧 → 成片</span>
+              </h3>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm vwb-btn--primary"
+                onClick={runTemplateRender}
+                disabled={templateRenderDisabled}
+                aria-label="模板渲染成片（用 TEMPLATE 逐帧渲画面 + 烧字幕，入队）"
+                title={templateRenderTitle}
+              >
+                {templateBusy ? (
+                  <Icon name="refresh" size={12} className="vwb-spin" />
+                ) : (
+                  <Icon name="film" size={12} />
+                )}
+                {templateBusy ? '入队中…' : '模板渲染成片'}
+              </button>
+            </div>
+
+            <p className="vwb-template-render-note">
+              用 TEMPLATE 逐帧渲画面 + 烧我们自己的字幕（等同 CLI{' '}
+              <code>render --picture template</code>），不需要导入 run 画面。前置：09 关键帧自查完成。
+            </p>
+
+            {templateJob ? (
+              <p className="vwb-template-render-job" role="status">
+                <strong>已入队：{templateJob.label ?? `模板渲染 ${slug}`}</strong>
+                <span className="vwb-mono">{templateJob.id}</span>
+                <span className="vwb-muted">
+                  状态 {templateJob.status ?? 'queued'} · 进度在下面「渲染队列」里看
+                </span>
+              </p>
+            ) : null}
+
+            {templateError ? (
+              <p className="vwb-queue-error" role="alert">
+                {templateError}
+              </p>
+            ) : null}
+          </section>
+
           <div ref={queueRef}>
             <RenderQueuePanel
+              key={`queue-${queueNonce}`}
               slug={slug}
               pushToast={pushToast}
               onJobDone={handleJobDone}

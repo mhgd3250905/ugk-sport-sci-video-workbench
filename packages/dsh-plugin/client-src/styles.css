@@ -5697,3 +5697,49 @@
   font-weight: 620;
 }
 
+/* ── W8：模板渲染卡（TEMPLATE 逐帧渲画面 + 烧我们自己的字幕）──────────────── */
+
+.vwb-template-render {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 3px solid var(--vwb-brand);
+}
+
+.vwb-template-render-note {
+  color: var(--vwb-text-dim);
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.vwb-template-render-note code {
+  padding: 1px 4px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: 4px;
+  background: var(--vwb-surface-2);
+  color: var(--vwb-text);
+  font-family: var(--vwb-mono);
+  font-size: 10.5px;
+}
+
+.vwb-template-render-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--vwb-brand) 38%, var(--vwb-hairline));
+  border-left: 3px solid var(--vwb-brand);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-brand-soft);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vwb-template-render-job strong {
+  color: var(--vwb-text);
+  font-weight: 620;
+}
+

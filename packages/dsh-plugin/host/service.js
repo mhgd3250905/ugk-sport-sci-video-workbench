@@ -753,6 +753,33 @@ export function createService({ config = {}, logger = console } = {}) {
      * @param {string} slug
      * @param {{picture?: 'run'}} [options] picture:'run' 时用已导入的 run 真画面
      */
+    /**
+     * 模板渲染：工作台用本期 TEMPLATE 自己逐帧渲 3D 画面 + 烧我们的字幕。
+     * 与 CLI `vwb render --picture template --src <src> --reuse-mix` 同一套 core。
+     */
+    startTemplateRender(slug, options = {}) {
+      const project = resolveProject(slug)
+      const src = String(options?.src ?? '').trim()
+      if (!src) throw new Error('模板渲染需要 TEMPLATE src 路径（src）。')
+      const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
+      if (options?.reuseMix !== false) args.push('--reuse-mix')
+      if (options?.force) args.push('--force')
+      const job = queueOf(roots).enqueue({
+        label: `模板渲染成片 ${project.slug}`,
+        kind: 'stage',
+        stage: 'render',
+        projectSlug: project.slug,
+        projectDir: project.dir,
+        timeoutMs: 2 * 60 * 60 * 1000,
+        command: {
+          file: settings.nodePath || process.execPath,
+          args,
+          cwd: project.dir,
+        },
+      })
+      return { queued: true, job: jobView(job) }
+    },
+
     startRender(slug, options = {}) {
       const project = resolveProject(slug)
       const usePicture = options?.picture === 'run'
