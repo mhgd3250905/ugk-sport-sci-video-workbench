@@ -230,8 +230,8 @@ test('buildTimelineAsset：有词边界时 beats 用真实节拍时间，不再�
   assert.equal(asset.precision.hook, 'word')
   assert.deepEqual(
     asset.beats.hook.map((value) => Math.round(value * 100) / 100),
-    [1.4, 1.8],
-    'beats = | 与 ^ 的词边界时间（0.4 + 1.0 / 0.4 + 1.4）',
+    [0.4, 1.4, 1.8],
+    'beats = 首块起点 + | 与 ^ 的词边界时间（0.4 / 0.4 + 1.0 / 0.4 + 1.4）',
   )
   assert.equal(asset.subs.length, 2)
   assert.deepEqual(

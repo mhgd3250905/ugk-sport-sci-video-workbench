@@ -51,8 +51,10 @@ export function buildTimelineAsset(timeline, copyLines, beatsShape = {}, wordMap
     precision[scene.key] = timed?.precision ?? (scene.silent ? 'silent' : 'chars')
 
     // beats：模板里的 bs[i] 是第 i 个画面块的**起点**，所以第一个块从 speechStart 算
-    // （`|` 与 `^` 的边界时间来自词边界；第一个块没有前置边界，用 speechStart 本身）
-    const markTimes = timed ? [round3(speechStart), ...timed.marks.map((mark) => round3(mark.at))] : []
+    // （`|` 与 `^` 的边界时间来自词边界；第一个块没有前置边界，用 speechStart 本身；
+    //  没有任何 `|`/`^` 的场景走下面的「补齐」逻辑，保持模板期望数量）
+    const marks = timed?.marks ?? []
+    const markTimes = marks.length > 0 ? [round3(speechStart), ...marks.map((mark) => round3(mark.at))] : []
     // beats = 文案里每个 `|` 和 `^` 的时间点；模板给了期望数量就补齐，完全没有节拍才兜底 6 个
     const needed =
       expected > 0
