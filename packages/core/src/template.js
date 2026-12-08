@@ -335,7 +335,7 @@ export async function renderFilmWithTemplate(project, options) {
   // 6 帧抽图（成片页与 QC 报告用）：从最终成片均匀取 6 帧拼一张
   const checkDir = join(outDir, 'check')
   mkdirSync(checkDir, { recursive: true })
-  const contactSheetFile = join(checkDir, `${fileName.replace(/\.mp4$/, '')}-frames.jpg`)
+  const contactSheetFile = join(checkDir, `${fileName.replace(/\.mp4$/, '')}-6frames.jpg`)
   const sampleStep = Math.max(1, Math.round(rendered.frames / 6))
   await runProcess({
     file: options.ffmpeg ?? 'ffmpeg',

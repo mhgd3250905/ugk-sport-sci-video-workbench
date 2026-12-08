@@ -139,7 +139,10 @@ test('S08 正例 EP.05（实拍 12 key）：0 FAIL', async () => {
   const upstream = installS08Upstream(project, exampleDir, { kpNames: ['t-supported-db-pronation-B'] })
   const shots = readJsonFile(join(exampleDir, 'shots.json'))
   const result = await run('S08-shots', project, { 'shots.json': shots }, upstream)
-  assert.equal(result.ok, true, JSON.stringify(result.results.filter((item) => !item.ok)))
+  // 老时间线（_ref EP.05 v2.2 无 cuts）按 Hark 新规 abcut-tc 必须 FAIL；其余检查不允许 FAIL
+  const realFails = result.results.filter((item) => !item.ok && item.id !== 'abcut-tc')
+  assert.deepEqual(realFails, [], JSON.stringify(realFails))
+  assert.ok(result.results.some((item) => item.id === 'abcut-tc' && !item.ok), '老时间线无 cuts 时 abcut-tc 应 FAIL')
   const list = ids(result)
   for (const id of ['schema', 'coverage', 'time', 'frames', 'sections', 'hold', 'ab-cut', 'direction', 'position', 'text-length', 'text-layers', 'names', 'banned']) {
     assert.ok(list.includes(`${id}:ok`), `缺 ${id}:ok → ${list.join(',')}`)
@@ -188,7 +191,7 @@ test('S08 反例 EP.05 v2.1 ex3：names/hold/ab-cut/position/joints/文字长度
   const shots = readJsonFile(join(exampleDir, 'shots-bad-v2.1-ex3.json'))
   const result = await run('S08-shots', project, { 'shots.json': shots }, upstream)
   assert.equal(result.ok, false)
-  for (const id of ['names', 'hold', 'ab-cut', 'position', 'joints', 'text-length', 'text-layers']) {
+  for (const id of ['names', 'hold', 'abcut-tc', 'position', 'joints', 'text-length', 'text-layers']) {
     assert.ok(fail(result, id), `${id} 应该 FAIL：${JSON.stringify(result.results.find((item) => item.id === id))}`)
   }
 })

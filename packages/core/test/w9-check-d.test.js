@@ -445,6 +445,9 @@ test('S11-mix：好例通过；时间线不同源/命名/缺 m4a 坏例报错', 
 function setupS12(project, options = {}) {
   const filmName = 'breaking-sci-ep91-check-zh-1080x1920-v1.mp4'
   fitMedia(project, MEDIA.filmBright, `out/${filmName}`)
+    // S12 tl-version：渲染器会写 <name>.meta.json（这里模拟）
+    const tlVersion = project.data?.stages?.timeline?.version ?? project.stage?.('timeline')?.version ?? 'v001'
+    writeFileSync(join(project.dir, 'out', filmName.replace(/\.mp4$/, '') + '.meta.json'), JSON.stringify({ timelineVersion: tlVersion }))
   fitMedia(project, MEDIA.bright, 'out/video-zh.h264')
   writeJsonFile(join(project.dir, 'out', 'render-zh.json'), {
     lang: 'zh',

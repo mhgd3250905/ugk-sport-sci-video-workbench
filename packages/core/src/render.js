@@ -336,7 +336,7 @@ export async function renderFilm(project, options = {}) {
 
   /** 5) 6 帧抽图（成片页与 QC 报告用）。要**均匀跨全片**取样，不能取开头 6 帧。 */
   options.onProgress?.({ stage: 'check', percent: 85, line: '抽帧…' })
-  const contactSheet = join(checkDir, `${baseName(finalFile)}-frames.jpg`)
+  const contactSheet = join(checkDir, `${baseName(finalFile)}-6frames.jpg`)
   const sampleStep = Math.max(1, Math.round(totalFrames / 6))
   await runProcess({
     file: ffmpeg,
@@ -383,6 +383,14 @@ export async function renderFilm(project, options = {}) {
     subtitles: `out/${ASS_RELATIVE_NAME}`,
   }
   writeJson(join(outDir, 'final.meta.json'), meta)
+  // S11/S12 用：成片旁写 <name>.meta.json（timelineVersion），供 S12 tl-version 硬核对
+  writeJson(join(outDir, `${fileNameOf(finalFile).replace(/\.mp4$/i, '')}.meta.json`), {
+    truth: 'vwb.film-meta@1',
+    file: fileNameOf(finalFile),
+    timelineVersion: freshTimeline.version,
+    voiceVersion: mix.voiceVersion ?? null,
+    durationSeconds: round1(totalSeconds),
+  })
 
   const version = await createVersion(project, 'mux', (dir) => writeJson(join(dir, 'final.json'), meta), {
     note: `成片 ${round1(totalSeconds)}s / ${totalFrames} 帧`,

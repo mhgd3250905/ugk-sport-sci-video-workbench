@@ -1246,6 +1246,10 @@ function checkAbCut(state, parsed, catalog, cuts = {}) {
         )
       }
     }
+    if (!Number.isFinite(tc)) {
+      state.fail('abcut-tc', `${key}：S07 时间线没有 cuts.${key}.tc（没有算切点），但 shots 里用了 ab-cut（A+B 结构）`, '让 S07 重算时间线（带 cuts）后同步切点；或改成单个 clip 镜头')
+      continue
+    }
     if (cut === null || f0 === null || f1 === null) continue
     const aHold = cut - f0
     if (aHold > 2.0 + TOL) {

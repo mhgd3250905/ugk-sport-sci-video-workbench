@@ -646,6 +646,9 @@ export async function runChecks(ctx) {
   results.push(checkNoPlaceholderText(ctx))
   // 15 tag-frame
   results.push(checkTagFrame(info))
+  // 17 tl-version（hard）：成片旁 <name>.meta.json 的 timelineVersion == 当前时间线
+  results.push(checkTlVersion(ctx, film))
+
   // 16 sheet
   results.push(film ? await checkSheet(ctx, film) : fail('sheet', '没有成片，无法核对 6 帧拼图', '先出片再抽拼图'))
 
@@ -661,3 +664,44 @@ export async function runChecks(ctx) {
   return summarize(applyLevels(stationId, results))
 }
 
+/** S12 · tl-version：成片旁 <name>.meta.json 的 timelineVersion 必须等于当前时间线版本（Hark 2026-12-09）。 */
+function checkTlVersion(ctx, film) {
+  const id = 'tl-version'
+  if (!film) return { id, ok: false, msg: '没有成片，无法核对 tl-version', fix: '先出片' }
+  const filmText = String(film)
+  const bases = [filmText, join(ctx.project.dir, filmText)]
+  let sidecar = null
+  for (const base of bases) {
+    const candidate = base.replace(/\.mp4$/i, '') + '.meta.json'
+    if (existsSync(candidate)) { sidecar = candidate; break }
+  }
+  let doc = null
+  let source = 'sidecar'
+  if (sidecar) doc = readJson(sidecar, null)
+  if (!doc) {
+    const legacy = readJson(join(ctx.project.dir, 'out', 'final.meta.json'), null)
+    if (legacy && legacy.mix && legacy.mix.timelineVersion) {
+      doc = { timelineVersion: legacy.mix.timelineVersion }
+      source = 'final.meta.json（老成片兼容）'
+    }
+  }
+  if (!doc) {
+    for (const lang of ['zh', 'en']) {
+      const rec = readJson(join(ctx.project.dir, 'out', 'render-' + lang + '.json'), null)
+      if (rec && rec.timelineVersion) {
+        doc = { timelineVersion: rec.timelineVersion }
+        source = 'out/render-' + lang + '.json（S10 记录）'
+        break
+      }
+    }
+  }
+  if (!doc) {
+    return { id, ok: false, msg: '成片旁没有 <name>.meta.json，也没有 final.meta/render 记录的 timelineVersion', fix: '用新版渲染器出片（会写 <name>.meta.json）' }
+  }
+  const want = String(readTimeline(ctx.project)?.version ?? '')
+  const got = String(doc.timelineVersion ?? '')
+  if (!want) return { id, ok: false, msg: '项目没有当前时间线版本', fix: '先让 S07 通过' }
+  return got === want
+    ? { id, ok: true, msg: '成片时间线版本 ' + got + ' = 当前时间线（来源：' + source + '）' }
+    : { id, ok: false, msg: '成片 timelineVersion=' + (got || '空') + ' ≠ 当前时间线 ' + want, fix: '时间线改过了：重渲成片（S10/S11）' }
+}
