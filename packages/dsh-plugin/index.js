@@ -166,7 +166,8 @@ function installModelAdapter(ctx, logger) {
           /* ignore */
         }
       }
-      // 正式路径预算（Hark 2026-12-09）：至少 4096，1024 只用于诊断\n      let result = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
+      // 正式路径预算（Hark 2026-12-09）：至少 4096，1024 只用于诊断
+      let result = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
       if (!result.text.trim()) {
         diag({ ...result, attempt: 1, sample: result.text.slice(0, 120) })
         const retry = await runOnce(8192)
