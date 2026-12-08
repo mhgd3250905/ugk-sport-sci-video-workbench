@@ -1986,6 +1986,24 @@ function mockContactSheetSvg(times) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+/**
+ * mock 样帧替身：mediaUrl 在演示环境没有 Host 媒体路由，给一张 SVG 当缩略图
+ * （真实环境返回 /video-workbench/media?...，<img> 拿到的是项目里的真 png/jpg）。
+ */
+function mockFrameMediaUri(rel) {
+  const name = String(rel ?? '').split('/').pop() ?? ''
+  const label = name.replace(/[<>&"]/g, '') || 'frame'
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">' +
+    '<rect width="100%" height="100%" fill="#12151b"/>' +
+    '<rect x="6" y="6" width="308" height="168" rx="10" fill="#2b3040"/>' +
+    '<circle cx="160" cy="74" r="30" fill="#3b4254"/>' +
+    '<text x="160" y="80" fill="#9aa1aa" font-size="13" font-family="monospace" text-anchor="middle">样帧替身</text>' +
+    `<text x="160" y="128" fill="#7c8492" font-size="10" font-family="monospace" text-anchor="middle">${label}</text>` +
+    '</svg>'
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
 /** mock 关键帧自查：模板抽帧 / 从已导入视频抽帧都支持；图用 SVG 替身（真实环境是 jpg）。 */
 function mockRunContactSheet(slug, options = {}) {
   const video = String(options.video ?? '').trim()
@@ -2371,6 +2389,9 @@ export function mediaUrl(project, rel) {
   const slug = String(project ?? '')
   const path = String(rel ?? '')
   if (slug === '' || path === '') return ''
+  // mock 模式没有 Host 媒体路由：图片给一张 SVG 替身，预览页的 <img src> 一样能出缩略图；
+  // 音频 / 视频保持原样（演示环境本来就播不了，不拿图片替身骗播放器）。
+  if (isMockMode() && /\.(png|jpe?g|webp|gif)$/i.test(path)) return mockFrameMediaUri(path)
   return `${PREFIX}/media?project=${encodeURIComponent(slug)}&rel=${encodeURIComponent(path)}`
 }
 
@@ -3325,8 +3346,25 @@ function mockMarkPreviewShot(slug, input = {}) {
   if (!key) throw new Error('要指定镜 key')
   if (!mockPreviewShotKeys(slug).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
   const state = mockPreviewStateOf(slug)
+  if (input?.withdraw === true) {
+    delete state[key]
+    return mockPreviewProgress(slug)
+  }
   state[key] = { ok: Boolean(input?.ok), note: String(input?.note ?? ''), at: new Date().toISOString() }
   return mockPreviewProgress(slug)
+}
+
+/** mock「生成样帧」：写一条运行时 frameRel（同 Host 的返回形状），缩略图由 mediaUrl 的 SVG 替身渲染。 */
+function mockRenderPreviewFrame(slug, input = {}) {
+  const key = String(input?.key ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!mockPreviewShotKeys(slug).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.previewFrameRels || typeof runtime.previewFrameRels !== 'object') runtime.previewFrameRels = {}
+  const existing = mockState().chatData?.previewFrames?.[slug]?.[key] ?? ''
+  const frameRel = existing || `render/template/frames/${key}-mock.png`
+  runtime.previewFrameRels[key] = frameRel
+  return { key, frameRel, generated: !existing, mode: 'shot', message: '演示环境：样帧替身（真实 Host 走逐镜渲染 / 成片抽帧）。' }
 }
 
 /** mock 的对话历史：优先用运行时（本页新发的消息），首次读时从 chatData.history 播种。 */
@@ -3386,16 +3424,22 @@ function mockChatItemsOf(slug, stage) {
   }
   if (stage === 'storyboard' || stage === 'preview') {
     const board = mockGetStoryboard(slug).storyboard
+    const seeded = mockState().chatData?.previewFrames?.[slug] ?? {}
+    const runtimeFrames = mockChatStateOf(slug).previewFrameRels ?? {}
     return {
-      items: (board?.rows ?? []).map((row, index) => ({
-        id: String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`,
-        label: String(row.scene ?? row.key ?? `镜 ${index + 1}`),
-        text: String(row.picture ?? row.copy ?? ''),
-        say: String(row.copy ?? ''),
-        asset: String(row.asset ?? ''),
-        seconds: row.seconds ?? 0,
-        kind: 'shot',
-      })),
+      items: (board?.rows ?? []).map((row, index) => {
+        const id = String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`
+        return {
+          id,
+          label: String(row.scene ?? row.key ?? `镜 ${index + 1}`),
+          text: String(row.picture ?? row.copy ?? ''),
+          say: String(row.copy ?? ''),
+          asset: String(row.asset ?? ''),
+          seconds: row.seconds ?? 0,
+          frameRel: String(runtimeFrames[id] ?? seeded[id] ?? '') || null,
+          kind: 'shot',
+        }
+      }),
       source: board?.version ?? null,
     }
   }
@@ -3477,6 +3521,8 @@ function mockGetChat(slug, stage) {
     // 界面以 refs.selection 为准；这里两个都给，兼容两种读法。
     lastPatch: runtime.lastPatch ?? seeded,
     selection: [...refs.selection],
+    // P3：预览关卡「人点过预览通过」才 true（不是 allPassed 自动算）。
+    previewConfirmed: runtime.previewConfirmed === true,
     gates: refs.gates,
     stages: refs.stages,
   }
@@ -3486,6 +3532,7 @@ function mockSaveChatState(slug, patch = {}) {
   const state = mockChatStateOf(slug)
   if (CHAT_STAGE_KEYS.includes(patch.stage)) state.stage = patch.stage
   if (Array.isArray(patch.selected)) state.selected = patch.selected.map(String)
+  if (typeof patch.previewConfirmed === 'boolean') state.previewConfirmed = patch.previewConfirmed
   return { state: clone(state) }
 }
 
@@ -3790,13 +3837,26 @@ export async function getChatProgress(slug) {
 
 /**
  * POST /projects/<slug>/chat/preview-shot { key, ok, note } → progress
- * 开哥在④点逐镜通过 / 要改（P3 才做逐镜页面，P1.1 先把接口与关卡接上）。
+ * 开哥在④点逐镜通过 / 要改；`{withdraw:true}` 是「已通过卡撤回」→ 回到待看。
  */
 export async function markChatPreviewShot(slug, body = {}) {
   if (isMockMode()) return offline(() => mockMarkPreviewShot(slug, body))
   return request(`/projects/${encodeURIComponent(slug)}/chat/preview-shot`, {
     method: 'POST',
     body,
+  })
+}
+
+/**
+ * POST /projects/<slug>/preview-frame { key } → { key, frameRel, mode, message, queued? }
+ * 「生成样帧」：Host 先试逐镜引擎（render-shots.mjs），再用已渲成片 ffmpeg 抽一帧，
+ * 都没有才入现有渲染队列（整片渲一帧，后续可逐镜）。
+ */
+export async function renderPreviewFrame(slug, key) {
+  if (isMockMode()) return offline(() => mockRenderPreviewFrame(slug, { key }))
+  return request(`/projects/${encodeURIComponent(slug)}/preview-frame`, {
+    method: 'POST',
+    body: { key },
   })
 }
 

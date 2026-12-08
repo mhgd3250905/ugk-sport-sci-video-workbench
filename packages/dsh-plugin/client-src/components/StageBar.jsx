@@ -118,6 +118,7 @@ export default function StageBar({
           const meta = gateMeta(gate.state)
           const busy = gateBusy === gate.id
           const allPassed = Boolean(gate.progress?.allPassed)
+          const confirmed = gate.state === 'done'
           const disabledHint = progressError
             ? `预览进度读取失败（${progressError}），点刷新重试；逐镜全部通过后才可点`
             : '逐镜全部通过后才可点'
@@ -136,6 +137,13 @@ export default function StageBar({
                   <span className="vwb-stagebar-gate-state vwb-mono">
                     {previewProgressText(gate.progress)}
                   </span>
+                  {confirmed ? (
+                    <span className="vwb-stagebar-gate-state">已确认</span>
+                  ) : allPassed ? (
+                    <span className="vwb-stagebar-gate-state" data-tone="warn">
+                      未确认
+                    </span>
+                  ) : null}
                   <button
                     type="button"
                     className="vwb-btn vwb-btn--primary vwb-btn--xs"
@@ -145,7 +153,7 @@ export default function StageBar({
                     aria-disabled={!allPassed || busy}
                     title={
                       allPassed
-                        ? '逐镜全部通过：点这个进入出片（出片接口服务端还会再检查一次）'
+                        ? '逐镜全部通过：点这个才把「预览通过」关卡确认，并进入出片（出片接口服务端还会再检查一次）'
                         : disabledHint
                     }
                   >
@@ -153,9 +161,13 @@ export default function StageBar({
                   </button>
                   {!allPassed ? (
                     <span className="vwb-stagebar-gate-hint">{disabledHint}</span>
+                  ) : confirmed ? (
+                    <span className="vwb-stagebar-gate-hint vwb-stagebar-gate-hint--ok">
+                      逐镜全过 · 关卡已确认
+                    </span>
                   ) : (
                     <span className="vwb-stagebar-gate-hint vwb-stagebar-gate-hint--ok">
-                      逐镜全过 · 可进 ⑤
+                      逐镜全过 · 关卡未确认，点「预览通过」才算过
                     </span>
                   )}
                 </>

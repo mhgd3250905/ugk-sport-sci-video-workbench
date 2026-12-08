@@ -27,7 +27,7 @@ const UI_STAGES = [
   { key: 'topic', chat: 'topic', label: '选题', hint: '标准对话流：AI 给选题卡，你点「定题」才往下走' },
   { key: 'script', chat: 'script', label: '口播稿', hint: '每句一张卡；选中 @ 给 AI，只改这几句' },
   { key: 'storyboard', chat: 'storyboard', label: '分镜', hint: '每镜一张卡；画面 = picture，口播 = say，素材缺失标「新画面」' },
-  { key: 'preview', chat: 'preview', label: '分镜预览', hint: '独立关卡（P1 先看卡与状态；逐镜通过 / 样帧 P2 接）' },
+  { key: 'preview', chat: 'preview', label: '分镜预览', hint: '逐镜卡：样帧 / 口播 / 字幕 / 时长' },
   { key: 'produce', chat: 'produce', label: '出片', hint: '后段 8 步：失败红条 + 去修；成功 ✓ + 成片路径' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
 ]
@@ -273,19 +273,61 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
  * estimatedSeconds / maxSec），前端不自写公式、不出现第二套数字。
  * 进度条宽度 = estimatedSeconds / maxSec；≤ maxSec 绿、> maxSec 红。
  */
-/** P3 分镜预览：逐镜卡（关键帧占位/口播/字幕/时长）+ 逐镜通过/要改 + 进度条。 */
-function PreviewPanel({ items, progress, busyKey, onPass, onReject }) {
+/** P3 分镜预览：逐镜卡（样帧 / 口播 / 字幕 / 时长）+ 逐镜通过/要改 + 进度条。 */
+function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
   const derived = derivePreviewProgress(progress)
+  const [rejecting, setRejecting] = useState('')
+  const [rejectNote, setRejectNote] = useState('')
+  const [frameBusy, setFrameBusy] = useState('')
+  const [frameError, setFrameError] = useState({})
+  const [frameNote, setFrameNote] = useState({})
+
+  /** 生成样帧：Host 逐镜引擎 → 成片抽帧 → 现有渲染队列；成功由父级刷新卡片。 */
+  const generateFrame = useCallback(
+    async (item) => {
+      if (!slug || !item || frameBusy) return
+      setFrameBusy(item.id)
+      setFrameError((previous) => ({ ...previous, [item.id]: '' }))
+      setFrameNote((previous) => ({ ...previous, [item.id]: '' }))
+      try {
+        const result = await api.renderPreviewFrame(slug, item.id)
+        if (result?.frameRel) {
+          pushToast?.(`已生成 @${item.id} 样帧：${result.message ?? result.frameRel}`, 'ok')
+          onFrameReady?.(result)
+        } else {
+          setFrameNote((previous) => ({ ...previous, [item.id]: result?.message ?? '已入队，等渲完再刷新。' }))
+          onFrameReady?.(result)
+        }
+      } catch (cause) {
+        setFrameError((previous) => ({ ...previous, [item.id]: messageOf(cause) }))
+      } finally {
+        setFrameBusy('')
+      }
+    },
+    [frameBusy, onFrameReady, pushToast, slug],
+  )
+
+  const submitReject = useCallback(
+    async (item) => {
+      await onReject?.(item, rejectNote.trim())
+      setRejecting('')
+      setRejectNote('')
+    },
+    [onReject, rejectNote],
+  )
+
   return (
     <div className="vwb-preview-page">
-      <div className="vwb-estbar" data-tone={derived.allPassed ? 'ok' : 'over'} aria-label="逐镜预览进度">
+      <div className="vwb-estbar" data-tone={derived.allPassed ? 'ok' : 'progress'} aria-label="逐镜预览进度">
         <div className="vwb-estbar-head">
           <span>逐镜通过</span>
-          <span className="vwb-mono">
-            {derived.passed} / {derived.total}
-          </span>
+          <span className="vwb-mono vwb-preview-count">{derived.label}</span>
           <span className="vwb-muted">
-            {derived.allPassed ? '✓ 全部通过，可点「预览通过」' : '还差 ' + derived.pending + ' 镜，全部通过后「预览通过」才可点'}
+            {derived.total === 0
+              ? '还没有分镜：先去「分镜」页产出 12 镜'
+              : derived.allPassed
+                ? '✓ 全部通过，可以点「预览通过」'
+                : `还差 ${derived.pending} 镜，全部通过后「预览通过」才可点`}
           </span>
         </div>
         <div className="vwb-estbar-track">
@@ -299,20 +341,52 @@ function PreviewPanel({ items, progress, busyKey, onPass, onReject }) {
         {items.map((item, index) => {
           const shot = progress?.shots?.[item.id] ?? null
           const state = shot?.ok === true ? 'pass' : shot?.ok === false ? 'reject' : 'pending'
+          const reason = state === 'reject' ? String(shot?.note ?? '').trim() : ''
           const caption = String(item.say ?? '').replace(/[|^]/g, '').trim()
+          const busy = busyKey === item.id
           return (
             <article className="vwb-ref-card vwb-preview-card" data-state={state} data-vwb-ref={item.id} key={item.id}>
               <header className="vwb-ref-card-head">
                 <span className="vwb-ref-card-no">{String(index + 1).padStart(2, '0')}</span>
                 <code className="vwb-ref-card-id">@{item.id}</code>
                 <span className={'vwb-chip ' + (state === 'pass' ? 'vwb-chip--ok' : state === 'reject' ? 'vwb-chip--warn' : '')}>
-                  {shotStateLabel(shot)}
+                  {state === 'pass' ? '已通过 ✓' : shotStateLabel(shot)}
                 </span>
                 {Number(item.seconds) > 0 ? <span className="vwb-muted">{Number(item.seconds).toFixed(1)} s</span> : null}
               </header>
-              <div className="vwb-preview-frame" aria-label="关键帧占位">
-                <span className="vwb-muted">关键帧 / 样帧：{item.frames?.length ? item.frames.length + ' 帧' : '暂无（P3 占位）'}</span>
-              </div>
+
+              {item.frameRel ? (
+                <figure className="vwb-preview-frame" data-has-frame="true">
+                  <img
+                    className="vwb-preview-frame-img"
+                    src={api.mediaUrl(slug, item.frameRel)}
+                    alt={`${item.id} 的关键帧 / 样帧`}
+                    loading="lazy"
+                  />
+                  <figcaption className="vwb-preview-frame-path" title={item.frameRel}>
+                    {item.frameRel}
+                  </figcaption>
+                </figure>
+              ) : (
+                <div className="vwb-preview-frame" data-empty="true">
+                  <span className="vwb-preview-frame-empty">未生成样帧</span>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--xs"
+                    disabled={frameBusy === item.id}
+                    onClick={() => generateFrame(item)}
+                    aria-label={`生成 @${item.id} 的样帧`}
+                    title="Host 先试逐镜渲染（render-shots.mjs）；没有 shots.json 就从已渲成片抽一帧，否则入现有渲染队列整片渲一帧"
+                  >
+                    {frameBusy === item.id ? '生成中…' : '生成样帧'}
+                  </button>
+                  {frameError[item.id] ? <span className="vwb-inline-error">{frameError[item.id]}</span> : null}
+                  {!frameError[item.id] && frameNote[item.id] ? (
+                    <span className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</span>
+                  ) : null}
+                </div>
+              )}
+
               <p className="vwb-ref-card-say">
                 <span className="vwb-ref-card-tag">口播</span>
                 {item.say || '（无口播）'}
@@ -325,14 +399,75 @@ function PreviewPanel({ items, progress, busyKey, onPass, onReject }) {
                 <span className="vwb-ref-card-tag">字幕</span>
                 {caption || '（无）'}
               </p>
-              <div className="vwb-inline-actions">
-                <button type="button" className="vwb-btn vwb-btn--xs" disabled={busyKey === item.id} onClick={() => onPass(item)}>
-                  {state === 'pass' ? '再点一次确认通过' : '通过'}
-                </button>
-                <button type="button" className="vwb-btn vwb-btn--xs" disabled={busyKey === item.id} onClick={() => onReject(item)}>
-                  要改
-                </button>
-              </div>
+              {state === 'reject' ? (
+                <p className="vwb-preview-reason">
+                  <span className="vwb-ref-card-tag">要改原因</span>
+                  {reason || '（没写原因，点「@ 给 AI 改」补一句哪里不对）'}
+                </p>
+              ) : null}
+
+              {rejecting === item.id ? (
+                <div className="vwb-inline-edit">
+                  <textarea
+                    className="vwb-textarea"
+                    rows={2}
+                    placeholder="哪里不对？写清楚（会存进 preview-state，并一起交给 AI）"
+                    value={rejectNote}
+                    onChange={(event) => setRejectNote(event.target.value)}
+                    autoFocus
+                  />
+                  <div className="vwb-inline-actions">
+                    <button type="button" className="vwb-btn vwb-btn--xs vwb-btn--primary" disabled={busy} onClick={() => submitReject(item)}>
+                      提交要改
+                    </button>
+                    <button type="button" className="vwb-btn vwb-btn--xs" onClick={() => setRejecting('')}>
+                      取消
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="vwb-inline-actions">
+                  {state === 'pass' ? (
+                    <>
+                      <span className="vwb-preview-passed">已通过 ✓</span>
+                      <button type="button" className="vwb-btn vwb-btn--xs" disabled={busy} onClick={() => onWithdraw?.(item)}>
+                        撤回
+                      </button>
+                    </>
+                  ) : state === 'reject' ? (
+                    <>
+                      <button type="button" className="vwb-btn vwb-btn--xs" disabled={busy} onClick={() => onPass?.(item)}>
+                        重新通过
+                      </button>
+                      <button
+                        type="button"
+                        className="vwb-btn vwb-btn--xs"
+                        onClick={() => onAskAi?.(item)}
+                        title="把这一镜放进对话坞引用（@id），直接在下面说要改什么"
+                      >
+                        @ 给 AI 改
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="vwb-btn vwb-btn--xs" disabled={busy} onClick={() => onPass?.(item)}>
+                        通过
+                      </button>
+                      <button
+                        type="button"
+                        className="vwb-btn vwb-btn--xs"
+                        disabled={busy}
+                        onClick={() => {
+                          setRejecting(item.id)
+                          setRejectNote('')
+                        }}
+                      >
+                        要改
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </article>
           )
         })}
@@ -443,6 +578,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [progress, setProgress] = useState(null)
   const [progressError, setProgressError] = useState('')
   const [previewBusyKey, setPreviewBusyKey] = useState('')
+  // P3：「预览通过」是人的确认动作——逐镜全过不等于关卡已确认（Hark 改单）。
+  const [previewConfirmed, setPreviewConfirmed] = useState(false)
   const [selected, setSelected] = useState([])
   const [versions, setVersions] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -589,6 +726,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             ? chatData
             : { ...chatData, refs: { ...(chatData?.refs ?? {}), items: nextItems } },
         )
+        setPreviewConfirmed(chatData?.previewConfirmed === true)
         const ids = new Set(nextItems.map((item) => item.id))
         if (options.clearSelection) {
           setSelected([])
@@ -696,6 +834,61 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     },
     [loadStageData, pushToast, slug, uiStage],
   )
+
+  /**
+   * P3 逐镜通过 / 要改 / 撤回：只调现有 POST /chat/preview-shot
+   * （要改带 note 存进 preview-state；撤回 = 删掉这一镜的状态、回到待看）。
+   */
+  const markShot = useCallback(
+    async (item, ok, note = '') => {
+      if (!slug || !item || previewBusyKey) return
+      setPreviewBusyKey(item.id)
+      try {
+        const next = await api.markChatPreviewShot(slug, { key: item.id, ok, note })
+        setProgress(next ?? null)
+        pushToast?.(ok ? `已通过 @${item.id}` : `已标记 @${item.id} 要改${note ? `：${note}` : ''}`, ok ? 'ok' : 'warn')
+        await loadStageData(uiStage, { silent: true, keepSelection: true })
+        setPreviewBusyKey('')
+      } catch (cause) {
+        pushToast?.(`逐镜${ok ? '通过' : '要改'}失败：${messageOf(cause)}`, 'bad')
+        setPreviewBusyKey('')
+      }
+    },
+    [loadStageData, previewBusyKey, pushToast, slug, uiStage],
+  )
+
+  const withdrawShot = useCallback(
+    async (item) => {
+      if (!slug || !item || previewBusyKey) return
+      setPreviewBusyKey(item.id)
+      try {
+        const next = await api.markChatPreviewShot(slug, { key: item.id, withdraw: true })
+        setProgress(next ?? null)
+        pushToast?.(`已撤回 @${item.id}：回到待看`, 'ok')
+        await loadStageData(uiStage, { silent: true, keepSelection: true })
+      } catch (cause) {
+        pushToast?.(`撤回失败：${messageOf(cause)}`, 'bad')
+      } finally {
+        setPreviewBusyKey('')
+      }
+    },
+    [loadStageData, previewBusyKey, pushToast, slug, uiStage],
+  )
+
+  /** 「@ 给 AI 改」：把这一镜放进引用（@id）+ 聚焦对话坞输入框。 */
+  const askAiForShot = useCallback(
+    (item) => {
+      setSelected([item.id])
+      setFocusToken((token) => token + 1)
+      pushToast?.(`已把 @${item.id} 放进引用：直接在对话坞说要改哪里`, 'ok')
+    },
+    [pushToast],
+  )
+
+  /** 生成样帧成功后刷新卡片（frameRel 来自 GET /chat）；入队/失败由卡片自己显示原文。 */
+  const refreshAfterFrame = useCallback(() => {
+    loadStageData(uiStage, { silent: true, keepSelection: true })
+  }, [loadStageData, uiStage])
 
   const switchStage = useCallback(
     (next) => {
@@ -852,12 +1045,19 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     [gateBusy, loadStageData, onProjectUpdated, pushToast, slug, uiStage],
   )
 
-  /** ④「预览通过」：逐镜全过才可点；点了只是人点放行 → 进 ⑤出片（接口层还会再拦一次）。 */
-  const passPreview = useCallback(() => {
+  /** ④「预览通过」：逐镜全过才可点；点了才把这个关卡记成「已确认」→ 进 ⑤出片。 */
+  const passPreview = useCallback(async () => {
     const summary = progress ? `${progress.passed}/${progress.total} 逐镜全过` : '逐镜全过'
-    pushToast?.(`预览通过（${summary}）：进入出片。出片接口会再检查一次逐镜状态。`, 'ok')
-    switchStage('produce')
-  }, [progress, pushToast, switchStage])
+    if (!progress?.allPassed) return
+    try {
+      await api.saveChatState(slug, { previewConfirmed: true })
+      setPreviewConfirmed(true)
+      pushToast?.(`预览通过（${summary}）：关卡已确认，进入出片。出片接口会再检查一次逐镜状态。`, 'ok')
+      switchStage('produce')
+    } catch (cause) {
+      pushToast?.(`记录「预览通过」失败：${messageOf(cause)}`, 'bad')
+    }
+  }, [progress, pushToast, slug, switchStage])
 
   // ── 版本恢复（只调现有 /versions，不编接口）────────────────────────────────
   const restoreStageId =
@@ -948,21 +1148,27 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     () =>
       GATE_DEFS.map((def) => {
         const stationState = chatStages?.[def.chatKey] ?? null
-        const passed = def.preview
-          ? Boolean(progress?.allPassed ?? chatGates.preview)
-          : chatGates?.[def.key] === true
+        // ④预览：逐镜全过只让按钮亮；关卡状态要等开哥点「预览通过」才变「已确认」。
+        const passed = def.preview ? previewConfirmed : chatGates?.[def.key] === true
+        const state = def.preview
+          ? previewConfirmed
+            ? 'done'
+            : progress?.allPassed
+              ? 'needs_review'
+              : 'waiting'
+          : gateStateOf(passed, stationState?.status, false)
         return {
           id: def.key,
           key: def.key,
           label: def.label,
           stateId: def.stateId,
-          state: gateStateOf(passed, stationState?.status, Boolean(def.preview)),
+          state,
           version: stationState?.version ?? '',
           passed,
           progress: def.preview ? progress : null,
         }
       }),
-    [chatGates, chatStages, progress],
+    [chatGates, chatStages, previewConfirmed, progress],
   )
 
   const handleRearProjectUpdated = useCallback(
@@ -1031,13 +1237,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 <span className="vwb-v2-canvas-hint">{stageDef.hint}</span>
               </h3>
               <p className="vwb-v2-canvas-sub">
-                {uiStage === 'produce'
-                  ? '后段进度 · 8 步：失败红条 + 去修；成功 ✓ + 成片路径'
-                  : uiStage === 'final'
-                    ? '成片确认 · 只读摘要 + 「成片通过」（人点 approve）'
-                    : `画布 · ${items.length} 项；点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选${
-                        selected.length > 0 ? ` · 已引用 ${selected.length} 项` : ''
-                      }`}
+                {uiStage === 'preview'
+                  ? '逐镜看样帧，全部通过后点「预览通过」'
+                  : uiStage === 'produce'
+                    ? '后段进度 · 8 步：失败红条 + 去修；成功 ✓ + 成片路径'
+                    : uiStage === 'final'
+                      ? '成片确认 · 只读摘要 + 「成片通过」（人点 approve）'
+                      : `画布 · ${items.length} 项；点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选${
+                          selected.length > 0 ? ` · 已引用 ${selected.length} 项` : ''
+                        }`}
                 {uiStage === 'storyboard' ? (
                   <>
                     {' · '}
@@ -1192,11 +1400,16 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             </div>
           ) : uiStage === 'preview' ? (
             <PreviewPanel
+              slug={slug}
               items={items}
               progress={progress}
               busyKey={previewBusyKey}
+              pushToast={pushToast}
               onPass={(item) => markShot(item, true)}
-              onReject={(item) => markShot(item, false)}
+              onReject={(item, note) => markShot(item, false, note)}
+              onWithdraw={withdrawShot}
+              onAskAi={askAiForShot}
+              onFrameReady={refreshAfterFrame}
             />
           ) : (
             <div

@@ -335,7 +335,14 @@ function registerOn(ctx, webServer, { service, logger }) {
           }
         }
         if (action === 'chat/message') return sendJson(res, 200, { ok: true, ...service.appendChat(slug, body) })
-        if (action === 'chat/preview-shot') return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
+        if (action === 'chat/preview-shot') {
+          if (body.withdraw === true) {
+            return sendJson(res, 200, { ok: true, ...service.withdrawPreviewShot(slug, body) })
+          }
+          return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
+        }
+        // P3：给一镜生成样帧（逐镜引擎 → 成片抽帧 → 现有渲染队列，见 service.previewFrame）。
+        if (action === 'preview-frame') return sendJson(res, 200, { ok: true, ...service.previewFrame(slug, body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
         if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
         if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })

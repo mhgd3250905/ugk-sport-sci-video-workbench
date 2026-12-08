@@ -4,10 +4,12 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import { core } from './core.js'
+import { pickFrameRel } from '../client-src/lib/frame-rel.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
 
 /** 模型动作定义（界面与校验共用一份）。 */
@@ -187,6 +189,30 @@ export function createService({ config = {}, logger = console } = {}) {
     return core.Project.load(dir)
   }
 
+  /**
+   * P3 预览帧兜底（现有渲染只能整片出帧时）：
+   * 入本项目现有渲染队列（同一个 Queue + core CLI），不新建渲染服务。
+   */
+  const enqueueWholeFilmRender = (project) => {
+    const queue = queueOf(roots)
+    const label = `预览帧整片渲染 ${project.slug}`
+    const existing = queue.list().find((item) => item.label === label && ['queued', 'running'].includes(item.status))
+    if (existing) return existing
+    return queue.enqueue({
+      label,
+      kind: 'stage',
+      stage: 'render',
+      projectSlug: project.slug,
+      projectDir: project.dir,
+      timeoutMs: 60 * 60 * 1000,
+      command: {
+        file: settings.nodePath || process.execPath,
+        args: [cliPath(), 'render', project.dir, '--root', roots.projectsRoot],
+        cwd: project.dir,
+      },
+    })
+  }
+
   return {
     get roots() {
       return roots
@@ -339,16 +365,32 @@ export function createService({ config = {}, logger = console } = {}) {
       const stage = String(options.stage ?? '').trim() || (core.CHAT_STAGES.includes(savedStage) ? savedStage : core.CHAT_STAGES[1])
       const refs = core.buildStageRefs(project, stage)
       const state = core.readChatState(project)
-      return { stage, refs, lastPatch: state.lastPatch ?? null, selection: state.selection ?? [], gates: core.gates(project), stages: core.stageStates(project) }
+      // P3：分镜 / 预览两页给每镜附 frameRel（关键帧 / 样帧相对路径，没有就是 null）。
+      // 扫描口径见 client-src/lib/frame-rel.js（纯函数，单测覆盖）。
+      const withFrames =
+        stage === 'storyboard' || stage === 'preview'
+          ? { ...refs, items: attachFrameRels(project, refs.items) }
+          : refs
+      return {
+        stage,
+        refs: withFrames,
+        lastPatch: state.lastPatch ?? null,
+        selection: state.selection ?? [],
+        // 预览关卡要开哥点「预览通过」才算确认：只认 chat-state 里人点过的标记（不是 allPassed）。
+        previewConfirmed: state.previewConfirmed === true,
+        gates: core.gates(project),
+        stages: core.stageStates(project),
+      }
     },
 
-    /** 写对话坞状态（切阶段 / 选中 id）。 */
+    /** 写对话坞状态（切阶段 / 选中 id / 预览关卡确认）。 */
     setChatState(slug, patch = {}) {
       const project = resolveProject(slug)
       activeChatSlug = project.slug
       const next = core.writeChatState(project, {
         ...(patch.stage ? { stage: patch.stage } : {}),
         ...(Array.isArray(patch.selected) ? { selected: patch.selected.map(String) } : {}),
+        ...(typeof patch.previewConfirmed === 'boolean' ? { previewConfirmed: patch.previewConfirmed } : {}),
       })
       return { state: next }
     },
@@ -400,6 +442,77 @@ export function createService({ config = {}, logger = console } = {}) {
     markPreviewShot(slug, body = {}) {
       const project = resolveProject(slug)
       return core.markPreviewShot(project, body.key, body.ok, body.note)
+    },
+
+    /** 已通过卡「撤回」：把该镜从 preview-state 删掉 → 回到待看（不是「要改」）。 */
+    withdrawPreviewShot(slug, body = {}) {
+      const project = resolveProject(slug)
+      const key = String(body.key ?? '').trim()
+      if (!key) throw new Error('要指定镜 key')
+      if (!core.previewShots(project).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+      const state = core.readPreviewState(project)
+      if (state.shots && Object.prototype.hasOwnProperty.call(state.shots, key)) {
+        delete state.shots[key]
+        core.writePreviewState(project, state)
+        project.save()
+      }
+      return core.previewProgress(project)
+    },
+
+    /**
+     * P3「生成样帧」：给一镜出一张关键帧（Hark 2026-12-09 改单）。
+     *
+     * 顺序：
+     *  1) 已经有样帧 → 直接返回 frameRel（不重复生成）；
+     *  2) 本期有 shots.json + tl-zh.json → 用 TEMPLATE/engine/render-shots.mjs 逐镜渲一帧（PNG）；
+     *  3) 已有整片成片（out/final.meta.json / out/*.mp4）→ ffmpeg 抽该镜中点一帧；
+     *  4) 都没有 → 入现有渲染队列，如实返回「整片渲一帧，后续可逐镜」（frameRel 仍是 null）。
+     */
+    previewFrame(slug, body = {}) {
+      const project = resolveProject(slug)
+      const key = String(body.key ?? '').trim()
+      if (!key) throw new Error('要指定镜 key')
+      const shots = core.previewShots(project)
+      if (!shots.includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+      const item = (core.buildStageRefs(project, 'preview').items ?? []).find((entry) => entry.id === key) ?? { id: key }
+      const existing = frameRelOf(project, item)
+      if (existing) {
+        return { key, frameRel: existing, generated: false, mode: 'existing', message: '这一镜已经有样帧了，直接刷新卡片即可。' }
+      }
+      const seconds = shotMidSeconds(project, key, item)
+      const shotEngine = shotEngineInputs(project)
+      if (shotEngine) {
+        const rendered = renderShotFrame(project, key, seconds, shotEngine, settings.nodePath || process.execPath)
+        if (rendered) {
+          return {
+            key,
+            frameRel: rendered,
+            generated: true,
+            mode: 'shot',
+            message: `逐镜渲了一帧（render-shots.mjs，${seconds.toFixed(2)} s）。`,
+          }
+        }
+      }
+      const film = renderedFilmFile(project)
+      if (film) {
+        const frameRel = extractFilmFrame(project, key, seconds, film, settings.ffmpegPath || 'ffmpeg')
+        return {
+          key,
+          frameRel,
+          generated: true,
+          mode: 'film',
+          message: `整片渲一帧（从已渲成片 ${formatSeconds(seconds)} s 抽帧）；后续可逐镜。`,
+        }
+      }
+      const job = enqueueWholeFilmRender(project)
+      return {
+        key,
+        frameRel: null,
+        queued: true,
+        mode: 'whole-film',
+        message: '整片渲一帧（现有渲染只能整片出帧），后续可逐镜。刷到这一镜的样帧后再回来刷新。',
+        job: jobView(job),
+      }
     },
 
     /** buildStageRefs 直通（工具 vwb_refs 用）。 */
@@ -1418,6 +1531,182 @@ function voiceDoc(project) {
     })),
     pending: plan.todo.length,
   }
+}
+
+// ── P3 预览帧：扫描 / 逐镜出图 / 从成片抽帧 ─────────────────────────────────
+
+/** 扫样帧的目录（顺序 = frame-rel.js 的优先级；`assets` 同时兜底 `<asset>.png|jpg`）。 */
+const FRAME_SCAN_DIRS = Object.freeze(['render/template/frames', 'out/frames', 'assets/frames', 'assets'])
+
+/** 目录里的图片 → 项目内相对路径（`/` 分隔；只认 png/jpg/jpeg 文件）。 */
+function listDirImages(project, relDir) {
+  const abs = join(project.dir, ...relDir.split('/'))
+  if (!existsSync(abs)) return []
+  try {
+    return readdirSync(abs, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(png|jpe?g)$/i.test(entry.name))
+      .map((entry) => `${relDir}/${entry.name}`)
+  } catch {
+    return []
+  }
+}
+
+/** 本项目所有候选样帧（相对路径，`/` 分隔）。 */
+function listProjectFrameFiles(project) {
+  return FRAME_SCAN_DIRS.flatMap((dir) => listDirImages(project, dir))
+}
+
+/** 单镜的 frameRel（存在才返回，否则 null）。 */
+function frameRelOf(project, item) {
+  return pickFrameRel({ id: item?.id, asset: item?.asset, files: listProjectFrameFiles(project) })
+}
+
+/** 给 refs.items 批量附 frameRel（分镜 / 预览页用）。 */
+function attachFrameRels(project, items) {
+  const files = listProjectFrameFiles(project)
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    ...item,
+    frameRel: pickFrameRel({ id: item?.id, asset: item?.asset, files }) ?? null,
+  }))
+}
+
+/** 时间线文档（tl-zh.json 的候选位置，只读不写）。 */
+function readTimelineDoc(project) {
+  const candidates = [
+    join(project.dir, 'render', 'template', 'assets', 'tl-zh.json'),
+    join(project.dir, 'assets', 'tl-zh.json'),
+    join(project.dir, 'out', 'tl-zh.json'),
+  ]
+  for (const file of candidates) {
+    if (!existsSync(file)) continue
+    const doc = core.readJson(file, null)
+    if (doc && typeof doc === 'object') return doc
+  }
+  return null
+}
+
+/** 这一镜的时间中点（秒）：优先时间线 scenes，其次按分镜 rows 的时长累加。 */
+function shotMidSeconds(project, key, item) {
+  const tl = readTimelineDoc(project)
+  const scene = tl?.scenes?.[key]
+  if (Array.isArray(scene) && scene.length >= 2) {
+    const start = Number(scene[0])
+    const end = Number(scene[1])
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return (start + end) / 2
+  }
+  let offset = 0
+  for (const entry of core.buildStageRefs(project, 'preview').items ?? []) {
+    const duration = Number(entry.seconds) || 0
+    if (entry.id === key) return offset + duration / 2
+    offset += duration
+  }
+  return Math.max(0, Number(item?.seconds) || 0) / 2
+}
+
+/** 逐镜引擎的输入（shots.json + tl-zh.json + TEMPLATE/engine）；缺一个就不走这条路。 */
+function shotEngineInputs(project) {
+  const shots = [
+    join(project.dir, 'shots.json'),
+    join(project.dir, 'render', 'template', 'shots.json'),
+  ].find((file) => existsSync(file))
+  const tlFile = [
+    join(project.dir, 'render', 'template', 'assets', 'tl-zh.json'),
+    join(project.dir, 'assets', 'tl-zh.json'),
+  ].find((file) => existsSync(file))
+  const templateRoot = join(project.dir, 'render', 'template')
+  const engine = fileURLToPath(new URL('../../../TEMPLATE/engine/render-shots.mjs', import.meta.url))
+  if (!shots || !tlFile || !existsSync(engine) || !existsSync(templateRoot)) return null
+  return { shots, tlFile, templateRoot, engine }
+}
+
+function sanitizeKey(key) {
+  return String(key ?? 'shot').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'shot'
+}
+
+function formatSeconds(value) {
+  const number = Number(value)
+  return (Number.isFinite(number) ? Math.max(0, number) : 0).toFixed(2)
+}
+
+/**
+ * 逐镜渲一帧（现有 render-shots.mjs：`<shots.json> <outDir> <times> [key]`，times 模式只出一帧），
+ * 产物从 `t<sec>.png` 改名成 `<id>-<sec>s.png`，和 frame-rel.js 的扫描口径一致。
+ * 失败（没有 node playwright / 引擎报错）返回 null，交给成片抽帧兜底。
+ */
+function renderShotFrame(project, key, seconds, inputs, nodePath) {
+  const time = Number(formatSeconds(seconds))
+  const tmpDir = join(project.dir, 'render', 'template', 'frames', '.tmp-preview')
+  const framesDir = join(project.dir, 'render', 'template', 'frames')
+  try {
+    mkdirSync(tmpDir, { recursive: true })
+    mkdirSync(framesDir, { recursive: true })
+    const result = spawnSync(nodePath || process.execPath, [inputs.engine, inputs.shots, tmpDir, String(time)], {
+      cwd: inputs.templateRoot,
+      encoding: 'utf8',
+      timeout: 180000,
+      env: {
+        ...process.env,
+        ENGINE_ROOT: inputs.templateRoot,
+        DATA_DIR: inputs.templateRoot,
+        TL: inputs.tlFile,
+        PNG: '1',
+      },
+    })
+    if (result.error || result.status !== 0) return null
+    const source = join(tmpDir, `t${time.toFixed(2)}.png`)
+    if (!existsSync(source)) return null
+    const name = `${sanitizeKey(key)}-${time.toFixed(2)}s.png`
+    renameSync(source, join(framesDir, name))
+    return `render/template/frames/${name}`
+  } catch {
+    return null
+  }
+}
+
+/** 已渲好的整片（out/final.meta.json 的 file，其次 out 下最新的 .mp4）。 */
+function renderedFilmFile(project) {
+  const meta = core.readJson(join(project.dir, 'out', 'final.meta.json'), null)
+  const listed = meta?.file ? [join(project.dir, ...String(meta.file).replace(/\\/g, '/').split('/'))] : []
+  for (const file of listed) {
+    try {
+      if (existsSync(file) && statSync(file).isFile()) return file
+    } catch {
+      /* 忽略单个坏路径 */
+    }
+  }
+  const outDir = join(project.dir, 'out')
+  if (!existsSync(outDir)) return null
+  try {
+    const videos = readdirSync(outDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.mp4$/i.test(entry.name))
+      .map((entry) => {
+        const file = join(outDir, entry.name)
+        return { file, mtime: statSync(file).mtimeMs }
+      })
+      .sort((left, right) => right.mtime - left.mtime)
+    return videos[0]?.file ?? null
+  } catch {
+    return null
+  }
+}
+
+/** 从已渲成片抽这一镜中点的一帧（ffmpeg 只读成片，不重渲）。 */
+function extractFilmFrame(project, key, seconds, filmFile, ffmpegPath) {
+  const framesDir = join(project.dir, 'render', 'template', 'frames')
+  mkdirSync(framesDir, { recursive: true })
+  const time = Number(formatSeconds(seconds))
+  const name = `${sanitizeKey(key)}-${time.toFixed(2)}s.jpg`
+  const target = join(framesDir, name)
+  const result = spawnSync(
+    ffmpegPath || 'ffmpeg',
+    ['-y', '-ss', String(time), '-i', filmFile, '-frames:v', '1', '-q:v', '2', target],
+    { encoding: 'utf8', timeout: 120000 },
+  )
+  if (result.error || result.status !== 0 || !existsSync(target)) {
+    const detail = String(result.stderr ?? result.error?.message ?? '').trim().split(/\r?\n/).slice(-2).join(' ')
+    throw new Error(`从成片抽帧失败（${formatSeconds(seconds)} s）：${detail || 'ffmpeg 未产出图片'}`)
+  }
+  return `render/template/frames/${name}`
 }
 
 /** 队列任务 → 界面契约。 */

@@ -2814,6 +2814,21 @@ export const mock = {
     history: CHAT_HISTORY,
     preview: CHAT_PREVIEW,
     /**
+     * P3 预览页的样帧种子（frameRel）：只给部分镜，剩下的是「未生成样帧」真实状态
+     * （演示环境 mediaUrl 会把这些路径渲成 SVG 替身；真机是项目里的真实 png/jpg）。
+     */
+    previewFrames: {
+      [ep05.slug]: {
+        开场钩子: 'render/template/frames/开场钩子-01.png',
+        自我介绍: 'out/frames/自我介绍-01.png',
+        '动作一 内旋': 'assets/frames/动作一-内旋-01.jpg',
+      },
+      [ep06.slug]: {
+        开场钩子: 'render/template/frames/开场钩子-01.png',
+        常见误区: 'out/frames/常见误区-01.png',
+      },
+    },
+    /**
      * GET /chat 的 lastPatch 演示种子（P2）：分镜页「需重看」优先读它（affectedShots）。
      * 命中才标黄：EP.05 只标「开场钩子 / 常见误区」两镜，其它镜不动；采用新补丁后由运行时覆盖。
      */
