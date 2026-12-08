@@ -6,7 +6,7 @@
  * 模型只看任务包，不看 HANDBOOK 全文、不看别的工位卡、不看 USER-GUIDE。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { readJson } from '../atomic.js'
 import { stationsDir } from './loader.js'
 import { expandRef, parseRef } from './refs.js'
@@ -174,7 +174,7 @@ function inputFileBlock(ctx, station, rel, optional) {
       }
     }
     walk(source)
-    out.push(`目录 \`${source}\`（${files.length} 个文件）：`)
+    out.push(`目录 \`${displayPath(project, source)}\`（${files.length} 个文件）：`)
     out.push(files.slice(0, 40).map((item) => `- \`${item}\``).join('\n'))
     if (files.length > 40) out.push(`- …还有 ${files.length - 40} 个`)
     out.push('')
@@ -182,23 +182,29 @@ function inputFileBlock(ctx, station, rel, optional) {
   }
   const text = readTextIfExists(source)
   if (text === null) {
-    out.push(`（读不了：\`${source}\`）`, '')
+    out.push(`（读不了：\`${displayPath(project, source)}\`）`, '')
     return out
   }
   const isJson = clean.endsWith('.json') || text.trimStart().startsWith('{') || text.trimStart().startsWith('[')
   if (isJson) {
     const parsed = readJson(source, null)
     if (parsed !== null) {
-      out.push('```json', jsonSummary(parsed, 7000), '```', '', `完整文件：\`${source}\``, '')
+      out.push('```json', jsonSummary(parsed, 7000), '```', '', `完整文件：\`${displayPath(project, source)}\``, '')
       return out
     }
   }
-  out.push(text.length > 7000 ? `${text.slice(0, 7000)}\n…（截断，完整文件：${source}）` : text.trimEnd())
+  out.push(text.length > 7000 ? `${text.slice(0, 7000)}\n…（截断，完整文件：${displayPath(project, source)}）` : text.trimEnd())
   out.push('')
   return out
 }
 
 /** 输入文件：优先读上游工位产出的当前版本；没有就按路径从项目目录读。 */
+/** 显示用路径：项目内给相对路径 + 正斜杠（Windows 反斜杠会让任务包/测试断言不一致）。 */
+function displayPath(project, file) {
+  const rel = relative(project.dir, file).split(sep).join('/')
+  return rel.startsWith('..') ? file.split(sep).join('/') : rel
+}
+
 function inputSection(ctx, station) {
   const { project } = ctx
   const lines = ['## 4. 输入文件', '']
