@@ -364,12 +364,67 @@ test('媒体路径：项目外/绝对路径/.. 一律拒绝，项目内有文件
   }
 })
 
+test('媒体路径：符号链接指向项目外必须被拒（realpath 之后再判归属）', async () => {
+  const ctx = makeService('media-symlink')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const slug = created.project.slug
+    const { mkdirSync, writeFileSync } = fsHelpers()
+    mkdirSync(join(created.project.dir, 'assets'), { recursive: true })
+
+    // 项目外放一个文件，再在项目内建一个指向它的符号链接
+    const outside = join(ctx.root, 'outside-secret.wav')
+    writeFileSync(outside, 'secret')
+    const linkPath = join(created.project.dir, 'assets', 'link.wav')
+    let linked = false
+    try {
+      symlinkSync(outside, linkPath)
+      linked = true
+    } catch (error) {
+      // Windows 非开发者模式可能没有建符号链接的权限：这时跳过断言并说明
+      console.log(`[skip] 无法创建符号链接：${/** @type {any} */ (error).code}`)
+    }
+    if (linked) {
+      assert.throws(() => ctx.service.resolveMedia(slug, 'assets/link.wav'), /非法的媒体路径/)
+    }
+
+    // 同目录下名字是项目名 + 后缀的兄弟目录（ep05 vs ep05-x）不能误判为项目内
+    const sibling = join(ctx.root, 'projects', `${slug}-x`)
+    mkdirSync(sibling, { recursive: true })
+    writeFileSync(join(sibling, 'a.wav'), 'x')
+    assert.throws(
+      () => ctx.service.resolveMedia(slug, `../${slug}-x/a.wav`),
+      /非法的媒体路径/,
+      '带 .. 的路径必须直接拒绝，不能靠前缀匹配放行',
+    )
+  } finally {
+    ctx.cleanup()
+  }
+})
+
+test('配音：只重配指定句时，队列任务带上 --keys 且标签点名', async () => {
+  const ctx = makeService('voice-keys')
+  try {
+    const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
+    const started = ctx.service.startVoice(created.project.slug, { keys: ['hook', 'load'] })
+    assert.equal(started.queued, true)
+    assert.match(started.job.label, /hook/)
+    assert.deepEqual(started.keys, ['hook', 'load'])
+
+    const job = ctx.service.getQueue().jobs.find((item) => item.id === started.job.id)
+    assert.ok(job, '任务应出现在队列里')
+  } finally {
+    ctx.cleanup()
+  }
+})
+
 function fsHelpers() {
-  return { mkdirSync: fsMkdir, writeFileSync: fsWrite }
+  return { mkdirSync: fsMkdir, writeFileSync: fsWrite, symlinkSync: fsSymlink }
 }
 
 const fsMkdir = (await import('node:fs')).mkdirSync
 const fsWrite = (await import('node:fs')).writeFileSync
+const fsSymlink = (await import('node:fs')).symlinkSync
 
 test('模型：未知动作被拒绝（没配模型时先报模型不可用，属预期）', async () => {
   const ctx = makeService('model-unknown')

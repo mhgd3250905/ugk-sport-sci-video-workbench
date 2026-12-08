@@ -4,8 +4,8 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { core } from './core.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
@@ -429,17 +429,25 @@ export function createService({ config = {}, logger = console } = {}) {
     /**
      * 开始配音：不占 HTTP 请求，丢进持久队列由 CLI 跑（W5 的渲染也走这条路）。
      * @param {string} slug
-     * @param {{force?: boolean}} [options]
+     * @param {{force?: boolean, keys?: string[]}} [options]
      */
     startVoice(slug, options = {}) {
       const project = resolveProject(slug)
       const plan = core.planVoice(project)
-      if (plan.todo.length === 0 && !options.force) {
+      const keys = Array.isArray(options.keys)
+        ? options.keys.map((item) => String(item).trim()).filter(Boolean)
+        : []
+      if (plan.todo.length === 0 && !options.force && keys.length === 0) {
         return { queued: false, reason: '所有句子都已配好，无需重配。', plan }
       }
       const queue = queueOf(roots)
+      const args = [cliPath(), 'voice', project.dir, '--root', roots.projectsRoot]
+      if (options.force) args.push('--force')
+      if (keys.length > 0) args.push('--keys', keys.join(','))
       const job = queue.enqueue({
-        label: `配音 ${project.slug}（${plan.todo.length} 句）`,
+        label: keys.length > 0
+          ? `重配 ${project.slug}（${keys.join('、')}）`
+          : `配音 ${project.slug}（${plan.todo.length} 句）`,
         kind: 'stage',
         stage: 'voice',
         projectSlug: project.slug,
@@ -447,11 +455,11 @@ export function createService({ config = {}, logger = console } = {}) {
         timeoutMs: 30 * 60 * 1000,
         command: {
           file: settings.nodePath || process.execPath,
-          args: [cliPath(), 'voice', project.dir, '--root', roots.projectsRoot],
+          args,
           cwd: project.dir,
         },
       })
-      return { queued: true, job: jobView(job), plan }
+      return { queued: true, job: jobView(job), plan, keys }
     },
 
     /** 队列现状（界面轮询用）。 */
@@ -534,11 +542,123 @@ export function createService({ config = {}, logger = console } = {}) {
       if (raw === '' || raw.includes('..') || raw.startsWith('/')) {
         throw new Error('非法的媒体路径。')
       }
-      const file = join(project.dir, raw)
-      const normalized = join(project.dir, '.')
-      if (!file.startsWith(normalized)) throw new Error('非法的媒体路径。')
-      if (!existsSync(file)) throw new Error(`文件不存在：${raw}`)
-      return { file, slug: project.slug }
+      const candidate = join(project.dir, raw)
+      if (!existsSync(candidate)) throw new Error(`文件不存在：${raw}`)
+      // 先解析真实路径再判归属：挡符号链接逃逸，也挡 ep05 / ep05-x 这种前缀误判。
+      let real
+      let rootReal
+      try {
+        real = realpathSync(candidate)
+        rootReal = realpathSync(project.dir)
+      } catch {
+        throw new Error(`文件不存在：${raw}`)
+      }
+      const prefix = rootReal.endsWith(sep) ? rootReal : `${rootReal}${sep}`
+      if (real !== rootReal && !real.startsWith(prefix)) {
+        throw new Error('非法的媒体路径。')
+      }
+      return { file: real, slug: project.slug }
+    },
+
+    // ── 混音 / 渲染 / 质检 / 版本历史（W5）──────────────────────────────
+
+    /** 成片页数据：成片、混音、QC 报告、版本摘要。 */
+    getFinal(slug) {
+      const project = resolveProject(slug)
+      const final = core.readFinal(project)
+      const mix = core.readMix(project)
+      const qc = readQcReport(project, final)
+      return {
+        final: { ...final, url: final.url ?? null },
+        mix,
+        qc,
+        placeholder: final.exists ? final.mode === 'placeholder-subtitles' : true,
+      }
+    },
+
+    /** 混音：入队跑 CLI（tighten + 拼音频 + 响度，几秒到几十秒）。 */
+    startMix(slug) {
+      const project = resolveProject(slug)
+      const job = queueOf(roots).enqueue({
+        label: `混音 ${project.slug}`,
+        kind: 'stage',
+        stage: 'mux',
+        projectSlug: project.slug,
+        projectDir: project.dir,
+        timeoutMs: 30 * 60 * 1000,
+        command: {
+          file: settings.nodePath || process.execPath,
+          args: [cliPath(), 'mix', project.dir, '--root', roots.projectsRoot],
+          cwd: project.dir,
+        },
+      })
+      return { queued: true, job: jobView(job) }
+    },
+
+    /** 渲染：入队跑 CLI（混音 + 字幕 + 编码 + 抽帧，通常 15–60 s）。 */
+    startRender(slug) {
+      const project = resolveProject(slug)
+      const job = queueOf(roots).enqueue({
+        label: `渲染成片 ${project.slug}`,
+        kind: 'stage',
+        stage: 'render',
+        projectSlug: project.slug,
+        projectDir: project.dir,
+        timeoutMs: 60 * 60 * 1000,
+        command: {
+          file: settings.nodePath || process.execPath,
+          args: [cliPath(), 'render', project.dir, '--root', roots.projectsRoot],
+          cwd: project.dir,
+        },
+      })
+      return { queued: true, job: jobView(job) }
+    },
+
+    /** 质检：几秒内完成，直接在请求里跑（要拿完整报告）。 */
+    async runQcNow(slug) {
+      const project = resolveProject(slug)
+      const report = await core.runQc(project, {})
+      return { report }
+    },
+
+    /**
+     * 版本历史：每个阶段的版本列表（当前指针 + 元信息）。
+     * @param {string} slug
+     */
+    getVersions(slug) {
+      const project = resolveProject(slug)
+      const stages = core.STAGES.map((stage) => {
+        const record = project.stage(stage.id)
+        const versions = core.versionReport(project, stage.id)
+        return {
+          id: stage.id,
+          order: stage.order,
+          title: stage.title,
+          gate: stage.gate,
+          state: record.state,
+          stateLabel: core.STATE_LABEL[record.state],
+          current: record.version,
+          versions,
+        }
+      }).filter((stage) => stage.versions.length > 0)
+      const history = project.recentHistory(40).map((entry) => ({
+        at: entry.at,
+        atLabel: core.formatShanghaiShort(entry.at),
+        action: entry.action,
+        stage: entry.stage,
+        version: entry.version,
+        note: entry.note,
+        by: entry.by,
+      }))
+      return { stages, history }
+    },
+
+    /** 把某阶段指针切到指定版本（不删不覆盖）。 */
+    setCurrentVersion(slug, stageId, versionId) {
+      const project = resolveProject(slug)
+      core.setCurrent(project, stageId, versionId)
+      const fresh = core.Project.load(project.dir)
+      return { stage: stageId, current: fresh.stage(stageId).version }
     },
 
     getSettings() {
@@ -692,6 +812,27 @@ function queueOf(roots) {
 /** core CLI 的绝对路径（配音/渲染这类活由 CLI 子进程跑）。 */
 function cliPath() {
   return fileURLToPath(new URL('../../core/bin/vwb.js', import.meta.url))
+}
+
+/** 读 QC 报告（out/check/<base>-qc.json）。 */
+function readQcReport(project, final) {
+  if (!final?.name) return { exists: false }
+  const base = String(final.name).replace(/\.[^.]+$/, '')
+  const file = join(project.dir, 'out', 'check', `${base}-qc.json`)
+  if (!existsSync(file)) return { exists: false }
+  const report = core.readJson(file, null)
+  if (!report) return { exists: false }
+  return {
+    exists: true,
+    ok: report.ok,
+    passed: report.passed,
+    total: report.total,
+    errors: report.errors ?? [],
+    warnings: report.warnings ?? [],
+    checks: report.checks ?? [],
+    createdAt: report.createdAt,
+    url: `/video-workbench/media?project=${encodeURIComponent(project.slug)}&rel=${encodeURIComponent(`out/check/${base}-qc.md`)}`,
+  }
 }
 
 /** EP 号建议：现有最大 +1。 */

@@ -70,6 +70,23 @@ export {
 } from './timeline.js'
 export { assetsReport, scanAssets } from './assets.js'
 export {
+  DEFAULT_TIGHTEN,
+  LOUDNESS_TARGET,
+  MIX_CHANNELS,
+  MIX_SAMPLE_RATE,
+  assembleMix,
+  measureLoudness,
+  normalizeLoudness,
+  readWav,
+  silenceBuffer,
+  tightenWav,
+  toMixFormat,
+  writeWav,
+} from './audio.js'
+export { buildMix, isTightened, readMix, tightenVoice } from './mix.js'
+export { SPEC, assTime, buildAss, readFinal, renderFilm } from './render.js'
+export { renderQcMarkdown, runQc } from './qc.js'
+export {
   buildPrompt,
   fillPrompt,
   loadPrompt,

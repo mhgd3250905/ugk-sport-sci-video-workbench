@@ -269,3 +269,95 @@ type JobView = {
 
 ### 7.4 右栏媒体预览
 - 由宿主侧实现（注册 `sidebarRightTabs` 类型 + `sidebar.right.pane.tab` body），页面只需要调用 `props.openMedia({ project, rel, kind, title })`；**App 会透传这个 prop**，`VoicePage`/`AssetsPage`/`TimelinePage` 用它在「预览」按钮里打开右栏。
+
+---
+
+# W5 新增契约（渲染队列 / 成片页 / 版本历史）
+
+## 8. 数据形状
+
+```ts
+type FinalDoc = {
+  exists: boolean
+  file?: string                 // 'out/xxx.mp4'
+  name?: string
+  url?: string                  // /video-workbench/media?... 直接给 <video src>
+  width?: number; height?: number; fps?: number; frames?: number
+  durationSeconds?: number
+  sizeBytes?: number
+  mode?: string                 // 'placeholder-subtitles'
+  note?: string                 // 占位画面说明
+  createdAt?: string
+  contactSheet?: string
+  contactSheetUrl?: string
+  mix?: { version: string|null; timelineVersion: string; lufs: number|null; truePeak: number|null; tightened: boolean }
+}
+
+type MixDoc =
+  | { exists: false; timelineVersion: string|null; timelineSeconds: number }
+  | {
+      exists: true
+      file: string; url: string; durationSeconds: number; sampleRate: number; channels: number
+      voiceVersion: string|null; timelineVersion: string; tightened: boolean; tightenSavedSeconds: number
+      lufs: number; truePeak: number; target: { lufs: number; truePeak: number }; placed: number
+      createdAt: string; stale: boolean
+    }
+
+type QcCheckView = { id: string; label: string; group: string; ok: boolean; expected: string; actual: string; level: 'error'|'warn' }
+
+type QcDoc =
+  | { exists: false }
+  | {
+      exists: true; ok: boolean; passed: number; total: number
+      errors: string[]; warnings: string[]; checks: QcCheckView[]; createdAt: string; url: string
+    }
+
+type VersionEntry = { id: string; current: boolean; createdAt: string|null; note: string; files: number; bytes: number }
+
+type StageVersions = {
+  id: string; order: number; title: string; gate: boolean
+  state: string; stateLabel: string; current: string|null
+  versions: VersionEntry[]
+}
+
+type HistoryEntry = { at: string; atLabel: string; action: string; stage: string; version: string|null; note: string; by: string }
+```
+
+## 9. 新增路由
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| GET | `/video-workbench/projects/<slug>/final` | — | `{ final: FinalDoc, mix: MixDoc, qc: QcDoc, placeholder: boolean }` |
+| POST | `/video-workbench/projects/<slug>/mix` | — | `{ queued: true, job: JobView }`（入队跑 CLI mix） |
+| POST | `/video-workbench/projects/<slug>/render` | — | `{ queued: true, job: JobView }`（入队跑 CLI render） |
+| POST | `/video-workbench/projects/<slug>/qc` | — | `{ report: { ok, passed, total, checks, files… } }`（同步，几秒） |
+| GET | `/video-workbench/projects/<slug>/versions` | — | `{ stages: StageVersions[], history: HistoryEntry[] }` |
+| POST | `/video-workbench/projects/<slug>/versions` | `{ stage, version }` | `{ stage, current }`（只挪指针） |
+
+## 10. W5 页面
+
+### 10.1 成片页 `#/p/<slug>/final`
+- 顶部四块指标：时长 / 帧数·fps / 响度 LUFS·真峰 / QC 通过数（`21/21` 或 `19/21`，不过时红色）。
+- 主区：`<video controls src={final.url}>`（没有成片时给空态「还没渲染，去渲染队列」+ 按钮）。
+- **占位画面提示**：`final.mode === 'placeholder-subtitles'` 时显示一条醒目但克制的横幅：
+  「当前是占位画面（深色底 + 逐句字幕），3D 素材到位后同一管线替换为真实渲帧」，不要隐藏。
+- QC 面板：逐项表格（期望 / 实际 / ✅⚠️❌），`errors` 红色、`warnings` 黄色；`url` 可打开 md 报告。
+- 6 帧抽图：`contactSheetUrl` 一张图，可点开放大（用 `openMedia`）。
+- 操作：`重新渲染`（POST render → 轮询 /queue 显示进度）、`跑质检`（POST qc → 直接刷新）。
+
+### 10.2 渲染队列（成片页内的一块，不单开页）
+- 顶部按钮「渲染成片」/「只混音」；点击 POST 对应接口，拿到 job 后**轮询 `/queue`**（1.5s，最多 15 分钟）。
+- 展示：当前任务 label、status、progress.percent（没有就走 indeterminate）、最后一行日志（`exitSummary.stdoutTail`）、以及**队列里的其他任务**（最多 5 条，按 seq 倒序）。
+- 完成后自动刷新 final 数据并 toast；失败显示红字 + `exitSummary.stdoutTail`。
+- 支持「取消」（POST 没有取消接口 → 用 `/queue` 里 job.status 展示即可；若要做取消，调用方没有接口，**先不做**，UI 上写明「渲染开始后不支持取消（W6）」）。
+
+### 10.3 版本历史 `#/p/<slug>/versions`
+- 左侧：有版本的阶段列表（`StageVersions[]`，只列 `versions.length > 0`），显示阶段名 + 状态 + 当前版本。
+- 右侧：选中阶段的版本列表：`v001 …` 每行显示 版本号 / 创建时间 / 备注 / 文件数 / 大小；`current` 高亮并标「当前」。
+- 操作：非当前版本给「设为当前」（POST versions）→ 成功后刷新；点击某行展开该版本的文件清单（`versionReport` 里只有 files/bytes 计数，没有文件名列表 → 展开就显示计数即可）。
+- 底部：最近操作时间线（`history`，用 `atLabel`）。
+- 空态：「这个项目还没有任何版本」。
+
+### 10.4 导航
+`ProjectTabs` 二级导航扩到 8 项：看板 · 文案 · 分镜 · 配音 · 时间线 · 素材 · **成片** · **版本**。
+`App` 加三条路由：`#/p/<slug>/final`、`#/p/<slug>/versions`；（渲染队列在成片页内，不占路由）。

@@ -8,14 +8,23 @@ DSH 插件（`packages/dsh-plugin`）只是这层的薄适配：UI 读写的东�
 
 ## 1. 装什么、怎么跑
 
+**先装依赖**（干净克隆必须这一步：插件通过工作区包名 `@ugk/vwb-core` 引用本包，
+不 install 就没有 `node_modules` 链接，插件测试会报 `Cannot find package '@ugk/vwb-core'`）：
+
 ```bash
-# 不需要安装任何依赖，Node ≥ 20.11 直接跑
+pnpm install          # 仓库根执行；Node ≥ 20.11
+pnpm test             # 等价于 pnpm --dir packages/core test
+```
+
+然后：
+
+```bash
+# 不需要额外依赖，Node ≥ 20.11 直接跑
 node packages/core/bin/vwb.js --help
 
 # 或者从仓库根
 pnpm vwb --help
 pnpm doctor          # 本机自检
-pnpm test            # 47 项单测 + 端到端
 ```
 
 ---
