@@ -31,6 +31,27 @@ function buildCtx(project, stationId, files) {
   const state = { schema: 'vwb.stations-state@1', stations: {} }
   if (stationId === 'S01-brief') {
     writeFileSync(join(versionDir, 'brief.json'), readFileSync(join(REF, files.brief)))
+  } else if (stationId === 'S06-voice') {
+    const tree = JSON.parse(readFileSync(join(REF, files.tree), 'utf8'))
+    for (const [rel, entry] of Object.entries(tree)) {
+      const target = join(project.dir, rel)
+      mkdirSync(join(target, '..'), { recursive: true })
+      if (entry.file) writeFileSync(target, readFileSync(join(REF, entry.file)))
+      else if (entry.abs && existsSync(entry.abs)) writeFileSync(target, readFileSync(entry.abs))
+    }
+    const srcRoot = join(project.dir, 'src')
+    mkdirSync(srcRoot, { recursive: true })
+    if (files['voice-report']) writeFileSync(join(srcRoot, 'voice-report.json'), readFileSync(join(REF, files['voice-report'])))
+    if (files.timing) writeFileSync(join(srcRoot, 'timing.json'), readFileSync(join(REF, files.timing)))
+    if (files.brief) {
+      const upDir = join(project.dir, 'stations', 'S01-brief', 'v001')
+      mkdirSync(upDir, { recursive: true })
+      writeFileSync(join(upDir, 'brief.json'), readFileSync(join(REF, files.brief)))
+      state.stations['S01-brief'] = { status: 'passed', version: 'v001' }
+    }
+    const upstream = files.upstream ? JSON.parse(readFileSync(join(REF, files.upstream), 'utf8')) : null
+    state.stations['S02-script'] = upstream?.S02 ?? upstream ?? { status: 'passed', version: 'v001' }
+    return { project, station: { id: stationId }, version: 'v002', versionDir, state }
   } else if (stationId === 'S07-timeline') {
     // S07：产物是 timing.json；tl 是输入（卡结构放 versionDir/assets/tl-zh.json，老结构同时放 stages）
     const assetsDir = join(versionDir, 'assets')
@@ -157,6 +178,8 @@ for (const item of golden.cases) {
       }
     }
     const project = tempProject()
+    // S06 golden 的 wav 是 /workspace 绝对路径、不在仓库：默认跳过，VWB_GOLDEN_WAV=1 才跑（_ref/README）。
+    if (item.station === 'S06-voice' && process.env.VWB_GOLDEN_WAV !== '1') return t.skip('S06 wav 不在仓库：设 VWB_GOLDEN_WAV=1 才跑')
     const ctx = buildCtx(project, item.station, files)
     const result = await runChecksFor(item.station, ctx)
     const actual = levelsOf(result.results ?? [])

@@ -204,7 +204,7 @@ export async function runChecks(ctx) {
   // ── upstream-final（S02 已定稿才许配音）─────────────────────────────────
   const s02 = ctx.state?.stations?.['S02-script']
   if (!s02) {
-    results.push(fail('upstream', 'state 里没有 S02-script 记录，无法确认口播已定稿', '先让 S02-script 定稿通过再配音'))
+    results.push(fail('upstream-final', 'state 里没有 S02-script 记录，无法确认口播已定稿', '先让 S02-script 定稿通过再配音'))
   } else if (String(s02.status ?? '') !== 'passed') {
     results.push(
       fail(
@@ -380,7 +380,18 @@ export async function runChecks(ctx) {
   }
 
   // ── voice-fixed ─────────────────────────────────────────────────────────
-  const voice = report?.voice ??
+  const voicePyPath = firstExisting([join(srcRoot, 'voice.py'), join(ctx.project.dir, 'voice.py')])
+  let defVoice = null
+  if (voicePyPath) {
+    try {
+      const code = fsReadFileSync(voicePyPath, 'utf8')
+      const m = /DEF\s*=\s*\{[\s\S]*?'zh'\s*:\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]/.exec(code)
+      if (m) defVoice = { name: m[1], rate: m[2], pitch: m[3] }
+    } catch {
+      defVoice = null
+    }
+  }
+  const voice = defVoice ?? report?.voice ??
     (coreVoice.voice ? { name: coreVoice.voice, rate: coreVoice.rate, pitch: coreVoice.pitch } : null)
   if (!voice) {
     results.push(warn('voice-fixed', '找不到声线参数（voice-report.voice / voice.json 都没有），跳过'))
@@ -407,7 +418,7 @@ export async function runChecks(ctx) {
   for (const entry of entries) {
     if (entry.silent) continue
     const rate = entry.rate == null ? null : String(entry.rate)
-    if (!rate || rate === DEFAULT_RATE) continue
+    if (!rate) continue
     const isTag = entry.key === 'tag'
     if (isTag && rate === '+22%') continue
     if (bargainStyle && ['+12%', '+22%'].includes(rate)) continue
@@ -677,9 +688,12 @@ export async function runChecks(ctx) {
     results.push(pass('tag', `tag 无口播（silent ${tagEntry.silentSeconds || 2.6}），不占配音时长`))
   } else {
     const wav = readWavOf(wavPathOf(tagEntry))
-    const duration = wav?.duration ?? (Number.isFinite(tagEntry.dur) ? tagEntry.dur : null)
-    const lead = Number(timing?.LEAD?.tag ?? 0.05)
-    const tail = Number(timing?.TAIL?.tag ?? 0.12)
+    const wordsDoc = readFirstJson([wordsPathOf(tagEntry)]) ?? null
+    const words = Array.isArray(wordsDoc?.words) ? wordsDoc.words.filter((w) => Number.isFinite(w.t0) && Number.isFinite(w.t1)) : []
+    const speech = words.length ? Number(words[words.length - 1].t1) - Number(words[0].t0) : null
+    const duration = Number.isFinite(speech) && speech > 0 ? speech : wav?.duration ?? (Number.isFinite(tagEntry.dur) ? tagEntry.dur : null)
+    const lead = Number(timing?.LEAD?.tag ?? 0.08)
+    const tail = Number(timing?.TAIL?.tag ?? 0.15)
     if (!Number.isFinite(duration) || duration <= 0) {
       results.push(fail('tag', 'tag 有口播但量不到 wav 时长', '重配 tag 句（+22%）或改成 silent 2.6'))
     } else {
