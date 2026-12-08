@@ -17,6 +17,9 @@ import { installDshChat } from './host/chat-bridge.js'
 
 export const name = 'video-workbench'
 
+// 等 commands 服务就绪再 apply（/vwb 命令注册需要；DSH 内置命令插件同款写法）
+export const inject = ['commands']
+
 /**
  * 把宿主模型接进 core 的 provider-agnostic 入口。
  *

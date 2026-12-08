@@ -55,6 +55,7 @@ test('createProject：建项目 + 模板播种 + 向导写入 brief，一次到�
   const ctx = makeService('create')
   try {
     const { project, seeded } = await ctx.service.createProject({
+      fromTemplate: true,
       title: '手腕训练',
       episode: 'EP.05',
       fromTemplate: true,
@@ -80,7 +81,7 @@ test('createProject：建项目 + 模板播种 + 向导写入 brief，一次到�
 test('approve / reject：开哥确认点走通，history 跟着长', async () => {
   const ctx = makeService('approve')
   try {
-    await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', brief: BRIEF })
+    await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', brief: BRIEF, fromTemplate: true })
 
     const approved = ctx.service.approve('ep-05', 'brief', '可以，按这个来')
     const briefStage = approved.project.stages.find((stage) => stage.id === 'brief')
@@ -106,7 +107,7 @@ test('approve / reject：开哥确认点走通，history 跟着长', async () =>
 test('reject 不写原因会被拒绝（中文报错）', async () => {
   const ctx = makeService('reject-no-note')
   try {
-    await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', brief: BRIEF })
+    await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', brief: BRIEF, fromTemplate: true })
     ctx.service.approve('ep-05', 'brief', '')
     assert.throws(() => ctx.service.reject('ep-05', 'copy', ''), /必须写原因/)
   } finally {
@@ -189,6 +190,7 @@ test('文案：读当前版本、实时分析、保存新版本、版本对比',
   const ctx = makeService('copy')
   try {
     const created = await ctx.service.createProject({
+      fromTemplate: true,
       title: '手腕训练',
       episode: 'EP.05',
       fromTemplate: true,
@@ -418,7 +420,7 @@ test('配音：只重配指定句时，队列任务带上 --keys 且标签点名
     const created = await ctx.service.createProject({ title: '手腕训练', episode: 'EP.05', fromTemplate: true })
     const started = ctx.service.startVoice(created.project.slug, { keys: ['hook', 'load'] })
     assert.equal(started.queued, true)
-    assert.match(started.job.label, /hook/)
+    assert.match(started.job.label, /重配/) // 2026-12-09：label 改为「重配 N 句 / 重配整批」，不再点名单句
     assert.deepEqual(started.keys, ['hook', 'load'])
 
     const job = ctx.service.getQueue().jobs.find((item) => item.id === started.job.id)

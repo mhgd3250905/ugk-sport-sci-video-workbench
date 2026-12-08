@@ -265,12 +265,13 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
   }
 
   // 4) /vwb 命令（切阶段/看状态；不通过关卡）
-  // commands 可能比本插件晚挂载：用 ctx.inject 等它就绪再注册（真机实测：直接 get 时机太早会注册不上）
-  const registerCommand = (commands) => {
-    if (!commands?.register) return
+  // 插件 index.js 已 export inject=['commands']，apply 时 commands 必然就绪；真机实测 ctx.inject 在插件里不触发。
+  const commands = ctx.commands ?? ctx.get?.('commands')
+  if (commands?.register) {
     const disposer = safe(
       () =>
         commands.register({
+          definitionId: 'video-workbench/vwb',
           name: 'vwb',
           description: '工作台：open <slug> / stage <阶段> / refs / gates（关卡只能界面按钮）',
           input: { hint: '[open <slug>|stage <阶段>|refs|gates]' },
@@ -280,11 +281,6 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
       'command /vwb',
     )
     if (disposer) disposers.push(disposer)
-  }
-  if (typeof ctx.inject === 'function') {
-    ctx.inject(['commands'], (child) => registerCommand(child.get?.('commands') ?? child.commands))
-  } else {
-    registerCommand(ctx.get?.('commands'))
   }
 
   return () => {

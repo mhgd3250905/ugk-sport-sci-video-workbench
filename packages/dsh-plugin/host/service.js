@@ -470,7 +470,7 @@ export function createService({ config = {}, logger = console } = {}) {
             seeded = await core.seedFromTemplate(project, { templateDir, skeleton: true, brief: false })
           } else {
             // 向导已经给了选题三件套就不再播种模板 brief，避免同阶段出现两个版本
-            seeded = await core.seedFromTemplate(project, { brief: !hasBrief, content: false })
+            seeded = await core.seedFromTemplate(project, { brief: !hasBrief, content: input.fromTemplate === true })
           }
           project.recordHistory({
             action: 'seed',
