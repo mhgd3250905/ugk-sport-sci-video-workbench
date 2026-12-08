@@ -6,10 +6,13 @@
  *    （1.5 s 一次、最多 15 分钟），展示 status / progress.percent / 最后一行日志；
  *    顺带列出队列里最近 5 条任务（按 seq 倒序）。
  *  - 完成 → 通知父级刷新成片数据 + toast；失败 → 红字 + `exitSummary.stdoutTail`。
- *  - 没有取消接口（契约写明 W6 才有），所以这里不放假按钮，只用一行小字说清楚。
+ *  - 取消（W6）：queued / running 的任务右侧给「取消」按钮，二次确认后
+ *    POST /queue { action: 'cancel', id }。排队中立即取消；运行中会等当前 ffmpeg 收尾，
+ *    轮询看到 cancelled 就停表并显示黄字「已取消」。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api.js'
+import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icons.jsx'
 import ProgressTrack from './ProgressTrack.jsx'
 
@@ -17,7 +20,9 @@ const POLL_INTERVAL_MS = 1500
 const POLL_TIMEOUT_MS = 15 * 60 * 1000
 const RECENT_LIMIT = 5
 
-const FAILED_STATUS = new Set(['failed', 'cancelled', 'interrupted'])
+/** 真正的失败态（cancelled 单独处理：黄字「已取消」，不算失败）。 */
+const FAILED_STATUS = new Set(['failed', 'interrupted'])
+const CANCELLABLE_STATUS = new Set(['queued', 'running'])
 
 const JOB_STATUS_LABEL = {
   queued: '排队中',
@@ -33,7 +38,7 @@ const JOB_STATUS_TONE = {
   running: 'run',
   completed: 'ok',
   failed: 'bad',
-  cancelled: 'bad',
+  cancelled: 'warn',
   interrupted: 'bad',
 }
 
@@ -70,10 +75,19 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
   const [pollError, setPollError] = useState('')
   const [timedOut, setTimedOut] = useState(false)
   const [pollToken, setPollToken] = useState(0)
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  /** 项目里是否导入了 run 真画面（决定要不要显示「用真画面渲染」勾选）。 */
+  const [runImported, setRunImported] = useState(false)
+  /** 本次渲染是否要用导入的真画面。 */
+  const [pictureMode, setPictureMode] = useState(false)
+  const [cancelError, setCancelError] = useState('')
 
   const activeJobIdRef = useRef('')
   const activeKindRef = useRef('')
   const startedAtRef = useRef(0)
+  /** 轮询链的急停阀：取消/完成/失败后置 true，已排上的下一次 tick 直接退出（避免重复 toast）。 */
+  const pollStoppedRef = useRef(false)
 
   const applyQueue = useCallback((data) => {
     const list = Array.isArray(data?.jobs) ? data.jobs : []
@@ -89,10 +103,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
       if (!silent) setJobsLoading(true)
       try {
         const data = await api.getQueue()
-        applyQueue(data)
+        return applyQueue(data)
       } catch (cause) {
         if (silent) pushToast?.(`刷新队列失败：${messageOf(cause)}`, 'bad')
         else setJobsError(messageOf(cause))
+        return null
       } finally {
         if (!silent) setJobsLoading(false)
       }
@@ -104,13 +119,33 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     loadQueue()
   }, [loadQueue])
 
+  // 「用导入的真画面渲染」：只有项目里真的导过 run 素材时才显示这个勾选。
+  useEffect(() => {
+    let alive = true
+    if (!slug) return undefined
+    api
+      .getImportedRun(slug)
+      .then((data) => {
+        if (alive) setRunImported(Boolean(data?.run?.exists))
+      })
+      .catch(() => {
+        if (alive) setRunImported(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [slug])
+
   const startJob = useCallback(
     async (kind) => {
       if (!slug || submitting || polling) return
       setSubmitting(kind)
       setRunError('')
       try {
-        const data = kind === 'mix' ? await api.startMix(slug) : await api.startRender(slug)
+        const data =
+          kind === 'mix'
+            ? await api.startMix(slug)
+            : await api.startRender(slug, pictureMode ? { picture: 'run' } : {})
         const job = data?.job ?? null
         if (!data || data.queued !== true || !job?.id) {
           setRunError('服务端没有返回任务号：稍后点「刷新队列」看看有没有排进去。')
@@ -119,6 +154,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
         activeJobIdRef.current = job.id
         activeKindRef.current = kind
         startedAtRef.current = Date.now()
+        pollStoppedRef.current = false
         setActive({ job, kind })
         setPolling(true)
         setTimedOut(false)
@@ -149,13 +185,14 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     const kindLabel = activeKindRef.current === 'mix' ? '混音' : '渲染'
 
     const tick = async () => {
-      if (cancelled) return
+      if (cancelled || pollStoppedRef.current) return
       try {
         const data = await api.getQueue()
-        if (cancelled) return
+        if (cancelled || pollStoppedRef.current) return
         const list = applyQueue(data)
         const job = list.find((item) => item.id === jobId) ?? null
         if (!job) {
+          pollStoppedRef.current = true
           setPolling(false)
           setPollError(
             '队列里已经看不到这个任务（可能被清理了）：点「刷新队列」看看最终结果。',
@@ -164,13 +201,23 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
         }
         setActive({ job, kind: activeKindRef.current })
         if (job.status === 'completed') {
+          pollStoppedRef.current = true
           setPolling(false)
           await onJobDone?.(activeKindRef.current)
           if (cancelled) return
           pushToast?.(`${kindLabel}完成：${job.label ?? jobId}。成片数据已刷新。`, 'ok')
           return
         }
+        // 取消（W6）：黄字「已取消」，不是失败，也不刷新成片数据。
+        if (job.status === 'cancelled') {
+          pollStoppedRef.current = true
+          setPolling(false)
+          setRunError('')
+          pushToast?.(`${kindLabel}已取消：${job.label ?? jobId}。已产出的文件保留。`, 'warn')
+          return
+        }
         if (FAILED_STATUS.has(job.status)) {
+          pollStoppedRef.current = true
           setPolling(false)
           const detail =
             job.exitSummary?.stdoutTail || job.progress?.line || `任务状态：${job.status}`
@@ -180,6 +227,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
         }
       } catch (cause) {
         if (cancelled) return
+        pollStoppedRef.current = true
         setPolling(false)
         setPollError(messageOf(cause))
         return
@@ -200,10 +248,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     const startedAt = startedAtRef.current || Date.now()
     const timer = window.setInterval(() => {
       if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+        pollStoppedRef.current = true
         setPolling(false)
         setTimedOut(true)
         pushToast?.(
-          '等了 15 分钟还没跑完：任务还在队列里，可以稍后点「刷新队列」看结果（当前没有取消接口）。',
+          '等了 15 分钟还没跑完：任务还在队列里，可以稍后点「刷新队列」看结果，也可以在列表里点「取消」。',
           'warn',
         )
       }
@@ -238,10 +287,68 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     }
   }, [onJobDone, polling, pushToast, slug, submitting])
 
+  // ── 取消任务（W6）：二次确认后才发 POST /queue { action:'cancel' } ──────
+  const openCancel = useCallback((job) => {
+    setCancelTarget(job)
+    setCancelError('')
+  }, [])
+
+  const closeCancel = useCallback(() => {
+    if (cancelling) return
+    setCancelTarget(null)
+    setCancelError('')
+  }, [cancelling])
+
+  const confirmCancel = useCallback(async () => {
+    const job = cancelTarget
+    if (!job || cancelling) return
+    setCancelling(true)
+    setCancelError('')
+    try {
+      const data = await api.cancelQueueJob(job.id)
+      const list = await loadQueue({ silent: true })
+      const fresh = (Array.isArray(list) ? list : []).find((item) => item.id === job.id) ?? null
+      // 本页发起的任务：把实时卡片同步到最新状态；取消成功就停轮询。
+      if (activeJobIdRef.current === job.id && fresh) {
+        setActive({ job: fresh, kind: activeKindRef.current })
+        if (fresh.status === 'cancelled') {
+          pollStoppedRef.current = true
+          setPolling(false)
+          setTimedOut(false)
+          setRunError('')
+        }
+      }
+      const after = fresh?.status ?? data?.status
+      if (data?.changed === false) {
+        pushToast?.(`这个任务已经结束（状态：${after ?? '未知'}），不用再取消。`, 'info')
+      } else if (after === 'cancelled') {
+        pushToast?.(`已取消：${job.label ?? job.id}。已产出的文件保留。`, 'warn')
+      } else if (after === 'completed' || after === 'failed' || after === 'interrupted') {
+        pushToast?.(
+          `任务刚好已经结束（${JOB_STATUS_LABEL[after] ?? after}），取消没有生效。`,
+          'info',
+        )
+      } else {
+        pushToast?.(
+          `取消信号已发出：${job.label ?? job.id}，会在当前 ffmpeg 收尾后标记为「已取消」。`,
+          'warn',
+        )
+      }
+      setCancelTarget(null)
+    } catch (cause) {
+      const message = messageOf(cause)
+      setCancelError(message)
+      pushToast?.(`取消失败：${message}`, 'bad')
+    } finally {
+      setCancelling(false)
+    }
+  }, [cancelTarget, cancelling, loadQueue, pushToast])
+
   const activeJob = active?.job ?? null
   const activePercent = percentOf(activeJob)
+  const activeCancelled = activeJob?.status === 'cancelled'
   const activeFailed = Boolean(activeJob && FAILED_STATUS.has(activeJob.status))
-  const busy = polling || Boolean(submitting)
+  const busy = polling || Boolean(submitting) || cancelling
   const recent = [...jobs]
     .sort((a, b) => (Number(b?.seq) || 0) - (Number(a?.seq) || 0))
     .slice(0, RECENT_LIMIT)
@@ -249,9 +356,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     ? 'run'
     : activeJob.status === 'completed'
       ? 'ok'
-      : activeFailed
-        ? 'bad'
-        : 'run'
+      : activeCancelled
+        ? 'warn'
+        : activeFailed
+          ? 'bad'
+          : 'run'
 
   return (
     <section className="vwb-panel vwb-queue" aria-label="渲染队列">
@@ -280,6 +389,17 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
       </div>
 
       <div className="vwb-queue-actions">
+        {runImported ? (
+          <label className="vwb-queue-picture" title="用已导入的 run 真画面当画面源（不叠我们的字幕），音轨仍用工作台自己的混音">
+            <input
+              type="checkbox"
+              checked={pictureMode}
+              onChange={(event) => setPictureMode(event.target.checked)}
+              disabled={busy}
+            />
+            用导入的真画面渲染
+          </label>
+        ) : null}
         <button
           type="button"
           className="vwb-btn vwb-btn--primary"
@@ -317,7 +437,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           <Icon name="shield" size={13} />
           {submitting === 'qc' ? '质检中…' : '跑质检'}
         </button>
-        <span className="vwb-queue-note">渲染开始后不支持取消（W6）</span>
+        <span className="vwb-queue-note">渲染可以取消：排队中立即取消，运行中会等当前 ffmpeg 收尾</span>
       </div>
 
       {runError ? (
@@ -365,6 +485,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
               {activeJob.exitSummary?.stdoutTail ||
                 activeJob.progress?.line ||
                 `任务状态 ${activeJob.status}`}
+            </p>
+          ) : null}
+          {activeCancelled ? (
+            <p className="vwb-queue-warn" role="status">
+              已取消：{activeJob.progress?.line || '任务已取消，已产出的文件保留。'}
             </p>
           ) : null}
           {timedOut ? (
@@ -420,13 +545,51 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
                   <span className="vwb-queue-pct vwb-mono">
                     {percent === null ? '—' : `${percent}%`}
                   </span>
-                  <JobStatus status={job.status} />
+                  <span className="vwb-queue-item-tail">
+                    <JobStatus status={job.status} />
+                    {CANCELLABLE_STATUS.has(job.status) ? (
+                      <button
+                        type="button"
+                        className="vwb-btn vwb-btn--sm vwb-btn--danger vwb-queue-cancel"
+                        onClick={() => openCancel(job)}
+                        disabled={cancelling}
+                        aria-label={`取消任务：${job.label}`}
+                        title={
+                          job.status === 'queued'
+                            ? '排队中：立即取消，不会开始跑'
+                            : '运行中：发取消信号，等当前 ffmpeg 收尾'
+                        }
+                      >
+                        取消
+                      </button>
+                    ) : null}
+                  </span>
                 </li>
               )
             })}
           </ol>
         )}
       </div>
+
+      {cancelTarget ? (
+        <ConfirmDialog
+          title="取消这个任务？"
+          description={`${cancelTarget.label}（${cancelTarget.id}）`}
+          confirmLabel="确认取消"
+          cancelLabel="保留任务"
+          tone="danger"
+          busy={cancelling}
+          error={cancelError}
+          onClose={closeCancel}
+          onConfirm={confirmCancel}
+        >
+          <p className="vwb-dialog-text">
+            {cancelTarget.status === 'running'
+              ? '运行中的任务会先发取消信号，等当前 ffmpeg 收尾后标记为「已取消」；已产出的文件保留。'
+              : '排队中的任务会立即取消，不会开始跑；已产出的文件保留。'}
+          </p>
+        </ConfirmDialog>
+      ) : null}
     </section>
   )
 }

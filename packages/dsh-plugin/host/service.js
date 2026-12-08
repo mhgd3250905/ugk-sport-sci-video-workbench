@@ -628,7 +628,7 @@ export function createService({ config = {}, logger = console } = {}) {
         timeoutMs: 60 * 60 * 1000,
         command: {
           file: settings.nodePath || process.execPath,
-          args: [cliPath(), 'render', project.dir, '--root', roots.projectsRoot],
+          args,
           cwd: project.dir,
         },
       })

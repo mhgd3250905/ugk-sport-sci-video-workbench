@@ -3,9 +3,14 @@
  *
  *  - 顶部四块指标：时长 / 帧数·fps / 响度 LUFS·真峰 / QC 通过数。
  *  - 主区：`<video controls src={final.url}>`；没有成片时是空态 + 「去渲染」（滚到渲染队列）。
- *  - `final.mode === 'placeholder-subtitles'` 时挂一条醒目但克制的横幅（不隐藏）。
+ *  - 横幅按 `final.mode` 区分：
+ *      placeholder-subtitles → 占位画面提示（深色底 + 逐句字幕，素材到位后换真画面）；
+ *      imported-run-video    → 中性信息条（画面来自渲染机 run，音轨是工作台自己的混音），不出现「占位」。
  *  - QC 面板用 QcTable；6 帧抽图用 contactSheetUrl，点开走右栏 openMedia（rel 从 url 的 query 里解）。
- *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、跑质检。
+ *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、取消任务、跑质检。
+ *
+ * 关于「用导入的真画面渲染」勾选（W6）：Host 的 startRender 只接收 slug，不透传 body.picture，
+ * 所以界面上不摆这个勾选（避免点了没效果的假开关）；真画面目前走 CLI `vwb render --picture run`。
  *
  * 媒体缺失（演示数据里没有真实 mp4/jpg）时显示「预览不可用」占位并静默降级，不弹 toast。
  */
@@ -19,9 +24,11 @@ import RenderQueuePanel from '../components/RenderQueuePanel.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
 
 const PLACEHOLDER_MODE = 'placeholder-subtitles'
+const IMPORTED_MODE = 'imported-run-video'
 
 const MODE_LABEL = {
   'placeholder-subtitles': '占位画面（字幕）',
+  'imported-run-video': '导入画面（渲染机 run）',
   'rendered-frames': '真实渲帧',
 }
 
@@ -124,7 +131,9 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   const mix = bundle?.mix ?? null
   const qc = bundle?.qc ?? { exists: false }
   const hasFinal = final.exists === true
-  const placeholder = final.mode === PLACEHOLDER_MODE || (bundle?.placeholder === true && hasFinal)
+  // mode 是唯一真相源：有 mode 就按 mode 判断，旧接口没有 mode 才回落到 placeholder 布尔。
+  const placeholder = hasFinal && (final.mode ? final.mode === PLACEHOLDER_MODE : bundle?.placeholder === true)
+  const importedPicture = hasFinal && final.mode === IMPORTED_MODE
 
   const lufs = pickNumber(final.mix?.lufs, mix?.lufs)
   const truePeak = pickNumber(final.mix?.truePeak, mix?.truePeak)
@@ -204,7 +213,7 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
         <InlineSkeleton lines={8} />
       ) : (
         <>
-          {placeholder && hasFinal ? (
+          {placeholder ? (
             <div className="vwb-banner vwb-final-banner" role="status">
               <span className="vwb-banner-icon" aria-hidden="true">
                 <Icon name="alert" size={13} />
@@ -213,6 +222,17 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
                 当前是占位画面（深色底 + 逐句字幕），3D 素材到位后同一管线替换为真实渲帧。
               </span>
               {final.note ? <span className="vwb-final-banner-note">{final.note}</span> : null}
+            </div>
+          ) : null}
+
+          {importedPicture ? (
+            <div className="vwb-banner vwb-banner--info vwb-final-banner" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="spark" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                画面来自渲染机 run（已导入），音轨是工作台自己的混音。
+              </span>
             </div>
           ) : null}
 

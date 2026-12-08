@@ -7,15 +7,27 @@
  *  - 空态：说明「素材还没到，去素材单里派单」。
  *  - 媒体走宿主的 /video-workbench/media 字节流；演示数据没有真实文件，加载失败时退化成
  *    「预览不可用」占位（不把浏览器的坏图标留在版面上）。
+ *  - W6「导入 run 素材…」：把渲染机 run 里的真画面（video-only.mp4 + 参考成片）**复制**进
+ *    项目 assets/run-<lang>/，不动原 run；已导入时页头显示「已导入真画面：宽×高 · fps · 时长 · 帧数」。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
+import { Field } from '../components/FormField.jsx'
 import Icon from '../components/Icons.jsx'
+import Modal from '../components/Modal.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
 
 const KIND_LABEL = { video: '视频', image: '图片', audio: '音频' }
+
+/** run 目录的示例占位值（渲染机上 EP.05 那次 run 的真实路径格式）。 */
+const DEFAULT_RUN_DIR = 'F:\\PoseHub-v3\\runs\\20261206_ep05-revisions-c5e396e5'
+
+const RUN_LANGS = [
+  { id: 'zh', label: '中文版（zh）' },
+  { id: 'en', label: '英文版（en）' },
+]
 
 function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
@@ -157,6 +169,88 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
     load()
   }, [load])
 
+  // ── W6 run 素材导入 ─────────────────────────────────────────────────────
+  const [run, setRun] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [runFrom, setRunFrom] = useState('')
+  const [runLang, setRunLang] = useState('zh')
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState('')
+
+  const loadRun = useCallback(async () => {
+    if (!slug) return null
+    try {
+      const data = await api.getImportedRun(slug)
+      const next = data?.run && typeof data.run === 'object' ? data.run : { exists: false }
+      setRun(next)
+      return next
+    } catch {
+      // 读不到 manifest 不该挡素材页主流程：不显示 chip 就够了。
+      setRun(null)
+      return null
+    }
+  }, [slug])
+
+  useEffect(() => {
+    loadRun()
+  }, [loadRun])
+
+  const openImport = useCallback(() => {
+    setImportOpen(true)
+    setRunFrom('')
+    setRunLang('zh')
+    setImportError('')
+  }, [])
+
+  const closeImport = useCallback(() => {
+    if (importing) return
+    setImportOpen(false)
+    setImportError('')
+  }, [importing])
+
+  const submitImport = useCallback(async () => {
+    if (!slug || importing) return
+    const from = runFrom.trim()
+    if (from === '') {
+      setImportError('先填 run 目录（渲染机上那一份 run 的绝对路径）。')
+      return
+    }
+    setImporting(true)
+    setImportError('')
+    try {
+      const data = await api.importRunFrom(slug, { from, lang: runLang })
+      const next = data?.run && typeof data.run === 'object' ? data.run : null
+      if (next) setRun(next)
+      setImportOpen(false)
+      const copied = Array.isArray(data?.imported?.copied) ? data.imported.copied.length : 0
+      pushToast?.(
+        `已导入${runLang === 'en' ? '英文' : '中文'}真画面：复制 ${copied} 个文件到 assets/run-${runLang}/。`,
+        'ok',
+      )
+      // 真机是文件写入项目后再扫描；这里重新拉一次素材列表 + manifest。
+      await load({ silent: true })
+      await loadRun()
+    } catch (cause) {
+      setImportError(messageOf(cause))
+    } finally {
+      setImporting(false)
+    }
+  }, [importing, load, loadRun, pushToast, runFrom, runLang, slug])
+
+  const runMeta = run?.exists === true ? run.sourceMeta ?? null : null
+  const runChip = runMeta
+    ? `已导入真画面：${[
+        runMeta.width && runMeta.height ? `${runMeta.width}×${runMeta.height}` : '',
+        runMeta.fps ? `${runMeta.fps}fps` : '',
+        Number.isFinite(Number(runMeta.durationSeconds)) && Number(runMeta.durationSeconds) > 0
+          ? `${Number(runMeta.durationSeconds).toFixed(1)}s`
+          : '',
+        Number(runMeta.frames) > 0 ? `${Number(runMeta.frames)} 帧` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')}`
+    : ''
+
   const items = Array.isArray(assets?.items) ? assets.items : []
   const counts = assets?.counts ?? { video: 0, image: 0, audio: 0 }
   const missing = Array.isArray(assets?.missing) ? assets.missing : []
@@ -176,8 +270,33 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
                 ? `素材目录里的媒体文件（stages/asset-spec/<版本>/media、media/、assets/），按分镜对账`
                 : '素材还没到：素材单派出去之后，交付的 mp4 / png / wav 会出现在这里。'}
           </p>
+          {run?.exists === true ? (
+            <p className="vwb-page-sub vwb-run-line">
+              <span
+                className="vwb-chip vwb-chip--brand"
+                title={`源 run：${run.source || '—'}（${run.lang || 'zh'}，导入于 ${run.importedAt || '—'}）`}
+              >
+                {runChip}
+              </span>
+              <span className="vwb-run-hint">
+                渲染时可换用这份画面：<span className="vwb-mono">vwb render {slug} --picture run</span>
+                （工作台界面暂未提供切换开关）。
+              </span>
+            </p>
+          ) : null}
         </div>
         <div className="vwb-page-actions">
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={openImport}
+            disabled={loading}
+            aria-label="从渲染机 run 导入真画面素材"
+            title="把渲染机 run 里的 video-only.mp4 与参考成片复制进项目 assets/run-<lang>/，不动原 run"
+          >
+            <Icon name="folder" size={13} />
+            导入 run 素材…
+          </button>
           <button
             type="button"
             className="vwb-btn vwb-btn--sm"
@@ -341,6 +460,104 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
           ) : null}
         </>
       )}
+
+      {importOpen ? (
+        <Modal
+          title="从渲染机 run 导入"
+          description="把渲染机已经跑完的那次 run 里的真画面与参考成片复制进这一期；源目录只读，不会被动。"
+          onClose={closeImport}
+          busy={importing}
+          footer={
+            <>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={closeImport}
+                disabled={importing}
+              >
+                关闭
+              </button>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm vwb-btn--primary"
+                onClick={submitImport}
+                disabled={importing || runFrom.trim() === ''}
+                aria-label={`开始从 run 导入${runLang === 'en' ? '英文' : '中文'}画面素材`}
+              >
+                {importing ? <Icon name="refresh" size={13} className="vwb-spin" /> : null}
+                {importing ? '正在复制…' : '开始导入'}
+              </button>
+            </>
+          }
+        >
+          <Field
+            id="vwb-run-from"
+            label="run 目录"
+            required
+            hint="填渲染机上的绝对路径；占位值是 EP.05 那次 run 的示例，按实际目录改。"
+          >
+            <input
+              id="vwb-run-from"
+              className="vwb-input vwb-input--mono"
+              type="text"
+              value={runFrom}
+              onChange={(event) => setRunFrom(event.target.value)}
+              placeholder={DEFAULT_RUN_DIR}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={importing}
+              data-autofocus
+            />
+          </Field>
+
+          <Field
+            id="vwb-run-lang"
+            label="语言"
+            hint="复制 run/<lang>/ 那一套：zh = 中文版，en = 英文版。"
+          >
+            <select
+              id="vwb-run-lang"
+              className="vwb-select"
+              value={runLang}
+              onChange={(event) => setRunLang(event.target.value)}
+              disabled={importing}
+            >
+              {RUN_LANGS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <p className="vwb-note-box">
+            只读源目录；会把 video-only.mp4 与参考成片<strong>复制</strong>进项目{' '}
+            <span className="vwb-mono">{`assets/run-${runLang}/`}</span>，不动原 run。
+            视频文件较大（约 60 MB/个），确认 E 盘有余量。
+          </p>
+
+          {run?.exists === true ? (
+            <p className="vwb-field-hint">
+              这个项目已经导入过（{run.importedAt || '时间未知'}，来源 {run.source || '—'}）。
+              再次导入会覆盖 <span className="vwb-mono">{`assets/run-${runLang}.json`}</span>
+              ；大小相同的文件会跳过复制。
+            </p>
+          ) : null}
+
+          {importing ? (
+            <p className="vwb-import-progress" role="status">
+              <Icon name="refresh" size={13} className="vwb-spin" />
+              正在复制…两个视频文件约 120 MB，请稍等
+            </p>
+          ) : null}
+
+          {importError ? (
+            <p className="vwb-dialog-error" role="alert">
+              {importError}
+            </p>
+          ) : null}
+        </Modal>
+      ) : null}
     </div>
   )
 }

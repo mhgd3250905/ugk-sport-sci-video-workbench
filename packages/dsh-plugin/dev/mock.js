@@ -1261,7 +1261,7 @@ const ep05TimelineDoc = {
   ok: ep05TimelineAnalysis.ok,
 }
 
-/** 素材清单：6 个文件 + 缺 2 个（scene-myth / clip-progress），URL 与 host 同形。 */
+/** 素材清单：6 个原生文件 + 缺 2 个（scene-myth / clip-progress），URL 与 host 同形。 */
 const EP05_ASSET_ITEMS = [
   { id: 'clip-supination', file: 'clip-supination.mp4', rel: 'assets/clip-supination.mp4', kind: 'video', bytes: 3_842_112, modifiedAtLabel: '2026-12-07 09:42' },
   { id: 'clip-extensor', file: 'clip-extensor.mov', rel: 'assets/clip-extensor.mov', kind: 'video', bytes: 4_915_456, modifiedAtLabel: '2026-12-07 10:18' },
@@ -1421,9 +1421,33 @@ const ep05MixDoc = {
   stale: false,
 }
 
+/**
+ * W6：`preview.html?final=imported` 时把成片模式切成「导入的真画面」，
+ * 用来对照两种横幅文案（默认仍然是占位画面）。
+ *
+ * 成片页没有做「用导入真画面渲染」勾选：Host 的 startRender 不读 body.picture
+ * （host/service.js 的 enqueue 参数里没有 --picture），所以界面上不摆这个假开关。
+ */
+const wantsImportedFinal = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('final') === 'imported'
+  } catch {
+    return false
+  }
+})()
+
+const ep05FinalDocImported = {
+  ...ep05FinalDoc,
+  mode: 'imported-run-video',
+  note: '画面来自渲染机已导出的 run（video-only.mp4，真画面已自带字幕）；音轨用工作台自己的混音',
+}
+
+const ep05FinalDocUsed = wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc
+
 const finalDemo = {
   [ep05.slug]: {
-    final: ep05FinalDoc,
+    final: ep05FinalDocUsed,
     mix: ep05MixDoc,
     qc: EP05_QC_GREEN,
     qcAfterRun: EP05_QC_RUN,
@@ -1431,9 +1455,10 @@ const finalDemo = {
 }
 
 /**
- * 版本历史：4 个有版本的阶段（copy 3 版 / voice 3 版 / timeline 2 版 / mux 2 版）。
+ * 版本历史：4 个有版本的阶段（copy 5 版 / voice 4 版 / timeline 4 版 / mux 4 版）。
  * versions 按 id 倒序（最新在前），current 只是指针，和 core 的「永不覆盖」一致；
  * `createdAt` 照 core.versionReport 给 ISO（界面自己按上海时间格式化）。
+ * timeline 的 current 故意停在旧版 v002：用来验证「清理时 current 永远保留」。
  */
 const ep05VersionStages = [
   {
@@ -1443,11 +1468,13 @@ const ep05VersionStages = [
     gate: true,
     state: 'done',
     stateLabel: '已定',
-    current: 'v004',
+    current: 'v005',
     versions: [
-      { id: 'v004', current: true, createdAt: '2026-12-07T10:20:00.000Z', note: '定稿：327 字 · 估 72.4 s · 禁词 0', files: 3, bytes: 18_432 },
+      { id: 'v005', current: true, createdAt: '2026-12-07T10:20:00.000Z', note: '定稿：327 字 · 估 72.4 s · 禁词 0', files: 3, bytes: 18_432 },
+      { id: 'v004', current: false, createdAt: '2026-12-07T09:16:00.000Z', note: '按开哥意见收尾：删研究段、补出处', files: 3, bytes: 18_176 },
       { id: 'v003', current: false, createdAt: '2026-12-07T06:02:00.000Z', note: '拆长句、补出处、删研究段', files: 3, bytes: 17_920 },
       { id: 'v002', current: false, createdAt: '2026-12-07T03:15:00.000Z', note: '第二版：去掉禁词、钩子缩短', files: 3, bytes: 17_408 },
+      { id: 'v001', current: false, createdAt: '2026-12-06T21:20:00.000Z', note: '首版草稿（模型写稿）', files: 2, bytes: 16_384 },
     ],
   },
   {
@@ -1457,9 +1484,10 @@ const ep05VersionStages = [
     gate: false,
     state: 'running',
     stateLabel: '进行中',
-    current: 'v003',
+    current: 'v004',
     versions: [
-      { id: 'v003', current: true, createdAt: '2026-12-07T22:55:00.000Z', note: '13 句：11 句已配 + 1 句静音 + 1 句待配', files: 15, bytes: 9_437_184 },
+      { id: 'v004', current: true, createdAt: '2026-12-07T22:55:00.000Z', note: '13 句：12 句已配 + 1 句静音', files: 15, bytes: 9_437_184 },
+      { id: 'v003', current: false, createdAt: '2026-12-07T14:30:00.000Z', note: '整批重配（换 +6% 语速）', files: 15, bytes: 9_301_248 },
       { id: 'v002', current: false, createdAt: '2026-12-07T11:40:00.000Z', note: '整批重配 + tighten 压停顿', files: 15, bytes: 9_216_000 },
       { id: 'v001', current: false, createdAt: '2026-12-07T04:08:00.000Z', note: '首版：13 句全配', files: 14, bytes: 9_003_008 },
     ],
@@ -1471,10 +1499,12 @@ const ep05VersionStages = [
     gate: false,
     state: 'running',
     stateLabel: '进行中',
-    current: 'v003',
+    current: 'v002',
     versions: [
-      { id: 'v003', current: true, createdAt: '2026-12-07T23:02:00.000Z', note: '按配音重建：13 段 / 67.99 s', files: 2, bytes: 42_496 },
-      { id: 'v002', current: false, createdAt: '2026-12-07T12:16:00.000Z', note: '手工拖边界：修 2 段重叠', files: 2, bytes: 41_984 },
+      { id: 'v004', current: false, createdAt: '2026-12-08T00:02:00.000Z', note: '按配音重建：13 段 / 67.99 s', files: 2, bytes: 42_752 },
+      { id: 'v003', current: false, createdAt: '2026-12-07T23:02:00.000Z', note: '按配音重建：13 段 / 67.99 s', files: 2, bytes: 42_496 },
+      { id: 'v002', current: true, createdAt: '2026-12-07T12:16:00.000Z', note: '手工拖边界：修 2 段重叠', files: 2, bytes: 41_984 },
+      { id: 'v001', current: false, createdAt: '2026-12-07T05:40:00.000Z', note: '首版时间线', files: 2, bytes: 41_472 },
     ],
   },
   {
@@ -1484,10 +1514,12 @@ const ep05VersionStages = [
     gate: false,
     state: 'done',
     stateLabel: '已定',
-    current: 'v002',
+    current: 'v004',
     versions: [
-      { id: 'v002', current: true, createdAt: '2026-12-08T00:25:00.000Z', note: '成片 77.2 s / 2315 帧（占位画面）', files: 3, bytes: 2_232_940 },
-      { id: 'v001', current: false, createdAt: '2026-12-08T00:21:00.000Z', note: '第一版成片 77.2 s', files: 3, bytes: 2_118_656 },
+      { id: 'v004', current: true, createdAt: '2026-12-08T00:25:00.000Z', note: '成片 77.2 s / 2315 帧（占位画面）', files: 3, bytes: 2_232_940 },
+      { id: 'v003', current: false, createdAt: '2026-12-08T00:23:00.000Z', note: '上一版成片 77.2 s', files: 3, bytes: 2_149_376 },
+      { id: 'v002', current: false, createdAt: '2026-12-08T00:21:00.000Z', note: '第一版成片 77.2 s', files: 3, bytes: 2_118_656 },
+      { id: 'v001', current: false, createdAt: '2026-12-08T00:18:00.000Z', note: '试渲：只到 20 s，用来量码率', files: 2, bytes: 601_088 },
     ],
   },
 ]
@@ -1553,6 +1585,17 @@ const ep05HistoryW5 = [
 const versionsDemo = {
   [ep05.slug]: { stages: ep05VersionStages, history: ep05HistoryW5 },
 }
+
+// ── W6 mock 数据（run 素材导入）─────────────────────────────────────────────
+//
+// 形状对齐 host/service.js 的 getImportedRun → { run }（同 core.readImportedRun）：
+//  - importedRuns[slug] = manifest（importedAt / source / lang / copied / sourceMeta / note）
+//  - 默认一个都没导入（素材页要点「导入 run 素材…」才会出现 chip 与 run 文件）；
+//  - 没有 manifest 的项目 → api.js 的 mock 返回 { run: { exists: false } }。
+//
+// 演示口径：导入成功后会往 assets/run-zh/ 追加 video-only.mp4 与参考成片两条素材。
+
+const importedRuns = {}
 
 /** 队列：一个 running 的渲染任务 + 两条已完成历史（最新在前，seq 倒序）。 */
 const QUEUE_RENDER_RUNNING = {
@@ -1663,6 +1706,9 @@ export const mock = {
   // 「渲染成片」会往 queue 插任务，轮询时推进进度并就地刷新这一份 final。
   final: finalDemo,
   versions: versionsDemo,
+  // ── W6 ──────────────────────────────────────────────────────────────────
+  // 已导入的 run 真画面（素材页 chip / 「已导入」判定）；POST import-run 会就地覆盖这一份。
+  importedRuns,
 }
 
 export const STAGES = STAGE_DEFS

@@ -324,7 +324,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           })
         }
         if (action === 'mix') return sendJson(res, 200, { ok: true, ...service.startMix(slug) })
-        if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug) })
+        if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug, body) })
         if (action === 'qc') return sendJson(res, 200, { ok: true, ...(await service.runQcNow(slug)) })
         if (action === 'versions') {
           return sendJson(res, 200, {
