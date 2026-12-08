@@ -7,6 +7,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import ref_check_brief as B
 import ref_check_script as S
 import ref_check_storyboard as SB
+import ref_check_timeline as TL
+import ref_check_output as OUT
+import hashlib
 from ref_check_script import est
 
 H = os.path.dirname(os.path.abspath(__file__))
@@ -15,11 +18,11 @@ os.makedirs(f"{H}/cases", exist_ok=True)
 cases = []
 
 
-def put(name, station, inputs, why):
+def put(name, station, inputs, why, extra=None):
     for role, doc in inputs.items():
         with open(f"{H}/cases/{name}.{role}.json", "w", encoding="utf-8") as f:
             json.dump(doc, f, ensure_ascii=False, indent=1)
-    cases.append({"name": name, "station": station, "files": {r: f"cases/{name}.{r}.json" for r in inputs}, "why": why})
+    cases.append({"name": name, "station": station, "files": {r: f"cases/{name}.{r}.json" for r in inputs}, "why": why, **(extra or {})})
 
 
 # ---------- S01：真实 brief ----------
@@ -131,6 +134,70 @@ mut3("new-count", "newAssets 数错（硬）", lambda s3: s3.update(newAssets=12
 mut3("hand-drawn", "picture 写「手绘示意图」（软：只提示）", lambda s3: s3["keys"][1].update(picture=s3["keys"][1]["picture"] + "；配手绘示意图"))
 mut3("no-literal", "删掉 ex1 的 literal（软）", lambda s3: s3["keys"][5].update(literal=[]))
 
+
+# ---------- S07：时间线（真实定稿 + 单点反例） ----------
+BS = "/workspace/work/breaking-sci"
+tl05 = json.load(open(f"{ST}/S07-timeline/examples/ep05-tl-zh-v2.2.json", encoding="utf-8"))
+tl05v21 = json.load(open(f"{ST}/S07-timeline/examples/ep05-tl-zh-v2.1.json", encoding="utf-8"))
+lines05 = json.load(open(f"{ST}/S02-script/examples/lines/ep05-zh.json", encoding="utf-8"))
+lines05v11 = json.load(open(f"{ST}/S02-script/examples/lines/ep05-zh-v11.json", encoding="utf-8"))
+timing05 = json.load(open(f"{ST}/S07-timeline/output.example.json", encoding="utf-8"))
+tl03 = json.load(open(f"{BS}/ep03-sit-fig4/src/assets/tl-zh.json", encoding="utf-8"))
+lines03 = json.load(open(f"{BS}/ep03-sit-fig4/src/lines/zh.json", encoding="utf-8"))
+newf = json.load(open(f"{ST}/S07-timeline/examples/tl-zh-new-fields.example.json", encoding="utf-8"))
+
+put("S07-ep05-v2.2", "S07-timeline", {"tl": tl05, "lines": lines05, "timing": timing05}, "EP.05 zh v2.2 交付时间线（旧工具输出，无新字段；正例）")
+put("S07-ep05-v2.1", "S07-timeline", {"tl": tl05v21, "lines": lines05v11}, "EP.05 zh v2.1 时间线 + v11 口播（正例）")
+put("S07-ep03", "S07-timeline", {"tl": tl03, "lines": lines03}, "EP.03 zh v1 交付时间线（tag 有口播 2 拍；正例）")
+
+full = copy.deepcopy(tl05)
+full.update(frames=newf["frames"], cuts=newf["cuts"], voiceVersion=newf["voiceVersion"])
+full["timelineVersion"] = TL.tl_version(full)
+assert full["timelineVersion"] == newf["timelineVersion"]
+put("S07-ep05-v2.2-full", "S07-timeline", {"tl": full, "lines": lines05, "timing": timing05}, "EP.05 v2.2 + 新字段 frames/cuts/timelineVersion（真实算值；正例）")
+
+
+def mut7(name, why, fn, fn_timing=None, rehash=True):
+    t, tm = copy.deepcopy(full), copy.deepcopy(timing05)
+    fn(t)
+    if fn_timing:
+        fn_timing(tm)
+    if rehash:  # 只让目标检查挂：版本跟着重算
+        t["timelineVersion"] = TL.tl_version(t)
+    put("S07-neg-" + name, "S07-timeline", {"tl": t, "lines": lines05, "timing": tm}, why)
+
+
+mut7("beats-missing", "load 少一拍（只挂 beats-count）", lambda t: t["beats"]["load"].pop())
+mut7("duration-grid", "duration 78.61 不是 1/30 整数倍（只挂 frames）", lambda t: t.update(duration=78.61))
+mut7("tag-long", "tag 3.5 s（只挂 tag）", lambda t: t["scenes"]["tag"].__setitem__(0, 75.111))
+mut7("beat-outside", "ex2 b0 43.900 早于场景起点 43.922（只挂 beats-order）", lambda t: t["beats"]["ex2"].__setitem__(0, 43.9))
+mut7("version-tampered", "timelineVersion 被改（只挂 version）", lambda t: t.update(timelineVersion="0000000000000000"), rehash=False)
+mut7("cut-tc", "ex1 切点写成下压拍−0.15（v2.1 旧公式，只挂 abcut）", lambda t: t["cuts"]["ex1"].update(tc=40.019, aHold=2.267))
+mut7("minafter-beat", "ex3 MINAFTER 沿用旧拍号 b4（只挂 minafter-ref）", lambda t: None, lambda tm: tm["MINAFTER"].update(ex3=["b4", 2.25]))
+mut7("tail-floor", "load TAIL 压到 0.1（只挂 lead-tail-floor）", lambda t: None, lambda tm: tm["TAIL"].update(load=0.1))
+
+# ---------- S12：成片 mp4（不进仓库，只记路径 + sha256） ----------
+MP4_03 = f"{BS}/ep03-sit-fig4/out/breaking-sci-ep03-sit-fig4-zh-1080x1920-v1.mp4"
+NEG = "/workspace/work/ref-neg"  # 由 make_neg_mp4.sh 生成
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+for name, mp4, why in [
+    ("S12-ep03-zh-v1", MP4_03, "EP.03 zh v1 已交付成片（开哥通过；正例）"),
+    ("S12-neg-quiet", f"{NEG}/ep03-neg-quiet.mp4", "音频 −6 dB 重编码，视频 copy（只挂 loudness）"),
+    ("S12-neg-trim2s", f"{NEG}/ep03-neg-trim2s.mp4", "截掉最后 2 s（挂 frames、duration；av 仍同长）"),
+    ("S12-neg-nofaststart", f"{NEG}/ep03-neg-nofaststart.mp4", "remux 不加 faststart（只挂 faststart）"),
+    ("S12-neg-audio-short", f"{NEG}/ep03-neg-audio-short.mp4", "音轨截到 84.0 s、视频不动（只挂 av-length）"),
+]:
+    put(name, "S12-qc", {"tl": tl03, "lines": lines03}, why, {"mp4": mp4, "mp4Sha256": sha(mp4) if os.path.exists(mp4) else None})
+
 # ---------- 跑参考检查器 ----------
 gold = []
 for c in cases:
@@ -139,6 +206,12 @@ for c in cases:
         res = B.check(ld("brief"))
     elif c["station"] == "S03-storyboard":
         res = SB.check(ld("storyboard"), ld("script"), ld("catalog"))
+    elif c["station"] == "S07-timeline":
+        res = TL.check(ld("tl"), ld("lines"), ld("timing"), ld("voice-report"))
+    elif c["station"] == "S12-qc":
+        if not os.path.exists(c["mp4"]):
+            sys.exit(f"缺 mp4：{c['mp4']}（反例先跑 make_neg_mp4.sh）")
+        res = OUT.check(c["mp4"], ld("tl"), ld("lines"))
     else:
         res = S.check(ld("script"), ld("brief"), ld("prev"))
     lv = {r["id"]: r["level"] for r in res}
@@ -149,7 +222,7 @@ for c in cases:
             lv[r["id"]] = r["level"]
     gold.append({**c, "expect": lv, "fails": sorted(k for k, v in lv.items() if v == "FAIL"), "warns": sorted(k for k, v in lv.items() if v == "WARN")})
 
-json.dump({"schema": "vwb.golden@1", "note": "JS 检查器逐条 id→level 必须相同；SKIP = 该输入缺 brief/prev，JS 可不出该条", "cases": gold},
+json.dump({"schema": "vwb.golden@1", "note": "JS 检查器逐条 id→level 必须相同；SKIP = 该输入缺 brief/prev/timing 等，JS 可不出该条。S12 case 的 mp4 不在仓库：按 mp4 绝对路径读，文件不存在或 sha256 不符时 JS 测试跳过该 case", "cases": gold},
           open(f"{H}/golden.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for g in gold:
     print(f"{g['name']:28} FAIL={g['fails']} WARN={g['warns']}")
