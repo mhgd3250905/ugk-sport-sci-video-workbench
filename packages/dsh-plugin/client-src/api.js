@@ -2362,3 +2362,76 @@ export async function importAssetsFrom(slug, options = {}) {
     body,
   })
 }
+
+/**
+ * GET /projects/<slug>/posehub?search=&pack=&channel=
+ * → { pack, catalogSha, catalogShaPinned, channel, total, actions[] }
+ */
+export async function getPoseHubCatalog(slug, options = {}) {
+  const query = new URLSearchParams()
+  if (options.search) query.set('search', String(options.search))
+  const packText = String(options.pack ?? '').trim()
+  if (packText) {
+    if (['dev', 'beta', 'stable'].includes(packText)) query.set('channel', packText)
+    else query.set('pack', packText)
+  }
+  if (options.channel) query.set('channel', String(options.channel))
+  if (options.limit) query.set('limit', String(options.limit))
+  if (isMockMode()) return offline(() => mockPoseHubCatalog(slug, Object.fromEntries(query)))
+  return request(`/projects/${encodeURIComponent(slug)}/posehub?${query.toString()}`)
+}
+
+/**
+ * POST /projects/<slug>/posehub-import { ref, pack?, start?, count?, step?, target? }
+ * → { id, pack, rev, entry, hands, assetsDir }
+ */
+export async function importFromPoseHub(slug, options = {}) {
+  const ref = String(options.ref ?? '').trim()
+  if (ref === '') throw new Error('请填写要导入的动作（id@rev，或从动作库里点「导入」）。')
+  const body = { ref }
+  if (options.pack) body.pack = String(options.pack)
+  if (options.channel) body.channel = String(options.channel)
+  for (const key of ['start', 'count', 'step']) {
+    if (options[key] !== undefined && options[key] !== '' && Number.isFinite(Number(options[key]))) {
+      body[key] = Number(options[key])
+    }
+  }
+  if (options.target) body.target = String(options.target)
+  if (isMockMode()) return offline(() => mockPoseHubImport(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/posehub-import`, { method: 'POST', body })
+}
+
+/** mock：动作库列表 */
+function mockPoseHubCatalog(slug, query = {}) {
+  const search = String(query.search ?? '').toLowerCase()
+  const actions = [
+    { id: 't-frog-stand', nameZh: '蛙立', revision: 't-frog-stand-r2-v24', mediaRevision: 'r2-v24', muscleGroupsZh: ['手腕'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+    { id: 't-wall-handstand-hold', nameZh: '面墙靠墙倒立', revision: 't-wall-handstand-hold-r2-v40', mediaRevision: 'r2-v40', muscleGroupsZh: ['手腕'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+    { id: 't-flare-side-hold', nameZh: '侧撑', revision: 't-flare-side-hold-r2-v18', mediaRevision: 'r2-v18', muscleGroupsZh: ['核心'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+  ].filter((action) => !search || action.id.includes(search) || action.nameZh.includes(search))
+  return {
+    ok: true,
+    pack: query.pack || 'r2-v44',
+    catalogSha: 'aebb8ff664054fe9e0247d76cdb070ab7dcfa9866be0f8be6b1bb843284a8317',
+    catalogShaPinned: true,
+    channel: 'stable',
+    total: 340,
+    actions,
+  }
+}
+
+/** mock：从 PoseHub 导入 */
+function mockPoseHubImport(slug, body) {
+  const [id, rev] = String(body.ref).split('@')
+  return {
+    ok: true,
+    id: id || 't-frog-stand',
+    pack: body.pack || 'r2-v39',
+    rev: rev || 'r2-v24',
+    catalogSha: 'ea8793e01664b79a753fceb9ad0b828ba033d3dfd044beec115c37626a8d0088',
+    catalogShaPinned: false,
+    entry: { frames: 30, fps: 10, step: 3, box: [0.067, 0.211, 0.932, 0.786], hands: Array.from({ length: 30 }, () => [[0.5, 0.8]]) },
+    hands: 30,
+    assetsDir: `projects/${slug}/src/template/assets`,
+  }
+}

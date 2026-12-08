@@ -1959,7 +1959,11 @@ async function importAssetsFrom(slug, options = {}) {
 async function getPoseHubCatalog(slug, options = {}) {
   const query = new URLSearchParams();
   if (options.search) query.set("search", String(options.search));
-  if (options.pack) query.set("pack", String(options.pack));
+  const packText = String(options.pack ?? "").trim();
+  if (packText) {
+    if (["dev", "beta", "stable"].includes(packText)) query.set("channel", packText);
+    else query.set("pack", packText);
+  }
   if (options.channel) query.set("channel", String(options.channel));
   if (options.limit) query.set("limit", String(options.limit));
   if (isMockMode()) return offline(() => mockPoseHubCatalog(slug, Object.fromEntries(query)));

@@ -58,26 +58,28 @@ export async function loadCatalog(options = {}) {
       channel: options.channel ?? null,
     }
   }
+  // pack 若是通道名（dev/beta/stable），按通道处理，避免拼成 /pack/stable/catalog.json 这种 404
+  const packIsChannel = POSEHUB_CHANNELS.includes(String(options.pack ?? ''))
   // 指定了 pack 就直接按 pack 拉（历史 pack 用这个）
-  if (options.pack) {
+  if (options.pack && !packIsChannel) {
     const url = `${POSEHUB.packsBase}/${options.pack}/catalog.json`
-    const catalog = await fetchJson(url, options.fetchImpl)
+    const { catalog, rawBytes } = await fetchJsonWithText(url, options.fetchImpl)
     if (!catalog?.actions) throw new Error(`不是 catalog：${url}`)
     return {
       catalog,
       pack: options.pack,
-      catalogSha: sha256OfString(JSON.stringify(catalog, null, 0)),
+      catalogSha: sha256OfBuffer(rawBytes),
       // 历史 pack 没有公布在通道上的 sha，只能自己算，如实标未 pin
       catalogShaPinned: false,
       catalogUrl: url,
       channel: null,
     }
   }
-  const channel = await readChannel(options.channel ?? 'stable')
-  const catalog = await fetchJson(channel.catalog, options.fetchImpl)
+  const channel = await readChannel(options.channel ?? (packIsChannel ? String(options.pack) : 'stable'))
+  const { catalog, rawBytes } = await fetchJsonWithText(channel.catalog, options.fetchImpl)
   if (!catalog?.actions) throw new Error(`不是 catalog：${channel.catalog}`)
-  const bytes = typeof options.rawBytes === 'string' ? options.rawBytes : null
-  const actual = bytes ? sha256OfString(bytes) : sha256OfString(JSON.stringify(catalog, null, 0))
+  // catalog_sha256 是对**原始字节**算的：response.text() 会做编码归一，必须用 arrayBuffer
+  const actual = sha256OfBuffer(rawBytes)
   const pinned = actual === channel.catalog_sha256
   if (!pinned) {
     throw new Error(
@@ -270,6 +272,7 @@ async function fetchJsonWithText(url, fetchImpl) {
   const impl = fetchImpl ?? fetch
   const response = await impl(url)
   if (!response.ok) throw new Error(`取 ${url} 失败：HTTP ${response.status}`)
-  const rawText = await response.text()
-  return { catalog: JSON.parse(rawText), rawText }
+  const rawBytes = Buffer.from(await response.arrayBuffer())
+  const catalog = JSON.parse(rawBytes.toString('utf8'))
+  return { catalog, rawBytes }
 }

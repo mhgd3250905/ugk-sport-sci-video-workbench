@@ -580,7 +580,10 @@ export function createService({ config = {}, logger = console } = {}) {
     /** PoseHub 动作库：通道 → catalog（校验 sha）→ 搜索。 */
     async getPoseHubCatalog(slug, options = {}) {
       const project = resolveProject(slug)
-      const loaded = await core.loadCatalog({ channel: options.channel, pack: options.pack })
+      const CHANNELS = ['dev', 'beta', 'stable']
+      const pack = String(options.pack ?? '').trim()
+      const channel = options.channel ?? (CHANNELS.includes(pack) ? pack : undefined)
+      const loaded = await core.loadCatalog({ channel, pack: channel ? undefined : (pack || undefined) })
       const actions = core.searchCatalog(loaded.catalog, options.search, Number(options.limit) || 60)
       return {
         pack: loaded.pack,
