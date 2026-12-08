@@ -182,10 +182,14 @@ export default function App({ openMedia }) {
       if (!next) {
         window.history.replaceState(null, '', '#/projects')
         setRoute({ ...DEFAULT_ROUTE })
+        setWizardOpen(false)
       } else {
         setRoute(next)
+        // EP.103 #1：路由落到「项目列表」时不关新建向导——
+        // 右上「新建一期」在别的页面点一下会先把 hash 同步成 #/projects，
+        // 紧跟的 hashchange 不能把刚打开的向导关掉（否则要连点两下）。
+        if (next.name !== 'projects') setWizardOpen(false)
       }
-      setWizardOpen(false)
     }
     window.addEventListener('hashchange', sync)
     if (!readRoute()) window.history.replaceState(null, '', '#/projects')

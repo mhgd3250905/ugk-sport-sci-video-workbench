@@ -6,16 +6,17 @@
  *  - 横幅按 `final.mode` 区分：
  *      placeholder-subtitles → 占位画面提示（深色底 + 逐句字幕，素材到位后换真画面）；
  *      imported-run-video    → 中性信息条（画面来自渲染机 run，音轨是工作台自己的混音），不出现「占位」。
+ *  - **EP.103 #7**：模板渲染时若发现 tl 与当前混音时长不一致，core 会自动按最新配音重排画面，
+ *    final 上带 `recomposed: true`；这里给一条黄底提示条「配音已更新，已按新配音重排画面」，
+ *    按 `recomposed + 文件名` 去重，带「知道了」收起（sessionStorage 记已读，刷新不重复堆）。
+ *  - **EP.103 #10**：成片文件显示项目内完整路径（`projects/<slug>/out/<文件名>`）+「复制路径」。
  *  - QC 面板用 QcTable；6 帧抽图用 contactSheetUrl，点开走右栏 openMedia（rel 从 url 的 query 里解）。
  *  - **W8 渲染前置三步条**（P0-2）：05 工程搭建 → 08 画面合成 → 09 关键帧自查，每步一个按钮，
  *    走完显示 ✓；09 没做过时禁用「渲染成片」并在队列面板里给「先做关键帧自查」一键入口。
  *  - **W8 模板渲染卡**（P0-3）：三步条下方、渲染队列上方的独立小卡片，按钮直接入队
- *    `POST /projects/<slug>/template-render`（TEMPLATE 逐帧渲画面 + 烧我们自己的字幕，
- *    等同 CLI `render --picture template`，不需要导入 run 画面）。
- *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、取消任务、失败看日志+重试、跑质检。
- *
- * 关于「用导入的真画面渲染」勾选（W6）：Host 的 startRender 只接收 slug，不透传 body.picture，
- * 所以界面上不摆这个勾选（避免点了没效果的假开关）；真画面目前走 CLI `vwb render --picture run`。
+ *    `POST /projects/<slug>/template-render`。
+ *  - 底部是 RenderQueuePanel：入队渲染 / 混音、队列自动刷新（有任务在跑每 2 s 一次）、取消任务、
+ *    失败看日志+重试、跑质检；任意任务进终态都会回调这里刷新成片（EP.103 #6）。
  *
  * 媒体缺失（演示数据里没有真实 mp4/jpg）时显示「预览不可用」占位并静默降级，不弹 toast。
  */
@@ -29,6 +30,7 @@ import RenderQueuePanel from '../components/RenderQueuePanel.jsx'
 import StageFlowBar from '../components/StageFlowBar.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
 import { Field } from '../components/FormField.jsx'
+import { copyText } from '../components/Utils.jsx'
 
 const PLACEHOLDER_MODE = 'placeholder-subtitles'
 const IMPORTED_MODE = 'imported-run-video'
@@ -118,12 +120,48 @@ function relFromUrl(url) {
   }
 }
 
+/** #7 提示条去重键：同一条 final（文件名 + 渲染时间）只提示一次，轮询/刷新不重复堆。 */
+const RECOMPOSED_STORE_PREFIX = 'vwb-final-recomposed-dismissed:'
+
+function recomposedKeyOf(slug, final) {
+  return `${slug || 'unknown'}:${final?.name || final?.file || 'final'}:${final?.createdAt || ''}`
+}
+
+function recomposedDismissed(key) {
+  try {
+    return window.sessionStorage.getItem(RECOMPOSED_STORE_PREFIX + key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markRecomposedDismissed(key) {
+  try {
+    window.sessionStorage.setItem(RECOMPOSED_STORE_PREFIX + key, '1')
+  } catch {
+    // 隐私模式 / 无 storage：只影响「刷新后是否再提示」，不挡主流程
+  }
+}
+
+/**
+ * 成片在项目里的完整路径（EP.103 #10）：`projects/<slug>/out/<文件名>`。
+ * final.file 是项目内相对路径（core 写的是 `out/<name>.mp4`），这里补成可交付的完整形态。
+ */
+function finalRelPathOf(slug, final) {
+  const file = String(final?.file || final?.name || '').replace(/^[\\/]+/, '')
+  if (file === '') return ''
+  const sub = /[\\/]/.test(file) ? file : `out/${file}`
+  return `projects/${slug}/${sub}`
+}
+
 function FinalPageInner({ slug, pushToast, openMedia }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [bundle, setBundle] = useState(null)
   const [videoBroken, setVideoBroken] = useState(false)
   const [sheetBroken, setSheetBroken] = useState(false)
+  /** #7「按新配音重排画面」黄条：{ key, name }；同一条 final 只提示一次。 */
+  const [recomposedNote, setRecomposedNote] = useState(null)
   const queueRef = useRef(null)
 
   // ── W8：渲染前置三步（05 / 08 / 09）─────────────────────────────────────
@@ -152,14 +190,25 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
       setError('')
       try {
         const next = await api.getFinal(slug)
+        const finalDoc =
+          next.final && typeof next.final === 'object' ? next.final : { exists: false }
         setBundle({
-          final: next.final && typeof next.final === 'object' ? next.final : { exists: false },
+          final: finalDoc,
           mix: next.mix && typeof next.mix === 'object' ? next.mix : null,
           qc: next.qc && typeof next.qc === 'object' ? next.qc : { exists: false },
           placeholder: next.placeholder === true,
         })
         setVideoBroken(false)
         setSheetBroken(false)
+        // #7：这次模板渲染如果按最新配音重排过画面，给一条黄条说明；同一条 final 只提示一次。
+        if (finalDoc.exists === true && finalDoc.recomposed === true) {
+          const key = recomposedKeyOf(slug, finalDoc)
+          if (!recomposedDismissed(key)) {
+            setRecomposedNote({ key, name: finalDoc.name || finalDoc.file || '' })
+          }
+        } else {
+          setRecomposedNote(null)
+        }
       } catch (cause) {
         if (silent) pushToast?.(`刷新成片数据失败：${messageOf(cause)}`, 'bad')
         else setError(messageOf(cause))
@@ -358,6 +407,23 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   const placeholder = hasFinal && (final.mode ? final.mode === PLACEHOLDER_MODE : bundle?.placeholder === true)
   const importedPicture = hasFinal && final.mode === IMPORTED_MODE
 
+  /** #10：成片完整路径 + 一键复制。 */
+  const finalPath = useMemo(() => (hasFinal ? finalRelPathOf(slug, final) : ''), [final, hasFinal, slug])
+  const copyFinalPath = useCallback(async () => {
+    if (!finalPath) return
+    const ok = await copyText(finalPath)
+    pushToast?.(
+      ok ? `成片路径已复制：${finalPath}` : '复制失败，请手动选中路径文字复制。',
+      ok ? 'ok' : 'warn',
+    )
+  }, [finalPath, pushToast])
+
+  /** #7：收起「按新配音重排画面」提示（同一条 final 不再出现）。 */
+  const dismissRecomposed = useCallback(() => {
+    if (recomposedNote?.key) markRecomposedDismissed(recomposedNote.key)
+    setRecomposedNote(null)
+  }, [recomposedNote])
+
   const lufs = pickNumber(final.mix?.lufs, mix?.lufs)
   const truePeak = pickNumber(final.mix?.truePeak, mix?.truePeak)
 
@@ -445,6 +511,29 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
         <InlineSkeleton lines={8} />
       ) : (
         <>
+          {recomposedNote ? (
+            <div className="vwb-banner vwb-final-banner vwb-final-recomposed" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="alert" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                配音已更新，已按新配音重排画面（这次模板渲染用的是最新配音）。音轨与画面时长已经对齐，可以直接重跑质检。
+              </span>
+              {recomposedNote.name ? (
+                <span className="vwb-final-banner-note vwb-mono">{recomposedNote.name}</span>
+              ) : null}
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm vwb-final-recomposed-dismiss"
+                onClick={dismissRecomposed}
+                aria-label="知道了，收起这条提示"
+                title="同一条成片只提示一次"
+              >
+                知道了
+              </button>
+            </div>
+          ) : null}
+
           {placeholder ? (
             <div className="vwb-banner vwb-final-banner" role="status">
               <span className="vwb-banner-icon" aria-hidden="true">
@@ -559,9 +648,24 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
 
           {hasFinal ? (
             <div className="vwb-final-meta" aria-label="成片文件信息">
-              <span className="vwb-final-meta-item">
-                <span className="vwb-final-meta-key">文件</span>
-                <span className="vwb-mono">{final.name || final.file || '—'}</span>
+              <span className="vwb-final-meta-item vwb-final-meta-item--path">
+                <span className="vwb-final-meta-key">成片路径</span>
+                <span className="vwb-final-path">
+                  <code className="vwb-mono" title={finalPath || '—'}>
+                    {finalPath || '—'}
+                  </code>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-final-copy"
+                    onClick={copyFinalPath}
+                    disabled={finalPath === ''}
+                    aria-label="复制成片完整路径"
+                    title="复制 projects/<slug>/out/<文件名> 到剪贴板"
+                  >
+                    <Icon name="copy" size={12} />
+                    复制路径
+                  </button>
+                </span>
               </span>
               <span className="vwb-final-meta-item">
                 <span className="vwb-final-meta-key">大小</span>
@@ -800,7 +904,7 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
                 <strong>已入队：{templateJob.label ?? `模板渲染 ${slug}`}</strong>
                 <span className="vwb-mono">{templateJob.id}</span>
                 <span className="vwb-muted">
-                  状态 {templateJob.status ?? 'queued'} · 进度在下面「渲染队列」里看
+                  实时状态与进度以下面「渲染队列」为准：队列每 2 秒自动刷新，跑完本页自动刷新成片。
                 </span>
               </p>
             ) : null}

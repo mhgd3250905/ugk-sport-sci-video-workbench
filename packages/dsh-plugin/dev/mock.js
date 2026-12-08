@@ -1497,7 +1497,24 @@ const ep05FinalDocImported = {
   note: '画面来自渲染机已导出的 run（video-only.mp4，真画面已自带字幕）；音轨用工作台自己的混音',
 }
 
-const ep05FinalDocUsed = wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc
+/**
+ * W8-fix2（EP.103 #7）：`preview.html?recomposed=1` 时让 ep05 的 final 带上
+ * `recomposed: true`（core 的 template-render 发现 tl 与混音时长不一致、自动重排画面时会写它），
+ * 用来截图成片页的「配音已更新，已按新配音重排画面」黄条。
+ */
+const wantsRecomposed = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('recomposed') === '1'
+  } catch {
+    return false
+  }
+})()
+
+const ep05FinalDocUsed = {
+  ...(wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc),
+  ...(wantsRecomposed ? { recomposed: true } : {}),
+}
 
 const finalDemo = {
   [ep05.slug]: {
@@ -1715,7 +1732,9 @@ const QUEUE_MIX_DONE = {
   kind: 'stage',
   status: 'completed',
   attempts: 1,
-  progress: { percent: 100, line: '完成：-14.3 LUFS / 真峰 -1.5 dB' },
+  // W8-fix2（EP.103 #11）：完成的任务 progress 故意停在 6%（真实队列就是这样），
+  // 界面必须按状态显示 100%，不能跟着这个旧百分比走。
+  progress: { percent: 6, line: '完成：-14.3 LUFS / 真峰 -1.5 dB' },
   startedAt: null,
   startedAtLabel: '2026-12-08 08:24',
   finishedAt: null,
@@ -1731,7 +1750,8 @@ const QUEUE_RENDER_DONE = {
   kind: 'stage',
   status: 'completed',
   attempts: 1,
-  progress: { percent: 100, line: '完成：成片 77.2 s / 2315 帧' },
+  // 同 #11：完成但 progress 停在 0% —— 界面按 completed 显示 100%。
+  progress: { percent: 0, line: '完成：成片 77.2 s / 2315 帧' },
   startedAt: null,
   startedAtLabel: '2026-12-08 08:21',
   finishedAt: null,

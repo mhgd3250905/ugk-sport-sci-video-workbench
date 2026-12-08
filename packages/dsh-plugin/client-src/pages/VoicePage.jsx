@@ -3,13 +3,17 @@
  *
  *  - 顶部：音色 voice / rate / pitch、总时长、待配合数、版本与更新时间（只用接口给的 *Label）。
  *  - 每句一行：序号 / key / 朗读文本 / 时长（或「静音 Ns」）/ 状态（已配·待配·静音）/
- *    播放（`<audio src={line.url}>`）/ 右栏预览 /「只重配这句」。
- *  - 底部「开始配音」= POST /voice 入队（不在请求里跑 TTS）→ 轮询 GET /queue（1.5 s，最多 5 分钟）
+ *    播放（`<audio src={line.url}>`）/ 右栏预览 /「重配整批」入口。
+ *  - 底部主按钮 = POST /voice 入队（不在请求里跑 TTS）→ 轮询 GET /queue（1.5 s，最多 5 分钟）
  *    展示任务状态 + 百分比 + 最后一行日志；完成后自动刷新本页数据。
- *  - 服务端只认 `force`、不认 `keys`：所以「只重配这句」实际会整批重配，界面上直说，不装。
+ *  - 服务端只认 `force`、不认 `keys`：所以「重配整批」是真的整批重配，界面上说清楚（EP.103 #5：
+ *    以前按钮写「只重配这句」、页脚写「会整批重配」，自相矛盾）。
+ *  - **EP.103 #3**：页头/空态是否提示「先去文案页定稿」按 `copy` 阶段状态判断——
+ *    文案已定（state=done）时只说「可以开始配音」，不再把用户往文案页赶。
+ *  - **EP.103 #4（刷新丢状态）**：进页面时读一次 GET /queue，若有 stage=voice 的 queued/running
+ *    任务就接管轮询（刷新后仍显示「正在配音…」），跑完自动刷新配音版本；失败/取消也有提示。
  *  - **W8 状态统一（P1-5）**：待配句数一律按 `voice.lines` 的逐句状态现算（`pending`），
- *    顶部指标 / 状态徽章 / 底部文案 / 主按钮全用同一个数：不会再出现「已配 2」却「还差 2 句」；
- *    pending === 0 时只留一个「全部已配」（禁用强制重配），不再摆「开始配音（N 句）」。
+ *    顶部指标 / 状态徽章 / 底部文案 / 主按钮全用同一个数；pending === 0 时只留一个「全部已配」。
  *  - 取消 ≠ 失败：cancelled 显示黄色「已取消」，不写「配音失败」。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,6 +30,8 @@ const POLL_TIMEOUT_MS = 5 * 60 * 1000
 
 /** 真正的失败态（cancelled 不算失败：黄字「已取消」）。 */
 const FAILED_STATUS = new Set(['failed', 'interrupted'])
+/** 队列里还没结束的状态（进页面时据此接管轮询，EP.103 #4）。 */
+const ACTIVE_STATUS = new Set(['queued', 'running'])
 
 const STATUS_META = {
   ready: { label: '已配', tone: 'ok' },
@@ -104,6 +110,11 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
   })
   const [pollToken, setPollToken] = useState(0)
   const jobIdRef = useRef('')
+  /**
+   * `copy` 阶段状态（EP.103 #3）：只有文案没定稿才提示「先去文案页定稿」。
+   * null = 还读不到（接口失败）：这时给中性提示，不把用户往文案页赶。
+   */
+  const [copyStage, setCopyStage] = useState(null)
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -127,6 +138,69 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
   useEffect(() => {
     load()
   }, [load])
+
+  /** 读 `copy` 阶段状态：决定「先去文案页定稿」这句提示要不要出现（EP.103 #3）。 */
+  const loadCopyStage = useCallback(async () => {
+    if (!slug) return
+    try {
+      const data = await api.getProject(slug)
+      const stages = Array.isArray(data?.project?.stages) ? data.project.stages : []
+      const stage = stages.find((item) => item?.id === 'copy') ?? null
+      setCopyStage(
+        stage
+          ? {
+              state: stage.state,
+              stateLabel: stage.stateLabel ?? '',
+              version: stage.version ?? '',
+            }
+          : null,
+      )
+    } catch {
+      // 读不到阶段状态不挡配音主流程：提示退回中性文案，不认定「文案没定稿」。
+      setCopyStage(null)
+    }
+  }, [slug])
+
+  useEffect(() => {
+    loadCopyStage()
+  }, [loadCopyStage])
+
+  /**
+   * 接管一条已在跑的配音任务（EP.103 #4）：刷新页面 / 重新进页时从 GET /queue 读回来，
+   * 有 stage=voice 的 queued/running 就继续轮询，跑完自动刷配音版本。
+   */
+  const adoptJob = useCallback((job) => {
+    if (!job?.id) return
+    jobIdRef.current = job.id
+    setQueueState({ job, polling: true, startedAt: Date.now(), timedOut: false, error: '' })
+    setPollToken((value) => value + 1)
+  }, [])
+
+  useEffect(() => {
+    if (!slug) return undefined
+    let alive = true
+    api
+      .getQueue()
+      .then((data) => {
+        if (!alive || jobIdRef.current) return
+        const jobs = Array.isArray(data?.jobs) ? data.jobs : []
+        const job =
+          jobs.find((item) => {
+            if (item?.stage !== 'voice' || !ACTIVE_STATUS.has(item.status)) return false
+            // JobView 没有 slug 字段：host 的 label 是「配音 <slug>（N 句）」/「重配 <slug>（keys）」，
+            // 只有 label 里带本期 slug 的才归本页，别把别的期的配音任务显示成这一期的。
+            const label = String(item.label ?? '')
+            return label === '' || label.includes(slug)
+          }) ?? null
+        if (job) adoptJob(job)
+      })
+      .catch(() => {
+        // 队列读不出来只是没有「正在配音」提示，页面主体照常可用。
+      })
+    return () => {
+      alive = false
+    }
+  }, [adoptJob, slug])
 
   const startVoice = useCallback(
     async (options = {}) => {
@@ -270,10 +344,78 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
   const todoKeys = planTodoKeys.length === pending ? planTodoKeys : lineTodoKeys
   const job = queueState.job
   const jobCancelled = job?.status === 'cancelled'
+  const jobRunning = Boolean(job && ACTIVE_STATUS.has(job.status))
   const jobPercent =
-    job?.progress && Number.isFinite(Number(job.progress.percent))
-      ? Number(job.progress.percent)
-      : null
+    job?.status === 'completed'
+      ? 100
+      : job?.progress && Number.isFinite(Number(job.progress.percent))
+        ? Number(job.progress.percent)
+        : null
+  /** 文案定稿了没（EP.103 #3）：只有确定没定稿才提示「去文案页」。 */
+  const copyReady = copyStage?.state === 'done'
+  const copyKnown = Boolean(copyStage)
+  const copyLabel = copyStage?.version ? ` ${copyStage.version} ` : ' '
+
+  /** 配音任务进度卡片：有版本 / 没版本（空态）两个分支都要显示，刷新后也能看到任务在跑。 */
+  const jobBox = job ? (
+    <section
+      className="vwb-voice-progress"
+      data-tone={
+        job.status === 'completed'
+          ? 'ok'
+          : FAILED_STATUS.has(job.status)
+            ? 'bad'
+            : jobCancelled
+              ? 'warn'
+              : 'run'
+      }
+      aria-label="配音任务进度"
+    >
+      <ProgressTrack
+        percent={jobPercent}
+        label={`配音队列 · ${JOB_STATUS_LABEL[job.status] ?? job.status}`}
+        detail={job.progress?.line || job.label}
+        tone={job.status === 'completed' ? 'ok' : jobCancelled ? 'warn' : 'brand'}
+      />
+      <div className="vwb-voice-progress-meta">
+        <span className="vwb-chip vwb-mono">{job.id}</span>
+        <span>{job.label}</span>
+        {job.startedAtLabel ? <span>开始 {job.startedAtLabel}</span> : null}
+        {job.finishedAtLabel ? <span>结束 {job.finishedAtLabel}</span> : null}
+        {queueState.polling ? (
+          <span className="vwb-voice-polling">
+            <span className="vwb-dot vwb-dot--pulse" aria-hidden="true" />
+            每 1.5 s 查一次队列
+          </span>
+        ) : null}
+      </div>
+      {queueState.timedOut ? (
+        <p className="vwb-voice-progress-warn" role="alert">
+          等了 5 分钟还没完成，已停止自动刷新；任务还在队列里，稍后点「刷新」看结果。
+        </p>
+      ) : null}
+      {FAILED_STATUS.has(job.status) ? (
+        <p className="vwb-voice-progress-warn" role="alert">
+          配音失败：
+          {job.error ||
+            job.exitSummary?.stderrTail ||
+            job.exitSummary?.stdoutTail ||
+            job.progress?.line ||
+            '任务没有跑完'}
+        </p>
+      ) : null}
+      {jobCancelled ? (
+        <p className="vwb-voice-progress-warn" role="status">
+          已取消：{job.progress?.line || '任务被取消，已配好的句子保留。'}
+        </p>
+      ) : null}
+      {queueState.error ? (
+        <p className="vwb-voice-progress-warn" role="alert">
+          {queueState.error}
+        </p>
+      ) : null}
+    </section>
+  ) : null
 
   const previewLine = (line) => {
     const rel = lineRel(voice, line)
@@ -298,7 +440,11 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
                 ? `当前版本 ${voice.version} · 更新 ${voice.updatedAtLabel || '—'} · 口播 ${spoken.length} 句，已配 ${readyCount} 句${
                     pending > 0 ? `，还差 ${pending} 句` : '，全部已配'
                   }`
-                : '还没有配音版本：先在「文案」页定稿，再来这里配音。'}
+                : copyReady
+                  ? `文案${copyLabel}已定稿，可以开始配音：点「开始配音」逐句合成 wav，跑完这里自动刷新。`
+                  : copyKnown
+                    ? '还没有配音版本：先在「文案」页定稿，再来这里配音。'
+                    : '还没有配音版本：点「开始配音」会先检查文案有没有定稿。'}
           </p>
         </div>
         <div className="vwb-page-actions">
@@ -315,6 +461,18 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
         </div>
       </div>
 
+      {jobRunning ? (
+        <div className="vwb-voice-running" role="status" aria-live="polite">
+          <span className="vwb-dot vwb-dot--pulse" aria-hidden="true" />
+          <span>
+            正在配音…
+            {queueState.polling
+              ? '进度每 1.5 秒从队列取，完成后自动刷新配音版本。'
+              : '任务还在队列里，点「刷新」看最新进度。'}
+          </span>
+        </div>
+      ) : null}
+
       {error ? (
         <ErrorPanel
           title="配音数据没加载出来"
@@ -325,22 +483,31 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
       ) : loading ? (
         <InlineSkeleton lines={8} />
       ) : lines.length === 0 ? (
-        <EmptyState
-          icon="spark"
-          title="还没有配音版本"
-          text="配音是把定稿文案逐句合成成 wav。先去「文案」页保存一版文案，再回这里点「开始配音」。"
-          actions={
-            <button
-              type="button"
-              className="vwb-btn vwb-btn--primary"
-              onClick={() => startVoice({ force: true })}
-              disabled={submitting || queueState.polling}
-              aria-label="开始配音（还没有配音版本，点它会先入队一次配音）"
-            >
-              开始配音
-            </button>
-          }
-        />
+        <>
+          {jobBox}
+          <EmptyState
+            icon="spark"
+            title="还没有配音版本"
+            text={
+              copyReady
+                ? `文案${copyLabel}已定稿，不用再改稿：点「开始配音」会把每一句合成 wav，跑完自动刷新本页。`
+                : copyKnown
+                  ? '配音是把定稿文案逐句合成成 wav。先去「文案」页保存一版文案，再回这里点「开始配音」。'
+                  : '配音是把定稿文案逐句合成成 wav。点「开始配音」会先检查文案有没有定稿。'
+            }
+            actions={
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--primary"
+                onClick={() => startVoice({ force: true })}
+                disabled={submitting || queueState.polling}
+                aria-label="开始配音（还没有配音版本，点它会先入队一次配音）"
+              >
+                开始配音
+              </button>
+            }
+          />
+        </>
       ) : (
         <>
           <section className="vwb-metrics" aria-label="配音概况">
@@ -381,67 +548,7 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             </div>
           </section>
 
-          {job ? (
-            <section
-              className="vwb-voice-progress"
-              data-tone={
-                job.status === 'completed'
-                  ? 'ok'
-                  : FAILED_STATUS.has(job.status)
-                    ? 'bad'
-                    : jobCancelled
-                      ? 'warn'
-                      : 'run'
-              }
-              aria-label="配音任务进度"
-            >
-              <ProgressTrack
-                percent={jobPercent}
-                label={`配音队列 · ${JOB_STATUS_LABEL[job.status] ?? job.status}`}
-                detail={job.progress?.line || job.label}
-                tone={
-                  job.status === 'completed' ? 'ok' : jobCancelled ? 'warn' : 'brand'
-                }
-              />
-              <div className="vwb-voice-progress-meta">
-                <span className="vwb-chip vwb-mono">{job.id}</span>
-                <span>{job.label}</span>
-                {job.startedAtLabel ? <span>开始 {job.startedAtLabel}</span> : null}
-                {job.finishedAtLabel ? <span>结束 {job.finishedAtLabel}</span> : null}
-                {queueState.polling ? (
-                  <span className="vwb-voice-polling">
-                    <span className="vwb-dot vwb-dot--pulse" aria-hidden="true" />
-                    每 1.5 s 查一次队列
-                  </span>
-                ) : null}
-              </div>
-              {queueState.timedOut ? (
-                <p className="vwb-voice-progress-warn" role="alert">
-                  等了 5 分钟还没完成，已停止自动刷新；任务还在队列里，稍后点「刷新」看结果。
-                </p>
-              ) : null}
-              {FAILED_STATUS.has(job.status) ? (
-                <p className="vwb-voice-progress-warn" role="alert">
-                  配音失败：
-                  {job.error ||
-                    job.exitSummary?.stderrTail ||
-                    job.exitSummary?.stdoutTail ||
-                    job.progress?.line ||
-                    '任务没有跑完'}
-                </p>
-              ) : null}
-              {jobCancelled ? (
-                <p className="vwb-voice-progress-warn" role="status">
-                  已取消：{job.progress?.line || '任务被取消，已配好的句子保留。'}
-                </p>
-              ) : null}
-              {queueState.error ? (
-                <p className="vwb-voice-progress-warn" role="alert">
-                  {queueState.error}
-                </p>
-              ) : null}
-            </section>
-          ) : null}
+          {jobBox}
 
           <ul className="vwb-voice-list" aria-label="逐句配音">
             {lines.map((line) => {
@@ -529,10 +636,10 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
                         className="vwb-btn vwb-btn--sm"
                         onClick={() => startVoice({ force: true, keys: [line.key] })}
                         disabled={submitting || queueState.polling}
-                        aria-label={`只重配第 ${line.index} 句（${line.key}）`}
-                        title="服务端只认 force、不认单句 keys：点了会整批重配（界面上会提示）"
+                        aria-label={`重配整批（入口在第 ${line.index} 句，服务端不认单句 keys）`}
+                        title="服务端只认 force、不认单句 keys：点任意一句的「重配整批」都是整批重配"
                       >
-                        只重配这句
+                        重配整批
                       </button>
                     </div>
                   </div>
@@ -556,7 +663,7 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             : pending > 0
               ? `${pending} 句待配：点「开始配音」入队，跑完自动刷新。`
               : lines.length > 0
-                ? `全部已配（口播 ${spoken.length} 句）；要重配就点某句的「只重配这句」，会整批重配。`
+                ? `全部已配（口播 ${spoken.length} 句）；要重配就点任意句的「重配整批」，会把整批重配（服务端只认 force）。`
                 : '还没有配音版本。'}
         </span>
         <div className="vwb-actionbar-right">
@@ -568,12 +675,14 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
               onClick={() => startVoice({ force: pending === 0 })}
               disabled={loading || submitting || queueState.polling || pending === 0}
               aria-label={
-                pending > 0 ? `开始配音（${pending} 句待配）` : '全部已配（要重配请点单句的「只重配这句」）'
+                pending > 0
+                  ? `开始配音（${pending} 句待配）`
+                  : '全部已配（要重配请点任意句的「重配整批」）'
               }
               title={
                 pending > 0
                   ? '把待配的句子丢进队列，界面每 1.5 秒查一次进度'
-                  : '没有待配的句子。要整批重配，点任意句子的「只重配这句」（服务端只认 force）'
+                  : '没有待配的句子。要整批重配，点任意句子的「重配整批」（服务端只认 force）'
               }
             >
               <Icon name={pending > 0 ? 'spark' : 'check'} size={13} />

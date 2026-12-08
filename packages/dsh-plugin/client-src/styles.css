@@ -5743,3 +5743,98 @@
   font-weight: 620;
 }
 
+
+/* ── W8-fix2：EP.103 界面问题修复的新元素的样式（只追加） ───────────────── */
+
+/* #6 队列头部「每 2 s 自动刷新」标记 */
+.vwb-queue-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--vwb-brand) 32%, transparent);
+  border-radius: 999px;
+  background: var(--vwb-brand-soft);
+  color: var(--vwb-brand);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* #4 配音页「正在配音…」状态条 */
+.vwb-voice-running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--vwb-brand) 34%, transparent);
+  border-left: 3px solid var(--vwb-brand);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-brand-soft);
+  color: var(--vwb-text);
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.55;
+}
+
+/* #7 成片页「配音已更新，已按新配音重排画面」黄条 */
+.vwb-final-recomposed {
+  align-items: flex-start;
+  border-color: color-mix(in srgb, var(--vwb-warn) 55%, var(--vwb-hairline));
+  background: color-mix(in srgb, var(--vwb-warn) 22%, transparent);
+}
+
+.vwb-final-recomposed .vwb-banner-icon {
+  margin-top: 1px;
+  background: color-mix(in srgb, var(--vwb-warn) 30%, transparent);
+  color: var(--vwb-warn);
+}
+
+.vwb-final-recomposed .vwb-banner-text {
+  flex: 1;
+  min-width: 240px;
+  color: var(--vwb-text);
+}
+
+.vwb-final-recomposed-dismiss {
+  margin-left: auto;
+  flex: none;
+}
+
+/* #10 成片完整路径 + 复制路径 */
+.vwb-final-meta-item--path {
+  flex-basis: 100%;
+}
+
+.vwb-final-path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vwb-final-path code {
+  padding: 2px 6px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: 4px;
+  background: var(--vwb-surface-2);
+  color: var(--vwb-text);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.vwb-final-copy {
+  flex: none;
+}
+
+/* #10 路径要完整显示，不跟着 .vwb-final-meta-item .vwb-mono 的 420px 省略号走 */
+.vwb-final-meta-item--path .vwb-mono {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

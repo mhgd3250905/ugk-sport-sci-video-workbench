@@ -2,13 +2,21 @@
  * 渲染队列面板（契约 §10.2，成片页内的一块，不单开页）
  *
  *  - 三个按钮：渲染成片（POST render）/ 只混音（POST mix）/ 跑质检（POST qc）。
- *  - render / mix 是入队任务：拿到 `{ queued, job }` 后轮询 `GET /queue`
- *    （1.5 s 一次、最多 15 分钟），展示 status / progress.percent / 最后一行日志；
- *    顺带列出队列里最近 5 条任务（按 seq 倒序）。
- *  - 完成 → 通知父级刷新成片数据 + toast；失败 → 红字 + 「看日志」展开 error / stderr / stdout；
+ *  - render / mix 是入队任务：拿到 `{ queued, job }` 后由面板的**队列轮询**接管
+ *    （见下条），展示 status / progress.percent / 最后一行日志；顺带列出队列里最近 5 条任务。
+ *  - **W8-fix2 队列自动刷新（EP.103 #6，挡成片）**：只要 `GET /queue` 里还有
+ *    queued / running 的任务，就每 2 s 轮询一次——**不依赖「是不是本页提交的」**
+ *    （模板渲染是成片页另一张卡入队的，以前面板只盯自己提交的任务，所以永远停在「排队中」）。
+ *    - 头部「N 个在跑」与每条状态用同一份 `jobs` 现算（不再拿 summary.counts，避免
+ *      「1 个在跑 + 排队中」自相矛盾）。
+ *    - 任意任务进终态（completed / failed / cancelled）→ 回调父级 `onJobDone()` 一次，
+ *      成片页自动拿到新 final，不用手动刷新整页。
+ *    - 全部终态后停止轮询（不会空转）。
+ *  - 完成 → toast + 父级刷新；失败 → 红字 + 「看日志」展开 error / stderr / stdout；
  *    `canResume` 的任务给「重试」（POST /queue { action:'resume' }），成功后接管轮询。
  *  - 取消：queued / running 的任务右侧给「取消」按钮，二次确认后 POST /queue { action:'cancel' }。
  *    cancelled 显示黄色「已取消」，和 failed 分开（不进失败红字区）。
+ *  - 百分比（EP.103 #11）：completed 一律 100%；failed / cancelled 显示已到达的百分比。
  *  - W8 防连点：提交按钮走 `busy` 全禁用 + 同步 ref 锁；重复点击给「已在队列」提示，
  *    不再重复入队（真实用户连点一次就进了两条渲染任务）。
  *  - W8 闸门：`renderBlocked` 时禁用「渲染成片」，并在原地给「先做关键帧自查」一键入口（不是死路）。
@@ -20,13 +28,17 @@ import Icon from './Icons.jsx'
 import JobLog from './JobLog.jsx'
 import ProgressTrack from './ProgressTrack.jsx'
 
-const POLL_INTERVAL_MS = 1500
-const POLL_TIMEOUT_MS = 15 * 60 * 1000
+/** 队列轮询节奏：只要还有 queued / running，每 2 s 读一次 GET /queue。 */
+const QUEUE_POLL_INTERVAL_MS = 2000
 const RECENT_LIMIT = 5
 
+/** 还没结束的状态（决定要不要继续轮询 / 能不能取消）。 */
+const ACTIVE_STATUS = new Set(['queued', 'running'])
+/** 终态：进终态后父级刷新一次、头部在跑数减一。 */
+const TERMINAL_STATUS = new Set(['completed', 'failed', 'cancelled', 'interrupted'])
 /** 真正的失败态（cancelled 单独处理：黄字「已取消」，不算失败）。 */
 const FAILED_STATUS = new Set(['failed', 'interrupted'])
-const CANCELLABLE_STATUS = new Set(['queued', 'running'])
+const CANCELLABLE_STATUS = ACTIVE_STATUS
 const RESUMABLE_STATUS = new Set(['failed', 'interrupted', 'cancelled'])
 
 const JOB_STATUS_LABEL = {
@@ -51,10 +63,25 @@ function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-/** 百分比：没有就不假装 0%，交给 ProgressTrack 走不确定进度。 */
+/**
+ * 百分比：completed 一律算 100%（EP.103 #11：真实队列里完成的任务 progress 可能停在 0% / 6%）；
+ * failed / cancelled 显示已到达的百分比；服务端没报进度才返回 null（走不确定进度）。
+ */
 function percentOf(job) {
+  if (!job) return null
+  if (job.status === 'completed') return 100
   const value = Number(job?.progress?.percent)
   return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null
+}
+
+function detailOf(job) {
+  return (
+    job?.error ||
+    job?.exitSummary?.stderrTail ||
+    job?.exitSummary?.stdoutTail ||
+    job?.progress?.line ||
+    `任务状态：${job?.status ?? '未知'}`
+  )
 }
 
 function JobStatus({ status }) {
@@ -85,10 +112,7 @@ export default function RenderQueuePanel({
   const [submitting, setSubmitting] = useState('')
   const [runError, setRunError] = useState('')
   const [active, setActive] = useState(null)
-  const [polling, setPolling] = useState(false)
   const [pollError, setPollError] = useState('')
-  const [timedOut, setTimedOut] = useState(false)
-  const [pollToken, setPollToken] = useState(0)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelling, setCancelling] = useState(false)
   /** 正在重试的任务 id（POST /queue {action:'resume'} 进行中）。 */
@@ -101,39 +125,108 @@ export default function RenderQueuePanel({
 
   const activeJobIdRef = useRef('')
   const activeKindRef = useRef('')
-  const startedAtRef = useRef(0)
-  /** 轮询链的急停阀：取消/完成/失败后置 true，已排上的下一次 tick 直接退出（避免重复 toast）。 */
-  const pollStoppedRef = useRef(false)
+  /** 正在走「确认取消」流程的任务 id：取消结果由 confirmCancel 统一 toast，别重复弹。 */
+  const cancelFlowJobRef = useRef('')
+  /** 上一次快照的 id → status；null = 还没建立基线（首次读取不触发「完成」回调）。 */
+  const lastStatusRef = useRef(null)
+  /** 父级刷新回调放 ref：轮询 effect 不因 onJobDone 换身份而重起。 */
+  const onJobDoneRef = useRef(onJobDone)
   /**
    * 同步提交锁：`setSubmitting` 要等下一次渲染才生效，连点两下可能一起挤进来。
    * 这个 ref 在发请求前同步写、finally 里清，配合按钮 disabled 双保险。
    */
   const submitLockRef = useRef('')
 
-  const applyQueue = useCallback((data) => {
-    const list = Array.isArray(data?.jobs) ? data.jobs : []
-    setJobs(list)
-    setSummary(data?.summary ?? null)
-    setJobsError('')
-    return list
-  }, [])
+  useEffect(() => {
+    onJobDoneRef.current = onJobDone
+  }, [onJobDone])
+
+  /**
+   * 有任务进终态：本页提交的任务给 toast / 红字；**任意任务**都让父级刷新一次，
+   * 让成片页拿到新的 final（EP.103 #6：模板渲染跑完页面要自己刷新）。
+   */
+  const handleFinished = useCallback(
+    (finishedJobs) => {
+      const own = finishedJobs.find((job) => job.id === activeJobIdRef.current)
+      if (own) {
+        const kindLabel = activeKindRef.current === 'mix' ? '混音' : '渲染'
+        // 取消流程自己会 toast 最终结果（含「刚好已经结束」），这里别重复弹。
+        const inCancelFlow = own.id === cancelFlowJobRef.current
+        if (own.status === 'completed') {
+          setRunError('')
+          if (!inCancelFlow) {
+            pushToast?.(`${kindLabel}完成：${own.label ?? own.id}。成片数据已刷新。`, 'ok')
+          }
+        } else if (own.status === 'cancelled') {
+          setRunError('')
+          if (!inCancelFlow) {
+            pushToast?.(`${kindLabel}已取消：${own.label ?? own.id}。已产出的文件保留。`, 'warn')
+          }
+        } else if (!inCancelFlow) {
+          const detail = detailOf(own)
+          setRunError(`${kindLabel}失败：${detail}`)
+          pushToast?.(`${kindLabel}失败：${detail}`, 'bad')
+        }
+        // 卡片停在最后一帧；不再跟踪这条任务
+        setActive({ job: own, kind: activeKindRef.current })
+        activeJobIdRef.current = ''
+        activeKindRef.current = ''
+      }
+      onJobDoneRef.current?.()
+    },
+    [pushToast],
+  )
+
+  const applyQueue = useCallback(
+    (data) => {
+      const list = Array.isArray(data?.jobs) ? data.jobs : []
+      const previous = lastStatusRef.current
+      const next = new Map()
+      for (const job of list) {
+        if (job && job.id) next.set(job.id, job.status)
+      }
+      lastStatusRef.current = next
+      setJobs(list)
+      setSummary(data?.summary ?? null)
+      setJobsError('')
+      setPollError('')
+
+      if (previous) {
+        const finished = list.filter((job) => {
+          const before = previous.get(job.id)
+          return Boolean(before) && ACTIVE_STATUS.has(before) && TERMINAL_STATUS.has(job.status)
+        })
+        if (finished.length > 0) handleFinished(finished)
+      }
+
+      // 「当前任务」卡片跟同一份 jobs 数据走：进度、状态不再各说各的。
+      const trackedId = activeJobIdRef.current
+      if (trackedId) {
+        const tracked = list.find((job) => job.id === trackedId)
+        if (tracked) setActive({ job: tracked, kind: activeKindRef.current })
+      }
+      return list
+    },
+    [handleFinished],
+  )
 
   const loadQueue = useCallback(
     async ({ silent = false } = {}) => {
-      if (!slug) return
+      if (!slug) return null
       if (!silent) setJobsLoading(true)
       try {
         const data = await api.getQueue()
         return applyQueue(data)
       } catch (cause) {
-        if (silent) pushToast?.(`刷新队列失败：${messageOf(cause)}`, 'bad')
-        else setJobsError(messageOf(cause))
+        const message = messageOf(cause)
+        if (silent) setPollError(message)
+        else setJobsError(message)
         return null
       } finally {
         if (!silent) setJobsLoading(false)
       }
     },
-    [applyQueue, pushToast, slug],
+    [applyQueue, slug],
   )
 
   useEffect(() => {
@@ -157,23 +250,53 @@ export default function RenderQueuePanel({
     }
   }, [slug])
 
-  /** 把一条刚拿到的任务接管成「当前任务」并起轮询。 */
+  /**
+   * 队列自动刷新（EP.103 #6）：只要还有 queued / running 就每 2 s 读 GET /queue，
+   * 不区分任务是谁提交的；全部终态后自动停。
+   */
+  const hasActiveJobs = jobs.some((job) => ACTIVE_STATUS.has(job.status))
+  useEffect(() => {
+    if (!slug || !hasActiveJobs) return undefined
+    let cancelled = false
+    let timer = null
+    const tick = async () => {
+      if (cancelled) return
+      try {
+        const data = await api.getQueue()
+        if (cancelled) return
+        applyQueue(data)
+      } catch (cause) {
+        if (cancelled) return
+        setPollError(messageOf(cause))
+      }
+      if (!cancelled) timer = window.setTimeout(tick, QUEUE_POLL_INTERVAL_MS)
+    }
+    timer = window.setTimeout(tick, QUEUE_POLL_INTERVAL_MS)
+    return () => {
+      cancelled = true
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [applyQueue, hasActiveJobs, slug])
+
+  /** 把一条刚拿到的任务接管成「当前任务」（进度由队列轮询统一刷新）。 */
   const takeOver = useCallback((job, kind) => {
     activeJobIdRef.current = job.id
     activeKindRef.current = kind
-    startedAtRef.current = Date.now()
-    pollStoppedRef.current = false
     setActive({ job, kind })
-    setPolling(true)
-    setTimedOut(false)
     setPollError('')
-    setPollToken((value) => value + 1)
+    setRunError('')
   }, [])
+
+  // 本页提交的任务是否还在队列里跑（按钮禁用 / 重复入队提示都用它）。
+  const trackedJob = activeJobIdRef.current
+    ? jobs.find((job) => job.id === activeJobIdRef.current) ?? null
+    : null
+  const polling = Boolean(trackedJob && ACTIVE_STATUS.has(trackedJob.status))
 
   const startJob = useCallback(
     async (kind) => {
       if (!slug) return
-      // 连点去重：提交中 / 已有任务在轮询 / 正在重试，都别再入队。
+      // 连点去重：提交中 / 已有本页任务在跑 / 正在重试，都别再入队。
       if (submitLockRef.current) {
         pushToast?.('已在提交中：等这一下返回，不要重复点（重复点不会多入队）。', 'info')
         return
@@ -202,7 +325,7 @@ export default function RenderQueuePanel({
         takeOver(job, kind)
         await loadQueue({ silent: true })
         pushToast?.(
-          `已入队：${job.label ?? (kind === 'mix' ? '混音任务' : '渲染任务')}。每 1.5 秒查一次队列，完成会自动刷新成片。`,
+          `已入队：${job.label ?? (kind === 'mix' ? '混音任务' : '渲染任务')}。队列每 2 秒自动刷新，完成会刷新成片。`,
           'ok',
         )
       } catch (cause) {
@@ -216,94 +339,8 @@ export default function RenderQueuePanel({
     [loadQueue, polling, pushToast, retryingId, slug, takeOver],
   )
 
-  // ── 轮询队列：每个 pollToken 起一条链，1.5 s 一次，读到终态就停 ─────────
-  useEffect(() => {
-    if (!pollToken) return undefined
-    const jobId = activeJobIdRef.current
-    if (!jobId) return undefined
-    let cancelled = false
-    let timer = null
-    const kindLabel = activeKindRef.current === 'mix' ? '混音' : '渲染'
-
-    const tick = async () => {
-      if (cancelled || pollStoppedRef.current) return
-      try {
-        const data = await api.getQueue()
-        if (cancelled || pollStoppedRef.current) return
-        const list = applyQueue(data)
-        const job = list.find((item) => item.id === jobId) ?? null
-        if (!job) {
-          pollStoppedRef.current = true
-          setPolling(false)
-          setPollError(
-            '队列里已经看不到这个任务（可能被清理了）：点「刷新队列」看看最终结果。',
-          )
-          return
-        }
-        setActive({ job, kind: activeKindRef.current })
-        if (job.status === 'completed') {
-          pollStoppedRef.current = true
-          setPolling(false)
-          await onJobDone?.(activeKindRef.current)
-          if (cancelled) return
-          pushToast?.(`${kindLabel}完成：${job.label ?? jobId}。成片数据已刷新。`, 'ok')
-          return
-        }
-        // 取消（W6）：黄字「已取消」，不是失败，也不刷新成片数据。
-        if (job.status === 'cancelled') {
-          pollStoppedRef.current = true
-          setPolling(false)
-          setRunError('')
-          pushToast?.(`${kindLabel}已取消：${job.label ?? jobId}。已产出的文件保留。`, 'warn')
-          return
-        }
-        if (FAILED_STATUS.has(job.status)) {
-          pollStoppedRef.current = true
-          setPolling(false)
-          const detail =
-            job.error ||
-            job.exitSummary?.stderrTail ||
-            job.exitSummary?.stdoutTail ||
-            job.progress?.line ||
-            `任务状态：${job.status}`
-          setRunError(`${kindLabel}失败：${detail}`)
-          pushToast?.(`${kindLabel}失败：${detail}`, 'bad')
-          return
-        }
-      } catch (cause) {
-        if (cancelled) return
-        pollStoppedRef.current = true
-        setPolling(false)
-        setPollError(messageOf(cause))
-        return
-      }
-      timer = window.setTimeout(tick, POLL_INTERVAL_MS)
-    }
-
-    timer = window.setTimeout(tick, 200)
-    return () => {
-      cancelled = true
-      if (timer) window.clearTimeout(timer)
-    }
-  }, [applyQueue, onJobDone, pollToken, pushToast])
-
-  // 15 分钟还没跑完：停轮询（任务本身不会被取消），提示手动刷新。
-  useEffect(() => {
-    if (!polling) return undefined
-    const startedAt = startedAtRef.current || Date.now()
-    const timer = window.setInterval(() => {
-      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
-        pollStoppedRef.current = true
-        setPolling(false)
-        setTimedOut(true)
-        pushToast?.(
-          '等了 15 分钟还没跑完：任务还在队列里，可以稍后点「刷新队列」看结果，也可以在列表里点「取消」。',
-          'warn',
-        )
-      }
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [polling, pushToast])
+  // ── 15 分钟还没跑完：不再停止队列刷新（#6 要求「在跑就刷」），只在卡片上提示别干等。
+  // （旧行为是停轮询 + 提示手动刷新，真实用户会误以为任务丢了。）
 
   const runQcNow = useCallback(async () => {
     if (!slug) return
@@ -385,19 +422,14 @@ export default function RenderQueuePanel({
     if (!job || cancelling) return
     setCancelling(true)
     setCancelError('')
+    cancelFlowJobRef.current = job.id
     try {
       const data = await api.cancelQueueJob(job.id)
       const list = await loadQueue({ silent: true })
       const fresh = (Array.isArray(list) ? list : []).find((item) => item.id === job.id) ?? null
-      // 本页发起的任务：把实时卡片同步到最新状态；取消成功就停轮询。
+      // 本页发起的任务：把实时卡片同步到最新状态。
       if (activeJobIdRef.current === job.id && fresh) {
         setActive({ job: fresh, kind: activeKindRef.current })
-        if (fresh.status === 'cancelled') {
-          pollStoppedRef.current = true
-          setPolling(false)
-          setTimedOut(false)
-          setRunError('')
-        }
       }
       const after = fresh?.status ?? data?.status
       if (data?.changed === false) {
@@ -421,6 +453,7 @@ export default function RenderQueuePanel({
       setCancelError(message)
       pushToast?.(`取消失败：${message}`, 'bad')
     } finally {
+      cancelFlowJobRef.current = ''
       setCancelling(false)
     }
   }, [cancelTarget, cancelling, loadQueue, pushToast])
@@ -443,6 +476,9 @@ export default function RenderQueuePanel({
         : activeFailed
           ? 'bad'
           : 'run'
+  // 头部「N 个在跑」与每条状态同源：都从这份 jobs 现算（不再用 summary.counts）。
+  const runningCount = jobs.filter((job) => ACTIVE_STATUS.has(job.status)).length
+  const totalCount = Number(summary?.total) || jobs.length
 
   return (
     <section className="vwb-panel vwb-queue" aria-label="渲染队列">
@@ -452,10 +488,16 @@ export default function RenderQueuePanel({
           <span className="vwb-panel-count">
             {jobsLoading && jobs.length === 0
               ? '读取中…'
-              : summary?.total
-                ? `共 ${summary.total} 条 · ${(summary.counts?.running ?? 0) + (summary.counts?.queued ?? 0)} 个在跑`
+              : totalCount > 0
+                ? `共 ${totalCount} 条 · ${runningCount} 个在跑`
                 : '队列空'}
           </span>
+          {hasActiveJobs ? (
+            <span className="vwb-queue-auto" title="检测到未结束的任务：每 2 秒自动读一次 GET /queue">
+              <span className="vwb-dot vwb-dot--pulse" aria-hidden="true" />
+              每 2 s 自动刷新
+            </span>
+          ) : null}
         </h3>
         <button
           type="button"
@@ -548,8 +590,8 @@ export default function RenderQueuePanel({
           {submitting === 'qc' ? '质检中…' : '跑质检'}
         </button>
         <span className="vwb-queue-note">
-          {polling
-            ? '已在队列：跑完自动刷新，重复点不会多入队'
+          {hasActiveJobs
+            ? `队列里还有 ${runningCount} 个任务在跑：每 2 秒自动刷新，跑完自动刷新本页`
             : '渲染可以取消：排队中立即取消，运行中会等当前 ffmpeg 收尾'}
         </span>
       </div>
@@ -557,6 +599,12 @@ export default function RenderQueuePanel({
       {runError ? (
         <p className="vwb-queue-error" role="alert">
           {runError}
+        </p>
+      ) : null}
+
+      {pollError ? (
+        <p className="vwb-queue-warn" role="alert">
+          队列自动刷新失败：{pollError}（还在重试，也可以点右上「刷新队列」手动读一次）
         </p>
       ) : null}
 
@@ -569,7 +617,7 @@ export default function RenderQueuePanel({
             {polling ? (
               <span className="vwb-queue-polling">
                 <span className="vwb-dot vwb-dot--pulse" aria-hidden="true" />
-                每 1.5 s 查一次队列
+                每 2 s 查一次队列
               </span>
             ) : null}
           </div>
@@ -591,7 +639,7 @@ export default function RenderQueuePanel({
           <div className="vwb-queue-live-meta">
             {activeJob.startedAtLabel ? <span>开始 {activeJob.startedAtLabel}</span> : null}
             {activeJob.finishedAtLabel ? <span>结束 {activeJob.finishedAtLabel}</span> : null}
-            {polling ? <span>进度每 1.5 s 刷一次</span> : null}
+            {polling ? <span>进度每 2 s 刷一次</span> : null}
           </div>
 
           {activeJob.status === 'failed' || activeJob.status === 'interrupted' ? (
@@ -621,16 +669,6 @@ export default function RenderQueuePanel({
                 ) : null}
               </div>
             </div>
-          ) : null}
-          {timedOut ? (
-            <p className="vwb-queue-warn" role="alert">
-              等了 15 分钟还没完成，已停止自动刷新；任务还在队列里，点「刷新队列」看结果。
-            </p>
-          ) : null}
-          {pollError ? (
-            <p className="vwb-queue-warn" role="alert">
-              {pollError}
-            </p>
           ) : null}
         </div>
       ) : null}
