@@ -325,7 +325,15 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'brief') {
           return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
         }
-        if (action === 'chat/ai') return sendJson(res, 200, { ok: true, ...(await service.runChatAi(slug, body)) })
+        if (action === 'chat/ai') {
+          try {
+            return sendJson(res, 200, { ok: true, ...(await service.runChatAi(slug, body)) })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            const stack = error instanceof Error ? String(error.stack).split('\n').slice(0, 4).join(' | ') : ''
+            return sendJson(res, 500, { ok: false, code: 'chat-ai-failed', message: '对话坞 AI 失败：' + message + (stack ? '（' + stack + '）' : '') })
+          }
+        }
         if (action === 'chat/message') return sendJson(res, 200, { ok: true, ...service.appendChat(slug, body) })
         if (action === 'chat/preview-shot') return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
