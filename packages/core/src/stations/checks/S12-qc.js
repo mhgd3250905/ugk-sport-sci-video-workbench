@@ -18,6 +18,7 @@ import { readJson } from '../../atomic.js'
 import { measureLoudness } from '../../audio.js'
 import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
+import { checkAudioFormat, checkFaststart } from './S11-mix.js'
 import {
   fail,
   findBannedEn,
@@ -26,6 +27,7 @@ import {
   pass,
   summarize,
   upstreamJson,
+  sceneList,
 } from './_shared.js'
 
 export const stationId = 'S12-qc'
@@ -134,7 +136,7 @@ function timelineInfo(ctx, lang) {
   const found = readTimelineDoc(ctx, lang)
   const tl = readTimeline(ctx.project, { lang })
   const doc = found?.doc ?? null
-  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : (tl.scenes ?? [])
+  const scenes = sceneList(doc) ?? (tl.scenes ?? [])
   const duration = Number(doc?.duration ?? doc?.totalSeconds ?? tl.totalSeconds ?? 0)
   return { doc, scenes, duration }
 }
@@ -594,6 +596,9 @@ export async function runChecks(ctx) {
   } else results.push(await checkLoudness(film))
   // 6 true-peak
   results.push(film ? await checkTruePeak(film) : fail('true-peak', '没有成片，量不了真峰', '先跑 S11 出片'))
+  // 6b audio-format / faststart（S11 的 mp4 客观项，golden 要求 S12 一起出；Hark 审）
+  results.push(film ? await checkAudioFormat(film) : fail('audio-format', '没有成片，读不了音频格式', '先跑 S11 出片'))
+  results.push(film ? checkFaststart(film) : fail('faststart', '没有成片，读不了 moov 位置', '先跑 S11 出片'))
   // 7 tag
   results.push(checkTag(info))
   // 8 total

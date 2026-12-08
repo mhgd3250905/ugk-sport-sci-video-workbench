@@ -11,14 +11,14 @@
  *  - 成片 faststart（moov 在 mdat 前）、title、命名规则、audio/<lang>.m4a 都要核。
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson } from '../../atomic.js'
 import { measureLoudness } from '../../audio.js'
 import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
 import { readVoice } from '../../voice.js'
-import { fail, pass, readOut, summarize } from './_shared.js'
+import { fail, pass, readOut, summarize, sceneList } from './_shared.js'
 
 export const stationId = 'S11-mix'
 
@@ -129,7 +129,7 @@ function timelineInfo(ctx, lang) {
   const found = readTimelineDoc(ctx, lang)
   const tl = readTimeline(ctx.project, { lang })
   const doc = found?.doc ?? null
-  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : (tl.scenes ?? [])
+  const scenes = sceneList(doc) ?? (tl.scenes ?? [])
   const duration = Number(doc?.duration ?? doc?.totalSeconds ?? tl.totalSeconds ?? 0)
   const versions = [ctx.project.stage('timeline')?.version, tl.version, doc?.timelineVersion, doc?.version]
     .filter(Boolean)
@@ -195,11 +195,17 @@ async function probeDuration(file) {
 }
 
 function readBinaryHead(file, bytes = 65536) {
+  // Hark 审：只读文件头，不把整部成片读进内存
+  let fd = null
   try {
-    const buffer = readFileSync(file)
-    return buffer.subarray(0, Math.min(bytes, buffer.length))
+    fd = openSync(file, 'r')
+    const buffer = Buffer.alloc(bytes)
+    const n = readSync(fd, buffer, 0, bytes, 0)
+    return buffer.subarray(0, n)
   } catch {
     return null
+  } finally {
+    if (fd !== null) closeSync(fd)
   }
 }
 
@@ -411,7 +417,7 @@ async function checkTruePeak(film) {
   return pass('true-peak', `${value} dBTP ≤ −1.0`)
 }
 
-async function checkAudioFormat(film) {
+export async function checkAudioFormat(film) {
   const doc = await probe(film.file, ['-select_streams', 'a:0', '-show_entries', 'stream=codec_type,codec_name,profile,sample_rate,channels,bit_rate'])
   const stream = audioStream(doc)
   if (!stream) return fail('audio-format', '成片没有音频流', '重 mux（-map 1:a -c:a aac -b:a 192k -ar 48000）')
@@ -441,7 +447,7 @@ async function checkTailSilence(film, info) {
   return pass('tail-silence', `末尾无声 ${round(trailing)}s ≤ ${round(allowed)}s`)
 }
 
-function checkFaststart(film) {
+export function checkFaststart(film) {
   const head = readBinaryHead(film.file)
   if (!head) return fail('faststart', '读不了 mp4 文件头', '重 mux（-movflags +faststart）')
   const moov = head.indexOf('moov')

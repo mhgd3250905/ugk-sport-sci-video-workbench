@@ -23,6 +23,7 @@ import {
   summarize,
   upstreamJson,
   warn,
+  sceneList,
 } from './_shared.js'
 
 export const stationId = 'S10-render'
@@ -151,7 +152,7 @@ function currentTimeline(ctx, lang = 'zh') {
   const found = readTimelineDoc(ctx, lang)
   const tl = readTimeline(ctx.project, { lang })
   const doc = found?.doc ?? null
-  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : (tl.scenes ?? [])
+  const scenes = sceneList(doc) ?? (tl.scenes ?? [])
   const duration = Number(doc?.duration ?? doc?.totalSeconds ?? tl.totalSeconds ?? 0)
   const versions = [ctx.project.stage('timeline')?.version, tl.version, doc?.timelineVersion, doc?.version]
     .filter(Boolean)

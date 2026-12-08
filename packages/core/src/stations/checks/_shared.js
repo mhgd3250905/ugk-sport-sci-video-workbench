@@ -207,3 +207,23 @@ export function fileInfo(file) {
 export function relOf(project, file) {
   return file ? file.slice(project.dir.length + 1).split('\\').join('/') : ''
 }
+
+/**
+ * 时间线 scenes → [{key,start,end,silent?}]。卡结构 tl-zh.json 的 scenes 是对象 {key:[起,止]}，
+ * core 老结构是数组 [{key,start,end}]；两种都认（Hark 审：S10/S11/S12 原来只认数组，卡结构下取不到任何 scene）。
+ * 对象结构没有 silent 字段：voice[] 里没有该 key 的段视为静音段。
+ */
+export function sceneList(doc) {
+  const raw = doc?.scenes
+  if (Array.isArray(raw)) return raw
+  if (!raw || typeof raw !== 'object') return null
+  const voiced = Array.isArray(doc?.voice) ? new Set(doc.voice.map((item) => String(item?.key ?? ''))) : null
+  return Object.entries(raw)
+    .filter(([, span]) => Array.isArray(span) && span.length >= 2)
+    .map(([key, span]) => {
+      const scene = { key, start: Number(span[0]), end: Number(span[1]) }
+      if (voiced && !voiced.has(key)) scene.silent = true
+      return scene
+    })
+    .sort((a, b) => a.start - b.start)
+}
