@@ -41,6 +41,7 @@ import { planVoice, synthesizeVoice } from './voice.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
 import { createVersion, currentVersionDir, listVersionIds, pruneProject, pruneVersions, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
+import { readTemplateScenes } from './template-scenes.js'
 
 export const VERSION = '0.1.0'
 
@@ -54,6 +55,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
       --title <标题>       中文标题
       --episode <EP.NN>    期号
       --from-template [目录]  从 TEMPLATE 播种文案/分镜/选题三件套（默认仓库 TEMPLATE/）
+      --template <src>       按模板新建：生成段落骨架（键 + 中文段名，正文待填）
   list                    列出所有项目
   status [<项目>]         看项目各阶段状态
   brief <项目>            写/补登选题三件套（生成 brief 新版本）
@@ -78,6 +80,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
   posehub import <id@rev> 从 PoseHub 导入一个动作：--pack <历史 pack> [--start N --count N --step N] [--target <assets>]
   import-app             app 手部动画（flex/ext）：--repo <ugk-wrist> --ref <commit> [--step 2] [--fps 15] [--target <assets>]
+  template-scenes        看模板段落（自动提取）：--src <TEMPLATE/src>
   import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
       [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
   en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
@@ -199,6 +202,8 @@ export async function main(argv, io = {}) {
         return await cmdContactSheet(positionals, flags, roots, { out, json })
       case 'import-assets':
         return await cmdImportAssets(positionals, flags, { out, json })
+      case 'template-scenes':
+        return cmdTemplateScenes(positionals, flags, { out, json })
       case 'posehub':
         return await cmdPoseHub(positionals, flags, { out, json })
       case 'import-app':
@@ -268,9 +273,25 @@ export async function main(argv, io = {}) {
 
 // ── 各命令 ────────────────────────────────────────────────────────────────
 
+function cmdTemplateScenes(positionals, flags, { out, json }) {
+  const src = flags.src ? String(flags.src) : join(defaultTemplateDir(), 'src')
+  const meta = readTemplateScenes(src)
+  const payload = { ok: true, src, keys: meta.keys, scenes: meta.scenes }
+  if (json) {
+    out(JSON.stringify(payload, null, 2))
+    return 0
+  }
+  out(`模板：${src}`)
+  out(`模板段落 ${meta.scenes.length} 段（模板渲染要求文案键与之对得上）：`)
+  for (const [index, scene] of meta.scenes.entries()) {
+    out(`  ${String(index + 1).padStart(2)}. ${scene.key.padEnd(7)} ${scene.name}`)
+  }
+  return 0
+}
+
 async function cmdNew(positionals, flags, roots, { out, json }) {
   const slugInput = positionals[0]
-  if (!slugInput) throw new Error('用法：vwb new <slug> [--title 标题] [--episode EP.07] [--from-template]')
+  if (!slugInput) throw new Error('用法：vwb new <slug> [--title 标题] [--episode EP.07] [--template <TEMPLATE/src>] [--skeleton] [--from-template]')
   const slug = slugify(slugInput)
   ensureRoots(roots)
   const project = Project.create({
@@ -282,7 +303,18 @@ async function cmdNew(positionals, flags, roots, { out, json }) {
   })
 
   let seeded = null
-  if (flags['from-template'] !== undefined) {
+  const templateSrcFlag = flags.template ? String(flags.template) : ''
+  const skeletonMode = Boolean(flags.skeleton) || templateSrcFlag !== ''
+  if (skeletonMode) {
+    const srcDir = templateSrcFlag !== ''
+      ? templateSrcFlag
+      : join(defaultTemplateDir(), 'src')
+    const templateDir = srcDir.replace(/[\\/]src[\\/]?$/, '') || srcDir
+    seeded = await seedFromTemplate(project, { templateDir, skeleton: true, brief: false })
+    if (seeded?.skeleton) {
+      out(`  按模板新建：${seeded.skeleton.scenes.length} 段骨架（段落键 + 中文段名，正文待填）`)
+    }
+  } else if (flags['from-template'] !== undefined) {
     const templateDir = flags['from-template'] === true ? defaultTemplateDir() : String(flags['from-template'])
     seeded = await seedFromTemplate(project, { templateDir })
   }

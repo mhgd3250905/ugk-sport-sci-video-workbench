@@ -62,6 +62,8 @@ export function planVoice(project, options = {}) {
     const fileName = `${String(index + 1).padStart(2, '0')}-${line.key}.wav`
     const previous = done.get(line.key)
     const silent = typeof line.silent === 'number' && line.silent > 0
+    // 按模板新建的骨架行：正文还没填 → 不配音、不进时间线（Hark 2026-12-08）
+    const empty = !silent && text.trim() === ''
     // 旧清单可能只有 text 没有 hash：退化成按文本比较，别让老版本全部重配
     const sameText = previous
       ? previous.hash
@@ -77,9 +79,9 @@ export function planVoice(project, options = {}) {
       rate: lineRate,
       pitch: linePitch,
       fileName,
-      needRender: !silent && (!sameText || !previous.fileExists),
-      durationSeconds: silent ? line.silent : sameText ? previous.durationSeconds : null,
-      status: silent ? 'silent' : sameText && previous.fileExists ? 'ready' : 'pending',
+      needRender: !silent && !empty && (!sameText || !previous.fileExists),
+      durationSeconds: silent ? line.silent : empty ? 0 : sameText ? previous.durationSeconds : null,
+      status: silent ? 'silent' : empty ? 'empty' : sameText && previous.fileExists ? 'ready' : 'pending',
     }
   })
 
@@ -89,7 +91,7 @@ export function planVoice(project, options = {}) {
     rate: options.rate ?? preset.rate,
     pitch: options.pitch ?? preset.pitch,
     lines,
-    todo: lines.filter((line) => line.needRender),
+    todo: lines.filter((line) => line.needRender && line.status !== 'empty'),
     totalSeconds: round3(lines.reduce((sum, line) => sum + (line.durationSeconds ?? 0), 0)),
   }
 }

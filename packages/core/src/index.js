@@ -29,6 +29,7 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export { extractTemplateScenes, readTemplateScenes, validateCopyScenes } from './template-scenes.js'
 export { APP_ASSETS, importAppClips, keyFrameAlpha } from './app-assets.js'
 export { POSEHUB, POSEHUB_CHANNELS, downloadVerified, findAction, importPoseHubAction, loadCatalog, parseActionRef, readChannel, searchCatalog } from './posehub.js'
 export { computeHands, handsOfFrame } from './import-assets.js'

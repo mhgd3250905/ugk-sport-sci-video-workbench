@@ -14,6 +14,7 @@ import { readCopy } from './copy.js'
 import { readVoice } from './voice.js'
 import { readStoryboard } from './storyboard.js'
 import { createVersion } from './versions.js'
+import { readTemplateScenes, validateCopyScenes } from './template-scenes.js'
 import { prepareTemplateWorkspace } from './template.js'
 import { formatShanghaiFull } from './time.js'
 
@@ -76,9 +77,15 @@ export function buildTimelineAsset(timeline, copyLines, beatsShape = {}, wordMap
     }
 
     if (scene.silent) continue
+    // 字幕顺序推进，避免自动重排压缩停顿后前后两条时间重叠（Hark 2026-12-08 #6：两层字幕重影）
+    let lastEnd = -Infinity
     for (const chunk of timed?.chunks ?? []) {
       if (chunk.text === '') continue
-      subs.push([chunk.text, round3(chunk.start), round3(chunk.end), scene.key])
+      const start = round3(Math.max(chunk.start, lastEnd))
+      const end = round3(Math.max(start + 0.05, chunk.end))
+      if (end <= start) continue
+      lastEnd = end
+      subs.push([chunk.text, start, end, scene.key])
     }
   }
 
@@ -171,6 +178,14 @@ export async function composeProject(project, options) {
   const copy = readCopy(project)
   /** @type {Map<string, string>} */
   const copyLines = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
+
+  // 模板段落校验（Hark 2026-12-08）：文案键必须能与模板段落对上，否则模板渲不出 3D 还静默成功。
+  const templateMeta = readTemplateScenes(options.src)
+  const sceneCheck = validateCopyScenes(copy?.lines ?? [], templateMeta.scenes)
+  if (!sceneCheck.ok) throw new Error(sceneCheck.message)
+  if (sceneCheck.missing.length > 0) {
+    options.onLog?.(`模板共 ${templateMeta.keys.length} 段，本片用到 ${sceneCheck.used.length} 段（${sceneCheck.used.join('、')}）；其余段落不参与画面`)
+  }
   // 词边界：配音阶段产出的 *.words.json（拿不到就退化成按字数分摊）
   const voice = readVoice(project, { lang })
   /** @type {Map<string, any>} */
@@ -242,6 +257,13 @@ export async function composeProject(project, options) {
     subs: asset.subs.length,
     beats: Object.fromEntries(Object.entries(asset.beats).map(([key, value]) => [key, value.length])),
     hasPoseAssets: existsSync(join(assetsDir, 'pose')),
+    templateScenes: {
+      required: templateMeta.keys,
+      used: sceneCheck.used,
+      missing: sceneCheck.missing,
+      matchedScenes: sceneCheck.used.length,
+      requiredScenes: templateMeta.keys.length,
+    },
     note: '画面合成准备完成；真正出帧由 render 阶段跑 TEMPLATE index.html',
     storyboardRows: Array.isArray(storyboard?.rows) ? storyboard.rows.length : 0,
   }

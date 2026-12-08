@@ -270,6 +270,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
+          if (action === 'template') return sendJson(res, 200, { ok: true, ...service.getTemplateInfo(Object.fromEntries(new URL(req.url, 'http://x').searchParams).src) })
           if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
           if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...service.getImportedAssets(slug) })
           if (action === 'posehub') return sendJson(res, 200, { ok: true, ...(await service.getPoseHubCatalog(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams))) })

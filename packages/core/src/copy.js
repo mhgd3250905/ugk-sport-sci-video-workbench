@@ -119,8 +119,16 @@ export async function saveCopy(project, lines, options = {}) {
     },
     { note: options.note ?? '保存文案新版本' },
   )
-  // 文案是确认点：有内容即进入"待确认"，等开哥定稿
-  if (project.stage('copy').state !== 'done') {
+  // 文案是确认点（Hark 2026-12-08 #5）：
+  //  - 未定稿：有内容 → 进入"待确认"
+  //  - 已定稿后被改：**退回"待确认"**，并把下游（配音/时间线/混音/成片/质检/合成）标"过期"
+  if (project.stage('copy').state === 'done') {
+    project.setStage('copy', { state: 'needs_review', lastError: null })
+    project.markStale(['voice', 'timeline', 'mix', 'render', 'qc', 'contact-sheet', 'compose'], {
+      reason: `文案已改（${version.id}），需要重新通过并重配`,
+      since: version.id,
+    })
+  } else {
     project.completeStage('copy')
   }
   project.recordHistory({

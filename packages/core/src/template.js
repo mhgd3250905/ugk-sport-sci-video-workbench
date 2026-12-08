@@ -17,6 +17,7 @@ import { runProcess } from './exec.js'
 import { assertRenderPrerequisites } from './render.js'
 import { buildMix, readMix } from './mix.js'
 import { buildTimelineAsset } from './compose.js'
+import { readTemplateScenes, validateCopyScenes } from './template-scenes.js'
 import { readCopy } from './copy.js'
 import { readVoice } from './voice.js'
 import { readTimeline } from './timeline.js'
@@ -232,6 +233,11 @@ export async function encodeFramesToVideo(options) {
 export async function renderFilmWithTemplate(project, options) {
   assertRenderPrerequisites(project, { force: options?.force })
   const lang = options.lang ?? 'zh'
+  // 模板段落校验：文案键对不上模板场景时直接报错（不再静默渲出字幕-only 成片）
+  const templateMeta = readTemplateScenes(options.src)
+  const copyDoc = readCopy(project)
+  const sceneCheck = validateCopyScenes(copyDoc?.lines ?? [], templateMeta.scenes)
+  if (!sceneCheck.ok) throw new Error(sceneCheck.message)
   const info = inspectTemplate(options.src)
   options.onLog?.(`TEMPLATE：${info.dir}（assets ${info.hasPosAssets ? '齐' : '可能缺 pose 帧'}，语言 ${info.languages.join('/') || '未知'}）`)
 
@@ -345,6 +351,13 @@ export async function renderFilmWithTemplate(project, options) {
       lufs: mix.lufs ?? null,
       truePeak: mix.truePeak ?? null,
       tightened: Boolean(mix.tightened),
+    },
+    templateScenes: {
+      required: templateMeta.keys,
+      used: sceneCheck.used,
+      missing: sceneCheck.missing,
+      matchedScenes: sceneCheck.used.length,
+      requiredScenes: templateMeta.keys.length,
     },
     renderCostMs: rendered.costMs,
     sizeBytes: encoded.bytes,

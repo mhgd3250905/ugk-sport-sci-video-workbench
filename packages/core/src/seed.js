@@ -1,7 +1,6 @@
 /**
  * 从 TEMPLATE 起一期项目。
  *
-  }
  * 目的：让 `vwb new --from-template` 一条命令就能得到一个能立刻跑自检、能看懂
  * 阶段链路的项目，而不是空目录。对应 HANDBOOK 阶段 5「工程搭建」的第一步。
  *
@@ -10,6 +9,7 @@
  */
 import { cpSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { writeJson } from './atomic.js'
 import { deriveBriefFromTemplate, writeBrief } from './brief.js'
 import { loadJsonLines } from './stages/copy-check.js'
 import { createVersion } from './versions.js'
@@ -42,6 +42,25 @@ export async function seedFromTemplate(project, options = {}) {
   const srcDir = join(templateDir, 'src')
   if (!existsSync(srcDir)) {
     throw new Error(`模板目录不存在：${srcDir}`)
+  }
+
+  // 按模板新建（Hark 2026-12-08）：生成「段落键 + 中文段名、正文为空」的空骨架文案
+  if (options.skeleton) {
+    const { readTemplateScenes } = await import('./template-scenes.js')
+    const meta = readTemplateScenes(join(templateDir, 'src'))
+    const lines = meta.scenes.map((scene) => ({
+      key: scene.key,
+      text: '',
+      silent: scene.key === 'tag' ? 2.6 : null,
+      sceneName: scene.name,
+    }))
+    const result = await createVersion(project, 'copy', (dir) => {
+      writeJson(join(dir, 'lines', 'zh.json'), lines)
+    }, { note: '按模板新建：段落骨架（正文待填）' })
+    project.setStage('copy', { state: 'todo', version: null, lastError: null })
+    project.recordHistory({ action: 'seed', stage: 'copy', version: result.id, note: `按模板新建骨架 ${lines.length} 段` })
+    project.save()
+    return { seeded: [{ stage: 'copy', version: result.id, files: 1, note: 'skeleton' }], skeleton: { version: result.id, scenes: meta.scenes } }
   }
 
   // 空项目（界面/向导新建，Hark 2026-12-08 #2）：不播模板文案与选题，等用户自己写；

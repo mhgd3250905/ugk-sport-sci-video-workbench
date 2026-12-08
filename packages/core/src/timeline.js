@@ -51,6 +51,8 @@ export function buildTimeline(project, options = {}) {
   let cursor = 0
   const scenes = voice.lines.map((line, index) => {
     const duration = line.silent ? line.silent : (line.durationSeconds ?? 0)
+    // 空骨架行（正文未填）不占时间线（Hark 2026-12-08 按模板新建）
+    if (!line.silent && (!duration || duration <= 0)) return null
     const start = round3(cursor)
     // 静音句（片尾 Tag）不配音，直接占满自己的秒数
     if (line.silent) {
@@ -90,7 +92,7 @@ export function buildTimeline(project, options = {}) {
       asset: board?.asset ?? '',
       status: board ? 'mapped' : 'unmapped',
     }
-  })
+  }).filter((scene) => scene !== null)
 
   return {
     fps: DEFAULT_FPS,

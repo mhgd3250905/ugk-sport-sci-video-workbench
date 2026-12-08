@@ -81,12 +81,14 @@ export function createService({ config = {}, logger = console } = {}) {
         blockedReason: readiness.reason,
         dependsOn: stage.dependsOn,
         updatedAtLabel: core.formatShanghaiShort(record.updatedAt),
+        stale: project.staleOf ? project.staleOf(stage.id) : { stale: false },
       }
     })
     return {
       ...brief(project),
       dir: project.dir,
       spec: project.data.spec,
+      stale: project.data.stale ?? {},
       stages,
     }
   }
@@ -138,6 +140,13 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
+    /** 当前默认模板的段落元数据（按模板新建 / 文案页骨架用）。 */
+    getTemplateInfo(templateSrc) {
+      const src = String(templateSrc ?? '').trim() || join(core.defaultTemplateDir(), 'src')
+      const meta = core.readTemplateScenes(src)
+      return { src, scenes: meta.scenes, keys: meta.keys }
+    },
+
     listProjects() {
       return core.Project.list(roots.projectsRoot).map(brief)
     },
@@ -169,14 +178,21 @@ export function createService({ config = {}, logger = console } = {}) {
       })
 
       let seeded = null
+      const templateSrc = String(input.templateSrc ?? '').trim()
+      const templateDir = templateSrc === '' ? null : (templateSrc.replace(/[\\\\/]src[\\\\/]?$/, '') || templateSrc)
       const briefFields = input.brief ?? {}
       const hasBrief = Object.values(briefFields).some(
         (value) => typeof value === 'string' && value.trim() !== '',
       )
       if (input.fromTemplate !== false) {
         try {
-          // 向导已经给了选题三件套就不再播种模板 brief，避免同阶段出现两个版本
-          seeded = await core.seedFromTemplate(project, { brief: !hasBrief, content: false })
+          if (templateDir) {
+            // 按模板新建（Hark 2026-12-08）：文案生成「段落键 + 中文段名、正文为空」的骨架
+            seeded = await core.seedFromTemplate(project, { templateDir, skeleton: true, brief: false })
+          } else {
+            // 向导已经给了选题三件套就不再播种模板 brief，避免同阶段出现两个版本
+            seeded = await core.seedFromTemplate(project, { brief: !hasBrief, content: false })
+          }
           project.recordHistory({
             action: 'seed',
             stage: 'copy',
@@ -445,9 +461,11 @@ export function createService({ config = {}, logger = console } = {}) {
       if (options.force) args.push('--force')
       if (keys.length > 0) args.push('--keys', keys.join(','))
       const job = queue.enqueue({
-        label: keys.length > 0
-          ? `重配 ${project.slug}（${keys.join('、')}）`
-          : `配音 ${project.slug}（${plan.todo.length} 句）`,
+        label: keys.length > 0 && keys.length >= plan.todo.length
+          ? `重配整批 ${project.slug}（${keys.length} 句）`
+          : keys.length > 0
+            ? `重配 ${keys.length} 句 ${project.slug}`
+            : `配音 ${project.slug}（${plan.todo.length} 句）`,
         kind: 'stage',
         stage: 'voice',
         projectSlug: project.slug,
@@ -764,7 +782,11 @@ export function createService({ config = {}, logger = console } = {}) {
       const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
       if (options?.reuseMix !== false) args.push('--reuse-mix')
       if (options?.force) args.push('--force')
-      const job = queueOf(roots).enqueue({
+      const queue = queueOf(roots)
+      // 连点去重（Hark 2026-12-08 #3）：同项目已有排队/运行中的模板渲染任务 → 直接返回它
+      const existing = queue.list().find((item) => item.label === `模板渲染成片 ${project.slug}` && ['queued', 'running'].includes(item.status))
+      if (existing) return { queued: true, deduped: true, job: jobView(existing) }
+      const job = queue.enqueue({
         label: `模板渲染成片 ${project.slug}`,
         kind: 'stage',
         stage: 'render',

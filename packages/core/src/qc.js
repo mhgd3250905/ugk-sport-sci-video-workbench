@@ -7,7 +7,8 @@
  *  2. **响度**：−14 LUFS ±1、真峰 ≤ −1.0 dBTP；
  *  3. **完整性**：文件存在、帧数与时长匹配、抽帧图存在、时间线 issues 是否清零。
  */
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir as osTmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeJson, writeText } from './atomic.js'
 import { measureLoudness } from './audio.js'
@@ -16,6 +17,8 @@ import { readTimeline } from './timeline.js'
 import { readFinal, SPEC } from './render.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiFull } from './time.js'
+const nodeFsCache = { mkdtempSync, readFileSync, rmSync }
+const nodeOsCache = { tmpdir: osTmpdir }
 
 /**
  * @typedef {object} QcCheck
@@ -316,4 +319,52 @@ async function detectSilences(file, options, ffmpeg) {
   }
   if (current) segments.push(current)
   return segments
+}
+
+/**
+ * 量一帧「主体区」的亮像素占比（0..1）：y 450–1300 / x 120–960，亮度 >90 记为亮。
+ * 阈值来自 EP.05 原片实测（每段中点 0.10–0.20）；字幕-only 画面实测 ≈ 0。
+ *
+ * @param {string} file
+ * @param {number} at
+ * @param {{roots?: any, ffmpeg: string}} options
+ * @returns {Promise<number|null>}
+ */
+async function measureSubjectRatio(file, at, options) {
+  const { mkdtempSync, readFileSync, rmSync } = requireNodeFs()
+  const { tmpdir } = requireNodeOs()
+  const dir = mkdtempSync(join(tmpdir(), 'vwb-qc-'))
+  const raw = join(dir, 'frame.rgb')
+  try {
+    await runProcess({
+      file: options.ffmpeg,
+      args: ['-y', '-loglevel', 'error', '-ss', String(at), '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', raw],
+      roots: options.roots,
+      timeoutMs: 2 * 60 * 1000,
+    })
+    if (!existsSync(raw)) return null
+    const buffer = readFileSync(raw)
+    const W = 1080
+    let bright = 0
+    let total = 0
+    for (let y = 450; y < 1300; y += 2) {
+      for (let x = 120; x < 960; x += 2) {
+        const i = (y * W + x) * 3
+        const lum = 0.2126 * buffer[i] + 0.7152 * buffer[i + 1] + 0.0722 * buffer[i + 2]
+        total += 1
+        if (lum > 90) bright += 1
+      }
+    }
+    return total > 0 ? bright / total : null
+  } finally {
+    try { rmSync(dir, { recursive: true, force: true }) } catch { /* ignore */ }
+  }
+}
+
+function requireNodeFs() {
+  return nodeFsCache
+}
+
+function requireNodeOs() {
+  return nodeOsCache
 }
