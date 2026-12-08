@@ -1858,6 +1858,90 @@ function mockResumeJob(id) {
   return { job: clone(mockJobView(job)), summary: clone(queue.summary) }
 }
 
+// ── W8 mock：从渲染机导入 RGB-alpha 素材（assets/pose/<id>/ + pose.json）──
+
+/** 项目 src/template/assets 的 mock 路径（真机由 host service 拼）。 */
+function mockAssetsDirOf(slug) {
+  const state = mockState()
+  const root = String(state.defaults?.projectsRoot ?? '').replace(/[\\/]+$/, '')
+  return root ? `${root}\\${slug}\\src\\template\\assets` : `src/template/assets`
+}
+
+function mockGetImportedAssets(slug) {
+  const state = mockState()
+  const doc = state.importedAssets?.[slug] ?? null
+  if (!doc || !Array.isArray(doc.ids) || doc.ids.length === 0) {
+    return { assetsDir: mockAssetsDirOf(slug), exists: false, ids: [], actions: {} }
+  }
+  return {
+    assetsDir: doc.assetsDir ?? mockAssetsDirOf(slug),
+    exists: true,
+    ids: clone(doc.ids),
+    actions: clone(doc.actions ?? {}),
+  }
+}
+
+/** 真机一次导入 30–60 s：mock 里留 1.4 s，让「导入中…」的禁用态在截图里看得到。 */
+function mockImportAssets(slug, options = {}) {
+  return delay(1400).then(() => {
+    const state = mockState()
+    const repo = String(options.repo ?? '').trim()
+    const ref = String(options.ref ?? '').trim()
+    const dir = String(options.dir ?? '').trim()
+    if (repo === '' || ref === '' || dir === '') {
+      throw new Error('素材导入需要 仓库路径 / ref / 交付目录 三个参数。')
+    }
+    const catalog = state.importPoseClips ?? {}
+    const requested =
+      Array.isArray(options.ids) && options.ids.length > 0
+        ? options.ids.map(String)
+        : Object.keys(catalog)
+    const unknown = requested.filter((id) => !catalog[id])
+    if (unknown.length > 0) {
+      throw new Error(`交付清单里没有这些 id：${unknown.join('、')}（先看 index.json）`)
+    }
+    const slotAliases =
+      options.slotAliases && typeof options.slotAliases === 'object' ? options.slotAliases : {}
+    const actions = {}
+    const clips = requested.map((id) => {
+      const entry = clone(catalog[id])
+      actions[id] = clone(entry)
+      return {
+        id,
+        ...entry,
+        kp: { joints: 17, frames: Number(entry.frames) || 0 },
+      }
+    })
+    const slots = {}
+    for (const [slot, sourceId] of Object.entries(slotAliases)) {
+      if (!actions[sourceId]) {
+        throw new Error(`slot 别名 ${slot} → ${sourceId}：导入结果里没有这个 id，先确认交付清单。`)
+      }
+      slots[slot] = { frames: actions[sourceId].frames, step: actions[sourceId].step, slotOf: sourceId }
+      actions[slot] = { ...actions[sourceId], slotOf: sourceId }
+    }
+    const assetsDir = mockAssetsDirOf(slug)
+    if (!state.importedAssets || typeof state.importedAssets !== 'object') state.importedAssets = {}
+    state.importedAssets[slug] = {
+      assetsDir,
+      ids: Object.keys(actions),
+      actions: clone(actions),
+    }
+    const bytes = clips.reduce((sum, clip) => sum + (Number(clip.frames) || 0) * 42_000, 512)
+    return {
+      assetsDir,
+      report: {
+        createdAt: shanghaiLabel() + ':00',
+        source: `${repo} ${ref} ${dir}`,
+        assetsDir,
+        clips,
+        slots,
+        bytes,
+      },
+    }
+  })
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -2239,4 +2323,42 @@ export async function runContactSheet(slug, options = {}) {
 export async function resumeQueueJob(id) {
   if (isMockMode()) return offline(() => mockResumeJob(id))
   return request('/queue', { method: 'POST', body: { action: 'resume', id } })
+}
+
+/**
+ * GET /projects/<slug>/import-assets → { assetsDir, exists, ids, actions }
+ * 已经导入过的话给 assetsDir 与每个 clip 的 actions（frames/fps/step/box/revision）。
+ */
+export async function getImportedAssets(slug) {
+  if (isMockMode()) return offline(() => mockGetImportedAssets(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/import-assets`)
+}
+
+/**
+ * POST /projects/<slug>/import-assets { repo, ref, dir, ids?, slotAliases? }
+ * → { report, assetsDir }（真机 30–60 s；sha256 校验不过会直接抛错停下）
+ */
+export async function importAssetsFrom(slug, options = {}) {
+  const repo = String(options.repo ?? '').trim()
+  const ref = String(options.ref ?? '').trim()
+  const dir = String(options.dir ?? '').trim()
+  if (repo === '' || ref === '' || dir === '') {
+    throw new Error('素材导入需要 仓库路径 / ref / 交付目录 三个参数。')
+  }
+  const body = { repo, ref, dir }
+  const ids = Array.isArray(options.ids)
+    ? options.ids.map((item) => String(item).trim()).filter(Boolean)
+    : []
+  if (ids.length > 0) body.ids = ids
+  if (options.slotAliases && typeof options.slotAliases === 'object') {
+    const entries = Object.entries(options.slotAliases).filter(
+      ([slot, source]) => String(slot).trim() !== '' && String(source).trim() !== '',
+    )
+    if (entries.length > 0) body.slotAliases = Object.fromEntries(entries)
+  }
+  if (isMockMode()) return offline(() => mockImportAssets(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/import-assets`, {
+    method: 'POST',
+    body,
+  })
 }

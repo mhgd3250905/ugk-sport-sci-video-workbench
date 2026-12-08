@@ -30,6 +30,13 @@ const DEFAULT_RUN_DIR = 'F:\\PoseHub-v3\\runs\\20261206_ep05-revisions-c5e396e5'
 /** 样帧查看记录里默认的「谁看的」（Hark 定的是开哥）。 */
 const DEFAULT_REVIEWER = '开哥'
 
+/** 从渲染机导入 RGB-alpha 素材的默认值（Hark 给的 EP.05 交付口径）。 */
+const DEFAULT_ASSETS_REPO = 'E:\\AII-3D\\3D-Pose-Hub'
+const DEFAULT_ASSETS_REF = 'fd841453'
+const DEFAULT_ASSETS_DIR = 'deliver/ep05-wrist'
+const SLOT_ALIAS_PLACEHOLDER =
+  'hook-handstand=intro-handstand-A,hook-freeze=intro-sanjiaocheng-A,hook-flare=intro-thomas-A'
+
 const RUN_LANGS = [
   { id: 'zh', label: '中文版（zh）' },
   { id: 'en', label: '英文版（en）' },
@@ -44,6 +51,89 @@ function shortStamp(value) {
   const text = String(value ?? '')
   const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(text)
   return match ? match[1] : text || '—'
+}
+
+/** `a, b`（也认中文逗号 / 空格 / 换行）→ ['a','b']。 */
+function parseIdList(text) {
+  return String(text ?? '')
+    .split(/[\s,，、]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+/** `slot=id, slot2=id2` → { slot: 'id' }；格式不对直接抛中文错误（不静默丢掉）。 */
+function parseSlotAliases(text) {
+  const raw = String(text ?? '').trim()
+  if (raw === '') return {}
+  const aliases = {}
+  const parts = raw.split(/[\s,，;；\n]+/).map((item) => item.trim()).filter(Boolean)
+  for (const part of parts) {
+    const match = /^([^=＝\s]+)\s*[=＝]\s*([^=＝\s]+)$/.exec(part)
+    if (!match) {
+      throw new Error(`slot 别名格式不对：「${part}」，要写成 slot=id（例如 ${SLOT_ALIAS_PLACEHOLDER.split(',')[0]}）。`)
+    }
+    aliases[match[1]] = match[2]
+  }
+  return aliases
+}
+
+/** box 是 0..1 的 [x0,y0,x1,y1]；显示成 `0.128, 0.052, 0.861, 0.938`。 */
+function formatBox(box) {
+  if (!Array.isArray(box) || box.length < 4) return '—'
+  return box
+    .slice(0, 4)
+    .map((value) => {
+      const number = Number(value)
+      return Number.isFinite(number) ? number.toFixed(3) : '—'
+    })
+    .join(', ')
+}
+
+/** 字节 → MB（1 位小数）：素材目录体积用。 */
+function formatMb(bytes) {
+  const number = Number(bytes)
+  if (!Number.isFinite(number) || number <= 0) return '0 MB'
+  return `${(number / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** RGB-alpha 导入结果的表格（report 与 GET 的 actions 共用同一套列）。 */
+function PoseClipTable({ rows, showKp = false }) {
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  return (
+    <div className="vwb-pose-table-wrap">
+      <table className="vwb-pose-table">
+        <thead>
+          <tr>
+            <th scope="col">id</th>
+            <th scope="col">frames</th>
+            <th scope="col">fps</th>
+            <th scope="col">step</th>
+            <th scope="col">box (x0,y0,x1,y1)</th>
+            {showKp ? <th scope="col">kp</th> : null}
+            {showKp ? <th scope="col">revision</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <th scope="row" className="vwb-mono">
+                {row.id}
+                {row.slotOf ? <span className="vwb-pose-slot">← {row.slotOf}</span> : null}
+              </th>
+              <td>{row.frames ?? '—'}</td>
+              <td>{row.fps ?? '—'}</td>
+              <td>{row.step ?? '—'}</td>
+              <td className="vwb-mono">{formatBox(row.box)}</td>
+              {showKp ? (
+                <td>{row.kp ? `${row.kp.joints} 关节 / ${row.kp.frames} 帧` : '—'}</td>
+              ) : null}
+              {showKp ? <td className="vwb-mono">{row.revision || '—'}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 function formatKb(bytes) {
@@ -325,6 +415,95 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
     }
   }, [load, loadAssetStage, loadSpec, pushToast, slug, specBusy, specReview, specVersion])
 
+  // ── W8：从渲染机导入 RGB-alpha 素材（04/05 正式入口）────────────────────
+  const [poseInfo, setPoseInfo] = useState(null)
+  const [poseTableOpen, setPoseTableOpen] = useState(false)
+  const [poseFormOpen, setPoseFormOpen] = useState(false)
+  const [poseBusy, setPoseBusy] = useState(false)
+  const [poseError, setPoseError] = useState('')
+  const [poseReport, setPoseReport] = useState(null)
+  const [poseRepo, setPoseRepo] = useState(DEFAULT_ASSETS_REPO)
+  const [poseRef, setPoseRef] = useState(DEFAULT_ASSETS_REF)
+  const [poseDir, setPoseDir] = useState(DEFAULT_ASSETS_DIR)
+  const [poseIds, setPoseIds] = useState('')
+  const [poseSlotAliases, setPoseSlotAliases] = useState('')
+  const poseLockRef = useRef(false)
+
+  const loadPoseInfo = useCallback(async () => {
+    if (!slug) return
+    try {
+      const data = await api.getImportedAssets(slug)
+      setPoseInfo({
+        assetsDir: data?.assetsDir ?? '',
+        exists: data?.exists === true,
+        ids: Array.isArray(data?.ids) ? data.ids : [],
+        actions: data?.actions && typeof data.actions === 'object' ? data.actions : {},
+      })
+    } catch {
+      setPoseInfo(null)
+    }
+  }, [slug])
+
+  useEffect(() => {
+    loadPoseInfo()
+  }, [loadPoseInfo])
+
+  // pose.json 里 slot 条目也占一条 action（带 slotOf）；「N 个 clip」只数真交付，slot 单独提。
+  const poseClipIds = useMemo(
+    () =>
+      (poseInfo?.ids ?? []).filter(
+        (id) => !(poseInfo?.actions?.[id] && poseInfo.actions[id].slotOf),
+      ),
+    [poseInfo],
+  )
+  const poseSlotCount = (poseInfo?.ids?.length ?? 0) - poseClipIds.length
+  const poseStateLabel = !poseInfo
+    ? '读取中…'
+    : poseInfo.exists
+      ? `已导入 ${poseClipIds.length} 个 clip${poseSlotCount > 0 ? ` · ${poseSlotCount} 个 slot` : ''}`
+      : '还没导入过'
+
+  const submitPoseImport = useCallback(async () => {
+    if (!slug || poseLockRef.current) return
+    let ids = []
+    let slotAliases = {}
+    try {
+      ids = parseIdList(poseIds)
+      slotAliases = parseSlotAliases(poseSlotAliases)
+    } catch (cause) {
+      setPoseError(messageOf(cause))
+      return
+    }
+    poseLockRef.current = true
+    setPoseBusy(true)
+    setPoseError('')
+    try {
+      const data = await api.importAssetsFrom(slug, {
+        repo: poseRepo,
+        ref: poseRef,
+        dir: poseDir,
+        ids,
+        slotAliases,
+      })
+      const report = data?.report && typeof data.report === 'object' ? data.report : null
+      setPoseReport(report)
+      setPoseTableOpen(true)
+      const clips = Array.isArray(report?.clips) ? report.clips.length : 0
+      pushToast?.(
+        `素材导入完成：${clips} 个 clip${report?.bytes ? `（${formatMb(report.bytes)}）` : ''}，已写 assets/pose/。`,
+        'ok',
+      )
+      await Promise.all([loadPoseInfo(), load({ silent: true })])
+    } catch (cause) {
+      const message = messageOf(cause)
+      setPoseError(`素材导入失败：${message}`)
+      pushToast?.(`素材导入失败：${message}`, 'bad')
+    } finally {
+      poseLockRef.current = false
+      setPoseBusy(false)
+    }
+  }, [load, loadPoseInfo, poseDir, poseIds, poseRef, poseRepo, poseSlotAliases, pushToast, slug])
+
   // ── W6 run 素材导入 ─────────────────────────────────────────────────────
   const [run, setRun] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -601,6 +780,181 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
           <p className="vwb-queue-error" role="alert">
             {specError}
           </p>
+        ) : null}
+      </section>
+
+      <section className="vwb-pose" aria-label="从渲染机导入素材">
+        <div className="vwb-pose-head">
+          <h3 className="vwb-pose-title">
+            <Icon name="folder" size={13} />
+            从渲染机导入素材（RGB-alpha 交付）
+          </h3>
+          <span className="vwb-pose-state" data-exists={poseInfo?.exists ? 'true' : 'false'}>
+            {poseStateLabel}
+          </span>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={() => setPoseFormOpen((value) => !value)}
+            aria-expanded={poseFormOpen}
+            aria-label={poseFormOpen ? '收起素材导入表单' : '展开素材导入表单'}
+          >
+            {poseFormOpen ? '收起表单' : '从渲染机导入…'}
+          </button>
+        </div>
+
+        <p className="vwb-pose-hint">
+          这是看板 <strong>04 / 05</strong> 的正式入口：从渲染机的 git 交付里取出 RGB-alpha
+          mp4，转成 <span className="vwb-mono">assets/pose/&lt;id&gt;/NNN.webp</span> +{' '}
+          <span className="vwb-mono">pose.json</span>（fps 15、step 2、640px WebP q88）；
+          清单里的 sha256 校验不过会直接报错停下，不会写出半套素材。
+        </p>
+
+        {poseInfo?.exists ? (
+          <div className="vwb-pose-target">
+            <span>
+              目标目录 <span className="vwb-mono">{poseInfo.assetsDir || '—'}</span>
+            </span>
+            {poseReport ? null : (
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={() => setPoseTableOpen((value) => !value)}
+                aria-expanded={poseTableOpen}
+                aria-label={poseTableOpen ? '收起已导入素材表格' : '展开已导入素材表格'}
+              >
+                {poseTableOpen ? '收起表格' : `展开 ${poseInfo.ids.length} 个 clip`}
+              </button>
+            )}
+          </div>
+        ) : null}
+
+        {poseFormOpen || !poseInfo?.exists ? (
+          <>
+            <div className="vwb-pose-form">
+              <Field id="vwb-pose-repo" label="仓库路径" required hint="渲染机上的 3D-Pose-Hub 仓库；只读 git show。">
+                <input
+                  id="vwb-pose-repo"
+                  className="vwb-input vwb-input--mono"
+                  type="text"
+                  value={poseRepo}
+                  onChange={(event) => setPoseRepo(event.target.value)}
+                  placeholder={DEFAULT_ASSETS_REPO}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={poseBusy}
+                />
+              </Field>
+              <Field id="vwb-pose-ref" label="ref" required hint="分支 / tag / commit。">
+                <input
+                  id="vwb-pose-ref"
+                  className="vwb-input vwb-input--mono"
+                  type="text"
+                  value={poseRef}
+                  onChange={(event) => setPoseRef(event.target.value)}
+                  placeholder={DEFAULT_ASSETS_REF}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={poseBusy}
+                />
+              </Field>
+              <Field id="vwb-pose-dir" label="交付目录" required hint="仓库里的交付目录（含 index.json）。">
+                <input
+                  id="vwb-pose-dir"
+                  className="vwb-input vwb-input--mono"
+                  type="text"
+                  value={poseDir}
+                  onChange={(event) => setPoseDir(event.target.value)}
+                  placeholder={DEFAULT_ASSETS_DIR}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={poseBusy}
+                />
+              </Field>
+              <Field id="vwb-pose-ids" label="只导入这些 id（可选）" hint="逗号分隔；留空=清单里全部。">
+                <input
+                  id="vwb-pose-ids"
+                  className="vwb-input vwb-input--mono"
+                  type="text"
+                  value={poseIds}
+                  onChange={(event) => setPoseIds(event.target.value)}
+                  placeholder="intro-handstand-A,intro-thomas-A"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={poseBusy}
+                />
+              </Field>
+              <Field
+                id="vwb-pose-slots"
+                label="slot 别名（可选）"
+                hint="格式 slot=id：把一个交付 clip 挂到分镜里的 slot 名上。"
+              >
+                <input
+                  id="vwb-pose-slots"
+                  className="vwb-input vwb-input--mono"
+                  type="text"
+                  value={poseSlotAliases}
+                  onChange={(event) => setPoseSlotAliases(event.target.value)}
+                  placeholder={SLOT_ALIAS_PLACEHOLDER}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={poseBusy}
+                />
+              </Field>
+            </div>
+
+            <div className="vwb-pose-actions">
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--primary"
+                onClick={submitPoseImport}
+                disabled={poseBusy}
+                aria-label="开始从渲染机导入素材（POST import-assets）"
+                title="一次导入 30–60 秒：转 WebP 序列、算 alpha 外框、校验 sha256"
+              >
+                {poseBusy ? <Icon name="refresh" size={13} className="vwb-spin" /> : <Icon name="folder" size={13} />}
+                {poseBusy ? '导入中…' : '开始导入'}
+              </button>
+              {poseBusy ? (
+                <span className="vwb-pose-progress" role="status">
+                  正在导入：真机 30–60 s（转 WebP + 算 box + 校验 sha256），别刷新页面
+                </span>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+
+        {poseError ? (
+          <p className="vwb-queue-error" role="alert">
+            {poseError}
+          </p>
+        ) : null}
+
+        {poseReport ? (
+          <div className="vwb-pose-report">
+            <div className="vwb-pose-report-head">
+              <span>
+                导入报告 · {Array.isArray(poseReport.clips) ? poseReport.clips.length : 0} 个 clip ·{' '}
+                {formatMb(poseReport.bytes)}
+              </span>
+              <span className="vwb-mono">{poseReport.createdAt || '—'}</span>
+            </div>
+            <p className="vwb-pose-source">
+              来源 <span className="vwb-mono">{poseReport.source || '—'}</span>
+            </p>
+            <PoseClipTable rows={poseReport.clips} showKp />
+          </div>
+        ) : null}
+
+        {poseInfo?.exists && poseTableOpen && !poseReport ? (
+          <PoseClipTable
+            rows={poseInfo.ids.map((id) => ({
+              id,
+              ...(poseInfo.actions?.[id] && typeof poseInfo.actions[id] === 'object'
+                ? poseInfo.actions[id]
+                : {}),
+            }))}
+          />
         ) : null}
       </section>
 

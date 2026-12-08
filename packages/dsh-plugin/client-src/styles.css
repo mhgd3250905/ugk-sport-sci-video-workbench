@@ -5273,3 +5273,151 @@
   overflow-wrap: anywhere;
 }
 
+/* ── W8：从渲染机导入 RGB-alpha 素材（素材页）──────────────────────────── */
+
+.vwb-pose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--vwb-hairline);
+  border-left: 3px solid var(--vwb-brand);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+
+.vwb-pose-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.vwb-pose-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.vwb-pose-state {
+  margin-right: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vwb-surface);
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-pose-state[data-exists='true'] {
+  background: var(--vwb-ok-soft);
+  color: var(--vwb-ok);
+}
+
+.vwb-pose-hint {
+  margin: 0;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.vwb-pose-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.vwb-pose-target .vwb-btn {
+  margin-left: auto;
+}
+
+.vwb-pose-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 12px;
+}
+
+.vwb-pose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.vwb-pose-progress {
+  color: var(--vwb-brand);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.vwb-pose-report {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface);
+}
+
+.vwb-pose-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 620;
+}
+
+.vwb-pose-source {
+  margin: 0;
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vwb-pose-table-wrap {
+  overflow-x: auto;
+}
+
+.vwb-pose-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.vwb-pose-table th,
+.vwb-pose-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--vwb-hairline);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.vwb-pose-table thead th {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-pose-table tbody th {
+  font-weight: 620;
+}
+
+.vwb-pose-slot {
+  margin-left: 6px;
+  color: var(--vwb-brand);
+  font-size: 10px;
+  font-weight: 500;
+}
+

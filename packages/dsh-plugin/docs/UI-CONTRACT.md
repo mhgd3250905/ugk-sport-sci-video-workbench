@@ -392,7 +392,12 @@ type HistoryEntry = { at: string; atLabel: string; action: string; stage: string
 | POST | `/video-workbench/projects/<slug>/scaffold` | `{ src }` | `{ version, manifest }` |
 | POST | `/video-workbench/projects/<slug>/compose` | `{ src, lang? }` | `{ version, manifest }` |
 | POST | `/video-workbench/projects/<slug>/contact-sheet` | `{ src }` 或 `{ video, times? }` | `{ version, mode, times, sheet }` |
+| POST | `/video-workbench/projects/<slug>/import-assets` | `{ repo, ref, dir, ids?, slotAliases? }` | `{ report, assetsDir }`（30–60 s） |
+| GET | `/video-workbench/projects/<slug>/import-assets` | — | `{ assetsDir, exists, ids, actions }` |
 | POST | `/video-workbench/queue` | `{ action: 'resume', id }` | `{ job, summary }`（cancel 同前） |
+
+`import-assets` 的 `report`：`{ createdAt, source, assetsDir, clips: [{ id, frames, fps, step, box: [x0,y0,x1,y1], revision, kp? }], slots, bytes }`；
+`actions[id]` 同 clip 条目（`fps 15 / step 2 / 640px WebP q88` 由 core 固定）。
 
 ## 13. W8 页面改动
 
@@ -403,7 +408,17 @@ type HistoryEntry = { at: string; atLabel: string; action: string; stage: string
   「样帧还没人看过，approve 会被拦（先点「记录样帧已看」）」，此时「通过素材单」禁用。
 - 生成后展示 `spec.counts`（要 N 条 / 已就绪 N / 缺 M 条）与缺失清单（可折叠）。
 
-### 13.2 成片页 `#/p/<slug>/final`（05 / 08 / 09 入口 + 渲染闸门）
+### 13.2 素材页补充：从渲染机导入 RGB-alpha 素材（04 / 05 正式入口）
+- 素材页新增一块「从渲染机导入素材（RGB-alpha 交付）」，页内始终可见：
+  - 输入：仓库路径（默认 `E:\AII-3D\3D-Pose-Hub`）、ref（默认 `fd841453`）、交付目录（默认 `deliver/ep05-wrist`）、
+    可选 ids（逗号分隔）、可选 slot 别名（`slot=id,slot2=id2`）。
+  - 「开始导入」→ POST import-assets；**真机 30–60 s**，按钮 loading 并禁用（同步 ref 锁防连点），
+    成功后展示 report 表格（id / frames / fps / step / box / kp / revision）与来源、体积；失败给 error 文本。
+  - 已有导入（GET `exists === true`）时显示「已导入 N 个 clip」+ 目标目录 + 可折叠的 actions 表格。
+- 说明文字写明：导入生成 `assets/pose/<id>/NNN.webp` + `pose.json`（fps 15、step 2、640px WebP q88），
+  sha256 校验不过直接报错停下，不写半套素材。
+
+### 13.3 成片页 `#/p/<slug>/final`（05 / 08 / 09 入口 + 渲染闸门）
 - 渲染队列上方「渲染前置」面板：一条 TEMPLATE src 输入（默认 workbench 的 `TEMPLATE\src`）+
   三步条 `05 工程搭建 → 08 画面合成 → 09 关键帧自查`；每步一个按钮，阶段 `state === 'done'` 显示 ✓、
   按钮变「重跑」；任一步执行中全条禁用。
@@ -412,14 +427,14 @@ type HistoryEntry = { at: string; atLabel: string; action: string; stage: string
 - 阶段状态按 GET `/projects/<slug>` 读（`stages[]`）：`contact-sheet` 不是 `done` 时禁用「渲染成片」，
   并在队列面板顶部给「先做关键帧自查」一键按钮（用同一份 src，执行完自动放开）。
 
-### 13.3 渲染队列面板（成片页内）
+### 13.4 渲染队列面板（成片页内）
 - 失败 / 被中断：默认收起的「看日志」展开 `error` + `exitSummary.stderrTail` / `stdoutTail` **最后 20 行**；
   `canResume` 时给「重试」（POST `/queue {action:'resume'}`），成功后刷新队列并接管轮询。
 - 状态显示：`cancelled → 「已取消」（黄）`、`failed → 「失败」（红）`，两者不混用红字区。
 - 防连点：提交类按钮执行中（submitting / polling / retrying）全部禁用；同步 ref 锁兜住同帧连点，
   重复点击给「已在队列」提示，不重复入队。
 
-### 13.4 配音页 `#/p/<slug>/voice`（状态统一）
+### 13.5 配音页 `#/p/<slug>/voice`（状态统一）
 - 待配句数唯一来源 = `voice.lines` 逐句 `status !== 'ready'`（`voice.pending` / `plan.todo` 只当参考）：
   顶部指标、状态徽章、底部文案、主按钮用同一个数，不再同时出现「已配 N」与「还差 N 句」。
 - `pending === 0` 时主按钮变禁用「全部已配」，不再显示「开始配音（N 句）」；没有配音版本时只留空态里那一个主按钮。

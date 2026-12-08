@@ -1651,6 +1651,45 @@ const versionsDemo = {
 
 const importedRuns = {}
 
+// ── W8 mock 数据（从渲染机导入 RGB-alpha 素材）──────────────────────────────
+//
+// 形状对齐 host/service.js 的 importAssets → { report, assetsDir } 与
+// getImportedAssets → { assetsDir, exists, ids, actions }：
+//  - clip 条目：{ frames, fps: 15, step: 2, box: [x0,y0,x1,y1]（0..1）, revision }
+//  - ep05 已经导入过 3 个 clip（GET 有态），其它项目没导过（空态）。
+//  - POST 导入在 api.js 的 mock 层里按 state.importPoseClips 造 report（2–3 个 clip）。
+const importPoseClips = {
+  'intro-handstand-A': {
+    frames: 96,
+    fps: 15,
+    step: 2,
+    box: [0.128, 0.052, 0.861, 0.938],
+    revision: 'fd841453',
+  },
+  'intro-sanjiaocheng-A': {
+    frames: 120,
+    fps: 15,
+    step: 2,
+    box: [0.094, 0.031, 0.902, 0.947],
+    revision: 'fd841453',
+  },
+  'intro-thomas-A': {
+    frames: 108,
+    fps: 15,
+    step: 2,
+    box: [0.112, 0.044, 0.877, 0.951],
+    revision: 'fd841453',
+  },
+}
+
+const importedAssets = {
+  [ep05.slug]: {
+    assetsDir: `${PROJECTS_ROOT}\\${ep05.slug}\\src\\template\\assets`,
+    ids: Object.keys(importPoseClips),
+    actions: clone(importPoseClips),
+  },
+}
+
 /** 队列：一个 running 的渲染任务 + 两条已完成历史（最新在前，seq 倒序）。 */
 const QUEUE_RENDER_RUNNING = {
   id: 'j-w5demo02',
@@ -1850,6 +1889,9 @@ export const mock = {
   // 素材单版本 + 样帧查看记录（GET/POST asset-spec、review-samples 直接读写这里）。
   // ep05 已看样帧、ep06 没看过（approve 会被拦）、ep07 还没有素材单。
   assetSpec: assetSpecDemo,
+  // 从渲染机导入的 RGB-alpha 素材（GET/POST import-assets 直接读写这里）。
+  importedAssets,
+  importPoseClips,
 }
 
 export const STAGES = STAGE_DEFS
