@@ -1,0 +1,230 @@
+{
+ "src/lines/zh.json": {
+  "file": "cases/S06-neg-line-rate.lines-zh.json"
+ },
+ "src/lines/zh-v11.json": {
+  "file": "cases/S06-src/ep05-wrist/lines/zh-v11.json"
+ },
+ "src/voice.py": {
+  "file": "cases/S06-src/ep05-wrist/voice.py"
+ },
+ "src/voice/zh/00-hook.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/00-hook.wav",
+  "sha256": "7c6afc69031c75647915da151fdd2d684f2c1b88c99cca86cdfda589d028a36c"
+ },
+ "src/voice/zh/00-hook.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/00-hook.words.json"
+ },
+ "src/voice/zh/01-load.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/01-load.wav",
+  "sha256": "ebd78666d9e0353ee0c7725a2d7b53e0588f203326808d90fbc6d092941d08d0"
+ },
+ "src/voice/zh/01-load.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/01-load.words.json"
+ },
+ "src/voice/zh/02-gap.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/02-gap.wav",
+  "sha256": "663b09976bf95da83fe3918ce33cac9673b48ccfb6251c99feb682612662d584"
+ },
+ "src/voice/zh/02-gap.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/02-gap.words.json"
+ },
+ "src/voice/zh/03-kit.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/03-kit.wav",
+  "sha256": "87aae7d80fe5036d5a5685287d3743b96c17de55bfc765a67c1da57aa32f7b95"
+ },
+ "src/voice/zh/03-kit.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/03-kit.words.json"
+ },
+ "src/voice/zh/04-setup.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/04-setup.wav",
+  "sha256": "d97de87bfb4421d18193b29c7a0affc7f43764fef8adce498d67c92f9a8e2f49"
+ },
+ "src/voice/zh/04-setup.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/04-setup.words.json"
+ },
+ "src/voice/zh/05-ex1.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/05-ex1.wav",
+  "sha256": "de5fa1514334f7309aa121a7f0ad5413ac84d38e89a6a81ede3a63999ddc2409"
+ },
+ "src/voice/zh/05-ex1.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/05-ex1.words.json"
+ },
+ "src/voice/zh/06-ex2.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/06-ex2.wav",
+  "sha256": "fe6ef4da6c0c72a38d36503c50b18d1c98ee9541cceb48ddec26423a676f4725"
+ },
+ "src/voice/zh/06-ex2.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/06-ex2.words.json"
+ },
+ "src/voice/zh/07-ex3.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/07-ex3.wav",
+  "sha256": "73c22be456640aebf5a7cf888deefe4dc37ec3a3ea0f6d3a70579f9f22eee37b"
+ },
+ "src/voice/zh/07-ex3.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/07-ex3.words.json"
+ },
+ "src/voice/zh/08-dose.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/08-dose.wav",
+  "sha256": "ba9726346577770a532d44cd0f998c5b168a251ed5b640f18355c0d599ecfd14"
+ },
+ "src/voice/zh/08-dose.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/08-dose.words.json"
+ },
+ "src/voice/zh/09-broom.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/09-broom.wav",
+  "sha256": "4b5664b85c02fa7288b9b6df5bb1baaa51715675d67f748aa161decd3e103a34"
+ },
+ "src/voice/zh/09-broom.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/09-broom.words.json"
+ },
+ "src/voice/zh/10-app.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/10-app.wav",
+  "sha256": "973cbf6d8d078bb8598399182aba7bba67a89eeffa5df3ad25c0a75341632a26"
+ },
+ "src/voice/zh/10-app.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/10-app.words.json"
+ },
+ "src/voice/zh/11-outro.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh/11-outro.wav",
+  "sha256": "146b26b8cdea586604a597b0d35a6c02b4c133b405be4335d98ba4bb327faef6"
+ },
+ "src/voice/zh/11-outro.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh/11-outro.words.json"
+ },
+ "src/voice/zh-raw/00-hook.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/00-hook.mp3",
+  "sha256": "91ade240cf4e0788594bcccc22e4ba786705fc75d867cfc4a094ca4de792493b"
+ },
+ "src/voice/zh-raw/00-hook.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/00-hook.words.json"
+ },
+ "src/voice/zh-raw/01-load.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/01-load.mp3",
+  "sha256": "d938c07917c0c874a74ac7bac4fcbfda21fca88adae63d97972702a14dd40145"
+ },
+ "src/voice/zh-raw/01-load.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/01-load.words.json"
+ },
+ "src/voice/zh-raw/02-gap.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/02-gap.mp3",
+  "sha256": "6643d7f86c2ce1ad73771e0a399786d543dc3987513817c8ddc76f5b6787f73f"
+ },
+ "src/voice/zh-raw/02-gap.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/02-gap.words.json"
+ },
+ "src/voice/zh-raw/03-kit.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/03-kit.mp3",
+  "sha256": "d5c06c8d01a1638fcdde06ee2226a151610f6eaa15ee7e82f5200b4a7af80ff8"
+ },
+ "src/voice/zh-raw/03-kit.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/03-kit.words.json"
+ },
+ "src/voice/zh-raw/04-setup.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/04-setup.mp3",
+  "sha256": "d70a419043da76992305bc29deabd8e8470d64a1bf739ab647ff547209f1e50e"
+ },
+ "src/voice/zh-raw/04-setup.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/04-setup.words.json"
+ },
+ "src/voice/zh-raw/05-ex1.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/05-ex1.mp3",
+  "sha256": "b567c7e636f125dbf7083fddaacf3c6652b1c1bcf5ff07784889720ba48652d6"
+ },
+ "src/voice/zh-raw/05-ex1.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/05-ex1.words.json"
+ },
+ "src/voice/zh-raw/06-ex2.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/06-ex2.mp3",
+  "sha256": "20726e4195cd7080a3e4911d7e000ea620a43725dd7a554be40d64f79a4ac0d4"
+ },
+ "src/voice/zh-raw/06-ex2.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/06-ex2.words.json"
+ },
+ "src/voice/zh-raw/07-ex3.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/07-ex3.mp3",
+  "sha256": "e529c27ebcdb923f563986cc083573d62536f24077ed8bb67448050309fa1a72"
+ },
+ "src/voice/zh-raw/07-ex3.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/07-ex3.words.json"
+ },
+ "src/voice/zh-raw/08-dose.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/08-dose.mp3",
+  "sha256": "7bec3ee14b5018ad2b8e0c0a6bfef40d58e7efe9ef844491e7459834f6a7e2b0"
+ },
+ "src/voice/zh-raw/08-dose.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/08-dose.words.json"
+ },
+ "src/voice/zh-raw/09-broom.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/09-broom.mp3",
+  "sha256": "22784985e2738c4be733fd60ef121f7eacf746dbcc986012b6e1bfe775861c38"
+ },
+ "src/voice/zh-raw/09-broom.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/09-broom.words.json"
+ },
+ "src/voice/zh-raw/10-app.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/10-app.mp3",
+  "sha256": "682644c1c1daa49974275a0eaca5a13a1b5895c146f6c79f186cfec0fa5c2289"
+ },
+ "src/voice/zh-raw/10-app.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/10-app.words.json"
+ },
+ "src/voice/zh-raw/11-outro.mp3": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-raw/11-outro.mp3",
+  "sha256": "ee663b18eaf7ee219b0064aea42d431b777202d6a6bea5b641c078e48448496e"
+ },
+ "src/voice/zh-raw/11-outro.words.json": {
+  "file": "cases/S06-src/ep05-wrist/voice/zh-raw/11-outro.words.json"
+ },
+ "src/voice/zh-v11/00-hook.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/00-hook.wav",
+  "sha256": "7c6afc69031c75647915da151fdd2d684f2c1b88c99cca86cdfda589d028a36c"
+ },
+ "src/voice/zh-v11/01-load.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/01-load.wav",
+  "sha256": "ebd78666d9e0353ee0c7725a2d7b53e0588f203326808d90fbc6d092941d08d0"
+ },
+ "src/voice/zh-v11/02-gap.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/02-gap.wav",
+  "sha256": "663b09976bf95da83fe3918ce33cac9673b48ccfb6251c99feb682612662d584"
+ },
+ "src/voice/zh-v11/03-kit.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/03-kit.wav",
+  "sha256": "87aae7d80fe5036d5a5685287d3743b96c17de55bfc765a67c1da57aa32f7b95"
+ },
+ "src/voice/zh-v11/04-setup.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/04-setup.wav",
+  "sha256": "d97de87bfb4421d18193b29c7a0affc7f43764fef8adce498d67c92f9a8e2f49"
+ },
+ "src/voice/zh-v11/05-ex1.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/05-ex1.wav",
+  "sha256": "de5fa1514334f7309aa121a7f0ad5413ac84d38e89a6a81ede3a63999ddc2409"
+ },
+ "src/voice/zh-v11/06-ex2.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/06-ex2.wav",
+  "sha256": "fe6ef4da6c0c72a38d36503c50b18d1c98ee9541cceb48ddec26423a676f4725"
+ },
+ "src/voice/zh-v11/07-ex3.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/07-ex3.wav",
+  "sha256": "e4c41d253c1dde27b55807ce368565938b49c1a43e55d827bfa9c2553a5363b8"
+ },
+ "src/voice/zh-v11/08-dose.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/08-dose.wav",
+  "sha256": "ba9726346577770a532d44cd0f998c5b168a251ed5b640f18355c0d599ecfd14"
+ },
+ "src/voice/zh-v11/09-broom.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/09-broom.wav",
+  "sha256": "4b5664b85c02fa7288b9b6df5bb1baaa51715675d67f748aa161decd3e103a34"
+ },
+ "src/voice/zh-v11/10-app.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/10-app.wav",
+  "sha256": "973cbf6d8d078bb8598399182aba7bba67a89eeffa5df3ad25c0a75341632a26"
+ },
+ "src/voice/zh-v11/11-outro.wav": {
+  "abs": "/workspace/work/breaking-sci/ep05-wrist/src/voice/zh-v11/11-outro.wav",
+  "sha256": "146b26b8cdea586604a597b0d35a6c02b4c133b405be4335d98ba4bb327faef6"
+ },
+ "src/voice/zh-raw-v11/": {
+  "dir": true
+ }
+}

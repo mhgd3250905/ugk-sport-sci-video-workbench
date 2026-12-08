@@ -1,6 +1,6 @@
 /**
  * 检查器黄金验收（Hark 2026-12-08 23:40）：
- * stations/_ref/{cases,golden.json} 是 S01/S02 的标准答案。JS 检查器对每个 case 的输出
+ * stations/_ref/{cases,golden.json} 是 S01–S03/S06/S07/S12 的标准答案（S06 默认跳过，VWB_GOLDEN_WAV=1 才跑；S12 VWB_GOLDEN_MP4=1）。JS 检查器对每个 case 的输出
  * 按 id 取最严级别（FAIL > WARN > PASS > SKIP），必须与 golden.expect 一致（SKIP 可以不出，msg 不比）。
  */
 import { test } from 'node:test'
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { Project } from '../src/project.js'
 import { runChecksFor } from '../src/stations/checks/index.js'
 
@@ -47,6 +47,32 @@ function buildCtx(project, stationId, files) {
       writeFileSync(join(project.dir, 'src', 'lines', 'zh.json'), readFileSync(join(REF, files.lines)))
     }
     return { project, station: { id: stationId }, version: 'v002', versionDir, state: { schema: 'vwb.stations-state@1', stations: {} } }
+  } else if (stationId === 'S06-voice') {
+    // S06：tree = {项目内相对路径: {file}|{abs,sha256}|{dir}}；wav/mp3 复制，JSON/文本从 cases/ 复制
+    const tree = readJson(join(REF, files.tree))
+    for (const [rel, entry] of Object.entries(tree)) {
+      const target = join(project.dir, rel)
+      if (entry.dir) {
+        mkdirSync(target, { recursive: true })
+        continue
+      }
+      mkdirSync(dirname(target), { recursive: true })
+      if (entry.abs) {
+        copyFileSync(entry.abs, target) // 复制不软链：检查器用 Dirent.isFile() 列目录，软链会被当成「缺」
+      } else {
+        writeFileSync(target, readFileSync(join(REF, entry.file)))
+      }
+    }
+    if (files['voice-report']) writeFileSync(join(project.dir, 'src', 'voice-report.json'), readFileSync(join(REF, files['voice-report'])))
+    if (files.timing) writeFileSync(join(project.dir, 'src', 'timing.json'), readFileSync(join(REF, files.timing)))
+    if (files.upstream) Object.assign(state.stations, readJson(join(REF, files.upstream)))
+    if (files.brief) {
+      const upDir = join(project.dir, 'stations', 'S01-brief', 'v001')
+      mkdirSync(upDir, { recursive: true })
+      writeFileSync(join(upDir, 'brief.json'), readFileSync(join(REF, files.brief)))
+      state.stations['S01-brief'] = { status: 'passed', version: 'v001' }
+    }
+    return { project, station: { id: stationId }, version: 'v002', versionDir, state }
   } else if (stationId === 'S12-qc') {
     // S12：成片放 versionDir/out（软链/复制），时间线作 S07 通过版本，口播作 S02 上游（扫禁词）
     const outDir = join(versionDir, 'out')
@@ -118,6 +144,17 @@ for (const item of golden.cases) {
       const sha = createHash('sha256').update(readFileSync(item.mp4)).digest('hex')
       if (sha !== item.mp4Sha256) return t.skip(`成片 sha256 不符 ${item.mp4}`)
       files.mp4 = item.mp4
+    }
+    if (item.station === 'S06-voice') {
+      // S06 的 wav/mp3 不进仓库（tree 里记绝对路径 + sha256）：默认跳过，VWB_GOLDEN_WAV=1 且本机文件齐、sha 相符才跑
+      if (process.env.VWB_GOLDEN_WAV !== '1') return t.skip('S06 要真实配音 wav/mp3：设 VWB_GOLDEN_WAV=1 才跑')
+      const tree = readJson(join(REF, files.tree))
+      for (const entry of Object.values(tree)) {
+        if (!entry.abs) continue
+        if (!existsSync(entry.abs)) return t.skip(`本机没有 ${entry.abs}`)
+        const sha = createHash('sha256').update(readFileSync(entry.abs)).digest('hex')
+        if (sha !== entry.sha256) return t.skip(`sha256 不符 ${entry.abs}`)
+      }
     }
     const project = tempProject()
     const ctx = buildCtx(project, item.station, files)

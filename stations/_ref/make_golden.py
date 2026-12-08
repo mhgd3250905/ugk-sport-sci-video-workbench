@@ -2,6 +2,7 @@
 JS 检查器验收：对每个 case 跑 S01/S02 检查器，逐条 id→level 必须与 golden.json 相同（msg 不比）。
 python make_golden.py              # 改了卡或参考检查器后重跑（S12 要本机有成片）
 python make_golden.py --keep-mp4   # 不量 mp4，S12 沿用现有 expect（没有成片的机器）
+python make_golden.py --keep-wav   # 不量 wav/mp3，S06 沿用现有 expect（没有真实工程的机器）
 """
 import json, os, sys, copy
 sys.path.insert(0, os.path.dirname(__file__))
@@ -10,6 +11,8 @@ import ref_check_script as S
 import ref_check_storyboard as SB
 import ref_check_timeline as TL
 import ref_check_output as OUT
+import ref_check_voice as VO
+import shutil, tempfile, re
 import hashlib
 from ref_check_script import est
 
@@ -178,6 +181,153 @@ mut7("cut-tc", "ex1 切点写成下压拍−0.15（v2.1 旧公式，只挂 abcut
 mut7("minafter-beat", "ex3 MINAFTER 沿用旧拍号 b4（只挂 minafter-ref）", lambda t: None, lambda tm: tm["MINAFTER"].update(ex3=["b4", 2.25]))
 mut7("tail-floor", "load TAIL 压到 0.1（只挂 lead-tail-floor）", lambda t: None, lambda tm: tm["TAIL"].update(load=0.1))
 
+# ---------- S06：配音（真实工程 + 单点反例）。wav/mp3 不进仓库：tree 里只记绝对路径 + sha256 ----------
+# tree = {项目内相对路径: {"file": 仓库内副本} | {"abs": 绝对路径, "sha256": …} | {"dir": true}}；
+# 物化到临时目录（abs 软链、file 复制）后，src/ 就是检查器的输入。JSON/文本（lines、words、voice.py）一律复制进 cases/S06-src/。
+NEG = "/workspace/work/ref-neg"  # wav 反例由 make_neg_wav.sh 生成
+S6 = f"{H}/cases/S06-src"
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def snap_tree(ep, subdirs, copy_ext=(".json", ".py"), only=None):
+    """真实工程 ep/src 的若干子目录/文件 → tree。JSON/py 复制进 cases/S06-src/<ep>/，二进制记 abs+sha。"""
+    root = f"{BS}/{ep}/src"
+    tree = {}
+    for rel in subdirs:
+        p = f"{root}/{rel}"
+        files = [rel] if os.path.isfile(p) else [f"{rel}/{n}" for n in sorted(os.listdir(p))]
+        if os.path.isdir(p) and not os.listdir(p):
+            tree[f"src/{rel}/"] = {"dir": True}
+        for f in files:
+            if only and not only(f):
+                continue
+            a = f"{root}/{f}"
+            if f.endswith(copy_ext):
+                dst = f"{S6}/{ep}/{f}"
+                if os.path.exists(a):
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copyfile(a, dst)
+                tree[f"src/{f}"] = {"file": os.path.relpath(dst, H)}
+            else:
+                tree[f"src/{f}"] = {"abs": a, "sha256": sha(a) if os.path.exists(a) else None}
+    return tree
+
+
+def timing_of(ep):
+    """timeline.py 里的 LEAD/TAIL 字典 → timing.json（tag 的 LEAD/TAIL 只在这里）。"""
+    t = open(f"{BS}/{ep}/src/timeline.py", encoding="utf-8").read()
+    return {n: eval(re.search(rf"^{n} = (\{{[^}}]*\}})", t, re.M).group(1)) for n in ("LEAD", "TAIL")}
+
+
+have05 = os.path.isdir(f"{BS}/ep05-wrist/src/voice/zh")
+if have05:
+    tree05 = snap_tree("ep05-wrist", ["lines/zh.json", "lines/zh-v11.json", "voice.py", "voice/zh", "voice/zh-raw"])
+    tree05.update(snap_tree("ep05-wrist", ["voice/zh-v11"], only=lambda f: f.endswith(".wav")))
+    tree05["src/voice/zh-raw-v11/"] = {"dir": True}
+    json.dump(tree05, open(f"{S6}/ep05-wrist.tree.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    tree03 = snap_tree("ep03-sit-fig4", ["lines/zh.json", "voice.py", "voice/zh", "voice/zh-raw"])
+    json.dump(tree03, open(f"{S6}/ep03-sit-fig4.tree.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    t05, t03 = timing_of("ep05-wrist"), timing_of("ep03-sit-fig4")
+    json.dump({"ep05-wrist": t05, "ep03-sit-fig4": t03}, open(f"{S6}/timing.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+else:  # 没有真实工程：用仓库里的 tree 副本（case 仍写出，expect 沿用旧 golden）
+    tree05 = json.load(open(f"{S6}/ep05-wrist.tree.json", encoding="utf-8"))
+    tree03 = json.load(open(f"{S6}/ep03-sit-fig4.tree.json", encoding="utf-8"))
+    tt = json.load(open(f"{S6}/timing.json", encoding="utf-8"))
+    t05, t03 = tt["ep05-wrist"], tt["ep03-sit-fig4"]
+report05 = json.load(open(f"{ST}/S06-voice/output.example.json", encoding="utf-8"))  # EP.05 v2.2 真实 voice-report（Hark 实测）
+UP_OK = {"S02-script": {"status": "passed"}}
+brief03 = json.load(open(f"{H}/cases/S01-ep03-sit-fig4.good.brief.json", encoding="utf-8"))
+
+put("S06-ep05-v2.2", "S06-voice", {"tree": tree05, "voice-report": report05, "upstream": UP_OK, "brief": brief05, "timing": t05},
+    "EP.05 zh v2.2 真实配音（只重配 ex3，留档 v11；正例）")
+put("S06-ep03", "S06-voice", {"tree": tree03, "upstream": UP_OK, "brief": brief03, "timing": t03},
+    "EP.03 zh v1 真实配音（甩卖腔逐句 rate、tag 有口播 +22%）。真实成品违卡：tag wav 3.552 s + LEAD 0.05 + TAIL 0.12 = 3.722 > 3.0（timeline.py 只量首字到末字 2.714 s，故 S07 tag 2.884 s 通过）；卡不改，golden 照卡 FAIL")
+
+
+def mut6(name, why, tree_fn=None, report_fn=None, up=None, extra=None):
+    t, rp = copy.deepcopy(tree05), copy.deepcopy(report05)
+    ins = {}
+    if tree_fn:
+        tree_fn(t, ins)
+    if report_fn:
+        report_fn(rp)
+    for role, (rel, content) in ins.items():  # 本 case 专用的 JSON/文本输入
+        fn = f"cases/S06-neg-{name}.{role}"
+        with open(f"{H}/{fn}", "w", encoding="utf-8") as f:
+            f.write(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False))
+        t[rel] = {"file": fn}
+    put("S06-neg-" + name, "S06-voice", {"tree": t, "voice-report": rp, "upstream": up or UP_OK, "brief": brief05, "timing": t05}, why)
+
+
+def rd(t, rel):
+    return open(f"{H}/{t[rel]['file']}", encoding="utf-8").read()
+
+
+def wavneg(t, fn):
+    p = f"{NEG}/{fn}"
+    t["src/voice/zh/07-ex3.wav"] = {"abs": p, "sha256": sha(p) if os.path.exists(p) else None}
+
+
+def lines_rate(t, ins):
+    L = json.loads(rd(t, "src/lines/zh.json"))
+    L[5]["rate"] = "+12%"
+    ins["lines-zh.json"] = ("src/lines/zh.json", L)
+
+
+def words_edit(t, ins, fn):
+    W = json.loads(rd(t, "src/voice/zh/05-ex1.words.json"))
+    fn(W)
+    ins["05-ex1.words.json"] = ("src/voice/zh/05-ex1.words.json", W)
+
+
+mut6("missing-wav", "缺 05-ex1.wav（只挂 complete）", lambda t, i: t.pop("src/voice/zh/05-ex1.wav"))
+mut6("extra-zh", "voice/zh 里多一个 07-ex3-v11.wav（旧版放错位置；只挂 complete）",
+     lambda t, i: t.update({"src/voice/zh/07-ex3-v11.wav": dict(t["src/voice/zh-v11/07-ex3.wav"])}))
+mut6("extra-raw", "voice/zh-raw 顶层多一个 07-ex3-v11.mp3（卡 §5 差例；只挂 raw-complete）",
+     lambda t, i: t.update({"src/voice/zh-raw/07-ex3-v11.mp3": dict(t["src/voice/zh-raw/07-ex3.mp3"])}))
+mut6("voice-rate", "voice.py DEF['zh'] 语速改成 +8%（只挂 voice-fixed）",
+     lambda t, i: i.update({"voice.py": ("src/voice.py", rd(t, "src/voice.py").replace("('zh-CN-YunjianNeural', '+6%', '-2Hz')", "('zh-CN-YunjianNeural', '+8%', '-2Hz')"))}))
+mut6("line-rate", "常规风格 ex1 写了 rate +12%（只挂 rate-rule）", lines_rate)
+mut6("words-text", "05-ex1.words.json 一个词错（单头→双头；words-match 只 WARN）",
+     lambda t, i: words_edit(t, i, lambda W: W[1].update(text="双头")))
+mut6("words-order", "05-ex1.words.json 第 4 个词 t0 早于第 3 个（只挂 words-monotonic）",
+     lambda t, i: words_edit(t, i, lambda W: W[3].update(t0=round(W[2]["t0"] - 0.01, 4))))
+mut6("untightened", "07-ex3.wav 尾部多 0.6 s：6.752 > raw 6.648+0.02（只挂 tightened）", lambda t, i: wavneg(t, "ep05-neg-ex3-long.wav"))
+mut6("gap", "07-ex3.wav 句内插 0.5 s 静音（≈0.66 s；只挂 cap）", lambda t, i: wavneg(t, "ep05-neg-ex3-gap.wav"))
+mut6("unchanged-flag", "voice-report 把 ex3 写成 changed:false（实际 md5 变了；只挂 unchanged-md5）",
+     report_fn=lambda r: (next(l for l in r["lines"] if l["key"] == "ex3").update(changed=False), r.update(changedKeys=[])))
+mut6("no-backup-lines", "缺留档 lines/zh-v11.json（只挂 backup）", lambda t, i: t.pop("src/lines/zh-v11.json"))
+mut6("upstream-draft", "S02 还没定稿（状态 submitted；只挂 upstream-final）", up={"S02-script": {"status": "submitted"}})
+
+
+def tree_ok(tree):
+    bad = [v["abs"] for v in tree.values() if "abs" in v and (not os.path.exists(v["abs"]) or sha(v["abs"]) != v["sha256"])]
+    return not bad, bad
+
+
+def materialize(tree, report=None):
+    d = tempfile.mkdtemp(prefix="vwb-s06-")
+    for rel, v in tree.items():
+        p = os.path.join(d, rel)
+        if v.get("dir"):
+            os.makedirs(p, exist_ok=True)
+            continue
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if "abs" in v:
+            os.symlink(v["abs"], p)
+        else:
+            shutil.copyfile(f"{H}/{v['file']}", p)
+    if report is not None:
+        json.dump(report, open(os.path.join(d, "src", "voice-report.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    return d
+
 # ---------- S12：成片 mp4（不进仓库，只记路径 + sha256） ----------
 MP4_03 = f"{BS}/ep03-sit-fig4/out/breaking-sci-ep03-sit-fig4-zh-1080x1920-v1.mp4"
 NEG = "/workspace/work/ref-neg"  # 由 make_neg_mp4.sh 生成
@@ -214,6 +364,20 @@ for c in cases:
         res = SB.check(ld("storyboard"), ld("script"), ld("catalog"))
     elif c["station"] == "S07-timeline":
         res = TL.check(ld("tl"), ld("lines"), ld("timing"), ld("voice-report"))
+    elif c["station"] == "S06-voice":
+        tree = ld("tree")
+        ok, bad = tree_ok(tree) if "--keep-wav" not in sys.argv else (False, ["--keep-wav"])
+        if not ok:
+            keep = OLD.get(c["name"])
+            if not keep:
+                sys.exit(f"缺 wav/mp3 或 sha 不符：{bad[:3]}（反例先跑 make_neg_wav.sh），且旧 golden.json 里没有该 case")
+            gold.append({**c, "expect": keep["expect"], "fails": keep["fails"], "warns": keep["warns"]})
+            continue
+        d = materialize(tree, ld("voice-report"))
+        try:
+            res = VO.check(f"{d}/src", ld("upstream"), ld("brief"), ld("timing"))
+        finally:
+            shutil.rmtree(d)
     elif c["station"] == "S12-qc":
         if not os.path.exists(c["mp4"]) or "--keep-mp4" in sys.argv:
             # 本机没有成片（Windows/CI）或显式 --keep-mp4：沿用现有 golden.json 里该 case 的 expect

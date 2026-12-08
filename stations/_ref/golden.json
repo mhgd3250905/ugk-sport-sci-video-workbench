@@ -1711,6 +1711,437 @@
    "warns": []
   },
   {
+   "name": "S06-ep05-v2.2",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-ep05-v2.2.tree.json",
+    "voice-report": "cases/S06-ep05-v2.2.voice-report.json",
+    "upstream": "cases/S06-ep05-v2.2.upstream.json",
+    "brief": "cases/S06-ep05-v2.2.brief.json",
+    "timing": "cases/S06-ep05-v2.2.timing.json"
+   },
+   "why": "EP.05 zh v2.2 真实配音（只重配 ex3，留档 v11；正例）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S06-ep03",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-ep03.tree.json",
+    "upstream": "cases/S06-ep03.upstream.json",
+    "brief": "cases/S06-ep03.brief.json",
+    "timing": "cases/S06-ep03.timing.json"
+   },
+   "why": "EP.03 zh v1 真实配音（甩卖腔逐句 rate、tag 有口播 +22%）。真实成品违卡：tag wav 3.552 s + LEAD 0.05 + TAIL 0.12 = 3.722 > 3.0（timeline.py 只量首字到末字 2.714 s，故 S07 tag 2.884 s 通过）；卡不改，golden 照卡 FAIL",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "SKIP",
+    "changed-md5": "SKIP",
+    "backup": "SKIP",
+    "tag": "FAIL"
+   },
+   "fails": [
+    "tag"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-missing-wav",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-missing-wav.tree.json",
+    "voice-report": "cases/S06-neg-missing-wav.voice-report.json",
+    "upstream": "cases/S06-neg-missing-wav.upstream.json",
+    "brief": "cases/S06-neg-missing-wav.brief.json",
+    "timing": "cases/S06-neg-missing-wav.timing.json"
+   },
+   "why": "缺 05-ex1.wav（只挂 complete）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "FAIL",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "complete"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-extra-zh",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-extra-zh.tree.json",
+    "voice-report": "cases/S06-neg-extra-zh.voice-report.json",
+    "upstream": "cases/S06-neg-extra-zh.upstream.json",
+    "brief": "cases/S06-neg-extra-zh.brief.json",
+    "timing": "cases/S06-neg-extra-zh.timing.json"
+   },
+   "why": "voice/zh 里多一个 07-ex3-v11.wav（旧版放错位置；只挂 complete）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "FAIL",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "complete"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-extra-raw",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-extra-raw.tree.json",
+    "voice-report": "cases/S06-neg-extra-raw.voice-report.json",
+    "upstream": "cases/S06-neg-extra-raw.upstream.json",
+    "brief": "cases/S06-neg-extra-raw.brief.json",
+    "timing": "cases/S06-neg-extra-raw.timing.json"
+   },
+   "why": "voice/zh-raw 顶层多一个 07-ex3-v11.mp3（卡 §5 差例；只挂 raw-complete）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "FAIL",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "raw-complete"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-voice-rate",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-voice-rate.tree.json",
+    "voice-report": "cases/S06-neg-voice-rate.voice-report.json",
+    "upstream": "cases/S06-neg-voice-rate.upstream.json",
+    "brief": "cases/S06-neg-voice-rate.brief.json",
+    "timing": "cases/S06-neg-voice-rate.timing.json"
+   },
+   "why": "voice.py DEF['zh'] 语速改成 +8%（只挂 voice-fixed）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "FAIL",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "voice-fixed"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-line-rate",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-line-rate.tree.json",
+    "voice-report": "cases/S06-neg-line-rate.voice-report.json",
+    "upstream": "cases/S06-neg-line-rate.upstream.json",
+    "brief": "cases/S06-neg-line-rate.brief.json",
+    "timing": "cases/S06-neg-line-rate.timing.json"
+   },
+   "why": "常规风格 ex1 写了 rate +12%（只挂 rate-rule）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "FAIL",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "rate-rule"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-words-text",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-words-text.tree.json",
+    "voice-report": "cases/S06-neg-words-text.voice-report.json",
+    "upstream": "cases/S06-neg-words-text.upstream.json",
+    "brief": "cases/S06-neg-words-text.brief.json",
+    "timing": "cases/S06-neg-words-text.timing.json"
+   },
+   "why": "05-ex1.words.json 一个词错（单头→双头；words-match 只 WARN）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "WARN",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [],
+   "warns": [
+    "words-match"
+   ]
+  },
+  {
+   "name": "S06-neg-words-order",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-words-order.tree.json",
+    "voice-report": "cases/S06-neg-words-order.voice-report.json",
+    "upstream": "cases/S06-neg-words-order.upstream.json",
+    "brief": "cases/S06-neg-words-order.brief.json",
+    "timing": "cases/S06-neg-words-order.timing.json"
+   },
+   "why": "05-ex1.words.json 第 4 个词 t0 早于第 3 个（只挂 words-monotonic）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "FAIL",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "words-monotonic"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-untightened",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-untightened.tree.json",
+    "voice-report": "cases/S06-neg-untightened.voice-report.json",
+    "upstream": "cases/S06-neg-untightened.upstream.json",
+    "brief": "cases/S06-neg-untightened.brief.json",
+    "timing": "cases/S06-neg-untightened.timing.json"
+   },
+   "why": "07-ex3.wav 尾部多 0.6 s：6.752 > raw 6.648+0.02（只挂 tightened）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "FAIL",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "tightened"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-gap",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-gap.tree.json",
+    "voice-report": "cases/S06-neg-gap.voice-report.json",
+    "upstream": "cases/S06-neg-gap.upstream.json",
+    "brief": "cases/S06-neg-gap.brief.json",
+    "timing": "cases/S06-neg-gap.timing.json"
+   },
+   "why": "07-ex3.wav 句内插 0.5 s 静音（≈0.66 s；只挂 cap）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "FAIL",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "cap"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-unchanged-flag",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-unchanged-flag.tree.json",
+    "voice-report": "cases/S06-neg-unchanged-flag.voice-report.json",
+    "upstream": "cases/S06-neg-unchanged-flag.upstream.json",
+    "brief": "cases/S06-neg-unchanged-flag.brief.json",
+    "timing": "cases/S06-neg-unchanged-flag.timing.json"
+   },
+   "why": "voice-report 把 ex3 写成 changed:false（实际 md5 变了；只挂 unchanged-md5）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "FAIL",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "unchanged-md5"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-no-backup-lines",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-no-backup-lines.tree.json",
+    "voice-report": "cases/S06-neg-no-backup-lines.voice-report.json",
+    "upstream": "cases/S06-neg-no-backup-lines.upstream.json",
+    "brief": "cases/S06-neg-no-backup-lines.brief.json",
+    "timing": "cases/S06-neg-no-backup-lines.timing.json"
+   },
+   "why": "缺留档 lines/zh-v11.json（只挂 backup）",
+   "expect": {
+    "upstream-final": "PASS",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "FAIL",
+    "tag": "PASS"
+   },
+   "fails": [
+    "backup"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S06-neg-upstream-draft",
+   "station": "S06-voice",
+   "files": {
+    "tree": "cases/S06-neg-upstream-draft.tree.json",
+    "voice-report": "cases/S06-neg-upstream-draft.voice-report.json",
+    "upstream": "cases/S06-neg-upstream-draft.upstream.json",
+    "brief": "cases/S06-neg-upstream-draft.brief.json",
+    "timing": "cases/S06-neg-upstream-draft.timing.json"
+   },
+   "why": "S02 还没定稿（状态 submitted；只挂 upstream-final）",
+   "expect": {
+    "upstream-final": "FAIL",
+    "complete": "PASS",
+    "raw-complete": "PASS",
+    "voice-fixed": "PASS",
+    "rate-rule": "PASS",
+    "words-match": "PASS",
+    "words-monotonic": "PASS",
+    "tightened": "PASS",
+    "cap": "PASS",
+    "unchanged-md5": "PASS",
+    "changed-md5": "PASS",
+    "backup": "PASS",
+    "tag": "PASS"
+   },
+   "fails": [
+    "upstream-final"
+   ],
+   "warns": []
+  },
+  {
    "name": "S12-ep03-zh-v1",
    "station": "S12-qc",
    "files": {

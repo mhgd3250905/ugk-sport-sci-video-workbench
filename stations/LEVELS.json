@@ -12,6 +12,11 @@
   "hard": ["coverage", "beat-text", "beat-range", "asset-exists", "asset-see", "new-spec", "ab-pair", "new-count", "banned-words"],
   "soft": ["events-min", "banned-pictures", "hold-limit", "literal", "literal-say", "compare"]
  },
+ "S06-voice": {
+  "_note": "后半段严格（开哥 2026-12-08 23:42）：全部 hard；只有 words-match 卡上写「警告，不拦」→ soft。",
+  "hard": ["upstream-final", "complete", "raw-complete", "voice-fixed", "rate-rule", "words-monotonic", "tightened", "cap", "unchanged-md5", "changed-md5", "backup", "tag"],
+  "soft": ["words-match"]
+ },
  "S07-timeline": {
   "_note": "后半段严格（开哥 2026-12-08 23:42）：全部 hard。本站没有 words 类提示项，soft 为空。",
   "hard": ["voice-version", "duration", "frames", "tag", "lead-tail-floor", "beats-count", "beats-order", "minafter-ref", "minafter-met", "minafter-needed", "minafter-sec", "abcut", "version", "backfill", "backup"],

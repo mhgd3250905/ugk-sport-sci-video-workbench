@@ -1,0 +1,184 @@
+{
+ "_note": "真实值：EP.05 zh v2.2（2026-12-07 00:00 CST），ep05-wrist/src。md5/时长由 Hark 实测。spokenHash 取 sha1 前 12 位。",
+ "version": "v12",
+ "prevVersion": "v11",
+ "voice": {
+  "name": "zh-CN-YunjianNeural",
+  "rate": "+6%",
+  "pitch": "-2Hz"
+ },
+ "cap": 0.26,
+ "lines": [
+  {
+   "index": 0,
+   "key": "hook",
+   "file": "00-hook.wav",
+   "spokenHash": "8e7d9882c1da",
+   "rate": "+6%",
+   "rawDur": 5.952,
+   "dur": 5.517,
+   "words": 12,
+   "md5": "5f60ab61b46e36ac30f5cbbf1a2dac67",
+   "prevMd5": "5f60ab61b46e36ac30f5cbbf1a2dac67",
+   "changed": false
+  },
+  {
+   "index": 1,
+   "key": "load",
+   "file": "01-load.wav",
+   "spokenHash": "9adbe785163f",
+   "rate": "+6%",
+   "rawDur": 9.048,
+   "dur": 8.771,
+   "words": 26,
+   "md5": "ccba2c4e4bfb5955eefcd869a09abb67",
+   "prevMd5": "ccba2c4e4bfb5955eefcd869a09abb67",
+   "changed": false
+  },
+  {
+   "index": 2,
+   "key": "gap",
+   "file": "02-gap.wav",
+   "spokenHash": "ff3f29100d87",
+   "rate": "+6%",
+   "rawDur": 9.504,
+   "dur": 9.058,
+   "words": 26,
+   "md5": "cf74e8f4b93bd0676cd79646c0f4783c",
+   "prevMd5": "cf74e8f4b93bd0676cd79646c0f4783c",
+   "changed": false
+  },
+  {
+   "index": 3,
+   "key": "kit",
+   "file": "03-kit.wav",
+   "spokenHash": "7a2e646b5e78",
+   "rate": "+6%",
+   "rawDur": 11.736,
+   "dur": 11.139,
+   "words": 30,
+   "md5": "bb15551e3fa6048757cc828200176918",
+   "prevMd5": "bb15551e3fa6048757cc828200176918",
+   "changed": false
+  },
+  {
+   "index": 4,
+   "key": "setup",
+   "file": "04-setup.wav",
+   "spokenHash": "d76364fc48c7",
+   "rate": "+6%",
+   "rawDur": 6.504,
+   "dur": 6.432,
+   "words": 17,
+   "md5": "92f99e0f1aa1d6c2bc0e71d0726a5196",
+   "prevMd5": "92f99e0f1aa1d6c2bc0e71d0726a5196",
+   "changed": false
+  },
+  {
+   "index": 5,
+   "key": "ex1",
+   "file": "05-ex1.wav",
+   "spokenHash": "f619513c9c49",
+   "rate": "+6%",
+   "rawDur": 5.688,
+   "dur": 5.113,
+   "words": 10,
+   "md5": "833edbdc144d28bd13826955e8726796",
+   "prevMd5": "833edbdc144d28bd13826955e8726796",
+   "changed": false
+  },
+  {
+   "index": 6,
+   "key": "ex2",
+   "file": "06-ex2.wav",
+   "spokenHash": "64ae3ca937eb",
+   "rate": "+6%",
+   "rawDur": 5.712,
+   "dur": 5.147,
+   "words": 10,
+   "md5": "a3b404eec3cce192ba4f176a251715e2",
+   "prevMd5": "a3b404eec3cce192ba4f176a251715e2",
+   "changed": false
+  },
+  {
+   "index": 7,
+   "key": "ex3",
+   "file": "07-ex3.wav",
+   "spokenHash": "dd475c25c8ae",
+   "rate": "+6%",
+   "rawDur": 6.648,
+   "dur": 6.152,
+   "words": 14,
+   "md5": "98e2791d14e8b39363423e2ddd1d6f42",
+   "prevMd5": "c4eeaa9335e546281b16ed058f3df26a",
+   "changed": true
+  },
+  {
+   "index": 8,
+   "key": "dose",
+   "file": "08-dose.wav",
+   "spokenHash": "f380f1218aab",
+   "rate": "+6%",
+   "rawDur": 4.296,
+   "dur": 4.125,
+   "words": 11,
+   "md5": "6aaefadb4e8665980db689a6216ef31e",
+   "prevMd5": "6aaefadb4e8665980db689a6216ef31e",
+   "changed": false
+  },
+  {
+   "index": 9,
+   "key": "broom",
+   "file": "09-broom.wav",
+   "spokenHash": "0a193a140e52",
+   "rate": "+6%",
+   "rawDur": 8.232,
+   "dur": 7.759,
+   "words": 22,
+   "md5": "5e0756263ca1abd23ae2d85448e8bc40",
+   "prevMd5": "5e0756263ca1abd23ae2d85448e8bc40",
+   "changed": false
+  },
+  {
+   "index": 10,
+   "key": "app",
+   "file": "10-app.wav",
+   "spokenHash": "1b60b4e01a6c",
+   "rate": "+6%",
+   "rawDur": 4.944,
+   "dur": 4.839,
+   "words": 13,
+   "md5": "59aa320fba70866259f26a5822ee733b",
+   "prevMd5": "59aa320fba70866259f26a5822ee733b",
+   "changed": false
+  },
+  {
+   "index": 11,
+   "key": "outro",
+   "file": "11-outro.wav",
+   "spokenHash": "9a509d1730e9",
+   "rate": "+6%",
+   "rawDur": 3.648,
+   "dur": 3.636,
+   "words": 9,
+   "md5": "8e6d1a26b35f45dc5009b5f54a744e4f",
+   "prevMd5": "8e6d1a26b35f45dc5009b5f54a744e4f",
+   "changed": false
+  },
+  {
+   "index": 12,
+   "key": "tag",
+   "silent": 2.6,
+   "file": null
+  }
+ ],
+ "changedKeys": [
+  "ex3"
+ ],
+ "renamed": [],
+ "backup": {
+  "voice": "voice/zh-v11/",
+  "raw": "voice/zh-raw-v11/",
+  "lines": "lines/zh-v11.json"
+ }
+}
