@@ -318,7 +318,8 @@ export async function runChecks(ctx) {
 
   // ── frames ──────────────────────────────────────────────────────────────
   const expectedFrames = Math.round(duration * 30)
-  const durationIsFrameGrid = Math.abs(duration * 30 - Math.round(duration * 30)) < 0.001
+  // 卡/参考：按秒算 |duration − round(duration×30)/30| < 0.001（不是按帧）
+  const durationIsFrameGrid = Math.abs(duration - expectedFrames / 30) < 0.001
   if (Number.isFinite(tlDoc.frames)) {
     results.push(
       Number(tlDoc.frames) === expectedFrames && durationIsFrameGrid
@@ -329,10 +330,13 @@ export async function runChecks(ctx) {
             'frames = round(duration×30)，duration 取 1/30 的整数倍',
           ),
     )
-  } else if (cardLayout) {
+  } else if (!durationIsFrameGrid) {
     results.push(
-      fail('frames', `tl-zh.json 缺 frames（应为 ${expectedFrames}）`, '时间线工具写 frames = round(duration×30)'),
+      fail('frames', `duration ${duration.toFixed(3)} 不是 1/30 的整数倍`, 'frames = round(duration×30)，duration 取 1/30 的整数倍'),
     )
+  } else if (cardLayout) {
+    // golden：没写 frames 字段只看 duration 在帧格上（参考检查器 "frames" not in tl → 只判 on_grid）
+    results.push(pass('frames', `没写 frames；duration 在帧格上，${expectedFrames} 帧`))
   } else {
     results.push(pass('frames', `老结构没写 frames；按 duration 算 ${expectedFrames} 帧`))
   }
