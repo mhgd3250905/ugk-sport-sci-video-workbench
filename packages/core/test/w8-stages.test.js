@@ -1,14 +1,17 @@
 /** W8：素材单 / 画面合成准备 / 关键帧自查（纯函数部分）。 */
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync as fsWrite } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Project } from '../src/project.js'
 import { saveCopy } from '../src/copy.js'
 import { saveStoryboard } from '../src/storyboard.js'
-import { buildAssetSpec, renderAssetSpecMarkdown } from '../src/asset-spec.js'
+import { buildAssetSpec, renderAssetSpecMarkdown, recordSampleReview, saveAssetSpec } from '../src/asset-spec.js'
 import { buildTimelineAsset } from '../src/compose.js'
 import { defaultSampleTimes } from '../src/contact-sheet.js'
+import { assertRenderPrerequisites } from '../src/render.js'
+import { createVersion } from '../src/versions.js'
 import { cleanTempDir, makeTempDir } from '../testing/helpers.js'
 
 test('buildAssetSpec：逐行抽素材，缺的标 missing，现成素材不算缺', async () => {
@@ -98,8 +101,7 @@ test('buildTimelineAsset：模板没给 beat 形状时兜底 6 拍', () => {
   assert.equal(asset.subs.length, 1)
 })
 
-test('defaultSampleTimes：场景够多时取场景中点，场景少时按总时长均分', () => {
-  const scenes = Array.from({ length: 8 }, (_, i) => ({ start: i * 10, end: i * 10 + 10 }))
+test('defaultSampleTimes：场景够多时取场景中点，场景少时按总时长均分', () => {  const scenes = Array.from({ length: 8 }, (_, i) => ({ start: i * 10, end: i * 10 + 10 }))
   const times = defaultSampleTimes({ totalSeconds: 80, scenes }, 6)
   assert.equal(times.length, 6)
   assert.ok(times.every((value) => value > 0 && value < 80))
@@ -114,3 +116,68 @@ test('defaultSampleTimes：场景够多时取场景中点，场景少时按总�
 
   assert.deepEqual(defaultSampleTimes({ totalSeconds: 0, scenes: [] }, 6), [])
 })
+
+test('素材单 approve 前必须有「样帧被看过」的记录', async () => {
+  const root = makeTempDir('asset-spec-review')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    await saveStoryboard(project, [{ scene: 'hook', copy: 'a', picture: 'b', asset: 'hook-wrist', seconds: 2 }])
+    const { version } = await saveAssetSpec(project)
+    assert.equal(project.stage('asset-spec').state, 'needs_review')
+
+    // 没看样帧就 approve → 拦
+    assert.throws(() => project.approve('asset-spec'), /样帧/)
+
+    // 记录「看过」→ 可以 approve
+    const review = recordSampleReview(project, { by: '开哥', note: '样帧没问题' })
+    assert.equal(review.version, version)
+    assert.equal(review.by, '开哥')
+    project.approve('asset-spec', { note: '可以' })
+    assert.equal(project.stage('asset-spec').state, 'done')
+    assert.ok(project.data.history.some((entry) => entry.action === 'review-samples'))
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('recordSampleReview：没写谁看的就拒绝记录', async () => {
+  const root = makeTempDir('asset-spec-review-by')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    await saveStoryboard(project, [{ scene: 'hook', copy: 'a', picture: 'b', asset: 'x', seconds: 2 }])
+    await saveAssetSpec(project)
+    assert.throws(() => recordSampleReview(project, { by: '  ' }), /谁看的/)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('整片渲染前必须有 contact-sheet；--force 放行并记 history', async () => {
+  const root = makeTempDir('render-guard')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    // 没有 contact-sheet 版本 → 拦
+    assert.throws(() => assertRenderPrerequisites(project), /关键帧自查/)
+
+    // --force 放行，并在 history 留痕
+    const forced = assertRenderPrerequisites(project, { force: true })
+    assert.equal(forced.forced, true)
+    assert.ok(project.data.history.some((entry) => /跳过关键帧自查/.test(entry.note ?? '')))
+
+    // 有版本后正常放行
+    await createVersion(project, 'contact-sheet', (dir) => {
+      const { writeFileSync: write } = require_fs()
+      write(`${dir}/contact-sheet.json`, '{}')
+    })
+    const ok = assertRenderPrerequisites(project)
+    assert.equal(ok.forced, false)
+    assert.ok(ok.version)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+/** 同步拿 fs.writeFileSync（测试里只需写个占位文件）。 */
+function require_fs() {
+  return { writeFileSync: fsWrite }
+}

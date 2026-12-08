@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { join, resolve } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
+import { assertRenderPrerequisites } from './render.js'
 import { buildMix, readMix } from './mix.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiShort } from './time.js'
@@ -216,6 +217,7 @@ export async function encodeFramesToVideo(options) {
  * @param {any} [options.roots]
  */
 export async function renderFilmWithTemplate(project, options) {
+  assertRenderPrerequisites(project, { force: options?.force })
   const lang = options.lang ?? 'zh'
   const info = inspectTemplate(options.src)
   options.onLog?.(`TEMPLATE：${info.dir}（assets ${info.hasPosAssets ? '齐' : '可能缺 pose 帧'}，语言 ${info.languages.join('/') || '未知'}）`)

@@ -305,4 +305,17 @@ vwb contact-sheet ep05 --src <TEMPLATE/src> [--times 5,20,40]
 - **画面合成**：`beats` 数量沿用模板期望值（少一个模板取 `bs[9]` 会崩）；`^` 当分隔符处理（否则会漏进字幕）。
 - **关键帧自查**：默认按场景中点抽 6 个时间点，拼成 3×2 的 sheet，落 `out/check/contact-sheet-*.jpg`。
 
+### 两道硬闸门（Hark 2026-12-08 定）
+
+```bash
+vwb asset-spec ep05                       # 保存即进「待开哥确认」
+vwb review-samples ep05 --by 开哥 --note "样帧看过"   # 记录「样帧被看过」
+vwb approve asset-spec ep05               # 没上面那条记录会被拦
+```
+
+- **素材单确认点**：`approve asset-spec` 前必须有 `stages/asset-spec/<版本>/sample-review.json`（由 `vwb review-samples --by <谁>` 写），
+  没有就直接拦，并提示先看样帧。
+- **整片渲染**：`vwb render` / `template-render` 开工前必须有 `contact-sheet` 版本（关键帧自查出过拼图），没有就拦；
+  紧急情况 `--force` 显式绕过，并在 history 里记一条「⚠️ 跳过关键帧自查（--force）」。
+
 > 还没实现的阶段：**英文版（en）**、**交付归档（archive）**。

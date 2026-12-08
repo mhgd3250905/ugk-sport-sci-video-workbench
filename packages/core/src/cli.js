@@ -11,7 +11,7 @@ import { join, resolve } from 'node:path'
 import { nowIso, writeJson } from './atomic.js'
 import { parseBrief, writeBrief } from './brief.js'
 import { assetsReport } from './assets.js'
-import { saveAssetSpec } from './asset-spec.js'
+import { listSampleFrames, readSampleReview, recordSampleReview, saveAssetSpec } from './asset-spec.js'
 import { composeProject, scaffoldProject } from './compose.js'
 import { buildContactSheet } from './contact-sheet.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
@@ -63,6 +63,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   timeline [<项目>]       看时间线；--build 按配音重建并保存新版本
   assets [<项目>]         素材清单与「分镜要但还没到」的对账
   asset-spec [<项目>]     生成素材单（从分镜逐行抽），保存新版本并进「待开哥确认」
+  review-samples [<项目>]  记录「样帧被看过」：--by <谁> [--note]（素材单 approve 前必须有）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
   contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> [--times 5,20,40] 出拼图
@@ -169,6 +170,8 @@ export async function main(argv, io = {}) {
         return cmdAssets(positionals, roots, { out, json })
       case 'asset-spec':
         return await cmdAssetSpec(positionals, flags, roots, { out, json })
+      case 'review-samples':
+        return cmdReviewSamples(positionals, flags, roots, { out, json })
       case 'scaffold':
         return await cmdScaffold(positionals, flags, roots, { out, json })
       case 'compose':
@@ -658,6 +661,26 @@ async function cmdTimeline(positionals, flags, roots, { out, json }) {
   return timeline.ok ? 0 : 1
 }
 
+function cmdReviewSamples(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const before = readSampleReview(project)
+  const review = recordSampleReview(project, {
+    by: flags.by ? String(flags.by) : '开哥',
+    note: flags.note ? String(flags.note) : '',
+  })
+  const frames = listSampleFrames(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, review, frames, previous: before }, null, 2))
+    return 0
+  }
+  out(`✓ 已记录：${review.version} 的样帧被 ${review.by} 看过（${review.at}）`)
+  if (review.samples.length) out(`  看的图：${review.samples.join('、')}`)
+  else out('  注意：素材单版本目录 media/ 里没有样帧文件（记录已写，但"看过什么"是空的）')
+  if (before) out(`  （覆盖了之前的记录：${before.by} / ${before.at}）`)
+  out('  现在可以 `vwb approve asset-spec <项目>` 了。')
+  return 0
+}
+
 async function cmdAssetSpec(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   const { version, spec } = await saveAssetSpec(project, { note: flags.note })
@@ -780,6 +803,7 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
     lang: flags.lang ? String(flags.lang) : 'zh',
     which: flags.which ? String(flags.which) : 'all',
     reuseMix: Boolean(flags['reuse-mix']),
+    force: Boolean(flags.force),
     roots,
     onLog: (line) => {
       if (!json) out(`  ${line}`)
@@ -936,6 +960,7 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
     ffmpeg: flags.ffmpeg,
     roots,
     tighten: flags.tighten !== false,
+    force: Boolean(flags.force),
     picture,
     onProgress: (progress) => {
       if (!json) out(`  [${String(progress.percent).padStart(3)}%] ${progress.line ?? progress.stage}`)

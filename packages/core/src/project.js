@@ -15,6 +15,31 @@ import { STAGES, completionState, stageById } from './stages/index.js'
 
 /** @typedef {'todo'|'running'|'needs_review'|'done'|'failed'} StageState */
 
+/**
+ * 确认点通过的额外前置条件。
+ *
+ * 目前只有一条（Hark 2026-12-08 定）：**素材单 approve 前必须有「样帧被看过」的记录**。
+ * 记录由 `vwb review-samples <项目> --by 开哥` 写在当前素材单版本目录的 `sample-review.json`。
+ *
+ * @param {Project} project
+ * @param {string} stageId
+ * @param {string|null} version
+ */
+function checkApprovePrecondition(project, stageId, version) {
+  if (stageId !== 'asset-spec') return
+  if (!version) throw new Error('素材单还没有版本：先跑 `vwb asset-spec <项目>` 生成素材单')
+  const file = join(project.dir, 'stages', 'asset-spec', version, 'sample-review.json')
+  if (!existsSync(file)) {
+    throw new Error(
+      '素材单还没看过样帧：先跑 `vwb review-samples <项目> --by 开哥 [--note …]` 记录「样帧已看」，再 approve。',
+    )
+  }
+  const review = readJson(file, null)
+  if (!review || review.by === undefined || review.by === null || String(review.by).trim() === '') {
+    throw new Error('sample-review.json 里没有查看人，无法证明样帧被看过；请用 `vwb review-samples --by <谁>` 重新记录')
+  }
+}
+
 export const STAGE_STATES = Object.freeze(['todo', 'running', 'needs_review', 'done', 'failed'])
 
 /** 中文标签，CLI 与 UI 共用一份，避免两边不一致。 */
@@ -176,6 +201,10 @@ export class Project {
    */
   approve(stageId, options = {}) {
     const record = this.stage(stageId)
+    // 确认点的前置条件：素材单必须先有「样帧被看过」的记录（Hark 2026-12-08 要求）
+    if (record.state !== 'done') {
+      checkApprovePrecondition(this, stageId, options.version ?? record.version)
+    }
     if (record.state === 'done') {
       const last = this.recordHistory({
         action: 'approve',

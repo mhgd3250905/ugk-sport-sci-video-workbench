@@ -4,9 +4,9 @@
  * 从「分镜素材表」里逐行抽出要什么素材，和盘上已有的对账，产出一份能直接甩给 Pose-Hub 的清单；
  * 这份清单要开哥看样帧确认（gate），所以保存后进 `needs_review`。
  */
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeJson, writeText } from './atomic.js'
+import { readJson, writeJson, writeText } from './atomic.js'
 import { readStoryboard } from './storyboard.js'
 import { scanAssets } from './assets.js'
 import { createVersion } from './versions.js'
@@ -125,4 +125,56 @@ export function latestAssetSpecDir(project) {
   if (!version) return null
   const dir = join(project.dir, 'stages', 'asset-spec', version)
   return existsSync(dir) ? dir : null
+}
+
+/** 素材单版本目录里 `media/` 下的样帧文件（给 review-samples 做"看的是哪些图"的记录）。 */
+export function listSampleFrames(project) {
+  const dir = latestAssetSpecDir(project)
+  if (!dir) return []
+  const media = join(dir, 'media')
+  if (!existsSync(media)) return []
+  return readdirSync(media)
+    .filter((file) => /\.(png|jpe?g|webp|gif|mp4)$/i.test(file))
+    .sort()
+    .map((file) => `media/${file}`)
+}
+
+/**
+ * 记录「样帧被看过」（Hark 2026-12-08 要求：素材单 approve 前必须有人看过样帧）。
+ *
+ * 写进当前素材单版本目录的 `sample-review.json`；`project.approve('asset-spec')` 会校验它。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {{by?: string, note?: string, samples?: string[]}} [options]
+ */
+export function recordSampleReview(project, options = {}) {
+  const stage = project.stage('asset-spec')
+  if (!stage.version) throw new Error('还没有素材单版本：先跑 `vwb asset-spec <项目>` 生成素材单')
+  const dir = join(project.dir, 'stages', 'asset-spec', stage.version)
+  if (!existsSync(dir)) throw new Error(`素材单版本目录不存在：${stage.version}`)
+  const by = String(options.by ?? '').trim()
+  if (by === '') throw new Error('必须写清是谁看的样帧：`vwb review-samples <项目> --by 开哥`')
+  const review = {
+    by,
+    at: formatShanghaiFull(),
+    version: stage.version,
+    note: String(options.note ?? ''),
+    samples: Array.isArray(options.samples) && options.samples.length ? options.samples : listSampleFrames(project),
+  }
+  writeJson(join(dir, 'sample-review.json'), review)
+  project.recordHistory({
+    action: 'review-samples',
+    stage: 'asset-spec',
+    version: stage.version,
+    note: `样帧已看（${by}）${review.note ? `：${review.note}` : ''}`,
+  })
+  project.save()
+  return review
+}
+
+/** 读当前素材单版本的样帧查看记录（没看过返回 null）。 */
+export function readSampleReview(project) {
+  const dir = latestAssetSpecDir(project)
+  if (!dir) return null
+  return readJson(join(dir, 'sample-review.json'), null)
 }
