@@ -81,6 +81,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
       --picture run       用已导入的 run 真画面（不叠我们的字幕）
+      --picture template  用 EP.05 模板本机逐帧重渲 + 烧我们自己的字幕（需要 --src）
   qc [<项目>]             成片质检（规格/响度/完整性逐项绿红）
   final [<项目>]          看当前成片与混音状态
   import-run [<项目>]     从渲染机 run 目录导入真画面：--from <runDir> [--lang zh]
@@ -1121,6 +1122,25 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   /** 画面源：默认占位；`--picture run` 用导入的 run 真画面。 */
   let picture = { mode: 'placeholder' }
+  if (flags.picture === 'template') {
+    if (!flags.src) throw new Error('--picture template 需要 --src <TEMPLATE/src>')
+    const startedAtT = Date.now()
+    const resultT = await renderFilmWithTemplate(project, {
+      src: String(flags.src),
+      lang: flags.lang ? String(flags.lang) : 'zh',
+      which: flags.which ? String(flags.which) : 'all',
+      force: Boolean(flags.force),
+      roots,
+      onLog: (line) => { if (!json) out('  ' + line) },
+    })
+    const costT = ((Date.now() - startedAtT) / 1000).toFixed(1)
+    if (json) { out(JSON.stringify({ ok: true, final: resultT }, null, 2)); return 0 }
+    out('')
+    out('✓ 模板逐帧重渲完成（耗时 ' + costT + 's）')
+    out('  ' + resultT.file)
+    out('  ' + resultT.frames + ' 帧 · ' + resultT.durationSeconds + 's · 画面=template-frames')
+    return 0
+  }
   if (flags.picture === 'run') {
     const imported = readImportedRun(project)
     if (!imported.exists) throw new Error('还没有导入 run 画面：先 `vwb import-run <项目> --from <runDir>`。')

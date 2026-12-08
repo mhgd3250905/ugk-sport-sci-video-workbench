@@ -98,6 +98,8 @@ export async function importRgbAlphaClip(options) {
       '-filter_complex', filter,
       '-map', '[out]',
       '-vsync', '0',
+      // 模板按 000.webp 起索引；ffmpeg image2 默认从 001 开始，必须显式从 0 起
+      '-start_number', '0',
       '-c:v', 'libwebp',
       '-quality', String(spec.websQuality),
       '-pix_fmt', 'yuva420p',

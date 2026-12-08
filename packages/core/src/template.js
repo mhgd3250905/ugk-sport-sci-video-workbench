@@ -222,8 +222,11 @@ export async function renderFilmWithTemplate(project, options) {
   const info = inspectTemplate(options.src)
   options.onLog?.(`TEMPLATE：${info.dir}（assets ${info.hasPosAssets ? '齐' : '可能缺 pose 帧'}，语言 ${info.languages.join('/') || '未知'}）`)
 
-  options.onLog?.('准备渲染工作区（复制到项目 render/template）…')
-  const workspace = prepareTemplateWorkspace(project, { src: options.src })
+  // 如果 compose 已经准备好了工作区（含 tl-<lang>.json），直接复用，别重新拷贝把它覆盖掉
+  const composedWorkspace = join(project.dir, 'render', 'template')
+  const reuseWorkspace = existsSync(join(composedWorkspace, 'assets', `tl-${lang}.json`))
+  options.onLog?.(reuseWorkspace ? '复用已合成的工作区 render/template…' : '准备渲染工作区（复制到项目 render/template）…')
+  const workspace = reuseWorkspace ? composedWorkspace : prepareTemplateWorkspace(project, { src: options.src })
 
   options.onLog?.('混音（保证与当前时间线一致）…')
   const mix = options.reuseMix && readMix(project).exists

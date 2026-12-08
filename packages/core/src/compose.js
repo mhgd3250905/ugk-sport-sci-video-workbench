@@ -178,6 +178,14 @@ export async function composeProject(project, options) {
     const doc = readJson(file, null)
     if (doc?.words?.length) wordMap.set(line.key, doc)
   }
+  // 模板 loadAll() 会无条件 fetch('assets/app.json')，缺了就 JSON 解析失败；没有真 app 动画时先写空表占位
+  const wsAssets = join(workspace, 'assets')
+  mkdirSync(wsAssets, { recursive: true })
+  const appJson = join(wsAssets, 'app.json')
+  if (!existsSync(appJson)) {
+    writeJson(appJson, {})
+    options.onLog?.('app.json 缺失 → 写空表占位（真 app 手部动画待素材导入）')
+  }
   const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
 
   const assetsDir = join(workspace, 'assets')

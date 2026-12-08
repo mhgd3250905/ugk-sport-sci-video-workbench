@@ -184,7 +184,9 @@ export async function buildContactSheet(project, options) {
   if (times.length === 0) throw new Error('没有可抽的时间点（时间线是空的？）')
   const cols = Math.max(1, Number(options.cols) || 3)
 
-  const workspace = options.workspace ?? prepareTemplateWorkspace(project, { src: options.src })
+  const composed = join(project.dir, 'render', 'template')
+  const workspace = options.workspace
+    ?? (existsSync(join(composed, 'assets', 'tl-zh.json')) ? composed : prepareTemplateWorkspace(project, { src: options.src }))
   const stamp = formatShanghaiShort().replace(/[: ]/g, '-')
   const sheetDir = join(project.dir, 'out', 'check', `contact-${stamp}`)
   rmSync(sheetDir, { recursive: true, force: true })
