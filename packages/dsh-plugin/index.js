@@ -52,8 +52,9 @@ function installModelAdapter(ctx, logger) {
     name: 'dsh',
     model: selection.model,
     async complete({ messages, system, maxTokens, signal }) {
-      // DSH 的 GenerateOptions.messages 是 RequestMessage[]：content 必须是 ContentBlock[]（不是裸字符串），
-      // 系统提示走 system 字段。真机实测：直接传 role/content:string 时模型返回空文本。
+      // 照抄 DSH 会话标题生成（@deepseek-ai/dsh-session-title-llm/lib/index.js:181-220）：
+      //   prepareCall -> call.stream({...call.config, messages, system, purpose}) -> 收 text-delta
+      //   推理模型可能吃预算：maxTokens 至少 8192；chunk 类型计数/finish/异常写一行诊断日志。
       const toBlocks = (content) =>
         typeof content === 'string' ? [{ type: 'text', text: content }] : content
       const requestMessages = (Array.isArray(messages) ? messages : [])
@@ -63,21 +64,44 @@ function installModelAdapter(ctx, logger) {
         typeof system === 'string'
           ? system
           : (Array.isArray(messages) ? messages.find((m) => m?.role === 'system') : null)?.content
+      const budget = Math.max(Number(maxTokens) || 0, 8192)
+      const started = Date.now()
+      /** @type {Record<string, number>} */
+      const counts = {}
+      let finished = ''
+      let failure = ''
       /** @type {string[]} */
       const parts = []
-      const stream = llm.stream({
-        provider: selection.provider,
-        model: selection.model,
-        ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
-        messages: requestMessages,
-        maxTokens,
-        signal,
-      })
-      for await (const chunk of stream) {
-        // StreamChunk：{type:'text-delta', text}
-        if (chunk?.type === 'text-delta' && typeof chunk.text === 'string') parts.push(chunk.text)
+      try {
+        const call = await llm.prepareCall(
+          { provider: selection.provider, model: selection.model, maxTokens: budget },
+          signal,
+          (controls) => controls,
+        )
+        const options = {
+          ...call.config,
+          messages: requestMessages,
+          ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
+          purpose: 'video-workbench',
+          signal,
+        }
+        for await (const chunk of call.stream(options)) {
+          const type = String(chunk?.type ?? 'unknown')
+          counts[type] = (counts[type] || 0) + 1
+          if (type === 'text-delta' && typeof chunk.text === 'string') parts.push(chunk.text)
+          else if (type === 'finish') finished = String(chunk.reason ?? '')
+        }
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error)
       }
-      return { text: parts.join(''), model: selection.model }
+      const text = parts.join('')
+      logger?.info?.(
+        'video-workbench: model ' + selection.provider + '/' + selection.model +
+          ' text=' + text.length + ' finish=' + (finished || '-') + ' ms=' + (Date.now() - started) +
+          ' chunks=' + JSON.stringify(counts) + (failure ? ' error=' + failure : ''),
+      )
+      if (failure) throw new Error(failure)
+      return { text, model: selection.model }
     },
   })
 }
