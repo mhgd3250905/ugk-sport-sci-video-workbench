@@ -154,6 +154,7 @@ export async function renderTemplateFrames(options) {
 export async function encodeFramesToVideo(options) {
   const fps = options.fps ?? 30
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
+  const hasAudio = Boolean(options.audioFile && existsSync(options.audioFile))
   const args = [
     '-y',
     '-loglevel',
@@ -165,6 +166,8 @@ export async function encodeFramesToVideo(options) {
     '-i',
     join(options.framesDir, 'f%04d.jpg'),
   ]
+  // 音频输入必须紧跟视频输入（输入选项不能出现在输出参数之后）
+  if (hasAudio) args.push('-i', options.audioFile)
   if (options.durationSeconds) args.push('-t', String(options.durationSeconds))
   args.push(
     '-vf',
@@ -191,9 +194,11 @@ export async function encodeFramesToVideo(options) {
     'high',
     '-level',
     '4.1',
+    '-map',
+    '0:v:0',
   )
-  if (options.audioFile && existsSync(options.audioFile)) {
-    args.push('-i', options.audioFile, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2')
+  if (hasAudio) {
+    args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2')
   }
   args.push('-movflags', '+faststart', options.outFile)
 

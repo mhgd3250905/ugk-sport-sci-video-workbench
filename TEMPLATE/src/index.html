@@ -40,6 +40,9 @@ async function loadAll() {
   TL = await (await fetch('assets/tl-zh.json')).json();
   EP = await (await fetch('episode.json')).json();
   S = TL.scenes; B = TL.beats; DURATION = TL.duration; window.DURATION = DURATION;
+  // 片段项目（只含其中几段）时，缺失的段落按「永不开始」处理，避免 accent()/inS() 取到 undefined。
+  // 完整一集所有段落都在时 Proxy 完全透明，不影响 EP.05 原片行为。
+  S = new Proxy(TL.scenes, { get: (target, key) => (key in target ? target[key] : [Infinity, Infinity]) });
   PM = (await (await fetch('assets/pose.json')).json()).actions;
   const ps = [loadImg('assets/' + EP.app.icon).then(i => IM.icon = i)];
   EP.app.badges.forEach((b, k) => ps.push(loadImg('assets/' + b.file).then(i => IM['badge' + k] = i)));
