@@ -3423,52 +3423,40 @@ function mockChatItemsOf(slug, stage) {
   return { items, source: bundle.final?.createdAt ?? null }
 }
 
-/** 阶段 refs（同 core.buildStageRefs）。 */
+/**
+ * 阶段 refs（同 core.buildStageRefs）。
+ *
+ * 口播稿（script）的逐句 seconds/chars/problems/section + 段分组 sections + 总 metrics 一律由
+ * dev/mock.js 的 `copyRefExtras` 现算（它就是 core S02 checkCopy 的 mock 版：汉字/5、每句停顿 0.35s、
+ * Tag 3s、示范动作 2.5s/个、上限 90s）——不在 api.js 里再写一套近似规则，避免真机/mock 两个口径。
+ */
 function mockChatRefs(slug, stage) {
   const value = CHAT_STAGE_KEYS.includes(stage) ? stage : 'script'
   const { items, source } = mockChatItemsOf(slug, value)
   const state = mockChatStateOf(slug)
   const project = findInternalDetail(slug).project
-  const isScript = value === 'script'
-  const withSeconds = isScript
-    ? items.map((item, index) => ({
-        ...item,
-        seconds: item.silent ? Number(item.silent) : Math.round((String(item.text ?? '').replace(/[|^\s，。！？；：、,.!?;:]/g, '').length / 5) * 10) / 10,
-        chars: String(item.text ?? '').replace(/[|^\s，。！？；：、,.!?;:]/g, '').length,
-        problems: [],
-        section: /^(hook|open|intro)/i.test(item.id)
-          ? '开场钩子'
-          : /^(tag|end|outro)/i.test(item.id)
-            ? '结尾'
-            : /^ex(\d+)/i.test(item.id)
-              ? '动作' + (['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][Number(/^ex(\d+)/i.exec(item.id)[1]) - 1] || /^ex(\d+)/i.exec(item.id)[1])
-              : '主体',
-      }))
-    : items
-  const sectionsRef = isScript
-    ? [...new Set(withSeconds.map((item) => item.section))].map((name) => {
-        const ids = withSeconds.filter((item) => item.section === name).map((item) => item.id)
-        const seconds = withSeconds.filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + item.seconds, 0)
-        return { name, ids, seconds: Math.round(seconds * 10) / 10 }
-      })
-    : []
-  const rawTotal = withSeconds.reduce((sum, item) => sum + (isScript ? Number(item.seconds || 0) : 0), 0)
-  // mock 演示用：按阶段备注里的 CLI 口径总量 72.4s 等比缩放（真实环境完全用服务端 metrics）
-  const factor = isScript && rawTotal > 0 ? 72.4 / rawTotal : 1
-  if (isScript) {
-    for (const item of withSeconds) item.seconds = Math.round(Number(item.seconds || 0) * factor * 10) / 10
-    for (const section of sectionsRef) {
-      section.seconds = Math.round(section.ids.reduce((sum, id) => sum + Number(withSeconds.find((item) => item.id === id)?.seconds || 0), 0) * 10) / 10
+  const mockStateValue = mockState()
+  let scriptExtras = null
+  if (value === 'script') {
+    const copy = mockGetCopy(slug).copy
+    const lines = Array.isArray(copy?.lines) ? copy.lines : []
+    if (typeof mockStateValue.copyRefExtras === 'function') {
+      scriptExtras = mockStateValue.copyRefExtras(lines)
     }
   }
-  const estimated = isScript ? 72.4 : 0
-  const sections = sectionsRef
+  const mergedItems = scriptExtras
+    ? items.map((item) => {
+        const extra = scriptExtras.items.find((entry) => entry.id === item.id) ?? {}
+        return { ...item, ...extra }
+      })
+    : items
   return {
     project: { slug: project.slug, episode: project.episode ?? '', title: project.title ?? '' },
     stage: value,
-    items: withSeconds,
-    sections: sections.length > 1 ? sections : [],
-    metrics: isScript ? { estimatedSeconds: estimated, maxSec: 90, chars: withSeconds.reduce((sum, item) => sum + (item.chars || 0), 0) } : null,
+    items: mergedItems,
+    sections: scriptExtras ? scriptExtras.sections : [],
+    // 分镜/预览/出片没有口播稿口径，metrics 留 null（界面只读 refs.metrics?.xxx）。
+    metrics: scriptExtras ? scriptExtras.metrics : null,
     source,
     gates: mockChatGates(slug),
     stages: mockChatStageStatus(slug),
@@ -3479,12 +3467,15 @@ function mockChatRefs(slug, stage) {
 function mockGetChat(slug, stage) {
   const value = CHAT_STAGE_KEYS.includes(String(stage ?? '')) ? String(stage) : 'script'
   const refs = mockChatRefs(slug, value)
+  const runtime = mockChatStateOf(slug)
+  // 最近一次采用结果：先认本项目运行时（mockApplyChatPatches 会写），再退回 mock 种子的演示值。
+  const seeded = mockState().chatData?.lastPatch?.[slug] ?? null
   return {
     stage: value,
     refs,
     // 真实 service.getChat 的顶层 selection 读的是 state.selection（恒空），
     // 界面以 refs.selection 为准；这里两个都给，兼容两种读法。
-    lastPatch: { stage: 'script', affectedShots: ['开场钩子'], version: 'v003' },
+    lastPatch: runtime.lastPatch ?? seeded,
     selection: [...refs.selection],
     gates: refs.gates,
     stages: refs.stages,

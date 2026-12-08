@@ -8896,3 +8896,25 @@
 
 /* P2：口播页画布自适应高度（不裁结尾段），其它阶段保留 56vh 内部滚动 */
 .vwb-v2-canvas[data-stage='script'] { max-height: none; }
+
+/* P2 补充：段头改成可折叠按钮 / 镜卡字段标签 / 需重看来源 / 内联编辑说明 */
+.vwb-seg-head {
+  appearance: none;
+  width: 100%;
+  padding: 4px 0 6px;
+  border: 0;
+  border-bottom: 1px dashed var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.vwb-seg-head:hover { color: var(--dsw-alias-label-primary); }
+.vwb-seg-caret { width: 10px; color: var(--dsw-alias-label-secondary); font-size: 10px; }
+.vwb-seg-keys { margin-left: auto; color: var(--dsw-alias-label-secondary); font-size: 10px; opacity: 0.75; overflow-wrap: anywhere; }
+.vwb-segment[data-collapsed='true'] .vwb-seg-head { border-bottom-style: solid; }
+.vwb-ref-card-meta .vwb-ref-card-tag:nth-of-type(2) { margin-left: 4px; }
+.vwb-inline-note { font-size: 10.5px; line-height: 1.4; }
+.vwb-need-source { color: var(--dsw-alias-state-warning-primary); }

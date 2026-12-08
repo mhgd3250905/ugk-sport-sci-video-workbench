@@ -2802,6 +2802,20 @@ export const mock = {
     cards: CHAT_CARDS,
     history: CHAT_HISTORY,
     preview: CHAT_PREVIEW,
+    /**
+     * GET /chat 的 lastPatch 演示种子（P2）：分镜页「需重看」优先读它（affectedShots）。
+     * 命中才标黄：EP.05 只标「开场钩子 / 常见误区」两镜，其它镜不动；采用新补丁后由运行时覆盖。
+     */
+    lastPatch: {
+      [ep05.slug]: {
+        stage: 'storyboard',
+        at: '2026-12-07T11:55:00+08:00',
+        version: 'v003',
+        count: 2,
+        downstream: ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+        affectedShots: ['开场钩子', '常见误区'],
+      },
+    },
   },
 }
 

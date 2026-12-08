@@ -216,9 +216,13 @@ function scriptRefs(project) {
       seconds: row ? Math.round(row.seconds * 10) / 10 : 0,
       chars: row ? row.chars : 0,
       problems: row ? row.problems : [],
-      section: sectionOf(line.key),
+      section: '',
       kind: 'line',
     }
+  })
+  const sectionNames = sectionNamesFor(items)
+  items.forEach((item, index) => {
+    item.section = sectionNames[index]
   })
   const sections = buildSections(items)
   const metrics = {
@@ -238,33 +242,39 @@ function scriptRefs(project) {
   return { stage: 'script', items, sections, metrics, source: copy?.version ?? null }
 }
 
-/** 段落名：能看出语义的 key 归到开场/主体/结尾；看不出就全稿一段。 */
-function sectionOf(key) {
-  const value = String(key ?? '').toLowerCase()
-  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
-  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
-  const action = /^ex(\d+)/.exec(value)
-  if (action) return '动作' + ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][Number(action[1]) - 1] || '动作' + action[1]
-  return '主体'
+/** 段落名：**按原顺序连续切段**——第一句归开场；exN 开「动作N」并延续到下一个段头；tag/最后一句归结尾。 */
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+function sectionNamesFor(items) {
+  const list = Array.isArray(items) ? items : []
+  let current = '开场钩子'
+  return list.map((item, index) => {
+    const key = String(item?.id ?? '').toLowerCase()
+    if (index === 0) return (current = '开场钩子')
+    if (index === list.length - 1 || /^(tag|end|outro|close|ending)/.test(key)) return (current = '结尾')
+    const action = /^ex(\d+)/.exec(key)
+    if (action) {
+      current = '动作' + (CN_NUM[Number(action[1]) - 1] || action[1])
+    }
+    return current
+  })
 }
 
+/** 连续同名段合并；只有一段时返回空数组（界面按“全稿”展示）。 */
 function buildSections(items) {
-  const order = []
-  const map = new Map()
-  for (const item of items) {
-    const name = item.section || '主体'
-    if (!map.has(name)) {
-      map.set(name, [])
-      order.push(name)
+  const list = Array.isArray(items) ? items : []
+  const names = sectionNamesFor(list)
+  const out = []
+  for (let index = 0; index < list.length; index += 1) {
+    const name = names[index]
+    const last = out[out.length - 1]
+    if (last && last.name === name) {
+      last.ids.push(list[index].id)
+      last.seconds = Math.round((last.seconds + Number(list[index].seconds || 0)) * 10) / 10
+    } else {
+      out.push({ name, ids: [list[index].id], seconds: Math.round(Number(list[index].seconds || 0) * 10) / 10 })
     }
-    map.get(name).push(item.id)
   }
-  if (order.length <= 1) return []
-  return order.map((name) => {
-    const ids = map.get(name)
-    const seconds = items.filter((item) => ids.includes(item.id)).reduce((sum, item) => sum + Number(item.seconds || 0), 0)
-    return { name, ids, seconds: Math.round(seconds * 10) / 10 }
-  })
+  return out.length > 1 ? out : []
 }
 
 function storyboardRefs(project, stage) {

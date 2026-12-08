@@ -163,3 +163,25 @@ test('口播稿 refs 的估时与 CLI 唯一口径一致（core S02 checkCopy）
   assert.ok(hookItem && hookItem.seconds > 0, `hook 应有秒数，实际 ${hookItem?.seconds}`)
   assert.equal(refs.items.find((item) => item.id === 'tag').seconds, 2.6)
 })
+
+test('分段保序：拼回去等于原顺序；连续切段；第一句开场、tag 结尾', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '开场一句。' },
+    { key: 'L1', text: '第一段一句。' },
+    { key: 'ex1', text: '动作一第一句。' },
+    { key: 'L5', text: '动作一第二句。' },
+    { key: 'pause1', text: '', silent: 4 },
+    { key: 'ex2', text: '动作二一句。' },
+    { key: 'L8', text: '动作二第二句。' },
+    { key: 'tag', text: '', silent: 2.6 },
+  ])
+  const refs = buildStageRefs(project, 'script')
+  const flat = (refs.sections ?? []).flatMap((section) => section.ids)
+  assert.deepEqual(flat, refs.items.map((item) => item.id), '分段拼回必须等于原顺序')
+  assert.deepEqual((refs.sections ?? []).map((section) => section.name), ['开场钩子', '动作一', '动作二', '结尾'])
+  const byName = new Map((refs.sections ?? []).map((section) => [section.name, section.ids]))
+  assert.deepEqual(byName.get('动作一'), ['ex1', 'L5', 'pause1'], '动作一之后的句子延续到下一个段头')
+  assert.deepEqual(byName.get('开场钩子'), ['hook', 'L1'], '开头连续句归开场钩子')
+  assert.equal(refs.sections[0].name, '开场钩子')
+  assert.equal(refs.sections[refs.sections.length - 1].name, '结尾')
+})

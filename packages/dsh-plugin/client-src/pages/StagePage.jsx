@@ -87,8 +87,33 @@ function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-/** 口播卡片上的估算秒数（5 字/秒，仅展示用；真值以 core 检查为准）。 */
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave }) {
+/**
+ * 段名（老 Host 没给 refs.sections 时的客户端兜底）：与 core/chat.js 的 sectionOf 逐字一致——
+ *  hook/open/intro → 开场钩子；tag/end/outro/close → 结尾；ex1/ex2/… → 动作一/二/…；其余 → 主体。
+ * 分组规则是「连续同段名 = 一段」（README §2：按段分组），不同段名插进来就另起一段。
+ */
+function sectionNameOf(key) {
+  const value = String(key ?? '').toLowerCase()
+  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
+  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
+  const action = /^ex(\d+)/.exec(value)
+  if (action) {
+    const names = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+    return `动作${names[Number(action[1]) - 1] || action[1]}`
+  }
+  return '主体'
+}
+
+/**
+ * 句 / 镜 / 选题字段卡。
+ *
+ *  - 口播句：文字 + 估时（服务端 chars/5 + 每句停顿 0.35s，`pause` 由 refs.metrics 给）；
+ *  - 镜卡：key、口播句、画面、素材、时长；素材空 / demo- / new- 开头标「需新做素材」；
+ *    `needsReview` 命中（本页从 lastPatch 或对话历史算出来）才标「需重看」，其它镜不动；
+ *  - 内联编辑：口播句「改字」、镜「改画面」，都保存 `onInlineSave` → POST /chat/apply（单条补丁），
+ *    失败把服务端原文红字显示，成功由调用方刷新 refs 并给出新版本号。
+ */
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, pause = 0.35 }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
@@ -99,13 +124,25 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   React.useEffect(() => {
     setDraft(String(item.text ?? ''))
   }, [item.text])
-  const kindAllowsEdit = stage === 'script' && kind === 'line' && Boolean(onInlineSave)
+  const kindAllowsEdit =
+    Boolean(onInlineSave) &&
+    ((stage === 'script' && kind === 'line') || (stage === 'storyboard' && kind === 'shot'))
+  const editLabel = kind === 'shot' ? '改画面' : '改字'
+  const editAria = kind === 'shot' ? '内联改画面' : '内联改字'
   const lineProblems = Array.isArray(item.problems) ? item.problems : []
+  const assetText = String(item.asset ?? '').trim()
+  const needsNewAsset = kind === 'shot' && (assetText === '' || /^(demo-|new-)/i.test(assetText))
+  const shotSeconds = Number(item.seconds)
+  const spokenSeconds =
+    silent > 0
+      ? silent
+      : (Number.isFinite(Number(item.seconds)) ? Number(item.seconds) : Number(item.chars ?? 0) / 5) +
+        Number(pause ?? 0.35)
   const commit = async () => {
     setSaving(true)
     setSaveError('')
     try {
-      const result = await onInlineSave(item, draft)
+      const result = await onInlineSave(item, draft, kind === 'shot' ? 'storyboard' : 'script')
       if (result?.ok) {
         setEditing(false)
       } else {
@@ -122,6 +159,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       data-kind={kind}
       data-selected={selected ? 'true' : 'false'}
       data-stage={stage}
+      data-needs-review={kind === 'shot' && item.needsReview ? 'true' : 'false'}
       role="option"
       aria-selected={selected}
       tabIndex={0}
@@ -146,40 +184,25 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         ) : null}
         {silent > 0 ? <span className="vwb-chip">静音 {silent} s</span> : null}
         {kind === 'shot' && item.needsReview ? (
-          <span className="vwb-chip vwb-chip--need">需重看</span>
+          <span className="vwb-chip vwb-chip--need" title="上游改过引用这一镜的口播句（命中才标黄）">
+            需重看
+          </span>
         ) : null}
-        {kind === 'shot' && (!String(item.asset ?? '').trim() || /^(demo-|new-)/i.test(String(item.asset ?? ''))) ? (
-          <span className="vwb-chip vwb-chip--warn">需新做素材</span>
+        {needsNewAsset ? (
+          <span className="vwb-chip vwb-chip--warn" title="素材为空或 demo-/new- 前缀：这一镜的素材还没做">
+            需新做素材
+          </span>
         ) : null}
       </header>
 
-      {kind === 'shot' ? (
-        <>
-          {item.say ? (
-            <p className="vwb-ref-card-say">
-              <span className="vwb-ref-card-tag">口播</span>
-              {item.say}
-            </p>
-          ) : null}
-          <p className="vwb-ref-card-text">{item.text || '（还没有画面描述）'}</p>
-          {item.asset ? (
-            <p className="vwb-ref-card-meta">
-              <span className="vwb-ref-card-tag">素材</span>
-              <code>{item.asset}</code>
-              {Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? (
-                <span className="vwb-muted"> · {Number(item.seconds)} s</span>
-              ) : null}
-            </p>
-          ) : null}
-        </>
-      ) : editing ? (
+      {editing ? (
         <div className="vwb-inline-edit" onClick={(event) => event.stopPropagation()}>
           <textarea
             className="vwb-textarea"
             rows={3}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            aria-label="内联改字"
+            aria-label={editAria}
           />
           <div className="vwb-inline-actions">
             <button type="button" className="vwb-btn vwb-btn--xs" onClick={commit} disabled={saving}>
@@ -199,12 +222,39 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
             </button>
             {saveError ? <span className="vwb-inline-error">{saveError}</span> : null}
           </div>
+          <span className="vwb-muted vwb-inline-note">
+            保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。
+          </span>
         </div>
+      ) : kind === 'shot' ? (
+        <>
+          <p className="vwb-ref-card-say">
+            <span className="vwb-ref-card-tag">口播</span>
+            {item.say || <span className="vwb-muted">（这一镜没有口播句）</span>}
+          </p>
+          <p className="vwb-ref-card-text">
+            <span className="vwb-ref-card-tag">画面</span>
+            {item.text || <span className="vwb-muted">（还没有画面描述）</span>}
+          </p>
+          <p className="vwb-ref-card-meta">
+            <span className="vwb-ref-card-tag">素材</span>
+            {assetText ? <code>{assetText}</code> : <span className="vwb-muted">（缺，需新做）</span>}
+            <span className="vwb-ref-card-tag">时长</span>
+            {Number.isFinite(shotSeconds) && shotSeconds > 0 ? (
+              <span className="vwb-mono">{shotSeconds} s</span>
+            ) : (
+              <span className="vwb-muted">（接口没给）</span>
+            )}
+          </p>
+        </>
       ) : (
         <p className="vwb-ref-card-text">
           {item.text || <span className="vwb-muted">（空，等 AI 或你补）</span>}
-          {kind === 'line' && !(Number(item.silent) > 0) ? (
-            <span className="vwb-ref-card-est"> ≈ {Number(item.seconds ?? 0).toFixed(1)} s</span>
+          {kind === 'line' && silent <= 0 ? (
+            <span className="vwb-ref-card-est" title="汉字数/5 + 每句停顿 0.35 s（| ^ 不计字数）">
+              {' '}
+              ≈ {spokenSeconds.toFixed(1)} s
+            </span>
           ) : null}
           {lineProblems.length > 0 ? (
             <span className="vwb-inline-error"> {lineProblems.join('；')}</span>
@@ -220,8 +270,13 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
               event.stopPropagation()
               setEditing(true)
             }}
+            title={
+              kind === 'shot'
+                ? '直接改这一镜的画面描述，保存走 /chat/apply（服务端再校验一次）'
+                : '直接改这一句，保存走 /chat/apply（服务端再校验一次）'
+            }
           >
-            改字
+            {editLabel}
           </button>
         </div>
       ) : null}
@@ -229,20 +284,27 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   )
 }
 
-/** 口播稿总估时条：口径来自服务端 refs.metrics（core S02 checkCopy），≤maxSec 绿、超红。 */
-function EstimateBar({ metrics }) {
-  const total = Number(metrics?.estimatedSeconds ?? 0)
-  const maxSec = Number(metrics?.maxSec ?? 90)
-  const tone = total <= maxSec ? 'ok' : 'over'
-  const ratio = Math.min(100, Math.round((total / Math.max(1, maxSec)) * 100))
+/**
+ * 口播稿总估时条：总量 = 全稿每句估时之和（汉字/5 + 0.35 s/句，静音句用它的静音秒数），
+ * ≤ maxSec（默认 90）绿、> 红。服务端 core S02 的总量（含 Tag 3s / 示范动作 2.5s）作为副口径一起显示。
+ */
+function EstimateBar({ total, maxSec = 90, serverTotal = null, lineCount = 0 }) {
+  const value = Number(total ?? 0)
+  const cap = Number(maxSec ?? 90)
+  const tone = value <= cap ? 'ok' : 'over'
+  const ratio = Math.min(100, Math.round((value / Math.max(1, cap)) * 100))
+  const hasServer = Number.isFinite(Number(serverTotal)) && Number(serverTotal) > 0
   return (
     <div className="vwb-estbar" data-tone={tone} aria-label="总估时">
       <div className="vwb-estbar-head">
-        <span>总估时</span>
-        <span className="vwb-mono">
-          {total.toFixed(1)} s / {maxSec} s
+        <span>
+          总估时 <span className="vwb-mono">{value.toFixed(1)} s</span> / {cap} s
+          <span className="vwb-muted"> · {lineCount} 句 · 每句 汉字/5+0.35s</span>
         </span>
-        <span className="vwb-muted">{tone === 'ok' ? '✓ 在上限内' : '超过上限，需要删句'}</span>
+        <span className="vwb-muted">
+          {tone === 'ok' ? '✓ 在上限内' : `超上限 ${(value - cap).toFixed(1)} s，需要删句`}
+          {hasServer ? ` · 服务端口径 ${Number(serverTotal).toFixed(1)} s（含 Tag/示范动作）` : ''}
+        </span>
       </div>
       <div className="vwb-estbar-track">
         <div className="vwb-estbar-fill" style={{ width: ratio + '%' }} />
@@ -339,6 +401,10 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [restoring, setRestoring] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
   const [dragBox, setDragBox] = useState(null)
+  // P2：段头折叠（默认全展开；切阶段时清空） + 对话历史里的 affectedShots 兜底 + 刷新计数。
+  const [collapsedSegments, setCollapsedSegments] = useState({})
+  const [historyShots, setHistoryShots] = useState({ ids: [], source: '', stage: '', version: '' })
+  const [historyShotTick, setHistoryShotTick] = useState(0)
 
   const canvasRef = useRef(null)
   const dragRef = useRef(null)
@@ -354,8 +420,100 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const chatGates = chat?.gates ?? {}
   const currentVersion = refs.source ?? null
   const lastPatch = chat?.lastPatch ?? refs.lastPatch ?? null
-  const affectedShots = Array.isArray(lastPatch?.affectedShots) ? lastPatch.affectedShots.map(String) : []
+  /**
+   * 镜级「需重看」的来源（验收口径）：
+   *  1) 先认 GET /chat 的 lastPatch.affectedShots（服务端最近一次采用的结果）；
+   *  2) 没有（老 Host / 只落盘了对话历史）就退回 chat/history 里最近一条 kind:'patch-adopted'
+   *     的 meta.affectedShots（script / storyboard 两个阶段都看，取时间最新的那条）。
+   * 命中才标黄；其它镜不动。
+   */
+  const patchShotIds = Array.isArray(lastPatch?.affectedShots) ? lastPatch.affectedShots.map(String) : []
+  const historyShotIds = Array.isArray(historyShots.ids) ? historyShots.ids : []
+  const affectedShots = patchShotIds.length > 0 ? patchShotIds : historyShotIds
+  const affectedSource = patchShotIds.length > 0 ? 'lastPatch' : historyShotIds.length > 0 ? `history:${historyShots.stage}` : 'none'
   const needsReview = (id) => affectedShots.includes(String(id))
+  const pauseSec = Number(refs.metrics?.pause ?? 0.35)
+  const lineSecondsOf = (item) => {
+    const silent = Number(item.silent)
+    if (silent > 0) return silent
+    const base = Number.isFinite(Number(item.seconds))
+      ? Number(item.seconds)
+      : Number(item.chars ?? 0) / 5
+    return base + pauseSec
+  }
+  const scriptTotal = items.reduce((sum, item) => sum + lineSecondsOf(item), 0)
+
+  /**
+   * 口播稿按段分组（验收口径）：优先用服务端 refs.sections（core 给的 段名/ids/段估时）；
+   * 老 Host 没给就客户端按「连续同段名」现分，段估时 = 段内每句估时之和（与每句显示同口径）。
+   */
+  const scriptSegments = useMemo(() => {
+    const given = Array.isArray(refs.sections) ? refs.sections : []
+    if (given.length > 0) {
+      return given.map((segment) => {
+        const segmentItems = (Array.isArray(segment.ids) ? segment.ids : [])
+          .map((id) => items.find((item) => item.id === id))
+          .filter(Boolean)
+        return {
+          name: segment.name ?? '段',
+          ids: segmentItems.map((item) => item.id),
+          items: segmentItems,
+          seconds: segmentItems.reduce((sum, item) => sum + lineSecondsOf(item), 0),
+          serverSeconds: Number.isFinite(Number(segment.seconds)) ? Number(segment.seconds) : null,
+        }
+      })
+    }
+    const out = []
+    for (const item of items) {
+      const name = item.section || sectionNameOf(item.id)
+      const last = out[out.length - 1]
+      if (last && last.name === name) {
+        last.items.push(item)
+        last.ids.push(item.id)
+        last.seconds += lineSecondsOf(item)
+      } else {
+        out.push({ name, ids: [item.id], items: [item], seconds: lineSecondsOf(item), serverSeconds: null })
+      }
+    }
+    return out
+  }, [items, pauseSec, refs.sections])
+
+  const toggleSegment = useCallback((name) => {
+    setCollapsedSegments((previous) => ({ ...previous, [name]: !previous[name] }))
+  }, [])
+
+  // 对话历史里的「已采用」记录 → 镜级需重看的兜底来源（两个阶段各取最后一条，再比时间）。
+  useEffect(() => {
+    if (!slug) return undefined
+    let alive = true
+    const readLatest = (data, stageKey) => {
+      const messages = Array.isArray(data?.messages) ? data.messages : []
+      const adopted = messages.filter((entry) => entry?.kind === 'patch-adopted')
+      const last = adopted[adopted.length - 1] ?? null
+      if (!last) return null
+      return {
+        stage: stageKey,
+        at: String(last.at ?? ''),
+        ids: Array.isArray(last.meta?.affectedShots) ? last.meta.affectedShots.map(String) : [],
+        version: String(last.meta?.version ?? ''),
+      }
+    }
+    Promise.all([
+      api.getChatHistory(slug, 'script').catch(() => null),
+      api.getChatHistory(slug, 'storyboard').catch(() => null),
+    ]).then(([scriptHistory, boardHistory]) => {
+      if (!alive) return
+      const candidates = [readLatest(scriptHistory, 'script'), readLatest(boardHistory, 'storyboard')].filter(
+        (entry) => entry && entry.ids.length > 0,
+      )
+      candidates.sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      const latest = candidates[candidates.length - 1] ?? null
+      setHistoryShots(latest ?? { ids: [], source: '', stage: '', version: '' })
+    })
+    return () => {
+      alive = false
+    }
+  }, [slug, historyShotTick])
 
   const loadStageData = useCallback(
     async (nextUi, options = {}) => {
@@ -453,21 +611,36 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     return () => window.clearTimeout(selectionTimer.current)
   }, [chat, chatStage, selected, slug])
 
-  /** 口播句内联改字：单句补丁走 /chat/apply（服务端校验 before/选中），成功后刷新 refs。 */
+  /**
+   * 内联编辑（P2）：口播句「改字」/ 镜「改画面」都走同一条单条补丁
+   * `POST /chat/apply {stage, selected:[id], patches:[{id,before,after,why}]}`；
+   * 服务端校验通过才落盘生成新版本，成功后刷新 refs（版本号 / 卡片文字）并重算镜级需重看。
+   * 失败把服务端原文交给卡片红字显示（problems 或错误消息）。
+   */
   const saveInline = useCallback(
-    async (item, after) => {
-      if (!slug || !item) return { ok: false, problems: ['没有项目或句子'] }
+    async (item, after, nextStage = 'script') => {
+      if (!slug || !item) return { ok: false, problems: ['没有项目或对象'] }
       if (String(after) === String(item.text ?? '')) return { ok: true }
+      const why = nextStage === 'storyboard' ? '内联改画面' : '内联改字'
       try {
         const data = await api.applyChatPatches(slug, {
-          stage: 'script',
+          stage: nextStage,
           selected: [item.id],
-          patches: [{ id: item.id, before: String(item.text ?? ''), after: String(after), why: '内联改字' }],
+          patches: [{ id: item.id, before: String(item.text ?? ''), after: String(after), why }],
         })
         await loadStageData(uiStage, { silent: true, keepSelection: true })
-        const lineProblems = (data?.copy?.problems ?? []).filter((problem) => problem.key === item.id)
-        if (lineProblems.length > 0) pushToast?.(`${item.id}：${lineProblems.map((problem) => problem.message).join('；')}`, 'warn')
-        else pushToast?.(`已保存 ${item.id}：新版本 ${data?.version ?? ''}`, 'ok')
+        setHistoryShotTick((tick) => tick + 1)
+        const lineProblems = Array.isArray(data?.copy?.problems)
+          ? data.copy.problems.filter((problem) => problem.key === item.id)
+          : []
+        if (lineProblems.length > 0) {
+          pushToast?.(
+            `${item.id}：${lineProblems.map((problem) => problem.message).join('；')}`,
+            'warn',
+          )
+        } else {
+          pushToast?.(`已保存 ${item.id}（${why}）：新版本 ${data?.version ?? ''}`, 'ok')
+        }
         return { ok: true, version: data?.version, problems: lineProblems.map((problem) => problem.message) }
       } catch (cause) {
         return { ok: false, problems: [messageOf(cause)] }
@@ -481,6 +654,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       if (!STAGE_BY_KEY[next] || next === uiStage) return
       setUiStage(next)
       setSelected([])
+      setCollapsedSegments({})
       lastIndexRef.current = null
       const def = STAGE_BY_KEY[next]
       api.saveChatState(slug, { stage: def.chat, selected: [] }).catch(() => {})
@@ -816,6 +990,23 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     : `画布 · ${items.length} 项；点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选${
                         selected.length > 0 ? ` · 已引用 ${selected.length} 项` : ''
                       }`}
+                {uiStage === 'storyboard' ? (
+                  <>
+                    {' · '}
+                    <span
+                      className="vwb-need-source"
+                      data-need-source={affectedSource}
+                      title="镜级「需重看」来自 GET /chat 的 lastPatch.affectedShots；没有就退回对话历史最近一条 patch-adopted 的 meta.affectedShots"
+                    >
+                      需重看 {Math.min(affectedShots.length, items.length)} 镜 · 来源{' '}
+                      {affectedSource === 'lastPatch'
+                        ? 'lastPatch'
+                        : affectedSource.startsWith('history')
+                          ? `对话历史（${affectedSource.replace('history:', '')}）`
+                          : '无（还没有采用过补丁）'}
+                    </span>
+                  </>
+                ) : null}
               </p>
             </div>
             <div className="vwb-v2-canvas-actions">
@@ -891,44 +1082,57 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             </div>
           ) : uiStage === 'script' ? (
             <div className="vwb-script-page">
-              <EstimateBar metrics={refs.metrics} />
-              {(Array.isArray(refs.sections) && refs.sections.length > 0
-                ? refs.sections
-                : [{ name: '全稿', ids: items.map((item) => item.id), seconds: refs.metrics?.estimatedSeconds ?? 0 }]
-              ).map((segment) => {
-                const segmentItems = segment.ids
-                  .map((id) => items.find((item) => item.id === id))
-                  .filter(Boolean)
+              <EstimateBar
+                total={scriptTotal}
+                maxSec={Number(refs.metrics?.maxSec ?? 90)}
+                serverTotal={refs.metrics?.estimatedSeconds ?? null}
+                lineCount={items.filter((item) => !(Number(item.silent) > 0)).length}
+              />
+              {scriptSegments.map((segment) => {
+                const collapsed = Boolean(collapsedSegments[segment.name])
                 return (
-                  <section className="vwb-segment" key={segment.name}>
-                    <header className="vwb-seg-head">
+                  <section className="vwb-segment" key={segment.name} data-collapsed={collapsed ? 'true' : 'false'}>
+                    <button
+                      type="button"
+                      className="vwb-seg-head"
+                      aria-expanded={!collapsed}
+                      onClick={() => toggleSegment(segment.name)}
+                      title={collapsed ? '展开这一段' : '收起这一段'}
+                    >
+                      <span className="vwb-seg-caret" aria-hidden="true">
+                        {collapsed ? '▸' : '▾'}
+                      </span>
                       <span className="vwb-seg-name">{segment.name}</span>
                       <span className="vwb-muted">
-                        {segmentItems.length} 句 · ≈ {Number(segment.seconds ?? 0).toFixed(1)} s
+                        {segment.items.length} 句 · ≈ {segment.seconds.toFixed(1)} s
                       </span>
-                    </header>
-                    <div
-                      className="vwb-v2-grid"
-                      role="listbox"
-                      aria-multiselectable="true"
-                      aria-label={`${segment.name}口播句`}
-                    >
-                      {segmentItems.map((item) => {
-                        const index = items.findIndex((entry) => entry.id === item.id)
-                        return (
-                          <RefCard
-                            key={item.id}
-                            item={item}
-                            index={index}
-                            stage={uiStage}
-                            version={currentVersion}
-                            selected={selected.includes(item.id)}
-                            onSelect={handleSelect}
-                            onInlineSave={saveInline}
-                          />
-                        )
-                      })}
-                    </div>
+                      <span className="vwb-seg-keys vwb-mono">{segment.ids.join(' · ')}</span>
+                    </button>
+                    {collapsed ? null : (
+                      <div
+                        className="vwb-v2-grid"
+                        role="listbox"
+                        aria-multiselectable="true"
+                        aria-label={`${segment.name}口播句`}
+                      >
+                        {segment.items.map((item) => {
+                          const index = items.findIndex((entry) => entry.id === item.id)
+                          return (
+                            <RefCard
+                              key={item.id}
+                              item={item}
+                              index={index}
+                              stage={uiStage}
+                              version={currentVersion}
+                              selected={selected.includes(item.id)}
+                              onSelect={handleSelect}
+                              onInlineSave={saveInline}
+                              pause={pauseSec}
+                            />
+                          )
+                        })}
+                      </div>
+                    )}
                   </section>
                 )
               })}
@@ -940,17 +1144,21 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               aria-multiselectable="true"
               aria-label="画布对象"
             >
-              {(uiStage === 'storyboard' ? items.map((item) => ({ ...item, needsReview: needsReview(item.id) })) : items).map((item, index) => (
-                <RefCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  stage={uiStage}
-                  version={currentVersion}
-                  selected={selected.includes(item.id)}
-                  onSelect={handleSelect}
-                />
-              ))}
+              {(uiStage === 'storyboard' ? items.map((item) => ({ ...item, needsReview: needsReview(item.id) })) : items).map(
+                (item, index) => (
+                  <RefCard
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    stage={uiStage}
+                    version={currentVersion}
+                    selected={selected.includes(item.id)}
+                    onSelect={handleSelect}
+                    onInlineSave={uiStage === 'storyboard' ? saveInline : undefined}
+                    pause={pauseSec}
+                  />
+                ),
+              )}
             </div>
           )}
 
@@ -986,6 +1194,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           onApplied={() => {
             refresh({ clearSelection: true })
             reloadVersions()
+            // 采用后服务端会落一条 patch-adopted：重读对话历史，镜级「需重看」跟着更新。
+            setHistoryShotTick((tick) => tick + 1)
           }}
           onGateChanged={(nextProject, nextHistory) => {
             if (nextProject) {
