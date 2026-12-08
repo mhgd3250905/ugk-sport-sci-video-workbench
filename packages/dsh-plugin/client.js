@@ -4712,14 +4712,28 @@ function restoreHistory(entries) {
       continue;
     }
     if (entry.role === "assistant") {
+      const rawText = String(entry.text ?? "");
+      const restoredBlocks = restoreBlocks(entry);
+      if (rawText.trim() === "" && restoredBlocks.length === 0) {
+        list.push({
+          id,
+          role: "ai",
+          stage: String(entry.meta?.stage ?? ""),
+          action: String(entry.meta?.action ?? ""),
+          state: "error",
+          error: "模型返回为空（历史记录）；请重试",
+          restored: true
+        });
+        continue;
+      }
       list.push({
         id,
         role: "ai",
         stage: String(entry.meta?.stage ?? ""),
         action: String(entry.meta?.action ?? ""),
         state: "done",
-        blocks: restoreBlocks(entry),
-        raw: String(entry.text ?? ""),
+        blocks: restoredBlocks,
+        raw: rawText,
         restored: true
       });
     }

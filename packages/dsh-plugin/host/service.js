@@ -21,6 +21,21 @@ export const MODEL_ACTIONS = Object.freeze([
 /**
  * @param {{config?: Record<string, any>, logger?: Console}} options
  */
+/**
+ * 模型返回空文本守卫（Hark 2026-12-09）：/model 与 /chat/ai 拿到空字符串必须报错，
+ * 不许静默成功（真机曾出现「已恢复」假成功，实际模型空回复）。
+ */
+export function ensureModelText(result, provider = '') {
+  const text = String(result?.text ?? '')
+  if (text.trim() !== '') return text
+  const model = String(result?.model ?? '') || '未知模型'
+  const route = provider ? `${provider}/${model}` : model
+  const error = new Error(`模型返回为空（${route}）：请重试，或检查模型设置/网络`)
+  // @ts-expect-error 业务码
+  error.code = 'model-empty'
+  throw error
+}
+
 /** 工位视图 → 界面可用 JSON（时间戳带 +08:00 标签）。 */
 function stationViewJson(project, view) {
   const record = view.record ?? {}
@@ -423,7 +438,8 @@ export function createService({ config = {}, logger = console } = {}) {
       }
       const prompt = core.buildChatPrompt(project, body)
       const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 2048 })
-      return { stage: prompt.stage, selected: prompt.selected, text: String(result?.text ?? '') }
+      const text = ensureModelText(result, status.provider ?? '')
+      return { stage: prompt.stage, selected: prompt.selected, text }
     },
 
     listProjects() {
@@ -693,19 +709,20 @@ export function createService({ config = {}, logger = console } = {}) {
         messages: [{ role: 'user', content: request.prompt }],
         maxTokens: request.maxTokens,
       })
+      const modelText = ensureModelText(result, status.provider ?? '')
 
       /** @type {Record<string, unknown>} */
       const extra = {}
       if (action === 'write-copy') {
-        extra.proposal = { lines: core.modelTextToLines(result.text, copy.lines) }
+        extra.proposal = { lines: core.modelTextToLines(modelText, copy.lines) }
         extra.proposal.metrics = core.analyzeCopy(extra.proposal.lines).metrics
       } else if (action === 'storyboard') {
-        extra.proposal = { rows: core.modelTableToRows(result.text) }
+        extra.proposal = { rows: core.modelTableToRows(modelText) }
       }
       return {
         ok: true,
         action,
-        text: result.text,
+        text: modelText,
         usage: result.usage ?? {},
         model: result.model ?? status.model,
         saved: false,

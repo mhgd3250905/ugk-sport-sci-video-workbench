@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createService } from '../host/service.js'
+import { createService, ensureModelText } from '../host/service.js'
 import { core } from '../host/core.js'
 
 const silent = { info() {}, warn() {}, error() {}, debug() {} }
@@ -71,4 +71,16 @@ test('对话历史接口：appendChat/getChatHistory 落盘可读', async () => 
   const history = service.getChatHistory('gate-hist', 'script')
   assert.equal(history.messages.length, 1)
   assert.equal(history.messages[0].role, 'user')
+})
+
+test('ensureModelText：空文本报中文错（带 provider/model），非空原样返回', () => {
+  assert.throws(
+    () => ensureModelText({ text: '   ', model: 'deepseek-v4.1-flash' }, 'dsh'),
+    /模型返回为空（dsh\/deepseek-v4\.1-flash）/,
+  )
+  assert.throws(() => ensureModelText({}), /模型返回为空/)
+  assert.equal(ensureModelText({ text: 'ok', model: 'm' }, 'p'), 'ok')
+  let code = ''
+  try { ensureModelText({ text: '' }) } catch (error) { code = error.code }
+  assert.equal(code, 'model-empty')
 })
