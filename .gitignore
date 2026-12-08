@@ -23,3 +23,6 @@ TEMPLATE/src/assets/slots.json
 TEMPLATE/src/assets/app.json
 TEMPLATE/src/assets/tl-*.json
 TEMPLATE/src/assets/preview-*.jpg
+
+# 引擎验收临时工作区（素材 junction / 渲出的帧）
+.tmpcache/
