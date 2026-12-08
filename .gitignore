@@ -12,3 +12,14 @@ _scratch/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# 素材导入的产物（用 `vwb import-assets` 从交付仓库重新生成，不入库）
+TEMPLATE/src/assets/pose/
+TEMPLATE/src/assets/app/
+TEMPLATE/src/assets/slots/
+TEMPLATE/src/assets/kp-*.json
+TEMPLATE/src/assets/pose.json
+TEMPLATE/src/assets/slots.json
+TEMPLATE/src/assets/app.json
+TEMPLATE/src/assets/tl-*.json
+TEMPLATE/src/assets/preview-*.jpg
