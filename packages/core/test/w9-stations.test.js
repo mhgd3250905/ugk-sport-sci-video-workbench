@@ -209,3 +209,29 @@ test('Hark 审：交件检查期间别处改了 state 不被覆盖；同一站�
   assert.equal(after.stations['S13-english'].reason, '期间写入', '检查期间别处的改动不能被整份写回覆盖')
   assert.equal(after.stations['S01-brief'].version, 'v001')
 })
+
+test('Hark 审：描述型 outputs/inputs（NN-key.wav、<name>.mp4、分支提交、script.json（已定稿））能交件/能找到', async () => {
+  const { parseRef, expandRef } = await import('../src/stations/refs.js')
+  const project = makeProject()
+  writeOutput(project, 'voice/zh/00-hook.wav', 'x')
+  writeOutput(project, 'voice/zh/00-hook.words.json', [])
+  writeOutput(project, 'out/breaking-sci-ep09-x-zh-1080x1920-v1.mp4', 'x')
+  assert.deepEqual(parseRef('voice/zh/NN-key.wav + .words.json').paths, ['voice/zh/NN-key.wav', 'voice/zh/NN-key.words.json'])
+  assert.deepEqual(expandRef(project.dir, 'voice/zh/NN-key.wav'), ['voice/zh/00-hook.wav'])
+  assert.deepEqual(expandRef(project.dir, 'out/<name>.mp4'), ['out/breaking-sci-ep09-x-zh-1080x1920-v1.mp4'])
+  assert.deepEqual(parseRef('分支提交').paths, [])
+  assert.deepEqual(parseRef('script.json（已定稿）').paths, ['script.json'])
+  assert.equal(parseRef('timing.json（可选）').optional, true)
+  // S06 交件：原来整串当路径，一个文件都找不到 → 拒绝交件
+  const { writeStationsState } = await import('../src/stations/state.js')
+  const state = readStationsState(project)
+  for (const id of listStations().find((s) => s.id === 'S06-voice').deps) state.stations[id] = { ...state.stations[id], status: 'passed', version: 'v001' }
+  writeStationsState(project, state)
+  writeOutput(project, 'stations/S02-script/v001/script.json', { lines: [{ key: 'hook', text: '你好' }] })
+  const s06 = await submitStation(project, 'S06-voice', { check: async () => ({ ok: true, results: [] }) })
+  assert.ok(s06.files.includes('voice/zh/00-hook.wav') && s06.files.includes('voice/zh/00-hook.words.json'))
+  // 任务包：S06 的「script.json（已定稿）」从 S02 快照读到，不报缺
+  const pack = buildTaskPackage({ project, station: listStations().find((s) => s.id === 'S06-voice'), state: readStationsState(project) })
+  assert.ok(!/缺：`script\.json`/.test(pack), '已定稿的 script.json 不能报缺')
+  assert.match(pack, /stations\/S02-script\/v001\/script\.json/)
+})

@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readJson } from '../atomic.js'
 import { stationsDir } from './loader.js'
+import { expandRef, parseRef } from './refs.js'
 import { upstreamDir, upstreamFile } from './checks/_shared.js'
 
 /** 通用规则：运行时读 stations/README.md 的 §4 与 §5（不再抄一份死文本）。 */
@@ -132,6 +133,71 @@ function attachmentsSection(station) {
   return lines.join('\n')
 }
 
+/** 一个输入路径 → 任务包里的一段（上游快照优先；目录/占位展开成文件清单）。 */
+function inputFileBlock(ctx, station, rel, optional) {
+  const { project } = ctx
+  const out = []
+  const clean = rel.replace(/\/+$/, '')
+  let source = null
+  for (const dep of station.deps ?? []) {
+    const dir = upstreamDir(ctx, dep)
+    if (!dir) continue
+    const direct = join(dir, clean)
+    const file = existsSync(direct) ? direct : upstreamFile(ctx, dep, clean.split('/').pop())
+    if (file) {
+      source = file
+      break
+    }
+  }
+  if (!source) {
+    const matches = expandRef(project.dir, clean)
+    if (matches.length === 1) source = join(project.dir, matches[0])
+    else if (matches.length > 1) {
+      out.push(`\`${clean}\` 共 ${matches.length} 个：`)
+      out.push(matches.slice(0, 40).map((item) => `- \`${join(project.dir, item)}\``).join('\n'))
+      out.push('')
+      return out
+    }
+  }
+  if (!source) {
+    out.push(optional ? `（可选：\`${clean}\` 还没有，可以不用。）` : `（缺：\`${clean}\`，如属上游产物请向前追溯；交件时写进 handoff.notes。）`)
+    out.push('')
+    return out
+  }
+  if (statSync(source).isDirectory()) {
+    const files = []
+    const walk = (base, prefix = '') => {
+      for (const entry of readdirSync(base, { withFileTypes: true })) {
+        const sub = prefix ? `${prefix}/${entry.name}` : entry.name
+        if (entry.isDirectory()) walk(join(base, entry.name), sub)
+        else files.push(sub)
+      }
+    }
+    walk(source)
+    out.push(`目录 \`${source}\`（${files.length} 个文件）：`)
+    out.push(files.slice(0, 40).map((item) => `- \`${item}\``).join('\n'))
+    if (files.length > 40) out.push(`- …还有 ${files.length - 40} 个`)
+    out.push('')
+    return out
+  }
+  const text = readTextIfExists(source)
+  if (text === null) {
+    out.push(`（读不了：\`${source}\`）`, '')
+    return out
+  }
+  const isJson = clean.endsWith('.json') || text.trimStart().startsWith('{') || text.trimStart().startsWith('[')
+  if (isJson) {
+    const parsed = readJson(source, null)
+    if (parsed !== null) {
+      out.push('```json', jsonSummary(parsed, 7000), '```', '', `完整文件：\`${source}\``, '')
+      return out
+    }
+  }
+  out.push(text.length > 7000 ? `${text.slice(0, 7000)}\n…（截断，完整文件：${source}）` : text.trimEnd())
+  out.push('')
+  return out
+}
+
 /** 输入文件：优先读上游工位产出的当前版本；没有就按路径从项目目录读。 */
 function inputSection(ctx, station) {
   const { project } = ctx
@@ -141,51 +207,23 @@ function inputSection(ctx, station) {
     return lines.join('\n')
   }
   for (const input of station.inputs) {
-    const rel = String(input ?? '').trim()
-    if (!rel) continue
-    lines.push(`### ${rel}`)
+    const spec = String(input ?? '').trim()
+    if (!spec) continue
+    lines.push(`### ${spec}`)
     lines.push('')
-    let text = null
-    let source = ''
-    // 上游产物：dep 目录里同名文件
-    for (const dep of station.deps ?? []) {
-      const file = upstreamFile(ctx, dep, rel.split('/').pop())
-      if (file) {
-        text = readTextIfExists(file)
-        source = file
-        break
-      }
-    }
-    if (text === null) {
-      const direct = join(project.dir, rel)
-      text = readTextIfExists(direct)
-      source = direct
-    }
-    if (text === null) {
-      if (!/[\\/.]/.test(rel)) {
-        lines.push(`（输入：${rel} —— 来自任务上下文/对话，不是文件；按工位卡要求直接使用。）`)
-        lines.push('')
-        continue
-      }
-      lines.push(`（缺：\`${rel}\`，如属上游产物请向前追溯；交件时写进 handoff.notes。）`)
+    // Hark 审：卡里的 inputs 是描述（「script.json（已定稿）」「PoseHub 动作目录」「voice + 时间线」），
+    // 原来整串当文件名找，带括号注释的真文件被报成缺；现在拆成路径与非文件输入两类。
+    const { paths, nonFile, optional } = parseRef(spec)
+    if (paths.length === 0) {
+      lines.push(`（输入：${spec} —— 不是文件（来自任务上下文/对话或外部目录），按工位卡要求直接使用。）`)
       lines.push('')
       continue
     }
-    const isJson = rel.endsWith('.json') || text.trimStart().startsWith('{') || text.trimStart().startsWith('[')
-    if (isJson) {
-      const parsed = readJson(source, null)
-      if (parsed !== null) {
-        lines.push('```json')
-        lines.push(jsonSummary(parsed, 7000))
-        lines.push('```')
-        lines.push('')
-        lines.push(`完整文件：\`${source}\``)
-        lines.push('')
-        continue
-      }
+    if (nonFile.length > 0) {
+      lines.push(`（另有非文件输入：${nonFile.join('、')} —— 按工位卡要求直接使用。）`)
+      lines.push('')
     }
-    lines.push(text.length > 7000 ? `${text.slice(0, 7000)}\n…（截断，完整文件：${source}）` : text.trimEnd())
-    lines.push('')
+    for (const rel of paths) lines.push(...inputFileBlock(ctx, station, rel, optional))
   }
   return lines.join('\n')
 }

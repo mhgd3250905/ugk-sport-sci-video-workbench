@@ -10,6 +10,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSy
 import { dirname, join } from 'node:path'
 import { nowIso, readJson, writeJson } from '../atomic.js'
 import { listStations, readStation, stationTree } from './loader.js'
+import { expandRef, parseRef } from './refs.js'
 
 export const STATION_STATUS = Object.freeze({
   open: '待接',
@@ -188,11 +189,23 @@ export async function claimStation(project, ref, options = {}) {
 }
 
 /** 交件时把项目里的输出文件快照进版本目录。 */
+/** station.outputs 的描述 → 项目里实际存在的输出（相对路径）。 */
+function presentOutputs(project, station) {
+  const found = []
+  for (const output of station.outputs) {
+    for (const rel of parseRef(output).paths) found.push(...expandRef(project.dir, rel))
+  }
+  return [...new Set(found)]
+}
+
+/** 输出全是非文件描述（如 S14「分支提交」）→ 交件不要求有文件。 */
+function outputsAreFiles(station) {
+  return station.outputs.some((output) => parseRef(output).paths.length > 0)
+}
+
 function snapshotOutputs(project, station, versionDir) {
   const saved = []
-  for (const output of station.outputs) {
-    const rel = String(output).trim()
-    if (!rel) continue
+  for (const rel of presentOutputs(project, station)) {
     const from = join(project.dir, rel)
     if (!existsSync(from)) continue
     const to = join(versionDir, rel)
@@ -239,8 +252,8 @@ async function submitStationLocked(project, ref, options = {}) {
   }
   const state = readStationsState(project)
   const record = state.stations[view.station.id]
-  const present = view.station.outputs.filter((rel) => String(rel).trim() && existsSync(join(project.dir, String(rel).trim())))
-  if (present.length === 0) {
+  const present = presentOutputs(project, view.station)
+  if (present.length === 0 && outputsAreFiles(view.station)) {
     throw new Error(
       `没找到任何输出文件（工位 ${view.station.id} 需要：${view.station.outputs.join('、')}；写到项目目录对应路径后再交件）。`,
     )
