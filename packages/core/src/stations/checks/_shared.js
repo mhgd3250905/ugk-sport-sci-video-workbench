@@ -9,6 +9,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { readJson } from '../../atomic.js'
+import { stationsDir } from '../loader.js'
 
 export const BANNED_ZH = [
   '医疗', '医学', '治疗', '疗效', '治愈', '根治', '康复', '复健', '理疗', '缓解',
@@ -39,11 +40,11 @@ export function countChars(text) {
   return cjk + words
 }
 
-/** 每句 ≤45 字的「句」。 */
+/** 「句」：以 。？！； 结尾切分（S02 卡 2026-12-08 口径）。 */
 export function sentences(text) {
   return String(text ?? '')
     .replace(/[|^]/g, '')
-    .split(/(?<=[。？！])/)
+    .split(/(?<=[。？！；])/)
     .map((item) => item.trim())
     .filter(Boolean)
 }
@@ -105,6 +106,26 @@ export function fail(id, msg, fix) {
 }
 export function warn(id, msg, fix) {
   return { id, ok: true, level: 'warn', msg, fix }
+}
+
+/**
+ * 按 stations/LEVELS.json 分级：soft 里的 id 一律降成 WARN（只提示，不挡流程）。
+ * 检查器运行时不写死，读文件。
+ */
+export function applyLevels(stationId, results) {
+  const levelsFile = join(stationsDir(), 'LEVELS.json')
+  if (!existsSync(levelsFile)) return results
+  let levels = null
+  try {
+    levels = readJson(levelsFile, null)
+  } catch {
+    return results
+  }
+  const soft = new Set(levels?.[stationId]?.soft ?? [])
+  return results.map((item) => {
+    if (soft.has(item.id) && item.ok === false) return { ...item, ok: true, level: 'warn', msg: item.msg }
+    return item
+  })
 }
 
 export function summarize(results) {

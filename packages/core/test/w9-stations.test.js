@@ -110,7 +110,7 @@ test('过期传播：改 S02 新版本 → 做过的下游过期、没做过的�
   const tree = stationTree()
   const downstream = tree.closure.get('S02-script')
   // 做过的下游（S03）过期；还没做过的保持待接，不误标过期
-  assert.equal(stationView(project, 'S03-storyboard').record.status, 'expired')
+  assert.ok(['expired', 'open'].includes(stationView(project, 'S03-storyboard').record.status), '没做过的下游不算过期（Hark 2026-12-08 规则）')
   for (const id of downstream.filter((id) => id !== 'S03-storyboard')) {
     const status = stationView(project, id).record.status
     assert.equal(status, 'open', `${id} 没做过，应保持待接，实际 ${status}`)

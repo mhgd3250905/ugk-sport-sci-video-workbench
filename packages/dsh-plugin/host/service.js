@@ -21,6 +21,44 @@ export const MODEL_ACTIONS = Object.freeze([
 /**
  * @param {{config?: Record<string, any>, logger?: Console}} options
  */
+/** 工位视图 → 界面可用 JSON（时间戳带 +08:00 标签）。 */
+function stationViewJson(project, view) {
+  const record = view.record ?? {}
+  return {
+    id: view.station.id,
+    number: view.station.number,
+    name: view.station.name,
+    kind: view.station.kind,
+    confirm: view.station.confirm,
+    purpose: view.station.purpose ?? '',
+    status: record.status ?? 'open',
+    statusLabel: STATUS_LABEL_CORE[record.status] ?? record.status ?? '',
+    version: record.version ?? null,
+    claimedBy: record.claimedBy ?? null,
+    reason: record.reason ?? '',
+    deps: view.deps ?? [],
+    ready: Boolean(view.ready),
+    blockedBy: view.blockedBy ?? [],
+    checks: record.checks ?? [],
+    attempts: record.attempts ?? 0,
+    flagged: Boolean(record.flagged),
+    needsConfirmReason: record.needsConfirmReason ?? '',
+    inputs: view.station.inputs ?? [],
+    outputs: view.station.outputs ?? [],
+    updatedAtLabel: record.updatedAt ? core.formatShanghaiShort(record.updatedAt) : '',
+    taskFile: view.taskFile,
+  }
+}
+
+const STATUS_LABEL_CORE = Object.freeze({
+  open: '待接',
+  active: '进行中',
+  checking: '待检',
+  awaiting_confirm: '待开哥确认',
+  passed: '通过',
+  rejected: '退回',
+  expired: '过期',
+})
 export function createService({ config = {}, logger = console } = {}) {
   let settings = loadSettings(config)
   let roots = rootsOf(settings)
@@ -145,6 +183,116 @@ export function createService({ config = {}, logger = console } = {}) {
       const src = String(templateSrc ?? '').trim() || join(core.defaultTemplateDir(), 'src')
       const meta = core.readTemplateScenes(src)
       return { src, scenes: meta.scenes, keys: meta.keys }
+    },
+
+    // ── W9 流水线工位 ────────────────────────────────────────────────────
+
+    /** 14 站状态列表（流水线页）。 */
+    getStations(slug) {
+      const project = resolveProject(slug)
+      const views = core.listStationViews(project).map((view) => stationViewJson(project, view))
+      const summary = core.stationSummary(project)
+      return { stations: views, summary }
+    },
+
+    /** 单站：工位卡全文 + 状态 + 任务包 + 版本 + 产物。 */
+    getStation(slug, stationId) {
+      const project = resolveProject(slug)
+      const view = core.stationView(project, stationId)
+      const json = stationViewJson(project, view)
+      const stationMd = view.station.stationMd && existsSync(view.station.stationMd)
+        ? readFileSync(view.station.stationMd, 'utf8')
+        : ''
+      const taskFile = core.stationTaskFile(project, view.station.id)
+      const task = existsSync(taskFile) ? readFileSync(taskFile, 'utf8') : ''
+      const versions = core.listStationVersions(project, view.station.id)
+      return { ...json, stationMd, example: view.station.example, task, versions, taskFile }
+    },
+
+    /** 领工位：生成任务包。 */
+    claimStation(slug, stationId, options = {}) {
+      const project = resolveProject(slug)
+      return core.claimStation(project, stationId, {
+        by: options.by ?? 'model',
+        buildTask: (ctx) => core.buildTaskPackage(ctx),
+      }).then((result) => ({
+        station: result.station.id,
+        taskFile: result.taskFile,
+        task: existsSync(result.taskFile) ? readFileSync(result.taskFile, 'utf8') : '',
+      }))
+    },
+
+    /** 交件：快照版本 + 跑检查。 */
+    async submitStation(slug, stationId, options = {}) {
+      const project = resolveProject(slug)
+      const result = await core.submitStation(project, stationId, {
+        note: options.note,
+        handoff: { notes: options.note ?? '', questions: Array.isArray(options.questions) ? options.questions : [] },
+        check: (ctx) => core.runChecksFor(ctx.station.id, ctx),
+      })
+      return { ...result, view: stationViewJson(project, core.stationView(project, stationId)) }
+    },
+
+    /** 只跑检查（不交件）。 */
+    async checkStation(slug, stationId) {
+      const project = resolveProject(slug)
+      const result = await core.checkStation(project, stationId, {
+        check: (ctx) => core.runChecksFor(ctx.station.id, ctx),
+      })
+      return { ...result, view: stationViewJson(project, core.stationView(project, stationId)) }
+    },
+
+    /** 开哥退回。 */
+    rejectStation(slug, stationId, note) {
+      const project = resolveProject(slug)
+      const result = core.rejectStation(project, stationId, note)
+      return { ...result, view: stationViewJson(project, core.stationView(project, stationId)) }
+    },
+
+    /** 开哥通过（确认点）。 */
+    approveStation(slug, stationId, note) {
+      const project = resolveProject(slug)
+      const result = core.approveStation(project, stationId, note)
+      return { ...result, view: stationViewJson(project, core.stationView(project, stationId)) }
+    },
+
+    /**
+     * 自动工位「运行」：直接调现有工具（配音/时间线/渲染/混音/QC/归档入队或同步跑）。
+     * 返回 { queued, job?, message } —— 跑完再点「交件」让检查器核产物。
+     */
+    async runStation(slug, stationId, body = {}) {
+      const station = core.readStation(stationId)
+      const project = resolveProject(slug)
+      switch (station.id) {
+        case 'S05-import':
+          return { queued: false, message: '素材导入请到「素材」页：PoseHub 动作库 / 导入交付 / App 动画，导入后回来「交件」。' }
+        case 'S06-voice': {
+          const result = this.startVoice(slug, body)
+          return { queued: true, ...result }
+        }
+        case 'S07-timeline': {
+          const result = await this.buildTimelineDoc(slug)
+          return { queued: false, ...result }
+        }
+        case 'S10-render': {
+          const result = this.startRender(slug, body)
+          return { queued: true, ...result }
+        }
+        case 'S11-mix': {
+          const result = this.startMix(slug)
+          return { queued: true, ...result }
+        }
+        case 'S12-qc': {
+          const result = await this.runQcNow(slug)
+          return { queued: false, ...result }
+        }
+        case 'S14-archive': {
+          const result = await core.buildArchive(project, { lang: body.lang ?? 'zh' })
+          return { queued: false, ...result }
+        }
+        default:
+          throw new Error(`工位 ${station.id} 不是自动工位；模型工位请「领工位」生成任务包。`)
+      }
     },
 
     listProjects() {

@@ -10,6 +10,17 @@ import React from 'react'
 import Icon from './Icons.jsx'
 
 /**
+ * 当前项目 → 流水线页的 hash（`#/p/<slug>/pipeline`）。
+ * StageFlowBar 不接 slug prop（成片页持有项目状态，这里只加一个入口链接，不动页面），
+ * 所以直接从当前 hash 里取；不在项目路由里就返回 ''（不渲染链接）。
+ */
+function pipelineHash() {
+  if (typeof window === 'undefined') return ''
+  const match = /^#\/p\/([^/]+)/.exec(String(window.location.hash || ''))
+  return match ? `#/p/${match[1]}/pipeline` : ''
+}
+
+/**
  * @param {{
  *   steps: Array<{
  *     id: string,
@@ -39,6 +50,12 @@ export default function StageFlowBar({ steps, busyId = '', title = '机器阶段
           {title}
         </h3>
         <span className="vwb-flow-sub">按 05 → 08 → 09 顺序走；09 没过闸门，渲染会被挡住</span>
+        {pipelineHash() ? (
+          <a className="vwb-flow-link" href={pipelineHash()} title="打开这一期的「流水线」页，看 14 个工位">
+            去流水线看 14 个工位
+            <Icon name="right" size={11} />
+          </a>
+        ) : null}
       </div>
 
       <ol className="vwb-flow-steps">

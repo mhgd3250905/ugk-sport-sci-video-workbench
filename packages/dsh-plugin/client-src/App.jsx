@@ -4,6 +4,7 @@
  * 视图由 hash 决定（契约 §4 / §6）：
  *   #/projects         项目列表
  *   #/p/<slug>         看板（= #/p/<slug>/board）
+ *   #/p/<slug>/pipeline 流水线（14 个工位：领工位 / 交件 / 检查 / 确认）
  *   #/p/<slug>/copy    文案编辑器
  *   #/p/<slug>/storyboard 分镜表
  *   #/p/<slug>/voice   配音
@@ -30,6 +31,7 @@ import ProjectTabs from './components/ProjectTabs.jsx'
 import ProjectListPage from './pages/ProjectList.jsx'
 import WizardPage from './pages/WizardPage.jsx'
 import BoardPage from './pages/BoardPage.jsx'
+import PipelinePage from './pages/PipelinePage.jsx'
 import CopyEditorPage from './pages/CopyEditorPage.jsx'
 import StoryboardPage from './pages/StoryboardPage.jsx'
 import VoicePage from './pages/VoicePage.jsx'
@@ -46,6 +48,7 @@ const DEFAULT_ROUTE = { name: 'projects' }
 
 const TABS = new Set([
   'board',
+  'pipeline',
   'copy',
   'storyboard',
   'voice',
@@ -58,6 +61,7 @@ const TABS = new Set([
 /** 二级页面 → 页面标题（ErrorBoundary 的 label 与 main 的 aria-label 用）。 */
 const TAB_LABEL = {
   board: '阶段看板',
+  pipeline: '流水线',
   copy: '文案编辑器',
   storyboard: '分镜表',
   voice: '配音',
@@ -324,7 +328,14 @@ export default function App({ openMedia }) {
           onNavigate={navigate}
         />
         <ErrorBoundary key={pageKey} label={pageLabel} onRetry={handleBoundaryRetry}>
-          {route.tab === 'copy' ? (
+          {route.tab === 'pipeline' ? (
+            <PipelinePage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              onNavigate={navigate}
+            />
+          ) : route.tab === 'copy' ? (
             <CopyEditorPage key={route.slug} slug={route.slug} pushToast={pushToast} />
           ) : route.tab === 'storyboard' ? (
             <StoryboardPage key={route.slug} slug={route.slug} pushToast={pushToast} />

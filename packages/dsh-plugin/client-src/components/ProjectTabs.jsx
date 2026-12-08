@@ -9,6 +9,7 @@ import Icon from './Icons.jsx'
 
 export const PROJECT_TABS = [
   { key: 'board', label: '看板', hint: '14 个阶段与开哥确认点' },
+  { key: 'pipeline', label: '流水线', hint: '14 个工位：领工位 / 交件 / 检查 / 开哥确认' },
   { key: 'copy', label: '文案', hint: '逐句编辑、实时自检、版本对比' },
   { key: 'storyboard', label: '分镜', hint: '12 行分镜素材表' },
   { key: 'voice', label: '配音', hint: '逐句 TTS、队列进度、单句重配' },

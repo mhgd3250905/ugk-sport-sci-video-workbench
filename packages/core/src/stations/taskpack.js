@@ -11,8 +11,26 @@ import { readJson } from '../atomic.js'
 import { stationsDir } from './loader.js'
 import { upstreamDir, upstreamFile } from './checks/_shared.js'
 
-/** 通用规则（README §4/§5 提炼）。 */
-export const GENERAL_RULES = `## 0. 通用规则（每个工位都适用）
+/** 通用规则：运行时读 stations/README.md 的 §4 与 §5（不再抄一份死文本）。 */
+export function readGeneralRules() {
+  const readme = join(stationsDir(), 'README.md')
+  if (!existsSync(readme)) return FALLBACK_RULES
+  const content = readFileSync(readme, 'utf8')
+  const pick = (title) => {
+    const start = content.search(new RegExp('^## ' + title, 'm'))
+    if (start < 0) return ''
+    const rest = content.slice(start)
+    const next = rest.slice(1).search(/^## /m)
+    return (next < 0 ? rest : rest.slice(0, next + 1)).trim()
+  }
+  const section4 = pick('4\\. ')
+  const section5 = pick('5\\. ')
+  const blocks = [section4, section5].filter(Boolean)
+  if (blocks.length === 0) return FALLBACK_RULES
+  return '## 0. 通用规则（来自 stations/README.md §4/§5）\n\n' + blocks.join('\n\n')
+}
+
+const FALLBACK_RULES = `## 0. 通用规则（每个工位都适用）
 
 1. **只写自己的输出文件**（路径见第 5 节），不改上游文件、不改别的工位文件。上游有错 → 交件时写进 handoff.notes。
 2. **键名（key）在 S02 定，全程不变**：英文小写短横线、表意（hook、why-serratus、ex-1）。后面所有工位用同一组 key。没有「模板键」这回事。
@@ -25,6 +43,7 @@ export const GENERAL_RULES = `## 0. 通用规则（每个工位都适用）
 9. 已废弃做法（examples 里旧片可能还看得到，别学）：文字卡/静图切换、浅色主题、手绘示意图。
 10. 素材 sections 名：index.json 的首静/下/停/回 ↔ SHOTS 的 start/down/hold/up。
 `
+
 
 /** 抽 PROMPTS.md 的「0. 风格块」一节（到下一个 `## ` 为止）。 */
 export function readStyleBlock(home = resolve(stationsDir(), '..')) {
@@ -143,6 +162,11 @@ function inputSection(ctx, station) {
       source = direct
     }
     if (text === null) {
+      if (!/[\\/.]/.test(rel)) {
+        lines.push(`（输入：${rel} —— 来自任务上下文/对话，不是文件；按工位卡要求直接使用。）`)
+        lines.push('')
+        continue
+      }
       lines.push(`（缺：\`${rel}\`，如属上游产物请向前追溯；交件时写进 handoff.notes。）`)
       lines.push('')
       continue
@@ -179,7 +203,7 @@ export function buildTaskPackage(ctx) {
   parts.push(`> 项目：\`${project.dir}\`　工位：\`${station.id}\`　类型：${station.kind ?? 'model'}`)
   parts.push(`> 你只需要看这一份任务包；不要读 HANDBOOK 全文、不要读别的工位卡、不要用别的项目的产物。`)
   parts.push('')
-  parts.push(GENERAL_RULES)
+  parts.push(readGeneralRules())
   parts.push('')
   if (station.needsStyleBlock) {
     const style = readStyleBlock()

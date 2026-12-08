@@ -2751,3 +2751,432 @@ export async function startTemplateRender(slug, options = {}) {
     body: { src },
   })
 }
+
+// ── W9：流水线工位（14 站）────────────────────────────────────────────────
+//
+// 和 Host 的 routes.js 一一对应（参数/返回见 packages/dsh-plugin/host/service.js）：
+//  - GET  /projects/<slug>/stations              → { stations, summary }
+//  - GET  /projects/<slug>/stations/<id>          → 站 + { stationMd, example, task, versions }
+//  - POST /projects/<slug>/stations/<id>/claim    { by }       → { station, taskFile, task }
+//  - POST /projects/<slug>/stations/<id>/submit   { note }     → { version, files, status, checks, reason, view }
+//  - POST /projects/<slug>/stations/<id>/check                  → { version, results, status, view }
+//  - POST /projects/<slug>/stations/<id>/reject   { note }     → { station, record, view }
+//  - POST /projects/<slug>/stations/<id>/approve  { note }     → { station, record, view }
+//  - POST /projects/<slug>/stations/<id>/run      {}           → { queued, job?, message? }
+// 失败统一是 400 `{ ok:false, message }`，request() 会把它变成 Error(message) 原样抛给界面。
+
+/** GET /projects/<slug>/stations → { stations: Station[], summary: { counts } } */
+export async function getStations(slug) {
+  if (isMockMode()) return offline(() => mockGetStations(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/stations`)
+}
+
+/** GET /projects/<slug>/stations/<id> → 站 + 工位卡全文 / 示例 / 任务包 / 版本 */
+export async function getStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockGetStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}`,
+  )
+}
+
+/** POST .../claim { by } → 领工位 = 生成任务包 + 状态置进行中。 */
+export async function claimStation(slug, stationId, options = {}) {
+  const body = { by: String(options.by ?? 'model').trim() || 'model' }
+  if (isMockMode()) return offline(() => mockClaimStation(slug, stationId, body))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/claim`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../submit { note } → 快照输出成新版本并跑检查。 */
+export async function submitStation(slug, stationId, options = {}) {
+  const body = {}
+  const note = String(options.note ?? '').trim()
+  if (note !== '') body.note = note
+  if (isMockMode()) return offline(() => mockSubmitStation(slug, stationId, body))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/submit`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../check → 只跑检查（不交件）。 */
+export async function checkStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockCheckStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/check`,
+    { method: 'POST', body: {} },
+  )
+}
+
+/** POST .../reject { note } → 开哥退回（必须写原因）。 */
+export async function rejectStation(slug, stationId, note) {
+  const body = { note: String(note ?? '').trim() }
+  if (isMockMode()) return offline(() => mockRejectStation(slug, stationId, body.note))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/reject`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../approve { note } → 开哥通过（确认点）。 */
+export async function approveStation(slug, stationId, note) {
+  const body = {}
+  const text = String(note ?? '').trim()
+  if (text !== '') body.note = text
+  if (isMockMode()) return offline(() => mockApproveStation(slug, stationId, body.note))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/approve`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../run {} → 自动工位：入队（配音/渲染/混音）或同步跑（QC/时间线/归档）。 */
+export async function runStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockRunStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/run`,
+    { method: 'POST', body: {} },
+  )
+}
+
+// ── W9 mock 实现（dev/preview 用；形状与 Host 一致，状态存在 mock.pipeline.state）──
+
+function pipelineMock() {
+  const state = mockState()
+  const pipeline = state.pipeline
+  if (!pipeline) throw new Error('演示数据缺少流水线场景（dev/mock.js 的 pipeline）。')
+  if (!pipeline.state) pipeline.state = {}
+  return pipeline
+}
+
+/** 每个项目一份场景；第一次访问时按 mock.js 的场景生成，之后原地改（动作能连续演示）。 */
+function mockPipelineScene(slug) {
+  const pipeline = pipelineMock()
+  if (!pipeline.state[slug]) pipeline.state[slug] = pipeline.sceneFor(slug)
+  return pipeline.state[slug]
+}
+
+function mockPipelineCard(stationId) {
+  const pipeline = pipelineMock()
+  const card = pipeline.cards.find((item) => item.id === stationId)
+  if (!card) {
+    throw new Error(
+      `没有这个工位：${stationId}（可用：${pipeline.cards.map((item) => item.id).join('、')}）`,
+    )
+  }
+  return card
+}
+
+function mockPipelineStatusLabel(status) {
+  return pipelineMock().statusLabel?.[status] ?? status ?? ''
+}
+
+/** 项目目录（和 Host 的 project.dir 同形，Windows 路径）。 */
+function mockPipelineRoot(slug) {
+  const state = mockState()
+  const root = state.settings?.projectsRoot ?? state.defaults?.projectsRoot ?? 'projects'
+  return `${root}\\${slug}`
+}
+
+function mockPipelineTaskFile(slug, stationId) {
+  return `${mockPipelineRoot(slug)}\\stations-run\\${stationId}\\task.md`
+}
+
+/** v003 → ['v001', 'v002', 'v003']（版本永不覆盖）。 */
+function mockPipelineVersions(record) {
+  const match = /^v(\d+)$/.exec(String(record?.version ?? ''))
+  if (!match) return []
+  const last = Number(match[1])
+  return Array.from({ length: last }, (_, index) => `v${String(index + 1).padStart(3, '0')}`)
+}
+
+function mockNextStationVersion(current) {
+  const match = /^v(\d+)$/.exec(String(current ?? ''))
+  return `v${String(match ? Number(match[1]) + 1 : 1).padStart(3, '0')}`
+}
+
+/** 工位视图（同 host/service.js 的 stationViewJson）。 */
+function mockPipelineView(scene, card) {
+  const record = scene.records[card.id] ?? {}
+  const deps = card.deps.map((id) => ({
+    id,
+    status: scene.records[id]?.status ?? 'open',
+    version: scene.records[id]?.version ?? null,
+  }))
+  const blockedBy = deps.filter((dep) => dep.status !== 'passed')
+  return {
+    id: card.id,
+    number: card.number,
+    name: card.name,
+    kind: card.kind,
+    confirm: card.confirm,
+    purpose: '',
+    status: record.status ?? 'open',
+    statusLabel: mockPipelineStatusLabel(record.status ?? 'open'),
+    version: record.version ?? null,
+    claimedBy: record.claimedBy ?? null,
+    reason: record.reason ?? '',
+    deps,
+    ready: blockedBy.length === 0,
+    blockedBy,
+    checks: record.checks ?? [],
+    // 同 host/service.js：交件次数 / 上游问题标记 / 确认点原因（暂时可能为空）。
+    attempts: record.attempts ?? 0,
+    flagged: Boolean(record.flagged),
+    needsConfirmReason: record.needsConfirmReason ?? '',
+    inputs: [...card.inputs],
+    outputs: [...card.outputs],
+    updatedAtLabel: record.updatedAtLabel ?? scene.updatedAtLabel ?? '',
+    taskFile: mockPipelineTaskFile(scene.slug, card.id),
+  }
+}
+
+function mockGetStations(slug) {
+  const scene = mockPipelineScene(slug)
+  const pipeline = pipelineMock()
+  return {
+    ok: true,
+    stations: pipeline.cards.map((card) => mockPipelineView(scene, card)),
+    summary: pipeline.summaryOf(scene),
+  }
+}
+
+function mockGetStation(slug, stationId) {
+  const scene = mockPipelineScene(slug)
+  const pipeline = pipelineMock()
+  const card = mockPipelineCard(stationId)
+  const view = mockPipelineView(scene, card)
+  const record = scene.records[card.id] ?? {}
+  return {
+    ok: true,
+    ...view,
+    stationMd: pipeline.markdown(card),
+    example: pipeline.example(card),
+    task: record.task ?? '',
+    versions: mockPipelineVersions(record),
+    taskFile: view.taskFile,
+  }
+}
+
+/** 上游出新版本 → 下游（含间接）全部过期（同 core.expireDownstream：没做过的站不算过期）。 */
+function mockExpireDownstream(scene, card) {
+  const queue = [...(card.downstream ?? [])]
+  const seen = new Set()
+  while (queue.length > 0) {
+    const id = queue.shift()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const record = scene.records[id]
+    if (record && record.status !== 'expired' && !(record.status === 'open' && !record.version)) {
+      record.status = 'expired'
+    }
+    const next = mockPipelineCard(id)
+    queue.push(...(next.downstream ?? []))
+  }
+}
+
+function mockSetRecord(scene, card, patch) {
+  const record = scene.records[card.id] ?? {}
+  Object.assign(record, patch, { updatedAtLabel: shanghaiLabel() })
+  scene.records[card.id] = record
+  return record
+}
+
+function mockClaimStation(slug, stationId, body = {}) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const view = mockPipelineView(scene, card)
+  if (!view.ready) {
+    const missing = view.blockedBy
+      .map((dep) => `${dep.id}（${mockPipelineStatusLabel(dep.status)}）`)
+      .join('、')
+    throw new Error(`前置工位还没通过，不能领：${missing}`)
+  }
+  const record = scene.records[card.id]
+  if (record.status === 'passed') {
+    throw new Error(`工位 ${card.id} 已经通过；要重做请先点「退回」。`)
+  }
+  const by = String(body.by ?? 'model').trim() || 'model'
+  const task = pipelineMock().task(card, slug)
+  mockSetRecord(scene, card, { status: 'active', claimedBy: by, reason: '', task })
+  return {
+    ok: true,
+    station: card.id,
+    taskFile: mockPipelineTaskFile(slug, card.id),
+    task,
+  }
+}
+
+/** 交件 / 检查共用：跑检查并落状态（交件新建版本；只跑检查沿用当前版本）。 */
+function mockRunPipelineChecks(scene, card, options = {}) {
+  const checks = pipelineMock().checksFor(card)
+  const failed = checks.filter((item) => !item.ok)
+  const previousAttempts = scene.records[card.id]?.attempts ?? 0
+  const attempts = failed.length > 0 ? previousAttempts + 1 : 0
+  const flagged = failed.length > 0 && attempts >= 3
+  const baseReason =
+    failed.length > 0 ? failed.map((item) => `${item.id}：${item.msg}`).join('；') : ''
+  const reason = failed.length > 0 && flagged ? `已交 ${attempts} 次仍未过，交开哥处理：${baseReason}` : baseReason
+  const status =
+    failed.length > 0 ? 'rejected' : card.confirm === true ? 'awaiting_confirm' : 'passed'
+  const version = options.keepVersion
+    ? scene.records[card.id]?.version
+    : mockNextStationVersion(scene.records[card.id]?.version)
+  mockSetRecord(scene, card, {
+    version,
+    checks,
+    status,
+    reason,
+    attempts,
+    flagged,
+    needsConfirmReason:
+      status === 'awaiting_confirm'
+        ? `确认点：检查全过，等开哥在界面点「通过」（第 ${attempts + 1} 次交件）`
+        : '',
+  })
+  if (failed.length === 0) mockExpireDownstream(scene, card)
+  return { checks, failed, status, reason, version }
+}
+
+function mockSubmitStation(slug, stationId, options = {}) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  const view = mockPipelineView(scene, card)
+  // 同 core.submitStation：前置没全通过（或已过期）不能交件。
+  if (!view.ready) {
+    const missing = view.blockedBy
+      .map((dep) => `${dep.id}（${mockPipelineStatusLabel(dep.status)}）`)
+      .join('、')
+    throw new Error(`前置工位没通过（或已过期），不能交件：${missing}。先把上游重做通过。`)
+  }
+  // 产物是项目目录里的文件。归档站的「分支提交」不是文件；没交过件的站也没版本。
+  if (card.id === 'S14-archive' || !record.version) {
+    throw new Error(
+      `没找到任何输出文件（工位 ${card.id} 需要：${card.outputs.join('、')}；写到项目目录对应路径后再交件）。`,
+    )
+  }
+  const result = mockRunPipelineChecks(scene, card)
+  return {
+    ok: true,
+    station: card,
+    version: result.version,
+    versionDir: `${mockPipelineRoot(slug)}\\stations\\${card.id}\\${result.version}`,
+    files: [...card.outputs],
+    status: result.status,
+    checks: result.checks,
+    reason: result.reason,
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockCheckStation(slug, stationId) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  if (!record.version) {
+    throw new Error(`工位 ${card.id} 还没交件，没有可检查的版本。`)
+  }
+  const result = mockRunPipelineChecks(scene, card, { keepVersion: true })
+  if (result.failed.length > 0) {
+    // Host 侧 check 的返回会被 {ok:false,message} 覆盖，request() 直接抛错——这里同口径。
+    throw new Error(result.reason)
+  }
+  return {
+    ok: true,
+    version: result.version,
+    results: result.checks,
+    status: result.status,
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockRejectStation(slug, stationId, note) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const text = String(note ?? '').trim()
+  if (text === '') throw new Error('退回必须写原因（--note）。')
+  const record = mockSetRecord(scene, card, { status: 'rejected', reason: text })
+  return {
+    ok: true,
+    station: card,
+    record: { ...record },
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockApproveStation(slug, stationId, note) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  // 同 core.approveStation：只有停在「待开哥确认」的站能点通过。
+  if (record.status !== 'awaiting_confirm') {
+    throw new Error(
+      `工位 ${card.id} 不是「待开哥确认」状态（当前：${mockPipelineStatusLabel(record.status)}）。`,
+    )
+  }
+  const next = mockSetRecord(scene, card, { status: 'passed', reason: '' })
+  if (String(note ?? '').trim() !== '') next.note = String(note).trim()
+  return {
+    ok: true,
+    station: card,
+    record: { ...next },
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockRunStation(slug, stationId) {
+  const card = mockPipelineCard(stationId)
+  const at = shanghaiLabel()
+  switch (card.id) {
+    case 'S05-import':
+      return {
+        ok: true,
+        queued: false,
+        message:
+          '素材导入请到「素材」页：PoseHub 动作库 / 导入交付 / App 动画，导入后回来「交件」。',
+      }
+    case 'S06-voice':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-voice-${Date.now()}`, label: `配音 ${slug}（58 句）`, status: 'queued', seq: 42, createdAtLabel: at },
+      }
+    case 'S07-timeline':
+      return {
+        ok: true,
+        queued: false,
+        message: '时间线已按配音重建：assets/tl-zh.json 写入 v004（总长 74.9 s，tag 2.6 s）。',
+      }
+    case 'S10-render':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-render-${Date.now()}`, label: `渲染 ${slug}（zh·1080×1920）`, status: 'queued', seq: 43, createdAtLabel: at },
+      }
+    case 'S11-mix':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-mix-${Date.now()}`, label: `混音合成 ${slug}`, status: 'queued', seq: 44, createdAtLabel: at },
+      }
+    case 'S12-qc':
+      return {
+        ok: true,
+        queued: false,
+        message: '质检跑完：6/6 帧全 ok，3D 检出 0 处静默降级，QC 报告 0 fail。',
+      }
+    case 'S14-archive':
+      return {
+        ok: true,
+        queued: false,
+        message: '交付包已生成：deliver/EP.05-zh-20261208-1048/manifest.json（含 sha256，未对外发布）。',
+      }
+    default:
+      throw new Error(
+        `工位 ${card.id} 不是自动工位；模型工位请「领工位」生成任务包，模型写完再交件。`,
+      )
+  }
+}

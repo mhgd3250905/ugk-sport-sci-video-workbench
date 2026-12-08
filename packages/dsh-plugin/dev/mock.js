@@ -1975,6 +1975,394 @@ if (wantsBadKeysDemo) {
   ep07.updatedAtLabel = '2026-12-08 09:26'
 }
 
+// ── W9：流水线工位（14 站）───────────────────────────────────────────────
+//
+// 形状对齐 host/service.js 的 getStations() → { stations, summary } 与 getStation()
+// → { ...station, stationMd, example, task, versions }；api.js 的 mock 层直接读写这里。
+//
+// 注意：station.json 里的 checksSpec 只是「检查项在 STATION.md 合格标准一节」的指针，
+// 界面**不读卡里的检查列表**；检查项一律来自交件 / 跑检查返回的 {id, ok, msg, fix}。
+// 下面 STATION_CHECKS 就是检查器结果的演示替身。
+//
+// 场景（dev 预览用）：
+//  - EP.05 已推到成片质检：S01–S12 通过，S13 英文版进行中（可领工位 / 交件），
+//    S14 归档因 S12 出了新版本过期（整行黄条）。
+//  - `preview.html?pipeline=confirm`：EP.05 的 S12 切成「待开哥确认」，S13/S14 过期，
+//    用来演示确认点的「通过 / 退回 + 备注」。
+//  - EP.06 停在配音：S01–S05 通过、S06 进行中、其余待接（演示下游被上游挡住）。
+//  - EP.07 新建：14 站全待接（演示领工位生成任务包）。
+// 交互（领工位 / 交件 / 跑检查 / 通过 / 退回 / 运行）会修改 `mock.pipeline.state`，
+// 刷新预览页即恢复初始场景。
+
+const STATION_CARDS = Object.freeze([
+  { id: 'S01-brief', number: '01', name: '选题三件套', kind: 'model', confirm: true, deps: [], downstream: ['S02-script', 'S03-storyboard'], inputs: ['开哥的题目'], outputs: ['brief.json'] },
+  { id: 'S02-script', number: '02', name: '口播稿', kind: 'model', confirm: true, deps: ['S01-brief'], downstream: ['S03-storyboard', 'S06-voice'], inputs: ['brief.json', '上一版 script.json + 开哥意见'], outputs: ['script.json'] },
+  { id: 'S03-storyboard', number: '03', name: '分镜', kind: 'model', confirm: false, deps: ['S01-brief', 'S02-script'], downstream: ['S04-assets', 'S07-timeline', 'S08-shots'], inputs: ['script.json', 'PoseHub 动作目录', 'brief.json'], outputs: ['storyboard.json'] },
+  { id: 'S04-assets', number: '04', name: '素材选取与新做单', kind: 'model', confirm: 'only-if-new', deps: ['S03-storyboard'], downstream: ['S05-import'], inputs: ['storyboard.json', 'PoseHub catalog（带版本）'], outputs: ['assets.json', 'asset-spec.md'] },
+  { id: 'S05-import', number: '05', name: '素材导入', kind: 'auto', confirm: false, deps: ['S04-assets'], downstream: ['S06-voice', 'S08-shots'], inputs: ['assets.json', 'PoseHub 通道 / 新做素材交付分支'], outputs: ['media/index.json', 'src/assets/pose/'] },
+  { id: 'S06-voice', number: '06', name: '配音', kind: 'auto', confirm: false, deps: ['S02-script', 'S05-import'], downstream: ['S07-timeline'], inputs: ['script.json（已定稿）'], outputs: ['voice/zh/NN-key.wav + .words.json'] },
+  { id: 'S07-timeline', number: '07', name: '时间线', kind: 'auto+model', confirm: false, deps: ['S06-voice', 'S03-storyboard'], downstream: ['S08-shots', 'S11-mix'], inputs: ['voice/zh', 'storyboard.json', 'timing.json（可选）'], outputs: ['timing.json', 'assets/tl-zh.json'] },
+  { id: 'S08-shots', number: '08', name: '画面编排', kind: 'model', confirm: false, deps: ['S07-timeline', 'S05-import', 'S03-storyboard'], downstream: ['S09-review'], inputs: ['storyboard.json', 'assets/tl-zh.json', 'media/index.json', 'SHOTS.md'], outputs: ['shots.json'] },
+  { id: 'S09-review', number: '09', name: '关键帧自查', kind: 'model', confirm: 'if-big-change', deps: ['S08-shots'], downstream: ['S10-render'], inputs: ['contact sheet', 'script.json + shots.json'], outputs: ['review.json'] },
+  { id: 'S10-render', number: '10', name: '渲染编码', kind: 'auto', confirm: false, deps: ['S09-review'], downstream: ['S11-mix'], inputs: ['shots.json + 时间线 + 素材'], outputs: ['out/video-zh.h264'] },
+  { id: 'S11-mix', number: '11', name: '混音合成', kind: 'auto', confirm: false, deps: ['S10-render', 'S07-timeline'], downstream: ['S12-qc'], inputs: ['voice + 时间线'], outputs: ['out/<name>.mp4'] },
+  { id: 'S12-qc', number: '12', name: '成片质检', kind: 'auto+model', confirm: true, deps: ['S11-mix'], downstream: ['S13-english', 'S14-archive'], inputs: ['out/<name>.mp4'], outputs: ['qc.json + 6 帧拼图', 'qc-review.json'] },
+  { id: 'S13-english', number: '13', name: '英文版', kind: 'model', confirm: false, deps: ['S12-qc'], downstream: [], inputs: ['script.json（中文定稿）', 'shots.json'], outputs: ['script-en.json', 'text-en.json'] },
+  { id: 'S14-archive', number: '14', name: '交付归档', kind: 'auto', confirm: false, deps: ['S12-qc'], downstream: [], inputs: ['整个项目'], outputs: ['分支提交'] },
+])
+
+/** 编号显示：卡里 number 是 "01"（Host 原样给），界面/工位卡统一显示 S01。 */
+function pipelineStationNo(card) {
+  const text = String(card.number ?? '').trim().toUpperCase()
+  if (/^S\d+$/.test(text)) return text
+  return `S${text.replace(/^0+(?=\d)/, '').padStart(2, '0')}`
+}
+
+const STATION_STATUS_LABEL = Object.freeze({
+  open: '待接',
+  active: '进行中',
+  checking: '待检',
+  awaiting_confirm: '待开哥确认',
+  passed: '通过',
+  rejected: '退回',
+  expired: '过期',
+})
+
+/** 每站一句话（对应 STATION.md 的「一句话」）。 */
+const STATION_ONE_LINERS = Object.freeze({
+  'S01-brief': '钩子 15 字内、论点 30 字内，事实带出处——开哥点头才往下写。',
+  'S02-script': '写成能念出来的口播：每段至少一个 | 拍，全片 ≤ 410 字（≈90 s）。',
+  'S03-storyboard': '把口播逐段翻成分镜行：场景 / 口播 / 画面 / 素材 / 时长，缺哪个素材标出来。',
+  'S04-assets': '每个素材写明来源与版本；要新做的动作写清新做单，等样帧确认。',
+  'S05-import': '把素材按 catalog 版本导进项目，sha256、规格、关键点对得上才算过。',
+  'S06-voice': '逐句 TTS + 词级时间戳；没改的句子不重配，句句有 wav。',
+  'S07-timeline': '按配音排段、写回 storyboard 时间；总长 ≤ 90 s，tag ≥ 3 s。',
+  'S08-shots': '只填 shots.json，不写代码：每个 key 选镜头类型、填参数，首尾相接覆盖整段。',
+  'S09-review': '看关键帧：每帧给判定，fail 必须带 key + 字段 + 怎么改。',
+  'S10-render': '用 shots.json + 时间线渲视频；上游过期不许渲染，帧数 = duration × 30。',
+  'S11-mix': '人声 + 配乐按卡里的电平混，音视频等长（±0.1 s）。',
+  'S12-qc': 'QC 无 fail、6 帧全 ok、3D 无静默降级；开哥看过成片点「通过」。',
+  'S13-english': '中文定稿后才做：key 同名同序、每句拍数和中文一样、2.7 词/秒预算内。',
+  'S14-archive': '生成交付包 manifest + sha256 并推分支；不对外发布、不上传。',
+})
+
+/** 输出示例（真结构见 stations/<id>/output.example.json，Host 的 example 字段就是它）。 */
+const STATION_EXAMPLES = Object.freeze({
+  'S01-brief': {
+    topic: '三个手腕训练动作',
+    slug: 'wrist',
+    audience: '常做倒立、定格、Flare，平时没专门练过手腕的 bboy',
+    claim: '撑地全靠手腕扛体重，手腕专项练习简单、器械要求低，平时就练',
+    hook: '全身的重量最后都压在哪？手腕',
+    structure: ['钩子', '手腕扛什么', '被忽略 + 简单', '器材', '起始姿势', '动作 1', '动作 2', '动作 3', '节奏', '扫帚替代', 'App 跟练', '收尾'],
+    style: '常规',
+    app: { name: '手腕训练助手', feature: '掌屈、背伸（手腕往下勾、往上翘）跟练' },
+    facts: [],
+    questions: [],
+  },
+  'S02-script': {
+    lines: [
+      { key: 'hook', text: '倒立、定格、Flare，全身重量最后都压在哪？|手腕。' },
+      { key: 'load', text: '撑地的时候，|手腕要扛住整个人的体重。' },
+      { key: 'tag', text: '', silent: 2.6 },
+    ],
+  },
+  'S08-shots': {
+    episode: 'EP.05',
+    lang: 'zh',
+    keys: [
+      {
+        key: 'ex1',
+        shots: [
+          {
+            type: 'ab-cut',
+            assetA: 't-supported-db-pronation-A',
+            assetB: 't-supported-db-pronation-B',
+            from: 'start',
+            to: 'end',
+            cut: 'b1+0.8',
+            overlays: [
+              { type: 'title', text: '@name', at: 'b1', until: 'b1+1.4', pos: 'top', color: 'coral' },
+              { type: 'arc-arrow', joint: 'rightWrist', on: 'B', dir: 'left', label: '往左倒 ←', at: 'b3-0.8', until: 'b3+0.8' },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  'S12-qc': {
+    mp4: 'out/breaking-sci-ep05-wrist-zh-1080x1920-v2.2.mp4',
+    frames: [
+      { t: 4.7, pct: 6, has3d: true, ok: true, issues: [] },
+      { t: 41.4, key: 'ex1', expect: '内旋「往左倒 ←」弧箭头向左', has3d: true, ok: true, issues: [] },
+      { t: 54.5, key: 'ex3', expect: '前压「往前压 ↘」弧箭头右下', has3d: true, ok: false, issues: ['#5 箭头画在铃头左上，方向向左下'] },
+    ],
+    keys3d: { expected: 12, checked: 12, failed: [] },
+    verdict: 'fail',
+    summary: '1 帧不合格（54.5 s ex3 箭头方向），退回 S08；其余全过',
+  },
+  'S13-english': {
+    'script-en.json': {
+      lines: [
+        { key: 'hook', text: 'Handstands. |Freezes. |Flares. |All that body weight, |where does it end up? |Your wrists.', rate: '+8%' },
+        { key: 'ex3', text: 'Number three: |the dumbbell wrist lever. |Slowly press your wrist forward and down, |then lift it back up.', rate: '+8%' },
+        { key: 'tag', text: '', silent: 2.6 },
+      ],
+    },
+    'text-en.json': {
+      episode: { title: '3 Wrist Exercises', app: { name: 'Wrist Trainer' } },
+      texts: [{ key: 'ex3', zh: '往前压 ↘', en: 'Press ↘', rejected: ['Press forward ↘（B 近景右上空间小，压到头）'] }],
+    },
+  },
+})
+
+/** 检查器结果的演示替身：id / ok / msg / fix（fix 一句话教怎么改）。 */
+const STATION_CHECKS = Object.freeze({
+  'S01-brief': [
+    { id: 'fields', ok: true, msg: '受众/论点/钩子/结构/App/事实 6 项齐' },
+    { id: 'hook-len', ok: true, msg: '钩子 13 字（≤15）' },
+    { id: 'claim-len', ok: true, msg: '论点 28 字（≤30）' },
+    { id: 'facts-source', ok: true, msg: '1 条事实都有出处' },
+    { id: 'banned', ok: true, msg: '无禁词' },
+    { id: 'gate', ok: true, msg: '确认点：等开哥在界面点「通过」' },
+  ],
+  'S06-voice': [
+    { id: 'coverage', ok: true, msg: '58 句齐（每句 wav + words.json）' },
+    { id: 'unchanged', ok: true, msg: '未改段 md5 相同，没有重配' },
+  ],
+  'S12-qc': [
+    { id: 'qc', ok: true, msg: 'QC 报告 0 fail（帧数 2247 / 时长 74.9 s）' },
+    { id: 'qc-3d', ok: true, msg: '6 帧全 ok；3D 检出 0 处静默降级' },
+    { id: 'duration', ok: true, level: 'warn', msg: '总长 74.9 s，离 90 s 上限还有 15 s；再加段前先看节拍', fix: '要加内容先删一段演示，别把 tag 压到 3 s 以下。' },
+    { id: 'gate', ok: true, msg: '确认点：开哥看过成片点「通过」' },
+  ],
+  'S13-english': [
+    { id: 'beat-count', ok: true, msg: '13 段逐段相等（含 tag）' },
+    { id: 'words-budget', ok: true, msg: '英文 812 词 / 预算 830（2.7 词·秒 × 307.4 s）' },
+    { id: 'no-zh', ok: false, msg: '2 段有中文残留：ex1、outro', fix: '把 ex1 / outro 的中文残留译成英文；专有名词保留拼音（FlareLab）。' },
+    { id: 'banned-en', ok: true, msg: '英文表无禁词' },
+  ],
+})
+
+function pipelineCard(id) {
+  return STATION_CARDS.find((card) => card.id === id) ?? null
+}
+
+/**
+ * 工位卡摘要（真实卡在 stations/<id>/STATION.md，Host 的 getStation 返回全文）。
+ * 用标题 / 列表 / 表格 / 代码块 / 引用，正好覆盖界面的 Markdown 渲染。
+ */
+function pipelineStationMarkdown(card) {
+  const kindText =
+    card.kind === 'model'
+      ? '🤖 模型工位（接单模型写产物）'
+      : card.kind === 'auto'
+        ? '⚙️ 自动工位（工作台工具一键跑）'
+        : '⚙️🤖 自动 + 模型（工具先跑，模型再判）'
+  const confirmText =
+    card.confirm === true
+      ? '🛑 开哥确认点：界面点「通过」才算过'
+      : card.confirm === 'only-if-new'
+        ? '🛑 条件确认点：只有新做素材时开哥看样帧'
+        : card.confirm === 'if-big-change'
+          ? '🛑 条件确认点：改动大时开哥看关键帧'
+          : '无确认点：检查器全过即通过'
+  return [
+    `# ${pipelineStationNo(card)} · ${card.name}`,
+    '',
+    `类型：${kindText}`,
+    `确认点：${confirmText}`,
+    '',
+    `> 一句话：${STATION_ONE_LINERS[card.id] ?? '把上一站的产物做成这一站的输出，写完交件。'}`,
+    '',
+    '---',
+    '',
+    '## 1. 目的',
+    '',
+    `把上游的输入变成 ${card.outputs.join('、')}，交给下游。只做这一件事，不顺手改别的站。`,
+    '',
+    '## 2. 上下游',
+    '',
+    `- 上游：${card.deps.length > 0 ? card.deps.join('、') : '无（起点站）'}`,
+    `- 下游：${card.downstream.length > 0 ? card.downstream.join('、') : '无（终点站）'}`,
+    '',
+    '## 3. 输入',
+    '',
+    ...card.inputs.map((input) => `- \`${input}\``),
+    '',
+    '## 4. 输出',
+    '',
+    ...card.outputs.map((output) => `- \`${output}\``),
+    '',
+    '## 5. 做法（照做）',
+    '',
+    `1. ${STATION_ONE_LINERS[card.id] ?? '按卡里写的方式做完这一站。'}`,
+    '2. key 在 S02 定，全程不变：英文小写短横线，表意（hook / why-serratus / ex1）。',
+    '3. 版本不覆盖：每次交件自动存 vNNN，退回重做也是新版本。',
+    '4. 拿不准写进 handoff.questions（最多 3 条），照最可能的选项先做完，不要停下空等。',
+    '',
+    '```text',
+    '<项目目录>/',
+    '  ' + card.outputs[0],
+    '```',
+    '',
+    '## 6. 合格标准（机器检查）',
+    '',
+    '| 检查项 | 说明 |',
+    '| --- | --- |',
+    '| 输出齐 | 上面「输出」的路径都在项目目录里 |',
+    '| 结构合法 | 符合 output.example.json 的字段 |',
+    '| 内容合格 | 见本卡 STATION.md 的「合格标准」一节 |',
+    '',
+    '> 检查结果逐条返回 `{id, ok, msg, fix}`；带 ✗ 的按「怎么改」改完再交一次（新版本）。',
+    '',
+    '## 7. 交接',
+    '',
+    '交件：把输出写到项目目录，点「交件」；退回要写清哪里改、下一轮怎么改。',
+  ].join('\n')
+}
+
+/** output.example.json（演示摘要；S01/S02/S08/S12/S13 用真实结构）。 */
+function pipelineStationExample(card) {
+  const hit = STATION_EXAMPLES[card.id]
+  if (hit) return hit
+  return {
+    note: `（演示摘要）真实 output.example.json 见 stations/${card.id}/output.example.json`,
+    outputs: [...card.outputs],
+  }
+}
+
+/** 任务包演示（真实由 core.buildTaskPackage 拼：通用规则 + STATION.md + 输入 + 示例 + 交件方式）。 */
+function pipelineStationTask(card, slug) {
+  const example = JSON.stringify(pipelineStationExample(card), null, 2)
+  return [
+    `# 任务包 · ${pipelineStationNo(card)} ${card.name}（${slug}）`,
+    '',
+    '## 0. 通用规则',
+    '1. 只写自己的输出文件，不改上游文件、不改别的工位的文件。',
+    '2. key 在 S02 定，全程不变（英文小写短横线）。',
+    '3. 每次交件自动存 vNNN，不覆盖；退回重做是新版本。',
+    '4. 内容规范（禁词、风格）见 PROMPTS.md 风格块。',
+    '5. 拿不准写进 handoff.questions（最多 3 条），照最可能选项先做完。',
+    '6. 不对外发布、不花钱、不上传。',
+    '',
+    '## 1. 工位卡（STATION.md）',
+    '',
+    pipelineStationMarkdown(card),
+    '',
+    '## 2. 输入',
+    '',
+    ...card.inputs.map((input) => `- ${input}`),
+    '',
+    '## 3. 输出示例（output.example.json）',
+    '',
+    '```json',
+    example,
+    '```',
+    '',
+    '## 4. 交件方式',
+    `把输出写到项目目录对应路径（${card.outputs.join('、')}），然后点「交件」让检查器逐条核。`,
+  ].join('\n')
+}
+
+/** 检查器结果（交件 / 跑检查都走它）：有 ✗ 就带 fix。 */
+function pipelineChecksFor(card) {
+  const hit = STATION_CHECKS[card.id]
+  if (hit) return hit.map((item) => ({ ...item }))
+  return [
+    { id: 'files', ok: true, msg: `输出齐：${card.outputs.join('、')}` },
+    { id: 'schema', ok: true, msg: '结构符合 output.example.json' },
+  ]
+}
+
+/** 场景记录（只写非默认字段）。 */
+function pipelineRecord(patch = {}) {
+  return {
+    status: 'open',
+    version: null,
+    claimedBy: null,
+    reason: '',
+    checks: [],
+    task: '',
+    attempts: 0,
+    flagged: false,
+    needsConfirmReason: '',
+    ...patch,
+  }
+}
+
+const EP05_LATE_RECORDS = {
+  'S01-brief': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark', checks: STATION_CHECKS['S01-brief'] }),
+  'S02-script': pipelineRecord({ status: 'passed', version: 'v004', claimedBy: 'hark' }),
+  'S03-storyboard': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S04-assets': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S05-import': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto' }),
+  'S06-voice': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto', checks: STATION_CHECKS['S06-voice'] }),
+  'S07-timeline': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark' }),
+  'S08-shots': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S09-review': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S10-render': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'vwb-auto' }),
+  'S11-mix': pipelineRecord({ status: 'passed', version: 'v001', claimedBy: 'vwb-auto' }),
+  'S12-qc': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto', checks: STATION_CHECKS['S12-qc'] }),
+  // 英文版刚领回来（上一版 v001 过检查被退回），可以「复制任务包」「交件」。
+  'S13-english': pipelineRecord({ status: 'active', version: 'v001', claimedBy: 'claude-sonnet-4.5' }),
+  // S12 出了 v003 → 归档过期（整行黄条 + 原因）。
+  'S14-archive': pipelineRecord({ status: 'expired', version: 'v001', claimedBy: 'vwb-auto' }),
+}
+
+const EP05_CONFIRM_RECORDS = {
+  ...EP05_LATE_RECORDS,
+  'S12-qc': pipelineRecord({
+    status: 'awaiting_confirm',
+    version: 'v003',
+    claimedBy: 'vwb-auto',
+    checks: STATION_CHECKS['S12-qc'],
+    needsConfirmReason: '成片确认点：开哥看过成片、确认 QC 0 fail 与 6 帧全 ok 后才进交付归档',
+  }),
+  'S13-english': pipelineRecord({ status: 'expired', version: 'v001' }),
+  'S14-archive': pipelineRecord({ status: 'expired', version: 'v001', claimedBy: 'vwb-auto' }),
+}
+
+const EP06_MID_RECORDS = {
+  'S01-brief': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark', checks: STATION_CHECKS['S01-brief'] }),
+  'S02-script': pipelineRecord({ status: 'passed', version: 'v006', claimedBy: 'hark' }),
+  'S03-storyboard': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S04-assets': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark' }),
+  'S05-import': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto' }),
+  'S06-voice': pipelineRecord({ status: 'active', version: 'v003', claimedBy: 'vwb-auto' }),
+}
+
+function pipelineSceneFor(slug) {
+  const variant = previewParams.get('pipeline') ?? ''
+  if (slug === ep05.slug) {
+    if (variant === 'confirm') {
+      return pipelineScene(slug, EP05_CONFIRM_RECORDS, '2026-12-08 10:46', 'EP.05：成片待开哥确认（演示通过 / 退回）')
+    }
+    return pipelineScene(slug, EP05_LATE_RECORDS, '2026-12-08 10:42', 'EP.05：英文版进行中，归档过期')
+  }
+  if (slug === ep06.slug) {
+    return pipelineScene(slug, EP06_MID_RECORDS, '2026-12-08 00:09', 'EP.06：配音进行中，下游待接')
+  }
+  return pipelineScene(slug, {}, '2026-12-08 01:02', '新建项目：14 站全待接')
+}
+
+function pipelineScene(slug, recipe, at, label) {
+  const records = {}
+  for (const card of STATION_CARDS) {
+    records[card.id] = pipelineRecord({ ...(recipe[card.id] ?? {}), updatedAtLabel: at })
+  }
+  return { slug, label, updatedAtLabel: at, records }
+}
+
+function pipelineSummaryOf(scene) {
+  const counts = {}
+  for (const card of STATION_CARDS) {
+    const status = scene.records[card.id]?.status ?? 'open'
+    counts[status] = (counts[status] ?? 0) + 1
+  }
+  return { counts, updatedAt: scene.updatedAtLabel }
+}
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -2042,6 +2430,20 @@ export const mock = {
   importPoseClips,
   // W8 第二轮：GET /template 的段落元数据（按模板新建 / 文案页骨架 / 模板渲染校验用）。
   template: TEMPLATE_INFO,
+  // ── W9 ──────────────────────────────────────────────────────────────────
+  // 流水线工位：14 张卡 + 每项目一场景 + 检查器结果替身。
+  // api.js 的 mock 层直接读写 `pipeline.state`（领工位 / 交件 / 通过 / 退回都会改它）。
+  pipeline: {
+    cards: STATION_CARDS,
+    statusLabel: STATION_STATUS_LABEL,
+    state: {},
+    sceneFor: pipelineSceneFor,
+    summaryOf: pipelineSummaryOf,
+    checksFor: pipelineChecksFor,
+    markdown: pipelineStationMarkdown,
+    example: pipelineStationExample,
+    task: pipelineStationTask,
+  },
 }
 
 export const STAGES = STAGE_DEFS

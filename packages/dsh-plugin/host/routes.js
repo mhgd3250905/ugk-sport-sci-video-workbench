@@ -269,6 +269,11 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
+          if (action === 'stations') return sendJson(res, 200, { ok: true, ...service.getStations(slug) })
+          if (action.startsWith('stations/')) {
+            const stationId = action.slice('stations/'.length)
+            return sendJson(res, 200, { ok: true, ...service.getStation(slug, stationId) })
+          }
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
           if (action === 'template') return sendJson(res, 200, { ok: true, ...service.getTemplateInfo(Object.fromEntries(new URL(req.url, 'http://x').searchParams).src) })
           if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
@@ -287,6 +292,20 @@ function registerOn(ctx, webServer, { service, logger }) {
         const body = await readJsonObject(req)
         if (body === BAD_BODY) {
           return sendJson(res, 400, { ok: false, code: 'bad-request', message: '请求正文必须是 JSON 对象。' })
+        }
+        if (action.startsWith('stations/')) {
+          const rest = action.slice('stations/'.length)
+          const [stationId, verb] = rest.split('/')
+          if (!stationId || !verb) {
+            return sendJson(res, 400, { ok: false, code: 'bad-request', message: '用法：stations/<工位>/claim|submit|check|reject|approve|run' })
+          }
+          if (verb === 'claim') return sendJson(res, 200, { ok: true, ...(await service.claimStation(slug, stationId, body)) })
+          if (verb === 'submit') return sendJson(res, 200, { ok: true, ...(await service.submitStation(slug, stationId, body)) })
+          if (verb === 'check') return sendJson(res, 200, { ok: true, ...(await service.checkStation(slug, stationId)) })
+          if (verb === 'reject') return sendJson(res, 200, { ok: true, ...service.rejectStation(slug, stationId, body.note) })
+          if (verb === 'approve') return sendJson(res, 200, { ok: true, ...service.approveStation(slug, stationId, body.note) })
+          if (verb === 'run') return sendJson(res, 200, { ok: true, ...(await service.runStation(slug, stationId, body)) })
+          return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知工位操作：${verb}` })
         }
         if (action === 'approve') {
           return sendJson(res, 200, { ok: true, ...service.approve(slug, body.stage, body.note) })
