@@ -87,7 +87,7 @@ test('检查不过 → 直接退回，附原因', async () => {
   assert.throws(() => rejectStation(project, 'S01-brief', ''), /必须写原因/)
 })
 
-test('过期传播：改 S02 新版本 → S03/S06/S07/S08/S09/S10/S11/S12/S13/S14 全部过期', async () => {
+test('过期传播：改 S02 新版本 → 做过的下游过期、没做过的仍待接；上游未确认时下游不能交件', async () => {
   const project = makeProject()
   // 打通 S01 → S02
   await claimStation(project, 'S01-brief', { buildTask: (ctx) => buildTaskPackage(ctx) })
@@ -114,10 +114,14 @@ test('过期传播：改 S02 新版本 → S03/S06/S07/S08/S09/S10/S11/S12/S13/S
 
   const tree = stationTree()
   const downstream = tree.closure.get('S02-script')
-  for (const id of downstream) {
+  // 做过的下游（S03）过期；还没做过的保持待接，不误标过期
+  assert.equal(stationView(project, 'S03-storyboard').record.status, 'expired')
+  for (const id of downstream.filter((id) => id !== 'S03-storyboard')) {
     const status = stationView(project, id).record.status
-    assert.equal(status, 'expired', `${id} 应该过期，实际 ${status}`)
+    assert.equal(status, 'open', `${id} 没做过，应保持待接，实际 ${status}`)
   }
+  // 过期的站：上游待开哥确认时不能交件
+  await assert.rejects(() => submitStation(project, 'S03-storyboard', { check: async () => ({ ok: true, results: [] }) }), /前置工位/)
   // 不相干的上游不受影响
   assert.notEqual(stationView(project, 'S01-brief').record.status, 'expired')
 })
@@ -139,4 +143,53 @@ test('任务包：通用规则 / 工位卡 / 输出示例 / 交件方式 都在'
   // 状态文件已落盘
   const state = readStationsState(project)
   assert.equal(state.stations['S01-brief'].status, 'active')
+})
+
+test('依赖无环', () => {
+  const stations = listStations()
+  const deps = new Map(stations.map((s) => [s.id, s.deps]))
+  const visit = (id, path) => {
+    assert.ok(!path.includes(id), `依赖成环：${[...path, id].join(' → ')}`)
+    for (const dep of deps.get(id) ?? []) visit(dep, [...path, id])
+  }
+  for (const s of stations) visit(s.id, [])
+})
+
+test('版本号：超过 v009 仍按数字递增，不覆盖', async () => {
+  const project = makeProject()
+  await claimStation(project, 'S01-brief', { buildTask: (ctx) => buildTaskPackage(ctx) })
+  writeOutput(project, 'brief.json', { a: 1 })
+  const seen = []
+  for (let i = 0; i < 11; i += 1) {
+    const r = await submitStation(project, 'S01-brief', { check: async () => ({ ok: true, results: [] }) })
+    seen.push(r.version)
+  }
+  assert.equal(seen[9], 'v010')
+  assert.equal(seen[10], 'v011')
+})
+
+test('通过：只有待开哥确认的站能点；检查不过 3 次标红', async () => {
+  const project = makeProject()
+  await claimStation(project, 'S01-brief', { buildTask: (ctx) => buildTaskPackage(ctx) })
+  writeOutput(project, 'brief.json', { a: 1 })
+  const bad = async () => ({ ok: false, results: [], message: '钩子太长' })
+  let r = await submitStation(project, 'S01-brief', { check: bad })
+  assert.equal(r.status, 'rejected')
+  assert.throws(() => approveStation(project, 'S01-brief'), /待开哥确认/)
+  await submitStation(project, 'S01-brief', { check: bad })
+  assert.equal(stationView(project, 'S01-brief').record.flagged, false)
+  await submitStation(project, 'S01-brief', { check: bad })
+  const rec = stationView(project, 'S01-brief').record
+  assert.equal(rec.flagged, true)
+  assert.match(rec.reason, /交开哥/)
+  r = await submitStation(project, 'S01-brief', { check: async () => ({ ok: true, results: [] }) })
+  assert.equal(r.status, 'awaiting_confirm')
+  assert.equal(stationView(project, 'S01-brief').record.flagged, false)
+})
+
+test('条件确认点（S04 only-if-new）：检查器给 needsConfirm 才停', async () => {
+  const { needsConfirm } = await import('../src/stations/state.js')
+  const s04 = listStations().find((s) => s.id === 'S04-assets')
+  assert.equal(needsConfirm(s04, { ok: true }), false)
+  assert.equal(needsConfirm(s04, { ok: true, needsConfirm: true }), true)
 })
