@@ -1,0 +1,44 @@
+{
+ "id": "S07-timeline",
+ "name": "时间线",
+ "kind": "auto+model",
+ "confirm": false,
+ "deps": [
+  "S06-voice",
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S08-shots",
+  "S11-mix"
+ ],
+ "inputs": [
+  "voice/zh",
+  "storyboard.json",
+  "timing.json（可选）"
+ ],
+ "outputs": [
+  "timing.json",
+  "assets/tl-zh.json"
+ ],
+ "checks": [
+  {
+   "name": "总长",
+   "rule": "duration ≤ 90 s"
+  },
+  {
+   "name": "tag",
+   "rule": "≤ 3 s"
+  },
+  {
+   "name": "演示时间",
+   "rule": "MINAFTER 都满足"
+  },
+  {
+   "name": "回填",
+   "rule": "时间写回 storyboard.json 的 time 字段"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S07-timeline.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

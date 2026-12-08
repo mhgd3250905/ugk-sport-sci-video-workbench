@@ -1,0 +1,35 @@
+{
+ "id": "S06-voice",
+ "name": "配音",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S02-script"
+ ],
+ "downstream": [
+  "S07-timeline"
+ ],
+ "inputs": [
+  "script.json（已定稿）"
+ ],
+ "outputs": [
+  "voice/zh/NN-key.wav + .words.json"
+ ],
+ "checks": [
+  {
+   "name": "齐全",
+   "rule": "每个非 tag key 一个 wav + words.json"
+  },
+  {
+   "name": "未改段不变",
+   "rule": "与上版 md5 对比"
+  },
+  {
+   "name": "失败重试",
+   "rule": "edge-tts 自动重试 4 次"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S06-voice.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

@@ -1,0 +1,49 @@
+{
+ "id": "S02-script",
+ "name": "口播稿",
+ "kind": "model",
+ "confirm": true,
+ "deps": [
+  "S01-brief"
+ ],
+ "downstream": [
+  "S03-storyboard",
+  "S06-voice"
+ ],
+ "inputs": [
+  "brief.json",
+  "上一版 script.json + 开哥意见"
+ ],
+ "outputs": [
+  "script.json"
+ ],
+ "checks": [
+  {
+   "name": "key 格式",
+   "rule": "全部匹配 ^[a-z][a-z0-9-]{1,23}$，不重复，最后是 tag"
+  },
+  {
+   "name": "check_copy",
+   "rule": "TEMPLATE/tools/check_copy.py PASS（字数、禁词、单句长度）"
+  },
+  {
+   "name": "节拍",
+   "rule": "每段（除 tag）至少 1 个 |"
+  },
+  {
+   "name": "估算时长",
+   "rule": "≤ 90 s（含演示动作加时与 tag）"
+  },
+  {
+   "name": "与 brief 一致",
+   "rule": "brief.hook 出现在 hook 段；structure 每项都有对应段"
+  },
+  {
+   "name": "🛑 开哥定稿",
+   "rule": "开哥点「定稿」才算；定稿后本站锁定，改字要开哥退回"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S02-script.js",
+ "needsStyleBlock": true,
+ "attach": []
+}

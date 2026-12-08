@@ -1,0 +1,31 @@
+{
+ "id": "S10-render",
+ "name": "渲染编码",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S09-review"
+ ],
+ "downstream": [
+  "S11-mix"
+ ],
+ "inputs": [
+  "shots.json + 时间线 + 素材"
+ ],
+ "outputs": [
+  "out/video-zh.h264"
+ ],
+ "checks": [
+  {
+   "name": "帧数",
+   "rule": "= 时间线 duration × 30"
+  },
+  {
+   "name": "闸门",
+   "rule": "上游无过期"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S10-render.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

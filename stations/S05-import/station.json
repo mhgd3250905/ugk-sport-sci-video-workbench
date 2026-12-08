@@ -1,0 +1,41 @@
+{
+ "id": "S05-import",
+ "name": "素材导入",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S04-assets"
+ ],
+ "downstream": [
+  "S08-shots"
+ ],
+ "inputs": [
+  "assets.json",
+  "PoseHub 通道 / 新做素材交付分支"
+ ],
+ "outputs": [
+  "media/index.json",
+  "src/assets/pose/"
+ ],
+ "checks": [
+  {
+   "name": "sha256",
+   "rule": "与 catalog / index.json 一致"
+  },
+  {
+   "name": "规格",
+   "rule": "720×1440、30 fps、帧数对"
+  },
+  {
+   "name": "keypoints",
+   "rule": "assets.json 要求的关节都在"
+  },
+  {
+   "name": "抽查拼图",
+   "rule": "0/中/末帧拼图已生成（给 S09 用）"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S05-import.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

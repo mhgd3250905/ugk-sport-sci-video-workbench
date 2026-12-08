@@ -1,0 +1,58 @@
+{
+ "id": "S08-shots",
+ "name": "画面编排",
+ "kind": "model",
+ "confirm": false,
+ "deps": [
+  "S07-timeline",
+  "S05-import",
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S09-review"
+ ],
+ "inputs": [
+  "storyboard.json",
+  "assets/tl-zh.json",
+  "media/index.json",
+  "SHOTS.md"
+ ],
+ "outputs": [
+  "shots.json"
+ ],
+ "checks": [
+  {
+   "name": "schema",
+   "rule": "符合 SHOTS.md 全部类型与必填参数"
+  },
+  {
+   "name": "覆盖",
+   "rule": "每个非 tag key 至少 1 个主镜头，主镜头时间首尾相接覆盖整段"
+  },
+  {
+   "name": "时间可解",
+   "rule": "所有 at/from/to 能解析且不越界"
+  },
+  {
+   "name": "素材与关节",
+   "rule": "asset 在 media/index.json，joint 在其 keypoints"
+  },
+  {
+   "name": "hold 时长",
+   "rule": "≤ 2 s"
+  },
+  {
+   "name": "events 落地",
+   "rule": "storyboard.events 每条都有对应时间点的叠加或切换"
+  },
+  {
+   "name": "禁词",
+   "rule": "所有文字"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S08-shots.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "stations/SHOTS.md"
+ ]
+}

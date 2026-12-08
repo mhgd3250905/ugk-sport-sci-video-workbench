@@ -1,0 +1,15 @@
+{
+ "frames": [
+  {
+   "t": 12.4,
+   "ok": false,
+   "issue": "箭头在肘部，不在手腕",
+   "fix": {
+    "key": "how",
+    "path": "shots[0].overlays[1].joint",
+    "to": "rightWrist"
+   }
+  }
+ ],
+ "pass": false
+}

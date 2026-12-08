@@ -1,0 +1,32 @@
+{
+ "id": "S11-mix",
+ "name": "混音合成",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S10-render",
+  "S07-timeline"
+ ],
+ "downstream": [
+  "S12-qc"
+ ],
+ "inputs": [
+  "voice + 时间线"
+ ],
+ "outputs": [
+  "out/<name>.mp4"
+ ],
+ "checks": [
+  {
+   "name": "同源",
+   "rule": "mix.timelineVersion = video.timelineVersion"
+  },
+  {
+   "name": "等长",
+   "rule": "音视频差 ≤ 0.1 s，末尾无声 ≤ 设计静音 + 0.9 s"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S11-mix.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

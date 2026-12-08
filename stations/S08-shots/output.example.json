@@ -1,0 +1,47 @@
+{
+ "keys": [
+  {
+   "key": "how",
+   "shots": [
+    {
+     "type": "ab-cut",
+     "assetA": "pushup-plus-q34-A",
+     "assetB": "pushup-plus-side-B",
+     "from": "start",
+     "cut": "b2",
+     "playB": {
+      "mode": "drive",
+      "keys": [
+       [
+        "b2+0.2",
+        15
+       ],
+       [
+        "b3",
+        60
+       ],
+       [
+        "end-0.1",
+        90
+       ]
+      ]
+     },
+     "overlays": [
+      {
+       "type": "muscle",
+       "region": "serratus",
+       "label": "前锯肌",
+       "at": "b3"
+      },
+      {
+       "type": "chip",
+       "text": "再推一点",
+       "at": "b2",
+       "color": "teal"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

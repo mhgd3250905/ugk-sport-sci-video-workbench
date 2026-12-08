@@ -1,0 +1,28 @@
+{
+ "assets": [
+  {
+   "id": "pushup-plus-q34-A",
+   "source": "posehub:s-pushup-plus@r2-v44",
+   "crop": {
+    "start": 0,
+    "count": 120,
+    "step": 1
+   },
+   "keys": [
+    "how"
+   ],
+   "keypoints": [
+    "rightShoulder",
+    "rightWrist"
+   ]
+  },
+  {
+   "id": "pushup-plus-side-B",
+   "source": "new",
+   "keys": [
+    "how"
+   ],
+   "spec": "asset-spec.md#1"
+  }
+ ]
+}

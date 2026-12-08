@@ -1,0 +1,25 @@
+{
+ "topic": "俯卧撑+",
+ "audience": "练了 1–2 年、开始练 powermove 但撑地发虚的 bboy",
+ "claim": "俯卧撑顶端再推一下，练到前锯肌，撑地更稳",
+ "hook": "兄弟们，俯卧撑稍微改一下",
+ "structure": [
+  "钩子",
+  "怎么做",
+  "为什么：前锯肌 + 大白话",
+  "用在哪些 breaking 动作",
+  "练法要点",
+  "收尾"
+ ],
+ "app": {
+  "name": "Flare",
+  "feature": "动作库里有俯卧撑+ 跟练"
+ },
+ "facts": [
+  {
+   "text": "俯卧撑+ 前锯肌激活在常见练法里最高",
+   "source": "Ludewig 2004 AJSM"
+  }
+ ],
+ "questions": []
+}

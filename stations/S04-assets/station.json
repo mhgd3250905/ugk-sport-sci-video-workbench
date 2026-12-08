@@ -1,0 +1,41 @@
+{
+ "id": "S04-assets",
+ "name": "素材选取与新做单",
+ "kind": "model",
+ "confirm": "only-if-new",
+ "deps": [
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S05-import"
+ ],
+ "inputs": [
+  "storyboard.json",
+  "PoseHub catalog（带版本）"
+ ],
+ "outputs": [
+  "assets.json",
+  "asset-spec.md"
+ ],
+ "checks": [
+  {
+   "name": "清单覆盖",
+   "rule": "storyboard 所有素材都在 assets.json"
+  },
+  {
+   "name": "版本固定",
+   "rule": "posehub 来源都带 @版本"
+  },
+  {
+   "name": "新做单字段全",
+   "rule": "asset-spec.md 含模板 C 全部字段"
+  },
+  {
+   "name": "🛑 样帧",
+   "rule": "只有新做素材时：PoseHub 机器人回样帧后开哥确认，才能进 S05"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S04-assets.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

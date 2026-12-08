@@ -1,0 +1,36 @@
+{
+ "id": "S09-review",
+ "name": "关键帧自查",
+ "kind": "model",
+ "confirm": "if-big-change",
+ "deps": [
+  "S08-shots"
+ ],
+ "downstream": [
+  "S10-render"
+ ],
+ "inputs": [
+  "contact sheet",
+  "script.json + shots.json"
+ ],
+ "outputs": [
+  "review.json"
+ ],
+ "checks": [
+  {
+   "name": "每帧有判定",
+   "rule": "review 条数 = 拼图帧数"
+  },
+  {
+   "name": "3D 检出",
+   "rule": "自动：每帧主体区非背景像素占比 ≥ 0.02（沿用现有 QC 检出）"
+  },
+  {
+   "name": "fail 必带改法",
+   "rule": "每条问题有 key + 字段 + 改法"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S09-review.js",
+ "needsStyleBlock": false,
+ "attach": []
+}

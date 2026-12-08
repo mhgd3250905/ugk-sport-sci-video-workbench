@@ -1,0 +1,47 @@
+{
+ "id": "S03-storyboard",
+ "name": "分镜",
+ "kind": "model",
+ "confirm": false,
+ "deps": [
+  "S02-script"
+ ],
+ "downstream": [
+  "S04-assets",
+  "S07-timeline",
+  "S08-shots"
+ ],
+ "inputs": [
+  "script.json",
+  "PoseHub 动作目录",
+  "brief.json"
+ ],
+ "outputs": [
+  "storyboard.json"
+ ],
+ "checks": [
+  {
+   "name": "覆盖",
+   "rule": "script 每个 key（除 tag）都有一条"
+  },
+  {
+   "name": "素材存在",
+   "rule": "写了 id 的都在 catalog 里"
+  },
+  {
+   "name": "节拍越界",
+   "rule": "events.beat 不超过该段节拍数"
+  },
+  {
+   "name": "禁用画法",
+   "rule": "picture 里不含 示意图/手绘/静图/图标 字样"
+  },
+  {
+   "name": "新素材描述",
+   "rule": "new 素材都有机位与状态"
+  }
+ ],
+ "checker": "packages/core/src/stations/checks/S03-storyboard.js",
+ "needsStyleBlock": true,
+ "attach": []
+}
