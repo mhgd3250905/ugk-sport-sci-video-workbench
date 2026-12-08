@@ -14,7 +14,8 @@ import { assetsReport } from './assets.js'
 import { listSampleFrames, readSampleReview, recordSampleReview, saveAssetSpec } from './asset-spec.js'
 import { composeProject, scaffoldProject } from './compose.js'
 import { buildArchive, verifyArchive } from './archive.js'
-import { buildContactSheet } from './contact-sheet.js'
+import { buildEn, checkEnLines, saveEnCopy } from './en.js'
+import { buildContactSheet, buildContactSheetFromVideo } from './contact-sheet.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -67,7 +68,10 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   review-samples [<项目>]  记录「样帧被看过」：--by <谁> [--note]（素材单 approve 前必须有）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
-  contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> [--times 5,20,40] 出拼图
+  contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> 或 --video <成片/素材视频> [--times 5,20,40]
+  en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
+  en-apply [<项目>]       过闸门并保存英文稿：--file <en-lines.json>
+  en-build [<项目>]       英文版端到端：--src <TEMPLATE/src> [--which all]
   archive [<项目>]        交付归档：打成 deliver/<期号>-<lang>-<时间>/ 包（manifest 带 sha256，不上传）
       [--lang zh] [--verify <交付包目录>]
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
@@ -183,6 +187,12 @@ export async function main(argv, io = {}) {
         return await cmdContactSheet(positionals, flags, roots, { out, json })
       case 'archive':
         return await cmdArchive(positionals, flags, roots, { out, json })
+      case 'en-check':
+        return await cmdEnCheck(positionals, flags, roots, { out, json, apply: false })
+      case 'en-apply':
+        return await cmdEnCheck(positionals, flags, roots, { out, json, apply: true })
+      case 'en-build':
+        return await cmdEnBuild(positionals, flags, roots, { out, json })
       case 'mix':
         return await cmdMix(positionals, flags, roots, { out, json })
       case 'render':
@@ -686,6 +696,63 @@ function cmdReviewSamples(positionals, flags, roots, { out, json }) {
   return 0
 }
 
+async function cmdEnCheck(positionals, flags, roots, { out, json, apply }) {
+  if (!flags.file) throw new Error(`用法：vwb ${apply ? 'en-apply' : 'en-check'} <项目> --file <en-lines.json>`)
+  const project = resolveProject(positionals[0], roots)
+  const raw = JSON.parse(readFileSync(String(flags.file), 'utf8'))
+  const enLines = Array.isArray(raw) ? raw : raw.lines
+  if (!Array.isArray(enLines)) throw new Error('英文稿必须是数组，或 { lines: [...] }')
+
+  if (apply) {
+    const { version, check } = await saveEnCopy(project, enLines)
+    if (json) {
+      out(JSON.stringify({ ok: true, version, check }, null, 2))
+      return 0
+    }
+    out(`✓ 英文稿已保存（${version}）：${check.enCount} 句，自动闸门通过`)
+    return 0
+  }
+
+  const zh = await import('./copy.js').then((mod) => mod.readCopy(project, { lang: 'zh' }))
+  const check = checkEnLines(zh?.lines ?? [], enLines)
+  if (json) {
+    out(JSON.stringify({ ok: check.ok, check }, null, 2))
+    return check.ok ? 0 : 1
+  }
+  if (check.ok) {
+    out(`✓ 自动闸门通过：${check.enCount} 句（| 与 ^ 数量一致、无中文残留、画面字宽 ≤ 940）`)
+    return 0
+  }
+  out(`✗ 自动闸门未通过：${check.problems.length} 个问题`)
+  for (const problem of check.problems.slice(0, 20)) out(`  ! ${problem.key}：${problem.detail}`)
+  return 1
+}
+
+async function cmdEnBuild(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb en-build <项目> --src <TEMPLATE/src> [--which all]')
+  const project = resolveProject(positionals[0], roots)
+  out('英文版端到端：配音 → 时间线 → 混音 → 工程准备 → 逐帧渲染 → 编码…')
+  const result = await buildEn(project, {
+    src: String(flags.src),
+    which: flags.which ? String(flags.which) : 'all',
+    roots,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, final: result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 英文成片 ${result.version}`)
+  out(`  out/${result.name}`)
+  out(`  ${result.width}×${result.height} · ${result.fps}fps · ${result.frames} 帧 · ${result.durationSeconds}s`)
+  out(`  音频：${result.audio.lufs} LUFS / 真峰 ${result.audio.truePeak}`)
+  out(`  en-swaps 替换：${result.swaps} 处`)
+  return 0
+}
+
 async function cmdArchive(positionals, flags, roots, { out, json }) {
   if (flags.verify) {
     const result = verifyArchive(String(flags.verify))
@@ -764,28 +831,43 @@ async function cmdCompose(positionals, flags, roots, { out, json }) {
 }
 
 async function cmdContactSheet(positionals, flags, roots, { out, json }) {
-  if (!flags.src) throw new Error('用法：vwb contact-sheet <项目> --src <TEMPLATE/src 目录> [--times 5,20,40]')
+  if (!flags.src && !flags.video) {
+    throw new Error('用法：vwb contact-sheet <项目> --src <TEMPLATE/src 目录> 或 --video <视频文件> [--times 5,20,40]')
+  }
   const project = resolveProject(positionals[0], roots)
   const times = typeof flags.times === 'string' && flags.times.trim() !== ''
     ? flags.times.split(',').map((item) => Number(item.trim())).filter((value) => Number.isFinite(value))
     : undefined
-  out('抽关键帧（真渲染器出图）…')
-  const result = await buildContactSheet(project, {
-    src: String(flags.src),
-    times,
-    cols: flags.cols ? Number(flags.cols) : 3,
-    ffmpeg: flags.ffmpeg,
-    roots,
-    onLog: (line) => {
-      if (!json) out(`  ${line}`)
-    },
-  })
+
+  const fromVideo = Boolean(flags.video)
+  out(fromVideo ? '从视频抽关键帧…' : '抽关键帧（真渲染器出图）…')
+  const result = fromVideo
+    ? await buildContactSheetFromVideo(project, {
+        video: String(flags.video),
+        times,
+        cols: flags.cols ? Number(flags.cols) : 3,
+        ffmpeg: flags.ffmpeg,
+        roots,
+        onLog: (line) => {
+          if (!json) out(`  ${line}`)
+        },
+      })
+    : await buildContactSheet(project, {
+        src: String(flags.src),
+        times,
+        cols: flags.cols ? Number(flags.cols) : 3,
+        ffmpeg: flags.ffmpeg,
+        roots,
+        onLog: (line) => {
+          if (!json) out(`  ${line}`)
+        },
+      })
   if (json) {
     out(JSON.stringify({ ok: true, ...result }, null, 2))
     return 0
   }
   out('')
-  out(`✓ 关键帧自查 ${result.version}：${result.frames} 帧拼图`)
+  out(`✓ 关键帧自查 ${result.version}：${result.frames} 帧拼图（${result.mode ?? 'template'}）`)
   out(`  时间点：${result.times.join(', ')} s`)
   out(`  拼图：${result.sheet}`)
   return 0

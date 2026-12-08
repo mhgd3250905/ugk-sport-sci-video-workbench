@@ -29,10 +29,11 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export { EN_PRESET, EN_TITLE_MAX_WIDTH, applySwaps, buildEn, buildEnMix, checkEnLines, countMarks, estimateWidth, prepareEnWorkspace, saveEnCopy } from './en.js'
 export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArchive } from './archive.js'
 export { buildAssetSpec, latestAssetSpecDir, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
 export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
-export { buildContactSheet, defaultSampleTimes } from './contact-sheet.js'
+export { buildContactSheet, buildContactSheetFromVideo, defaultSampleTimes, sceneSampleTimes } from './contact-sheet.js'
 export {
   RENDER_ENV,
   encodeFramesToVideo,

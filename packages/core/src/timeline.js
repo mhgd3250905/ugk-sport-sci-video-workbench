@@ -142,13 +142,15 @@ export function analyzeTimeline(scenes) {
 /**
  * 读当前时间线版本。
  * @param {import('./project.js').Project} project
+ * @param {{lang?: string}} [options] 默认 zh；英文版读 tl-en.json
  */
-export function readTimeline(project) {
+export function readTimeline(project, options = {}) {
+  const lang = options.lang ?? 'zh'
   const dir = currentVersionDir(project, 'timeline')
   if (!dir) {
     return { version: null, fps: DEFAULT_FPS, scenes: [], totalSeconds: 0, issues: [], ok: false }
   }
-  const data = readJson(join(dir, 'tl-zh.json'), null)
+  const data = readJson(join(dir, `tl-${lang}.json`), null)
   if (!data || !Array.isArray(data.scenes)) {
     return { version: null, fps: DEFAULT_FPS, scenes: [], totalSeconds: 0, issues: [], ok: false }
   }
@@ -166,16 +168,17 @@ export function readTimeline(project) {
  * 保存成一个新版本。
  * @param {import('./project.js').Project} project
  * @param {{start: number, end: number, key: string}[]} scenes
- * @param {{note?: string, fps?: number}} [options]
+ * @param {{note?: string, fps?: number, lang?: string}} [options]
  */
 export async function saveTimeline(project, scenes, options = {}) {
+  const lang = options.lang ?? 'zh'
   const normalized = normalizeScenes(scenes)
   const analysis = analyzeTimeline(normalized)
   const version = await createVersion(
     project,
     'timeline',
     (dir) => {
-      writeJson(join(dir, 'tl-zh.json'), {
+      writeJson(join(dir, `tl-${lang}.json`), {
         schema: 1,
         fps: options.fps ?? DEFAULT_FPS,
         createdAt: formatShanghaiShort(),

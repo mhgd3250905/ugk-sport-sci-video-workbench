@@ -65,7 +65,103 @@ export function defaultSampleTimes(timeline, count = 6) {
 }
 
 /**
- * 出关键帧拼图。
+ * 从**已有视频**抽关键帧拼图（EP.05 的 TEMPLATE assets 不在本机时的替代路径）。
+ *
+ * 用途：真画面素材是渲染机渲好的 `video-only.mp4` 时，没有 `src/index.html` 可跑，
+ * 就直接按时间线抽帧自查 —— 仍然是工作台能力，不需要手改任何中间文件。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {object} options
+ * @param {string} options.video 视频文件（项目内相对路径或绝对路径）
+ * @param {number[]} [options.times]
+ * @param {number} [options.cols]
+ * @param {string} [options.ffmpeg]
+ * @param {any} [options.roots]
+ * @param {(line: string) => void} [options.onLog]
+ */
+export async function buildContactSheetFromVideo(project, options) {
+  if (!options?.video) throw new Error('缺少视频：`vwb contact-sheet <项目> --video <视频文件>`')
+  const ffmpeg = options.ffmpeg ?? 'ffmpeg'
+  const video = options.video.startsWith(project.dir) ? options.video : join(project.dir, options.video)
+  if (!existsSync(video)) throw new Error(`视频不存在：${options.video}`)
+
+  const timeline = readTimeline(project)
+  if (!timeline.version) throw new Error('还没有时间线：先跑「配音」和「时间线」。')
+
+  const times = options.times?.length ? options.times.map(round2) : defaultSampleTimes(timeline)
+  if (times.length === 0) throw new Error('没有可抽的时间点（时间线是空的？）')
+  const cols = Math.max(1, Number(options.cols) || 3)
+  const stamp = formatShanghaiShort().replace(/[: ]/g, '-')
+  const sheetDir = join(project.dir, 'out', 'check', `contact-${stamp}`)
+  rmSync(sheetDir, { recursive: true, force: true })
+  mkdirSync(sheetDir, { recursive: true })
+
+  options.onLog?.(`从视频抽 ${times.length} 帧：${times.join(', ')} s`)
+  for (const [index, at] of times.entries()) {
+    const result = await runProcess({
+      file: ffmpeg,
+      args: [
+        '-y',
+        '-loglevel',
+        'error',
+        '-ss',
+        String(at),
+        '-i',
+        video,
+        '-frames:v',
+        '1',
+        '-vf',
+        'scale=360:-1',
+        join(sheetDir, `f${String(index).padStart(3, '0')}.jpg`),
+      ],
+      roots: options.roots,
+      timeoutMs: 5 * 60 * 1000,
+    })
+    if (result.code !== 0) throw new Error(`抽第 ${index + 1} 帧失败（${at}s）：${String(result.stderr).slice(-200)}`)
+  }
+
+  const rows = Math.ceil(times.length / cols)
+  const sheetFile = join(project.dir, 'out', 'check', `contact-sheet-${stamp}.jpg`)
+  const tile = await runProcess({
+    file: ffmpeg,
+    args: [
+      '-y', '-loglevel', 'error',
+      '-framerate', '1',
+      '-start_number', '0',
+      '-i', join(sheetDir, 'f%03d.jpg'),
+      '-vf', `scale=360:-1,tile=${cols}x${rows}:padding=8:margin=8`,
+      '-frames:v', '1',
+      sheetFile,
+    ],
+    roots: options.roots,
+    timeoutMs: 10 * 60 * 1000,
+  })
+  if (tile.code !== 0 || !existsSync(sheetFile)) throw new Error(`拼图失败：${String(tile.stderr).slice(-300)}`)
+
+  const manifest = {
+    createdAt: formatShanghaiFull(),
+    mode: 'from-video',
+    video: options.video,
+    times,
+    frames: times.length,
+    cols,
+    rows,
+    sheet: `out/check/contact-sheet-${stamp}.jpg`,
+    framesDir: `out/check/contact-${stamp}`,
+    timelineVersion: timeline.version,
+    note: '关键帧自查（从已渲好的真画面视频抽帧）：整片渲染前先看画面对不对',
+  }
+  const created = await createVersion(project, 'contact-sheet', (dir) => writeJson(join(dir, 'contact-sheet.json'), manifest), {
+    note: `关键帧（视频抽帧）${times.length} 张`,
+  })
+  project.completeStage('contact-sheet')
+  project.recordHistory({ action: 'run', stage: 'contact-sheet', version: created.id, note: `视频抽帧 ${times.length} 张` })
+  project.save()
+  return { version: created.id, ...manifest, sheetPath: sheetFile }
+}
+
+/**
+ * 出关键帧拼图（模板渲染器逐帧出图）。
  *
  * @param {import('./project.js').Project} project
  * @param {object} options
