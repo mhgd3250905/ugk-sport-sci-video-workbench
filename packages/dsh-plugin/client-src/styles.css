@@ -5421,3 +5421,279 @@
   font-weight: 500;
 }
 
+/* ── W8：PoseHub 动作库（素材页浏览 / 搜索 / 导入）──────────────────────── */
+
+.vwb-posehub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--vwb-hairline);
+  border-left: 3px solid var(--vwb-brand);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+
+.vwb-posehub-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.vwb-posehub-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.vwb-posehub-readonly {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vwb-surface);
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-posehub-head-hint {
+  margin-left: auto;
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+}
+
+.vwb-posehub-hint {
+  margin: 0;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.vwb-posehub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.vwb-posehub-toolbar .vwb-input {
+  width: auto;
+  flex: 1 1 240px;
+  min-width: 160px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.vwb-posehub-toolbar .vwb-input--mono {
+  flex: 0 1 140px;
+  min-width: 110px;
+}
+
+.vwb-posehub-toolbar .vwb-btn {
+  flex: none;
+}
+
+.vwb-posehub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.vwb-posehub-meta .vwb-mono {
+  color: var(--vwb-text);
+}
+
+.vwb-posehub-pinned,
+.vwb-posehub-unpinned {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-posehub-pinned {
+  background: var(--vwb-ok-soft);
+  color: var(--vwb-ok);
+}
+
+.vwb-posehub-unpinned {
+  background: var(--vwb-warn-soft);
+  color: var(--vwb-warn);
+}
+
+.vwb-posehub-meta-sub {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+}
+
+.vwb-posehub-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--vwb-brand);
+  font-size: 11.5px;
+}
+
+.vwb-posehub-empty {
+  margin: 0;
+  color: var(--vwb-text-dim);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.vwb-posehub-table-wrap {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface);
+}
+
+.vwb-posehub-table-wrap:focus-visible {
+  outline: 2px solid var(--vwb-brand);
+  outline-offset: 2px;
+}
+
+.vwb-posehub-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.vwb-posehub-table th,
+.vwb-posehub-table td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--vwb-hairline);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.vwb-posehub-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--vwb-surface);
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-posehub-table tbody th {
+  font-weight: 620;
+}
+
+.vwb-posehub-table tbody tr[data-open='true'] > th,
+.vwb-posehub-table tbody tr[data-open='true'] > td {
+  background: var(--vwb-brand-soft);
+}
+
+.vwb-posehub-table tbody tr:last-child > th,
+.vwb-posehub-table tbody tr:last-child > td {
+  border-bottom: none;
+}
+
+.vwb-posehub-table .vwb-btn {
+  white-space: nowrap;
+}
+
+.vwb-posehub-params-row > td {
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--vwb-brand) 5%, var(--vwb-surface));
+  white-space: normal;
+}
+
+.vwb-posehub-params {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vwb-posehub-param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 10px;
+}
+
+.vwb-posehub-param {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vwb-posehub-param--wide {
+  grid-column: 1 / -1;
+}
+
+.vwb-posehub-param-label {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-posehub-param .vwb-input {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.vwb-posehub-param-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.vwb-posehub-param-hint {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.vwb-posehub-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--vwb-ok) 40%, var(--vwb-hairline));
+  border-left: 3px solid var(--vwb-ok);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-ok-soft);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.vwb-posehub-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--vwb-ok);
+  font-weight: 620;
+}
+
+.vwb-posehub-result-pack {
+  margin-left: auto;
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.vwb-posehub-result-line {
+  color: var(--vwb-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.vwb-posehub-result-line strong {
+  color: var(--vwb-text);
+  font-weight: 620;
+}
+

@@ -15,6 +15,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
+import { getPoseHubCatalog, importFromPoseHub } from '../api.js'
 import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
 import { Field } from '../components/FormField.jsx'
@@ -504,6 +505,153 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
     }
   }, [load, loadPoseInfo, poseDir, poseIds, poseRef, poseRepo, poseSlotAliases, pushToast, slug])
 
+  // ── W8：PoseHub 动作库（以后每集选动作的主入口：浏览 / 搜索 / 导入）──────
+  const [poseHubCatalog, setPoseHubCatalog] = useState(null)
+  const [poseHubLoading, setPoseHubLoading] = useState(false)
+  const [poseHubError, setPoseHubError] = useState('')
+  const [poseHubSearch, setPoseHubSearch] = useState('')
+  const [poseHubPack, setPoseHubPack] = useState('')
+  const [poseHubOpenId, setPoseHubOpenId] = useState('')
+  const [poseHubRef, setPoseHubRef] = useState('')
+  const [poseHubStart, setPoseHubStart] = useState('0')
+  const [poseHubCount, setPoseHubCount] = useState('30')
+  const [poseHubStep, setPoseHubStep] = useState('2')
+  const [poseHubImporting, setPoseHubImporting] = useState(false)
+  const [poseHubImportError, setPoseHubImportError] = useState('')
+  const [poseHubResult, setPoseHubResult] = useState(null)
+  const poseHubLoadLockRef = useRef(false)
+  const poseHubImportLockRef = useRef(false)
+
+  const loadPoseHub = useCallback(
+    async ({ search = '', pack = '' } = {}) => {
+      if (!slug || poseHubLoadLockRef.current) return
+      poseHubLoadLockRef.current = true
+      setPoseHubLoading(true)
+      setPoseHubError('')
+      try {
+        const data = await getPoseHubCatalog(slug, {
+          search: String(search).trim(),
+          pack: String(pack).trim(),
+          limit: 60,
+        })
+        setPoseHubCatalog(data && typeof data === 'object' ? data : null)
+      } catch (cause) {
+        setPoseHubCatalog(null)
+        setPoseHubError(messageOf(cause))
+      } finally {
+        poseHubLoadLockRef.current = false
+        setPoseHubLoading(false)
+      }
+    },
+    [slug],
+  )
+
+  // 打开素材页就拉一次动作库（只读 GET；失败不挡素材页主流程，按钮可重试）。
+  useEffect(() => {
+    loadPoseHub()
+  }, [loadPoseHub])
+
+  const searchPoseHub = useCallback(() => {
+    if (poseHubImporting) return
+    setPoseHubOpenId('')
+    setPoseHubImportError('')
+    setPoseHubResult(null)
+    loadPoseHub({ search: poseHubSearch, pack: poseHubPack })
+  }, [loadPoseHub, poseHubImporting, poseHubPack, poseHubSearch])
+
+  const togglePoseHubRow = useCallback(
+    (action) => {
+      if (poseHubImporting || !action?.id) return
+      setPoseHubImportError('')
+      setPoseHubResult(null)
+      if (poseHubOpenId === action.id) {
+        setPoseHubOpenId('')
+        return
+      }
+      const rev = action.mediaRevision || action.revision || ''
+      setPoseHubOpenId(action.id)
+      setPoseHubRef(rev ? `${action.id}@${rev}` : action.id)
+      setPoseHubStart('0')
+      setPoseHubCount('30')
+      setPoseHubStep('2')
+    },
+    [poseHubImporting, poseHubOpenId],
+  )
+
+  const submitPoseHubImport = useCallback(async () => {
+    if (!slug || poseHubImportLockRef.current) return
+    const ref = poseHubRef.trim()
+    if (ref === '') {
+      setPoseHubImportError('先填 ref（id@rev，从动作库点「导入」会自动填好）。')
+      return
+    }
+    poseHubImportLockRef.current = true
+    setPoseHubImporting(true)
+    setPoseHubImportError('')
+    setPoseHubResult(null)
+    try {
+      const data = await importFromPoseHub(slug, {
+        ref,
+        pack: poseHubPack.trim(),
+        start: poseHubStart,
+        count: poseHubCount,
+        step: poseHubStep,
+      })
+      const entry = data?.entry && typeof data.entry === 'object' ? data.entry : {}
+      setPoseHubResult({
+        actionId: poseHubOpenId || data?.id || ref,
+        id: data?.id ?? ref,
+        rev: data?.rev ?? '',
+        pack: data?.pack ?? '',
+        catalogSha: data?.catalogSha ?? '',
+        catalogShaPinned: data?.catalogShaPinned === true,
+        frames: entry.frames ?? null,
+        fps: entry.fps ?? null,
+        step: entry.step ?? null,
+        box: Array.isArray(entry.box) ? entry.box : null,
+        hands:
+          Number.isFinite(Number(data?.hands)) && data?.hands !== null
+            ? Number(data.hands)
+            : Array.isArray(entry.hands)
+              ? entry.hands.length
+              : null,
+        assetsDir: data?.assetsDir ?? '',
+      })
+      pushToast?.(
+        `已从 PoseHub 导入 ${data?.id ?? ref}${data?.rev ? `@${data.rev}` : ''}：${
+          entry.frames ?? '—'
+        } 帧，写到 ${data?.assetsDir ?? '—'}。`,
+        'ok',
+      )
+      // 导入会更新 assets/pose.json：素材页的状态条与列表跟着刷新。
+      await Promise.all([loadPoseInfo(), load({ silent: true })])
+    } catch (cause) {
+      const message = messageOf(cause)
+      setPoseHubImportError(`PoseHub 导入失败：${message}`)
+      pushToast?.(`PoseHub 导入失败：${message}`, 'bad')
+    } finally {
+      poseHubImportLockRef.current = false
+      setPoseHubImporting(false)
+    }
+  }, [
+    load,
+    loadPoseInfo,
+    poseHubCount,
+    poseHubOpenId,
+    poseHubPack,
+    poseHubRef,
+    poseHubStart,
+    poseHubStep,
+    pushToast,
+    slug,
+  ])
+
+  const poseHubActions = Array.isArray(poseHubCatalog?.actions) ? poseHubCatalog.actions : []
+  const poseHubSha = poseHubCatalog?.catalogSha ? String(poseHubCatalog.catalogSha) : ''
+  const poseHubTotal = Number.isFinite(Number(poseHubCatalog?.total))
+    ? Number(poseHubCatalog.total)
+    : poseHubActions.length
+
   // ── W6 run 素材导入 ─────────────────────────────────────────────────────
   const [run, setRun] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -955,6 +1103,342 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
                 : {}),
             }))}
           />
+        ) : null}
+      </section>
+
+      <section className="vwb-posehub" aria-label="PoseHub 动作库">
+        <div className="vwb-posehub-head">
+          <h3 className="vwb-posehub-title">
+            <Icon name="inbox" size={13} />
+            PoseHub 动作库
+          </h3>
+          <span className="vwb-posehub-readonly">只读</span>
+          <span className="vwb-posehub-head-hint">以后每集选动作的主入口</span>
+        </div>
+
+        <p className="vwb-posehub-hint">
+          搜 id / 中文名 / 肌群 / 器械，找到动作后点「导入」，按{' '}
+          <span className="vwb-mono">start / count / step</span>{' '}
+          取一段帧写进这一期。只读浏览 PoseHub 仓库：不改那边的文件、不切指针、不上传。
+        </p>
+
+        <div className="vwb-posehub-toolbar">
+          <input
+            id="vwb-posehub-search"
+            className="vwb-input"
+            type="search"
+            value={poseHubSearch}
+            onChange={(event) => setPoseHubSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                searchPoseHub()
+              }
+            }}
+            placeholder="搜索 id / 中文名 / 肌群 / 器械"
+            aria-label="搜索 PoseHub 动作（id / 中文名 / 肌群 / 器械）"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={poseHubLoading}
+          />
+          <input
+            id="vwb-posehub-pack"
+            className="vwb-input vwb-input--mono"
+            type="text"
+            value={poseHubPack}
+            onChange={(event) => setPoseHubPack(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                searchPoseHub()
+              }
+            }}
+            placeholder="stable"
+            title="留空=stable 通道；历史 pack 填 r2-v39 这种"
+            aria-label="PoseHub pack（留空用 stable）"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={poseHubLoading}
+          />
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={searchPoseHub}
+            disabled={poseHubLoading}
+            aria-label="搜索 PoseHub 动作"
+          >
+            {poseHubLoading ? <Icon name="refresh" size={13} className="vwb-spin" /> : null}
+            搜索
+          </button>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={searchPoseHub}
+            disabled={poseHubLoading}
+            aria-label="刷新 PoseHub 动作库"
+            title="按当前搜索词 / pack 重新读一次动作库"
+          >
+            <Icon name="refresh" size={13} />
+            刷新动作库
+          </button>
+        </div>
+
+        {poseHubCatalog ? (
+          <div className="vwb-posehub-meta" role="status" aria-label="动作库版本信息">
+            <span>
+              pack <span className="vwb-mono">{poseHubCatalog.pack || '—'}</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span title={poseHubSha || undefined}>
+              catalog <span className="vwb-mono">{poseHubSha ? `${poseHubSha.slice(0, 8)}…` : '—'}</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{poseHubTotal} 个动作</span>
+            <span aria-hidden="true">·</span>
+            {poseHubCatalog.catalogShaPinned ? (
+              <span className="vwb-posehub-pinned">已 pin</span>
+            ) : (
+              <span className="vwb-posehub-unpinned">历史 pack，catalog sha 本地自算</span>
+            )}
+            {poseHubActions.length < poseHubTotal ? (
+              <span className="vwb-posehub-meta-sub">当前显示 {poseHubActions.length} 条</span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {poseHubLoading && !poseHubCatalog ? (
+          <p className="vwb-posehub-loading" role="status">
+            <Icon name="refresh" size={13} className="vwb-spin" />
+            正在读动作库（PoseHub 只读）…
+          </p>
+        ) : null}
+
+        {poseHubError ? (
+          <p className="vwb-queue-error" role="alert">
+            {poseHubError}
+          </p>
+        ) : null}
+
+        {poseHubCatalog && poseHubActions.length > 0 ? (
+          <div
+            className="vwb-posehub-table-wrap"
+            role="region"
+            aria-label="PoseHub 动作列表"
+            tabIndex={0}
+          >
+            <table className="vwb-posehub-table">
+              <thead>
+                <tr>
+                  <th scope="col">id</th>
+                  <th scope="col">中文名</th>
+                  <th scope="col">肌群</th>
+                  <th scope="col">器械</th>
+                  <th scope="col">frames · fps</th>
+                  <th scope="col">现版本 revision</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {poseHubActions.map((action) => {
+                  const open = poseHubOpenId === action.id
+                  const revision = action.revision || action.mediaRevision || '—'
+                  const muscle =
+                    Array.isArray(action.muscleGroupsZh) && action.muscleGroupsZh.length > 0
+                      ? action.muscleGroupsZh.join('、')
+                      : '—'
+                  const equipment =
+                    Array.isArray(action.equipmentZh) && action.equipmentZh.length > 0
+                      ? action.equipmentZh.join('、')
+                      : '—'
+                  return (
+                    <React.Fragment key={action.id}>
+                      <tr data-open={open ? 'true' : 'false'}>
+                        <th scope="row" className="vwb-mono">
+                          {action.id}
+                        </th>
+                        <td title={action.nameEn || undefined}>
+                          {action.nameZh || action.nameEn || '—'}
+                        </td>
+                        <td>{muscle}</td>
+                        <td>{equipment}</td>
+                        <td className="vwb-mono">
+                          {action.frames ?? '—'} 帧 · {action.fps ?? '—'} fps
+                        </td>
+                        <td
+                          className="vwb-mono"
+                          title={
+                            action.mediaRevision
+                              ? `mediaRevision ${action.mediaRevision}`
+                              : undefined
+                          }
+                        >
+                          {revision}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="vwb-btn vwb-btn--sm"
+                            onClick={() => togglePoseHubRow(action)}
+                            disabled={poseHubImporting}
+                            aria-expanded={open}
+                            aria-label={
+                              open ? `收起 ${action.id} 的导入参数` : `导入动作 ${action.id}`
+                            }
+                          >
+                            {open ? '收起' : '导入'}
+                          </button>
+                        </td>
+                      </tr>
+                      {open ? (
+                        <tr className="vwb-posehub-params-row">
+                          <td colSpan={7}>
+                            <div className="vwb-posehub-params">
+                              <div className="vwb-posehub-param-grid">
+                                <label
+                                  className="vwb-posehub-param"
+                                  htmlFor={`vwb-posehub-start-${action.id}`}
+                                >
+                                  <span className="vwb-posehub-param-label">start（起始帧）</span>
+                                  <input
+                                    id={`vwb-posehub-start-${action.id}`}
+                                    className="vwb-input vwb-input--mono"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={poseHubStart}
+                                    onChange={(event) => setPoseHubStart(event.target.value)}
+                                    disabled={poseHubImporting}
+                                  />
+                                </label>
+                                <label
+                                  className="vwb-posehub-param"
+                                  htmlFor={`vwb-posehub-count-${action.id}`}
+                                >
+                                  <span className="vwb-posehub-param-label">count（取几帧）</span>
+                                  <input
+                                    id={`vwb-posehub-count-${action.id}`}
+                                    className="vwb-input vwb-input--mono"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={poseHubCount}
+                                    onChange={(event) => setPoseHubCount(event.target.value)}
+                                    disabled={poseHubImporting}
+                                  />
+                                </label>
+                                <label
+                                  className="vwb-posehub-param"
+                                  htmlFor={`vwb-posehub-step-${action.id}`}
+                                >
+                                  <span className="vwb-posehub-param-label">step（隔几帧取）</span>
+                                  <input
+                                    id={`vwb-posehub-step-${action.id}`}
+                                    className="vwb-input vwb-input--mono"
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={poseHubStep}
+                                    onChange={(event) => setPoseHubStep(event.target.value)}
+                                    disabled={poseHubImporting}
+                                  />
+                                </label>
+                                <label
+                                  className="vwb-posehub-param vwb-posehub-param--wide"
+                                  htmlFor={`vwb-posehub-ref-${action.id}`}
+                                >
+                                  <span className="vwb-posehub-param-label">ref（id@rev，可改）</span>
+                                  <input
+                                    id={`vwb-posehub-ref-${action.id}`}
+                                    className="vwb-input vwb-input--mono"
+                                    type="text"
+                                    value={poseHubRef}
+                                    onChange={(event) => setPoseHubRef(event.target.value)}
+                                    placeholder={`${action.id}@${
+                                      action.mediaRevision || action.revision || 'rev'
+                                    }`}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    disabled={poseHubImporting}
+                                  />
+                                </label>
+                              </div>
+
+                              <div className="vwb-posehub-param-actions">
+                                <button
+                                  type="button"
+                                  className="vwb-btn vwb-btn--primary vwb-btn--sm"
+                                  onClick={submitPoseHubImport}
+                                  disabled={poseHubImporting}
+                                  aria-label={`确认从 PoseHub 导入 ${action.id}`}
+                                  title="只读 PoseHub 源：下载 rgb-alpha → 取帧段 → 写 assets/"
+                                >
+                                  {poseHubImporting ? (
+                                    <Icon name="refresh" size={13} className="vwb-spin" />
+                                  ) : (
+                                    <Icon name="folder" size={13} />
+                                  )}
+                                  {poseHubImporting ? '导入中…' : '确认导入'}
+                                </button>
+                                <span className="vwb-posehub-param-hint">
+                                  默认 0 / 30 / 2：从第 0 帧起，每 2 帧取 1 帧、共 30 帧；只读源，不动
+                                  PoseHub 仓库。
+                                </span>
+                              </div>
+
+                              {poseHubImportError ? (
+                                <p className="vwb-queue-error" role="alert">
+                                  {poseHubImportError}
+                                </p>
+                              ) : null}
+
+                              {poseHubResult && poseHubResult.actionId === action.id ? (
+                                <div className="vwb-posehub-result" role="status">
+                                  <div className="vwb-posehub-result-head">
+                                    <Icon name="check" size={13} />
+                                    <span>
+                                      已导入{' '}
+                                      <span className="vwb-mono">
+                                        {poseHubResult.id}@{poseHubResult.rev || '—'}
+                                      </span>
+                                    </span>
+                                    <span className="vwb-posehub-result-pack">
+                                      pack {poseHubResult.pack || '—'} ·{' '}
+                                      {poseHubResult.catalogShaPinned
+                                        ? '已 pin'
+                                        : '历史 pack，catalog sha 本地自算'}
+                                    </span>
+                                  </div>
+                                  <div className="vwb-posehub-result-line">
+                                    frames <strong>{poseHubResult.frames ?? '—'}</strong> · fps{' '}
+                                    <strong>{poseHubResult.fps ?? '—'}</strong> · step{' '}
+                                    <strong>{poseHubResult.step ?? '—'}</strong> · hands{' '}
+                                    <strong>{poseHubResult.hands ?? '—'} 帧</strong> · box{' '}
+                                    <span className="vwb-mono">
+                                      {formatBox(poseHubResult.box)}
+                                    </span>
+                                  </div>
+                                  <div className="vwb-posehub-result-line">
+                                    目标目录{' '}
+                                    <span className="vwb-mono">
+                                      {poseHubResult.assetsDir || '—'}
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </React.Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : poseHubCatalog ? (
+          <p className="vwb-posehub-empty">
+            没搜到动作：换个关键词，或把 pack 清空用 stable 通道再试。
+          </p>
         ) : null}
       </section>
 
