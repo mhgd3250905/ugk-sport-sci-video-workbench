@@ -18,6 +18,7 @@ import { assertRenderPrerequisites } from './render.js'
 import { buildMix, readMix } from './mix.js'
 import { buildTimelineAsset } from './compose.js'
 import { readTemplateScenes, validateCopyScenes } from './template-scenes.js'
+import { checkTemplateAssets, describeMissing, ensureTemplateFixedAssets } from './template-assets.js'
 import { readCopy } from './copy.js'
 import { readVoice } from './voice.js'
 import { readTimeline } from './timeline.js'
@@ -291,6 +292,19 @@ export async function renderFilmWithTemplate(project, options) {
       }
       recomposed = true
     }
+  }
+
+  // 固定层资源（图标/徽章/字体）兜底：合成工作区漏拷就从模板 src 补，避免渲染器报 assets/icon.png
+  const fixed = ensureTemplateFixedAssets(workspace, options.src)
+  if (fixed.length) options.onLog?.(`固定资源补拷：${fixed.join('、')}`)
+
+  // 素材硬校验（Hark 2026-12-08 第 0 步）：缺素材直接报错，绝不静默出字幕-only 成片
+  if (usedKeys.length > 0) {
+    const assetCheck = checkTemplateAssets(workspace, usedKeys)
+    options.onLog?.(`素材核对：${usedKeys.length} 段 / 检查 ${assetCheck.checked} 个素材引用`)
+    if (!assetCheck.ok) throw new Error(describeMissing(assetCheck.missing))
+  } else {
+    throw new Error('模板渲染没有任何段落可画（时间线里的段落键都与模板对不上）。')
   }
 
   options.onLog?.('起 Chromium 逐帧渲染（真渲染器，不是截图）…')
