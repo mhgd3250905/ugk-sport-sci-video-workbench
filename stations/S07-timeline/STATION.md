@@ -135,7 +135,7 @@ words.json 对不上字（拼接 ≠ 原文）时，工具按字数平分时间�
 | `minafter-needed` | storyboard 里有「演完/下停回/一轮」事件，或 role 有 B 近景的 key，必须有 MINAFTER | 缺 0 个 | 「<key> 要写 MINAFTER」 |
 | `minafter-sec` | MINAFTER 秒数 ≥ 该素材从对应段到末帧的秒数（按 media/index.json sections）+ 0.2 | — | 「秒数不够动作回正」 |
 | `abcut` | storyboard 有 role A+B 的 key 必须在 ABCUT；`cuts[k].tc` 按公式重算一致；`1.0 ≤ aHold ≤ 2.0` | aHold ≤ 2.0 | 「全景停太久/太短，报 S02 调口播」 |
-| `version` | `timelineVersion` = sha256(按键排序紧凑 JSON 的 duration/scenes/voice/subs/beats) 前 16 位 | 重算一致 | — |
+| `version` | `timelineVersion` = sha256(按键排序紧凑 JSON 的 duration/scenes/voice/subs/beats) 前 16 位；序列化以 Python `json.dumps(obj, sort_keys=True, separators=(',',':'), ensure_ascii=False)` 为准：秒数一律是浮点，整数值写 `X.0`（JS 的 `JSON.stringify` 会写成 `X`，须自行补 `.0`），中文不转义，UTF-8 编码后取 sha256 | 重算一致（EP.05 v2.2 = f07eb8ba9bf51716） | — |
 | `backfill` | storyboard.json 每个 key 的 `time` = scenes[k]（保留 3 位小数） | — | 「回填」 |
 | `backup` | 上一版 tl-zh.json 存为 `assets/tl-zh-vN.json` | — | 「先留档」 |
 
