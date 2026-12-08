@@ -3316,7 +3316,7 @@ function mockPreviewShotKeys(slug) {
   const board = mockGetStoryboard(slug).storyboard
   return (board?.rows ?? [])
     .map((row) => String(row.scene ?? row.key ?? '').trim())
-    .filter((key) => key && key !== 'tag')
+    .filter((key) => Boolean(key))
 }
 
 function mockPreviewStateOf(slug) {

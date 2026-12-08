@@ -141,12 +141,12 @@ export function writePreviewState(project, state) {
   return state
 }
 
-/** ④ 需要过检的镜：storyboard 里的全部非空 scene（tag 不算）。 */
+/** ④ 需要过检的镜：storyboard 里全部非空 scene（片尾 Tag 也是真实镜，参与预览）。 */
 export function previewShots(project) {
   const board = readStoryboard(project)
   return (board?.rows ?? [])
     .map((row) => row.scene ?? row.key)
-    .filter((key) => key && key !== 'tag')
+    .filter((key) => Boolean(key))
 }
 
 /** 逐镜通过/不过（开哥在④页面点；服务端记录）。 */

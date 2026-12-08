@@ -263,3 +263,9 @@ S01/S02/S03 已按卡 §6.1 逐条实现（`packages/core/src/stations/checks/S0
 - 现象：全新 DSH 会话里第一次输入就从 `/` 弹窗选中 `/vwb` 并回车，`commands/execute` 已返回 success（服务端 handler 已执行），但新会话视图不打开、命令结果不渲染；命令看起来「没生效」。
 - 绕法：先在该会话发一句普通消息（如 `hi`）建立会话，再走同一 `/vwb` 弹窗流程即可正常显示结果。
 - 定位：DSH 客户端 `client-ui-conversation` / `client-ui-commands` 的时序问题（新会话首次提交的命令事件没有被会话视图接住），不在工作台插件（host commands 注册与执行都正常）。已用改造后的弹窗流程复现并记录，等工作台之外的 DSH 升级再验证。
+
+## 2026-12-09 · P3 预览样帧：逐镜 shots.json 不存在，成片抽帧兜底
+
+- 全仓没有任何项目的 `shots.json`，`TEMPLATE/engine/render-shots.mjs` 的逐镜分支实际不可达；`POST /preview-frame` 保留该分支（未来有 shots.json 即启用）。
+- 现策略：已有帧（render/template/frames、out/frames、assets/frames、assets）→ 直接返回；否则从已渲成片用 ffmpeg 抽一帧；无成片则入现有渲染队列整片渲一帧。
+- 抽帧时间：优先该镜在 timeline 的区间中点；没有 timeline 时按 storyboard 估时累加取中点，并在卡片标「估算位置」。片尾 Tag 镜按第 13 镜参与预览，不特例排除。

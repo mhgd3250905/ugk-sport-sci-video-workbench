@@ -2700,7 +2700,7 @@ function mockChatGates(slug) {
 }
 function mockPreviewShotKeys(slug) {
   const board = mockGetStoryboard(slug).storyboard;
-  return (board?.rows ?? []).map((row) => String(row.scene ?? row.key ?? "").trim()).filter((key) => key && key !== "tag");
+  return (board?.rows ?? []).map((row) => String(row.scene ?? row.key ?? "").trim()).filter((key) => Boolean(key));
 }
 function mockPreviewStateOf(slug) {
   const runtime = mockChatStateOf(slug);
@@ -5809,6 +5809,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [frameBusy, setFrameBusy] = (0, import_react20.useState)("");
   const [frameError, setFrameError] = (0, import_react20.useState)({});
   const [frameNote, setFrameNote] = (0, import_react20.useState)({});
+  const [frameEstimated, setFrameEstimated] = (0, import_react20.useState)({});
   const generateFrame = (0, import_react20.useCallback)(
     async (item) => {
       if (!slug || !item || frameBusy) return;
@@ -5818,6 +5819,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
       try {
         const result = await renderPreviewFrame(slug, item.id);
         if (result?.frameRel) {
+          if (result.estimated === true) setFrameEstimated((previous) => ({ ...previous, [item.id]: true }));
           pushToast?.(`已生成 @${item.id} 样帧：${result.message ?? result.frameRel}`, "ok");
           onFrameReady?.(result);
         } else {
@@ -5840,7 +5842,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     },
     [onReject, rejectNote]
   );
-  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-preview-page" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar", "data-tone": derived.allPassed ? "ok" : "progress", "aria-label": "逐镜预览进度" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-head" }, /* @__PURE__ */ import_react20.default.createElement("span", null, "逐镜通过"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-mono vwb-preview-count" }, derived.label), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, derived.total === 0 ? "还没有分镜：先去「分镜」页产出 12 镜" : derived.allPassed ? "✓ 全部通过，可以点「预览通过」" : `还差 ${derived.pending} 镜，全部通过后「预览通过」才可点`)), /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-track" }, /* @__PURE__ */ import_react20.default.createElement(
+  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-preview-page" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar", "data-tone": derived.allPassed ? "ok" : "progress", "aria-label": "逐镜预览进度" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-head" }, /* @__PURE__ */ import_react20.default.createElement("span", null, "逐镜通过"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-mono vwb-preview-count" }, derived.label), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, derived.total === 0 ? "还没有分镜：先去「分镜」页产出分镜" : derived.allPassed ? "✓ 全部通过，可以点「预览通过」" : `还差 ${derived.pending} 镜，全部通过后「预览通过」才可点`)), /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-track" }, /* @__PURE__ */ import_react20.default.createElement(
     "div",
     {
       className: "vwb-estbar-fill",
@@ -5852,15 +5854,16 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     const reason = state2 === "reject" ? String(shot?.note ?? "").trim() : "";
     const caption = String(item.say ?? "").replace(/[|^]/g, "").trim();
     const busy = busyKey === item.id;
-    return /* @__PURE__ */ import_react20.default.createElement("article", { className: "vwb-ref-card vwb-preview-card", "data-state": state2, "data-vwb-ref": item.id, key: item.id }, /* @__PURE__ */ import_react20.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-no" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react20.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip " + (state2 === "pass" ? "vwb-chip--ok" : state2 === "reject" ? "vwb-chip--warn" : "") }, state2 === "pass" ? "已通过 ✓" : shotStateLabel(shot)), Number(item.seconds) > 0 ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, Number(item.seconds).toFixed(1), " s") : null), item.frameRel ? /* @__PURE__ */ import_react20.default.createElement("figure", { className: "vwb-preview-frame", "data-has-frame": "true" }, /* @__PURE__ */ import_react20.default.createElement(
+    return /* @__PURE__ */ import_react20.default.createElement("article", { className: "vwb-ref-card vwb-preview-card", "data-state": state2, "data-vwb-ref": item.id, key: item.id }, /* @__PURE__ */ import_react20.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-no" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react20.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip " + (state2 === "pass" ? "vwb-chip--ok" : state2 === "reject" ? "vwb-chip--warn" : "") }, state2 === "pass" ? "已通过 ✓" : shotStateLabel(shot)), item.id === "tag" ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip" }, "片尾 Tag") : null, frameEstimated[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip vwb-chip--warn" }, "估算位置") : null, Number(item.seconds) > 0 ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, Number(item.seconds).toFixed(1), " s") : null), item.frameRel ? /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, /* @__PURE__ */ import_react20.default.createElement("figure", { className: "vwb-preview-frame", "data-has-frame": "true" }, /* @__PURE__ */ import_react20.default.createElement(
       "img",
       {
         className: "vwb-preview-frame-img",
         src: mediaUrl(slug, item.frameRel),
         alt: `${item.id} 的关键帧 / 样帧`,
+        title: item.frameRel,
         loading: "lazy"
       }
-    ), /* @__PURE__ */ import_react20.default.createElement("figcaption", { className: "vwb-preview-frame-path", title: item.frameRel }, item.frameRel)) : /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-preview-frame", "data-empty": "true" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-preview-frame-empty" }, "未生成样帧"), /* @__PURE__ */ import_react20.default.createElement(
+    ), frameNote[item.id] ? /* @__PURE__ */ import_react20.default.createElement("figcaption", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null)) : /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-preview-frame", "data-empty": "true" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-preview-frame-empty" }, "未生成样帧"), /* @__PURE__ */ import_react20.default.createElement(
       "button",
       {
         type: "button",
@@ -5871,7 +5874,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
         title: "Host 先试逐镜渲染（render-shots.mjs）；没有 shots.json 就从已渲成片抽一帧，否则入现有渲染队列整片渲一帧"
       },
       frameBusy === item.id ? "生成中…" : "生成样帧"
-    ), frameError[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-inline-error" }, frameError[item.id]) : null, !frameError[item.id] && frameNote[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || "（无口播）"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), item.text || "（无画面描述）"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption || "（无）"), state2 === "reject" ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react20.default.createElement(
+    ), frameError[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-inline-error" }, frameError[item.id]) : null, !frameError[item.id] && frameNote[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || (Number(item.silent) > 0 || item.id === "tag" ? "（静音）" : "（无口播）")), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), item.text || "（无画面描述）"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption || "（无）"), state2 === "reject" ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react20.default.createElement(
       "textarea",
       {
         className: "vwb-textarea",

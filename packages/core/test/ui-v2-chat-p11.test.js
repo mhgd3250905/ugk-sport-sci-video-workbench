@@ -213,3 +213,19 @@ test('需重看镜卡：口播取最新版并给旧→新', async () => {
   assert.equal(item.sayOld, '兄弟们，|俯卧撑稍微改一下。')
   assert.equal(item.say, '兄弟们，|俯卧撑改个做法。')
 })
+test('片尾 Tag 参与预览：总数算 13，不被排除', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '开场。' },
+    { key: 'how', text: '动作。' },
+  ])
+  await saveStoryboard(project, [
+    { scene: 'hook', copy: '开场。', picture: '画面', asset: 'a', seconds: 2 },
+    { scene: 'how', copy: '动作。', picture: '画面', asset: 'b', seconds: 3 },
+    { scene: 'tag', copy: '', picture: '片尾 Tag 卡', asset: 'tag-card', seconds: 2.4 },
+  ])
+  const progress = previewProgress(project)
+  assert.equal(progress.total, 3, 'tag 必须是真实镜参与预览')
+  assert.equal(progress.allPassed, false)
+  markPreviewShot(project, 'tag', true)
+  assert.equal(previewProgress(project).passed, 1)
+})

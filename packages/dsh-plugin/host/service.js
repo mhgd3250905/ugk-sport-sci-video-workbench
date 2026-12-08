@@ -479,7 +479,8 @@ export function createService({ config = {}, logger = console } = {}) {
       if (existing) {
         return { key, frameRel: existing, generated: false, mode: 'existing', message: '这一镜已经有样帧了，直接刷新卡片即可。' }
       }
-      const seconds = shotMidSeconds(project, key, item)
+      const midpoint = shotMidSeconds(project, key, item)
+      const seconds = midpoint.seconds
       const shotEngine = shotEngineInputs(project)
       if (shotEngine) {
         const rendered = renderShotFrame(project, key, seconds, shotEngine, settings.nodePath || process.execPath)
@@ -489,7 +490,8 @@ export function createService({ config = {}, logger = console } = {}) {
             frameRel: rendered,
             generated: true,
             mode: 'shot',
-            message: `逐镜渲了一帧（render-shots.mjs，${seconds.toFixed(2)} s）。`,
+            estimated: midpoint.estimated,
+            message: `逐镜渲了一帧（render-shots.mjs，${seconds.toFixed(2)} s${midpoint.estimated ? '，估算位置' : '，时间线中点'}）。`,
           }
         }
       }
@@ -501,7 +503,8 @@ export function createService({ config = {}, logger = console } = {}) {
           frameRel,
           generated: true,
           mode: 'film',
-          message: `整片渲一帧（从已渲成片 ${formatSeconds(seconds)} s 抽帧）；后续可逐镜。`,
+          estimated: midpoint.estimated,
+          message: `整片渲一帧（从已渲成片 ${formatSeconds(seconds)} s 抽帧${midpoint.estimated ? '，估算位置' : '，时间线中点'}）；后续可逐镜。`,
         }
       }
       const job = enqueueWholeFilmRender(project)
@@ -1592,15 +1595,17 @@ function shotMidSeconds(project, key, item) {
   if (Array.isArray(scene) && scene.length >= 2) {
     const start = Number(scene[0])
     const end = Number(scene[1])
-    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return (start + end) / 2
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+      return { seconds: (start + end) / 2, estimated: false }
+    }
   }
   let offset = 0
   for (const entry of core.buildStageRefs(project, 'preview').items ?? []) {
     const duration = Number(entry.seconds) || 0
-    if (entry.id === key) return offset + duration / 2
+    if (entry.id === key) return { seconds: offset + duration / 2, estimated: true }
     offset += duration
   }
-  return Math.max(0, Number(item?.seconds) || 0) / 2
+  return { seconds: Math.max(0, Number(item?.seconds) || 0) / 2, estimated: true }
 }
 
 /** 逐镜引擎的输入（shots.json + tl-zh.json + TEMPLATE/engine）；缺一个就不走这条路。 */

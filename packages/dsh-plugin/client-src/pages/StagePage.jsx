@@ -281,6 +281,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [frameBusy, setFrameBusy] = useState('')
   const [frameError, setFrameError] = useState({})
   const [frameNote, setFrameNote] = useState({})
+  const [frameEstimated, setFrameEstimated] = useState({})
 
   /** 生成样帧：Host 逐镜引擎 → 成片抽帧 → 现有渲染队列；成功由父级刷新卡片。 */
   const generateFrame = useCallback(
@@ -292,6 +293,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
       try {
         const result = await api.renderPreviewFrame(slug, item.id)
         if (result?.frameRel) {
+          if (result.estimated === true) setFrameEstimated((previous) => ({ ...previous, [item.id]: true }))
           pushToast?.(`已生成 @${item.id} 样帧：${result.message ?? result.frameRel}`, 'ok')
           onFrameReady?.(result)
         } else {
@@ -324,7 +326,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           <span className="vwb-mono vwb-preview-count">{derived.label}</span>
           <span className="vwb-muted">
             {derived.total === 0
-              ? '还没有分镜：先去「分镜」页产出 12 镜'
+              ? '还没有分镜：先去「分镜」页产出分镜'
               : derived.allPassed
                 ? '✓ 全部通过，可以点「预览通过」'
                 : `还差 ${derived.pending} 镜，全部通过后「预览通过」才可点`}
@@ -352,21 +354,24 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                 <span className={'vwb-chip ' + (state === 'pass' ? 'vwb-chip--ok' : state === 'reject' ? 'vwb-chip--warn' : '')}>
                   {state === 'pass' ? '已通过 ✓' : shotStateLabel(shot)}
                 </span>
+                {item.id === 'tag' ? <span className="vwb-chip">片尾 Tag</span> : null}
+                {frameEstimated[item.id] ? <span className="vwb-chip vwb-chip--warn">估算位置</span> : null}
                 {Number(item.seconds) > 0 ? <span className="vwb-muted">{Number(item.seconds).toFixed(1)} s</span> : null}
               </header>
 
               {item.frameRel ? (
-                <figure className="vwb-preview-frame" data-has-frame="true">
-                  <img
-                    className="vwb-preview-frame-img"
-                    src={api.mediaUrl(slug, item.frameRel)}
-                    alt={`${item.id} 的关键帧 / 样帧`}
-                    loading="lazy"
-                  />
-                  <figcaption className="vwb-preview-frame-path" title={item.frameRel}>
-                    {item.frameRel}
-                  </figcaption>
-                </figure>
+                <>
+                  <figure className="vwb-preview-frame" data-has-frame="true">
+                    <img
+                      className="vwb-preview-frame-img"
+                      src={api.mediaUrl(slug, item.frameRel)}
+                      alt={`${item.id} 的关键帧 / 样帧`}
+                      title={item.frameRel}
+                      loading="lazy"
+                    />
+                    {frameNote[item.id] ? <figcaption className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</figcaption> : null}
+                  </figure>
+                </>
               ) : (
                 <div className="vwb-preview-frame" data-empty="true">
                   <span className="vwb-preview-frame-empty">未生成样帧</span>
@@ -389,7 +394,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
 
               <p className="vwb-ref-card-say">
                 <span className="vwb-ref-card-tag">口播</span>
-                {item.say || '（无口播）'}
+                {item.say || (Number(item.silent) > 0 || item.id === 'tag' ? '（静音）' : '（无口播）')}
               </p>
               <p className="vwb-ref-card-text">
                 <span className="vwb-ref-card-tag">画面</span>
