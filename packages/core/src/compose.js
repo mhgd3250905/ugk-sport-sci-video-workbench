@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { readTimeline } from './timeline.js'
 import { readCopy } from './copy.js'
+import { readVoice } from './voice.js'
 import { readStoryboard } from './storyboard.js'
 import { createVersion } from './versions.js'
 import { prepareTemplateWorkspace } from './template.js'
@@ -19,43 +20,63 @@ import { formatShanghaiFull } from './time.js'
 /**
  * 时间线 + 文案 → 渲染器的 tl-<lang>.json（纯函数，方便测试）。
  *
- * 关键点（都是踩过的坑）：
- *  - `beats` 的数量**必须**沿用模板期望的数量（他们 tl-zh.json 里每个场景的 beat 数），
- *    少一个模板取 `bs[9]` 就会 undefined 崩；
- *  - `^` 是"画面节拍、不切字幕"，做字幕时按分隔符处理更安全（否则 ^ 会漏进字幕）。
+ * 关键点（都是踩过的坑 / Hark 2026-12-08 定的口径）：
+ *  - `|` 切字幕；`^` **不切字幕、也不删**，它是画面节拍，只进 `beats`（"口播到这句才前倾"）；
+ *  - `|` 与 `^` 的时间点按**词边界**算（`wordMap` 来自配音产出的 `*.words.json`），
+ *    没有词边界时退化成场景内按字数分摊；
+ *  - `beats` 数量沿用模板期望值（少一个模板取 `bs[9]` 会 undefined 崩），不够就按场景内均分补齐。
  *
- * @param {{totalSeconds: number, scenes: {key: string, start: number, end: number, text?: string, silent?: boolean}[]}} timeline
- * @param {Map<string, string>} copyLines key → 原始文案（保留 | 分句）
+ * @param {{totalSeconds: number, scenes: {key: string, start: number, end: number, speechStart?: number|null, text?: string, silent?: boolean}[]}} timeline
+ * @param {Map<string, string>} copyLines key → 原始文案（保留 | 与 ^）
  * @param {Record<string, number[]>} [beatsShape] 模板期望的 beats（key → 数组），只用它的长度
+ * @param {Map<string, {words?: {text: string, t0: number, t1: number}[], precision?: string}>} [wordMap] key → 词边界
  */
-export function buildTimelineAsset(timeline, copyLines, beatsShape = {}) {
+export function buildTimelineAsset(timeline, copyLines, beatsShape = {}, wordMap = new Map()) {
   /** @type {Record<string, [number, number]>} */
   const scenes = {}
   /** @type {Record<string, number[]>} */
   const beats = {}
   /** @type {[string, number, number, string][]} */
   const subs = []
+  /** @type {Record<string, string>} */
+  const precision = {}
 
   for (const scene of timeline.scenes) {
     scenes[scene.key] = [round3(scene.start), round3(scene.end)]
     const expected = beatsShape?.[scene.key]?.length ?? 0
-    const beatCount = Math.max(1, expected || 6)
-    beats[scene.key] = Array.from({ length: beatCount }, (_, index) =>
-      round3(scene.start + ((scene.end - scene.start) * index) / beatCount),
-    )
-    if (scene.silent) continue
     const source = String(copyLines.get(scene.key) ?? scene.text ?? '')
-    // 只有 | 切字幕；^ 是画面节拍，不切（Hark 2026-12-08 定）
-    const chunks = source
-      .replace(/\^/g, '')
-      .split('|')
-      .map((part) => part.trim())
-      .filter(Boolean)
-    if (chunks.length === 0) continue
-    const span = (scene.end - scene.start) / chunks.length
-    chunks.forEach((chunk, index) => {
-      subs.push([chunk, round3(scene.start + index * span), round3(scene.start + (index + 1) * span), scene.key])
-    })
+    const speechStart = Number.isFinite(scene.speechStart) ? Number(scene.speechStart) : Number(scene.start)
+    const hint = wordMap.get(scene.key) ?? null
+    const timed = scene.silent ? null : markTimings(source, hint, speechStart, Number(scene.end) - speechStart)
+    precision[scene.key] = timed?.precision ?? (scene.silent ? 'silent' : 'chars')
+
+    // beats：文案里每个 `|` 和 `^` 的时间点（不够模板期望数量就补齐，多留几个没关系）
+    const markTimes = timed?.marks?.map((mark) => round3(mark.at)) ?? []
+    // beats = 文案里每个 `|` 和 `^` 的时间点；模板给了期望数量就补齐，完全没有节拍才兜底 6 个
+    const needed =
+      expected > 0
+        ? Math.max(expected, markTimes.length)
+        : markTimes.length > 0
+          ? markTimes.length
+          : 6
+    if (markTimes.length >= needed) {
+      beats[scene.key] = markTimes
+    } else {
+      const spanStart = speechStart
+      const spanEnd = Math.max(spanStart + 0.1, Number(scene.end))
+      const padded = markTimes.slice()
+      for (let index = padded.length; index < needed; index += 1) {
+        const at = spanStart + ((spanEnd - spanStart) * (index + 1)) / needed
+        padded.push(round3(Math.min(spanEnd, at)))
+      }
+      beats[scene.key] = padded
+    }
+
+    if (scene.silent) continue
+    for (const chunk of timed?.chunks ?? []) {
+      if (chunk.text === '') continue
+      subs.push([chunk.text, round3(chunk.start), round3(chunk.end), scene.key])
+    }
   }
 
   return {
@@ -64,6 +85,63 @@ export function buildTimelineAsset(timeline, copyLines, beatsShape = {}) {
     beats,
     subs,
     voice: [],
+    precision,
+  }
+}
+
+/**
+ * 按 `|` 切字幕、按 `|`+`^` 取节拍时间；有词边界就用词边界，没有就在场景内按字数分摊。
+ *
+ * @param {string} source 原始文案（含 | 与 ^）
+ * @param {{words?: {text: string, t0: number, t1: number}[], precision?: string}|null} hint
+ * @param {number} speechStart 语音在整条时间线上的起点（秒）
+ * @param {number} speechSpan 场景可用时长（秒）
+ */
+export function markTimings(source, hint, speechStart, speechSpan) {
+  const text = String(source ?? '')
+  /** @type {{type: '|'|'^', pos: number}[]} */
+  const marks = []
+  let spoken = ''
+  for (const char of text) {
+    if (char === '|' || char === '^') marks.push({ type: char, pos: spoken.length })
+    else spoken += char
+  }
+
+  const words = Array.isArray(hint?.words) ? hint.words : []
+  /** 把 spoken 的下标换算成绝对秒 */
+  const timeAt = (spokenIndex) => {
+    if (words.length === 0) {
+      const total = Math.max(1, spoken.length)
+      return speechStart + (speechSpan * Math.min(spokenIndex, total)) / total
+    }
+    let cursor = 0
+    for (const word of words) {
+      const length = String(word.text ?? '').length
+      if (spokenIndex <= cursor + length) {
+        const ratio = length === 0 ? 0 : (spokenIndex - cursor) / length
+        return speechStart + word.t0 + ratio * Math.max(0, word.t1 - word.t0)
+      }
+      cursor += length
+    }
+    const last = words[words.length - 1]
+    return speechStart + last.t1
+  }
+
+  // `|` 切字幕；`^` 只记节拍
+  /** @type {{text: string, start: number, end: number}[]} */
+  const chunks = []
+  let chunkStart = 0
+  for (const mark of marks) {
+    if (mark.type !== '|') continue
+    chunks.push({ text: spoken.slice(chunkStart, mark.pos).trim(), start: timeAt(chunkStart), end: timeAt(mark.pos) })
+    chunkStart = mark.pos
+  }
+  chunks.push({ text: spoken.slice(chunkStart).trim(), start: timeAt(chunkStart), end: timeAt(spoken.length) })
+
+  return {
+    precision: hint?.precision ?? (words.length ? 'word' : 'chars'),
+    chunks: chunks.filter((chunk) => chunk.text !== ''),
+    marks: marks.map((mark) => ({ type: mark.type, pos: mark.pos, at: timeAt(mark.pos) })),
   }
 }
 
@@ -89,7 +167,18 @@ export async function composeProject(project, options) {
   const copy = readCopy(project)
   /** @type {Map<string, string>} */
   const copyLines = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
-  const asset = buildTimelineAsset(timeline, copyLines, shape)
+  // 词边界：配音阶段产出的 *.words.json（拿不到就退化成按字数分摊）
+  const voice = readVoice(project, { lang })
+  /** @type {Map<string, any>} */
+  const wordMap = new Map()
+  for (const line of voice.lines ?? []) {
+    if (!line.words) continue
+    const file = join(project.dir, 'stages', 'voice', voice.version, line.words)
+    if (!existsSync(file)) continue
+    const doc = readJson(file, null)
+    if (doc?.words?.length) wordMap.set(line.key, doc)
+  }
+  const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
 
   const assetsDir = join(workspace, 'assets')
   mkdirSync(assetsDir, { recursive: true })

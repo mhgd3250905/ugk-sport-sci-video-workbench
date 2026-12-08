@@ -8,7 +8,7 @@ import { Project } from '../src/project.js'
 import { saveCopy } from '../src/copy.js'
 import { saveStoryboard } from '../src/storyboard.js'
 import { buildAssetSpec, renderAssetSpecMarkdown, recordSampleReview, saveAssetSpec } from '../src/asset-spec.js'
-import { buildTimelineAsset } from '../src/compose.js'
+import { buildTimelineAsset, markTimings } from '../src/compose.js'
 import { defaultSampleTimes } from '../src/contact-sheet.js'
 import { assertRenderPrerequisites } from '../src/render.js'
 import { createVersion } from '../src/versions.js'
@@ -190,3 +190,54 @@ test('整片渲染前必须有 contact-sheet；--force 放行并记 history', as
 function require_fs() {
   return { writeFileSync: fsWrite }
 }
+
+test('markTimings：按词边界给 | 与 ^ 定时间（^ 只进 beats，不切字幕）', () => {
+  // "手腕|就^响"：spoken = 手腕就响（4 个字）
+  const words = [
+    { text: '手', t0: 0, t1: 0.5 },
+    { text: '腕', t0: 0.5, t1: 1.0 },
+    { text: '就', t0: 1.0, t1: 1.4 },
+    { text: '响', t0: 1.4, t1: 2.0 },
+  ]
+  const timed = markTimings('手腕|就^响', { words, precision: 'word' }, 3, 2)
+  assert.equal(timed.precision, 'word')
+  // 字幕只按 | 切 → 两段
+  assert.equal(timed.chunks.length, 2)
+  assert.equal(timed.chunks[0].text, '手腕')
+  assert.equal(timed.chunks[1].text, '就响')
+  // 绝对时间 = speechStart + 词时间
+  assert.equal(timed.chunks[0].start, 3)
+  assert.equal(timed.chunks[0].end, 4)
+  assert.equal(timed.chunks[1].start, 4)
+  assert.equal(timed.chunks[1].end, 5)
+  // 两个节拍：| 在 spoken 下标 2（1.0s）、^ 在 下标 3（1.4s）
+  assert.deepEqual(timed.marks.map((mark) => [mark.type, mark.at]), [['|', 4], ['^', 4.4]])
+})
+
+test('buildTimelineAsset：有词边界时 beats 用真实节拍时间，不再均分', () => {
+  const timeline = {
+    totalSeconds: 10,
+    scenes: [{ key: 'hook', start: 0, end: 10, speechStart: 0.4 }],
+  }
+  const copyLines = new Map([['hook', '手腕|就^响']])
+  const words = [
+    { text: '手', t0: 0, t1: 0.5 },
+    { text: '腕', t0: 0.5, t1: 1.0 },
+    { text: '就', t0: 1.0, t1: 1.4 },
+    { text: '响', t0: 1.4, t1: 2.0 },
+  ]
+  const asset = buildTimelineAsset(timeline, copyLines, {}, new Map([['hook', { words, precision: 'word' }]]))
+  assert.equal(asset.precision.hook, 'word')
+  assert.deepEqual(
+    asset.beats.hook.map((value) => Math.round(value * 100) / 100),
+    [1.4, 1.8],
+    'beats = | 与 ^ 的词边界时间（0.4 + 1.0 / 0.4 + 1.4）',
+  )
+  assert.equal(asset.subs.length, 2)
+  assert.deepEqual(
+    asset.subs.map((row) => Math.round(row[1] * 100) / 100),
+    [0.4, 1.4],
+    '字幕起点也按词边界',
+  )
+})
+

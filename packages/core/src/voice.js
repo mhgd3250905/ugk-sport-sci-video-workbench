@@ -20,11 +20,15 @@ import {
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { readCopy } from './copy.js'
 import { createVersion, currentVersionDir } from './versions.js'
 import { formatShanghaiShort } from './time.js'
+
+/** 词边界辅助脚本的绝对路径（随本模块一起分发）。 */
+const WORDS_SCRIPT = fileURLToPath(new URL('../scripts/edge_words.py', import.meta.url))
 
 /** 音色与语速（改默认值要同步 HANDBOOK 0.1）。 */
 export const VOICE_PRESETS = Object.freeze({
@@ -167,19 +171,24 @@ export async function synthesizeVoice(project, options = {}) {
 
         const mp3 = join(voiceDir, `${line.index}-${line.key}.mp3`)
         const wav = join(voiceDir, line.fileName)
+        const wordsFile = join(voiceDir, `${line.index}-${line.key}.words.json`)
+        // 一次调用同时拿音频 + 时间边界（见 scripts/edge_words.py 里的精度说明）
         const tts = await runProcess({
           file: python,
           args: [
-            '-m',
-            'edge_tts',
+            WORDS_SCRIPT,
             '--text',
             line.text,
             '--voice',
             plan.voice,
-            `--rate=${line.rate ?? plan.rate}`,
-            `--pitch=${line.pitch ?? plan.pitch}`,
-            '--write-media',
+            '--rate',
+            line.rate ?? plan.rate,
+            '--pitch',
+            line.pitch ?? plan.pitch,
+            '--media',
             mp3,
+            '--words',
+            wordsFile,
           ],
           cwd: project.dir,
           roots: options.roots,
@@ -209,6 +218,7 @@ export async function synthesizeVoice(project, options = {}) {
         manifestLines.push({
           ...line,
           file: join('voice', plan.lang, line.fileName),
+          words: existsSync(wordsFile) ? join('voice', plan.lang, `${line.index}-${line.key}.words.json`) : null,
           fileExists: true,
           status: 'ready',
           durationSeconds,

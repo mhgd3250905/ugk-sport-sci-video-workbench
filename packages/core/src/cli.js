@@ -590,7 +590,7 @@ async function cmdVoice(positionals, flags, roots, { out, json }) {
     return 0
   }
 
-  if (plan.todo.length === 0) {
+  if (plan.todo.length === 0 && !flags.force) {
     out('全部句子都已配好，无需重配（改过文案的句子才会重配）。')
     return 0
   }
