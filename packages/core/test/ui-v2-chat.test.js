@@ -1,0 +1,131 @@
+/**
+ * UI v2 对话坞后端测试（P1）：
+ *  - refs 的 id = 原 key；gates/stageStates 反映站状态
+ *  - 补丁校验：before 全文匹配、id 存在、只改选中 id
+ *  - 应用补丁生成新版本 + 列出受影响下游；改稿不让 key 漂移
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Project } from '../src/project.js'
+import { saveCopy } from '../src/copy.js'
+import { saveStoryboard } from '../src/storyboard.js'
+import {
+  buildStageRefs,
+  previewPatches,
+  applyPatches,
+  readChatState,
+  writeChatState,
+  gates,
+  affectedDownstream,
+} from '../src/chat.js'
+
+async function makeProjectWithCopy() {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'chat-test', title: '对话测试', episode: 'EP.910' })
+  await saveCopy(project, [
+    { key: 'hook', text: '兄弟们，|俯卧撑稍微改一下。', silent: null },
+    { key: 'how', text: '撑到顶端，|再推一点。', silent: null },
+    { key: 'tag', text: '', silent: 2.6 },
+  ])
+  return project
+}
+
+test('refs：口播句 id = key；选中状态可读写；gates 默认未过', async () => {
+  const project = await makeProjectWithCopy()
+  const refs = buildStageRefs(project, 'script')
+  assert.deepEqual(refs.items.map((item) => item.id), ['hook', 'how', 'tag'])
+  assert.equal(refs.items[0].text, '兄弟们，|俯卧撑稍微改一下。')
+  assert.equal(refs.project.slug, 'chat-test')
+  assert.deepEqual(refs.selection, [])
+  writeChatState(project, { stage: 'script', selected: ['how'] })
+  assert.deepEqual(readChatState(project).selected, ['how'])
+  const g = gates(project)
+  assert.equal(g.topic, false)
+  assert.equal(g.film, false)
+})
+
+test('补丁校验：before 必须全文匹配、id 必须存在、只改选中', async () => {
+  const project = await makeProjectWithCopy()
+  const ok = previewPatches(project, {
+    stage: 'script',
+    selected: ['how'],
+    patches: [{ id: 'how', before: '撑到顶端，|再推一点。', after: '撑到顶端，|再推一点点。', why: '语气' }],
+  })
+  assert.equal(ok.ok, true, JSON.stringify(ok.results))
+
+  const wrongBefore = previewPatches(project, {
+    stage: 'script',
+    patches: [{ id: 'how', before: '旧的文本', after: 'x' }],
+  })
+  assert.equal(wrongBefore.ok, false)
+  assert.match(wrongBefore.results[0].problems.join('，'), /before 与当前文本不一致/)
+
+  const notSelected = previewPatches(project, {
+    stage: 'script',
+    selected: ['hook'],
+    patches: [{ id: 'how', before: '撑到顶端，|再推一点。', after: 'x' }],
+  })
+  assert.equal(notSelected.ok, false)
+  assert.match(notSelected.results[0].problems.join('，'), /不在选中范围/)
+
+  const noId = previewPatches(project, {
+    stage: 'script',
+    patches: [{ id: 'nope', before: 'x', after: 'y' }],
+  })
+  assert.equal(noId.ok, false)
+  assert.match(noId.results[0].problems.join('，'), /id 不存在/)
+})
+
+test('应用补丁：生成新版本、只改选中句、key 不漂移、列出下游', async () => {
+  const project = await makeProjectWithCopy()
+  const before = project.stage('copy').version
+  const result = await applyPatches(project, {
+    stage: 'script',
+    selected: ['how'],
+    patches: [{ id: 'how', before: '撑到顶端，|再推一点。', after: '撑到顶端，|再推一点点。', why: '加语气' }],
+    note: '测试补丁',
+  })
+  assert.notEqual(result.version, before)
+  assert.equal(result.applied.length, 1)
+  assert.ok(result.downstream.includes('S06-voice'))
+  const { readCopy } = await import('../src/copy.js')
+  const lines = readCopy(project).lines
+  assert.equal(lines.find((line) => line.key === 'how').text, '撑到顶端，|再推一点点。')
+  assert.equal(lines.find((line) => line.key === 'hook').text, '兄弟们，|俯卧撑稍微改一下。')
+  assert.deepEqual(lines.map((line) => line.key), ['hook', 'how', 'tag'])
+  assert.equal(affectedDownstream('script').includes('S10-render'), true)
+})
+
+test('应用补丁：校验不过时拒绝，不落新版本', async () => {
+  const project = await makeProjectWithCopy()
+  const before = project.stage('copy').version
+  await assert.rejects(
+    () =>
+      applyPatches(project, {
+        stage: 'script',
+        patches: [{ id: 'how', before: '对不上', after: 'x' }],
+      }),
+    /补丁校验未通过/,
+  )
+  assert.equal(project.stage('copy').version, before)
+})
+
+test('分镜补丁：按 scene key 改 picture；topic/produce 不支持补丁', async () => {
+  const project = await makeProjectWithCopy()
+  await saveStoryboard(project, [
+    { scene: 'hook', copy: '兄弟们，|俯卧撑稍微改一下。', picture: 'q34 全景俯卧撑', asset: 'demo-A', seconds: 3 },
+    { scene: 'how', copy: '撑到顶端，|再推一点。', picture: '侧面近景', asset: 'demo-B', seconds: 4 },
+  ])
+  const refs = buildStageRefs(project, 'storyboard')
+  assert.deepEqual(refs.items.map((item) => item.id), ['hook', 'how'])
+  const applied = await applyPatches(project, {
+    stage: 'storyboard',
+    patches: [{ id: 'how', before: '侧面近景', after: '侧面近景，肩胛前送 3 cm' }],
+  })
+  assert.ok(applied.version)
+  assert.throws(() => previewPatches(project, { stage: 'topic', patches: [] }), /不支持 vwb-patch/)
+})

@@ -1,0 +1,268 @@
+/**
+ * UI v2 · 对话坞后端（P1）：阶段 refs 生成 + vwb-card / vwb-patch 服务端校验与应用。
+ *
+ * 约定见 docs/UI-V2.md §8 与 docs/UI-V2-P0.md：
+ *  - refs 的 id 一律用原 key（口播句用 S02 的 key，镜用 S03 的 key），界面序号只是展示；
+ *  - 补丁 `{patches:[{id,before,after,why}]}`：id 必须存在、before 必须全文匹配当前文本、
+ *    只允许改「选中 id」、应用后生成新版本；
+ *  - 关卡（通过/退回/切阶段）不在本模块，只认界面按钮与 /vwb 命令。
+ */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { readJson, writeJson } from './atomic.js'
+import { readCopy, saveCopy } from './copy.js'
+import { readStoryboard, saveStoryboard } from './storyboard.js'
+import { readStationsState, listStations, stationTree } from './stations/index.js'
+
+export const CHAT_STAGES = Object.freeze(['topic', 'script', 'storyboard', 'preview', 'produce'])
+
+export const STAGE_STATION = Object.freeze({
+  topic: 'S01-brief',
+  script: 'S02-script',
+  storyboard: 'S03-storyboard',
+  preview: 'S09-review',
+  produce: 'S12-qc',
+})
+
+const STATE_FILE = 'chat-state.json'
+
+/** 聊天态（每个项目一份）：当前阶段 + 选中 id + 最近补丁结果。 */
+export function readChatState(project) {
+  const loaded = readJson(join(project.dir, STATE_FILE), null)
+  if (loaded && typeof loaded === 'object') return { stage: 'script', selected: [], ...loaded }
+  return { stage: 'script', selected: [], updatedAt: null }
+}
+
+export function writeChatState(project, patch) {
+  const next = { ...readChatState(project), ...patch, updatedAt: new Date().toISOString() }
+  writeJson(join(project.dir, STATE_FILE), next)
+  return next
+}
+
+function assertStage(stage) {
+  const value = String(stage ?? '').trim()
+  if (!CHAT_STAGES.includes(value)) throw new Error(`未知阶段：${stage}（可用：${CHAT_STAGES.join('、')}）`)
+  return value
+}
+
+/** 阶段状态（给 systemPrompt.context / 界面显示）。 */
+export function stageStates(project) {
+  const state = readStationsState(project)
+  const out = {}
+  for (const [stage, stationId] of Object.entries(STAGE_STATION)) {
+    const record = state.stations?.[stationId] ?? null
+    out[stage] = {
+      station: stationId,
+      status: record?.status ?? 'open',
+      version: record?.version ?? null,
+      flagged: Boolean(record?.flagged),
+      reason: record?.reason ?? '',
+    }
+  }
+  return out
+}
+
+/** 关卡（4 个确认点）状态。 */
+export function gates(project) {
+  const states = stageStates(project)
+  return {
+    topic: states.topic.status === 'passed',
+    script: states.script.status === 'passed',
+    sample: states.storyboard.status === 'passed' && states.preview.status === 'passed',
+    film: states.produce.status === 'passed',
+  }
+}
+
+/** 选题卡（阶段 topic 的 refs）。 */
+function topicRefs(project) {
+  const version = project.stage('brief')?.version
+  const brief = version
+    ? readJson(join(project.dir, 'stages', 'brief', version, 'brief.json'), null)
+    : null
+  const fields = ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'style']
+  const items = fields.map((id) => {
+    const value = brief?.[id] ?? ''
+    return { id, label: id, text: typeof value === 'string' ? value : JSON.stringify(value ?? ''), kind: 'field' }
+  })
+  return { stage: 'topic', items, source: version ?? null }
+}
+
+/** 口播句 refs（阶段 script）：id = key，text 带 | ^。 */
+function scriptRefs(project) {
+  const copy = readCopy(project)
+  const items = (copy?.lines ?? []).map((line) => ({
+    id: line.key,
+    label: line.key,
+    text: String(line.text ?? ''),
+    silent: line.silent ?? null,
+    kind: 'line',
+  }))
+  return { stage: 'script', items, source: copy?.version ?? null }
+}
+
+/** 分镜 refs（阶段 storyboard / preview）：id = key。 */
+function storyboardRefs(project, stage) {
+  const board = readStoryboard(project)
+  const items = (board?.rows ?? []).map((row) => ({
+    id: row.scene ?? row.key,
+    label: row.scene ?? row.key,
+    text: String(row.picture ?? row.text ?? ''),
+    say: String(row.say ?? row.text ?? ''),
+    asset: String(row.asset ?? ''),
+    kind: 'shot',
+  }))
+  return { stage, items, source: board?.version ?? null }
+}
+
+/** 出片 refs（阶段 produce）：成片与 QC。 */
+function produceRefs(project) {
+  const meta = readJson(join(project.dir, 'out', 'final.meta.json'), null)
+  const qc = readJson(join(project.dir, 'out', 'check', 'qc.json'), null)
+  const items = []
+  if (meta?.file) items.push({ id: 'final', label: '成片', text: meta.file, kind: 'film', meta })
+  if (qc) items.push({ id: 'qc', label: 'QC', text: `${qc.passed ?? '?'}/${qc.total ?? '?'}`, kind: 'qc', checks: qc.checks ?? [] })
+  return { stage: 'produce', items, source: meta?.createdAt ?? null }
+}
+
+/**
+ * 阶段 refs：给对话坞 / `vwb_refs` 工具用。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {string} stage
+ */
+export function buildStageRefs(project, stage) {
+  const value = assertStage(stage)
+  const base = {
+    project: { slug: project.slug, episode: project.data.episode ?? '', title: project.data.title ?? '' },
+    gates: gates(project),
+    stages: stageStates(project),
+  }
+  const refs =
+    value === 'topic'
+      ? topicRefs(project)
+      : value === 'script'
+        ? scriptRefs(project)
+        : value === 'storyboard' || value === 'preview'
+          ? storyboardRefs(project, value)
+          : produceRefs(project)
+  return { ...base, ...refs, selection: readChatState(project).selected ?? [] }
+}
+
+/** 当前阶段某 id 的可编辑文本（补丁 before 用它比对）。 */
+function currentTextOf(project, stage, id) {
+  if (stage === 'script') {
+    const line = (readCopy(project)?.lines ?? []).find((item) => item.key === id)
+    return line ? String(line.text ?? '') : null
+  }
+  if (stage === 'storyboard' || stage === 'preview') {
+    const row = (readStoryboard(project)?.rows ?? []).find((item) => (item.scene ?? item.key) === id)
+    return row ? String(row.picture ?? row.text ?? '') : null
+  }
+  return null
+}
+
+/** 只提出可编辑阶段（topic/produce 走各自确认点，不接补丁）。 */
+function assertPatchable(stage) {
+  if (!['script', 'storyboard', 'preview'].includes(stage)) {
+    throw new Error(`阶段 ${stage} 不支持 vwb-patch（只有 script / storyboard / preview）`)
+  }
+}
+
+/**
+ * 校验补丁（不落盘）：id 存在、before 全文匹配、只改选中 id。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {{stage: string, patches: {id: string, before: string, after: string, why?: string}[], selected?: string[]}} input
+ */
+export function previewPatches(project, input) {
+  const stage = assertStage(input.stage)
+  assertPatchable(stage)
+  const patches = Array.isArray(input.patches) ? input.patches : []
+  if (patches.length === 0) throw new Error('patches 为空')
+  const selected = Array.isArray(input.selected) ? input.selected.map(String) : readChatState(project).selected ?? []
+  const items = buildStageRefs(project, stage).items
+  const ids = new Set(items.map((item) => item.id))
+  const results = []
+  for (const patch of patches) {
+    const id = String(patch?.id ?? '')
+    const before = String(patch?.before ?? '')
+    const after = String(patch?.after ?? '')
+    const current = currentTextOf(project, stage, id)
+    const problems = []
+    if (!ids.has(id)) problems.push(`id 不存在：${id}`)
+    if (selected.length > 0 && !selected.includes(id)) problems.push(`不在选中范围（选中：${selected.join('、')}）`)
+    if (current === null) problems.push(`当前取不到 ${id} 的文本`)
+    else if (before !== current) problems.push('before 与当前文本不一致（可能已改过；请重新取 refs）')
+    if (after.trim() === '' && stage !== 'script') problems.push('after 为空')
+    results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
+  }
+  return { stage, selected, results, ok: results.every((item) => item.ok) }
+}
+
+/** 受影响下游（站级）：应用补丁后需要重做的站。 */
+export function affectedDownstream(stage) {
+  const stationId = STAGE_STATION[stage]
+  if (!stationId) return []
+  const tree = stationTree()
+  const direct = tree.closure.get(stationId) ?? []
+  return direct
+}
+
+/**
+ * 应用补丁（落盘，生成新版本）。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {{stage: string, patches: {id: string, before: string, after: string, why?: string}[], selected?: string[], note?: string}} input
+ */
+export async function applyPatches(project, input) {
+  const preview = previewPatches(project, input)
+  if (!preview.ok) {
+    const bad = preview.results.filter((item) => !item.ok)
+    throw new Error(`补丁校验未通过：${bad.map((item) => `${item.id}(${item.problems.join('，')})`).join('；')}`)
+  }
+  const stage = preview.stage
+  const byId = new Map(preview.results.map((item) => [item.id, item]))
+  let version = null
+  if (stage === 'script') {
+    const copy = readCopy(project)
+    const lines = (copy?.lines ?? []).map((line) => {
+      const patch = byId.get(line.key)
+      return patch ? { ...line, text: patch.after } : line
+    })
+    const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）` })
+    version = saved.version
+  } else {
+    const board = readStoryboard(project)
+    const rows = (board?.rows ?? []).map((row) => {
+      const id = row.scene ?? row.key
+      const patch = byId.get(id)
+      if (!patch) return row
+      if (row.picture !== undefined) return { ...row, picture: patch.after }
+      return { ...row, text: patch.after }
+    })
+    const saved = await saveStoryboard(project, rows, { note: input.note ?? `对话坞补丁（${byId.size} 处）` })
+    version = saved.version
+  }
+  const downstream = affectedDownstream(stage)
+  const state = writeChatState(project, {
+    selected: [],
+    lastPatch: { stage, at: new Date().toISOString(), version, count: byId.size, downstream },
+  })
+  project.recordHistory({ action: 'chat-patch', stage: STAGE_STATION[stage], version, note: `对话坞应用 ${byId.size} 处补丁` })
+  project.save()
+  return { stage, version, applied: preview.results, downstream, state }
+}
+
+/** 关卡说明：只给人看/给 context 用，不在后端动作里提供「通过」。 */
+export function describeGates(project) {
+  const state = stageStates(project)
+  return CHAT_STAGES.map((stage) => ({
+    stage,
+    station: STAGE_STATION[stage],
+    status: state[stage]?.status ?? 'open',
+    passed: stage === 'preview' ? state.preview.status === 'passed' : state[stage]?.status === 'passed',
+  }))
+}
+
+void existsSync
+void listStations

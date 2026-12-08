@@ -142,3 +142,17 @@ export {
   renderStoryboardMarkdown,
   saveStoryboard as saveStoryboardVersion,
 } from './storyboard.js'
+
+export {
+  CHAT_STAGES,
+  STAGE_STATION,
+  readChatState,
+  writeChatState,
+  stageStates,
+  gates,
+  buildStageRefs,
+  previewPatches,
+  applyPatches,
+  affectedDownstream,
+  describeGates,
+} from './chat.js'

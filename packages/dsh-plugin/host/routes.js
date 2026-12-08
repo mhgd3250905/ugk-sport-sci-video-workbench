@@ -269,6 +269,9 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
+          if (action === 'chat') {
+            return sendJson(res, 200, { ok: true, ...service.getChat(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams)) })
+          }
           if (action === 'stations') return sendJson(res, 200, { ok: true, ...service.getStations(slug) })
           if (action.startsWith('stations/')) {
             const stationId = action.slice('stations/'.length)
@@ -316,6 +319,9 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'brief') {
           return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
         }
+        if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
+        if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
+        if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })
         if (action === 'copy') {
           return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note)) })
         }

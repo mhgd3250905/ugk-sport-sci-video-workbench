@@ -310,6 +310,40 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
+
+    // ── UI v2 对话坞（P1）────────────────────────────────────────────────
+
+    /** 当前阶段 refs + 关卡状态（对话坞/画布用）。 */
+    getChat(slug, options = {}) {
+      const project = resolveProject(slug)
+      const stage = String(options.stage ?? '').trim() || core.CHAT_STAGES[1]
+      const refs = core.buildStageRefs(project, stage)
+      const state = core.readChatState(project)
+      return { stage, refs, selection: state.selection ?? [], gates: core.gates(project), stages: core.stageStates(project) }
+    },
+
+    /** 写对话坞状态（切阶段 / 选中 id）。 */
+    setChatState(slug, patch = {}) {
+      const project = resolveProject(slug)
+      const next = core.writeChatState(project, {
+        ...(patch.stage ? { stage: patch.stage } : {}),
+        ...(Array.isArray(patch.selected) ? { selected: patch.selected.map(String) } : {}),
+      })
+      return { state: next }
+    },
+
+    /** 校验 vwb-patch（不落盘）。 */
+    previewChatPatches(slug, body = {}) {
+      const project = resolveProject(slug)
+      return core.previewPatches(project, body)
+    },
+
+    /** 应用 vwb-patch（生成新版本，返回受影响下游）。 */
+    async applyChatPatches(slug, body = {}) {
+      const project = resolveProject(slug)
+      return core.applyPatches(project, body)
+    },
+
     listProjects() {
       return core.Project.list(roots.projectsRoot).map(brief)
     },
