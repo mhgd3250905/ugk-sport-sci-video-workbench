@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path'
 import { readJson } from '../../atomic.js'
 import { readTimeline } from '../../timeline.js'
 import { readVoice } from '../../voice.js'
-import { beatCount, fail, pass, readOut, summarize, upstreamJson, warn } from './_shared.js'
+import { applyLevels, beatCount, fail, pass, readOut, summarize, upstreamJson, warn } from './_shared.js'
 
 export const stationId = 'S07-timeline'
 
@@ -695,5 +695,6 @@ export async function runChecks(ctx) {
   if (upstreamProblems.length) {
     results.unshift(fail('upstream', `上游缺失：${upstreamProblems.join('；')}`, '先让上游通过（S03 分镜、S06 配音）再算时间线'))
   }
-  return summarize(results)
+  // LEVELS.json 运行时读（Hark 审：原来 S07/S12 没接，后续给本站加 soft 不生效）
+  return summarize(applyLevels(stationId, results))
 }

@@ -20,6 +20,7 @@ import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
 import { checkAudioFormat, checkFaststart } from './S11-mix.js'
 import {
+  applyLevels,
   fail,
   findBannedEn,
   findBannedZh,
@@ -638,6 +639,7 @@ export async function runChecks(ctx) {
     }
   }
   tempDirs.length = 0
-  return summarize(results)
+  // LEVELS.json 运行时读（Hark 审：原来 S07/S12 没接，后续给本站加 soft 不生效）
+  return summarize(applyLevels(stationId, results))
 }
 
