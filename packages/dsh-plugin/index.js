@@ -10,6 +10,9 @@
  * 之所以不在这里写业务：开哥要「以后别的模型也能接手」，所以任何能跑 Node 的
  * 环境都应该能用 `vwb` CLI 做完一期；插件只是把同一套 core 暴露成界面。
  */
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { appendFileSync } from 'node:fs'
 import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
@@ -72,6 +75,8 @@ function installModelAdapter(ctx, logger) {
       let failure = ''
       /** @type {string[]} */
       const parts = []
+      /** @type {string[]} */
+      const blockTexts = []
       try {
         const call = await llm.prepareCall(
           { provider: selection.provider, model: selection.model, maxTokens: budget },
@@ -89,12 +94,25 @@ function installModelAdapter(ctx, logger) {
           const type = String(chunk?.type ?? 'unknown')
           counts[type] = (counts[type] || 0) + 1
           if (type === 'text-delta' && typeof chunk.text === 'string') parts.push(chunk.text)
-          else if (type === 'finish') finished = String(chunk.reason ?? '')
+          else if (type === 'block-end') {
+            // 有的适配器不吐 text-delta，只在 block-end 里给整块 text（会话标题用 BlockAssembler 能拿到，我们手动收集就要兜底）
+            const block = chunk?.block
+            if (block?.type === 'text' && typeof block.text === 'string') blockTexts.push(block.text)
+          } else if (type === 'finish') finished = String(chunk.reason ?? '')
         }
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error)
       }
-      const text = parts.join('')
+      const text = parts.join('') !== '' ? parts.join('') : blockTexts.join('\n')
+      try {
+        appendFileSync(
+          join(tmpdir(), 'vwb-model-diag.log'),
+          JSON.stringify({ at: new Date().toISOString(), provider: selection.provider, model: selection.model, textLen: text.length, finish: finished, counts, failure: failure || null, sample: text.slice(0, 120) }) + '\n',
+          'utf8',
+        )
+      } catch {
+        /* 诊断写失败不影响主流程 */
+      }
       logger?.info?.(
         'video-workbench: model ' + selection.provider + '/' + selection.model +
           ' text=' + text.length + ' finish=' + (finished || '-') + ' ms=' + (Date.now() - started) +
