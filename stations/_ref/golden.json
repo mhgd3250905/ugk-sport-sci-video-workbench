@@ -1,6 +1,6 @@
 {
  "schema": "vwb.golden@1",
- "note": "JS 检查器逐条 id→level 必须相同；SKIP = 该输入缺 brief/prev，JS 可不出该条",
+ "note": "JS 检查器逐条 id→level 必须相同；SKIP = 该输入缺 brief/prev/timing 等，JS 可不出该条。S12 case 的 mp4 不在仓库：按 mp4 绝对路径读，文件不存在或 sha256 不符时 JS 测试跳过该 case",
  "cases": [
   {
    "name": "S01-output.example",
@@ -1347,6 +1347,507 @@
    "warns": [
     "literal"
    ]
+  },
+  {
+   "name": "S07-ep05-v2.2",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-ep05-v2.2.tl.json",
+    "lines": "cases/S07-ep05-v2.2.lines.json",
+    "timing": "cases/S07-ep05-v2.2.timing.json"
+   },
+   "why": "EP.05 zh v2.2 交付时间线（旧工具输出，无新字段；正例）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "SKIP",
+    "version": "SKIP",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S07-ep05-v2.1",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-ep05-v2.1.tl.json",
+    "lines": "cases/S07-ep05-v2.1.lines.json"
+   },
+   "why": "EP.05 zh v2.1 时间线 + v11 口播（正例）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "SKIP",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "SKIP",
+    "minafter-met": "SKIP",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "SKIP",
+    "version": "SKIP",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S07-ep03",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-ep03.tl.json",
+    "lines": "cases/S07-ep03.lines.json"
+   },
+   "why": "EP.03 zh v1 交付时间线（tag 有口播 2 拍；正例）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "SKIP",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "SKIP",
+    "minafter-met": "SKIP",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "SKIP",
+    "version": "SKIP",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S07-ep05-v2.2-full",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-ep05-v2.2-full.tl.json",
+    "lines": "cases/S07-ep05-v2.2-full.lines.json",
+    "timing": "cases/S07-ep05-v2.2-full.timing.json"
+   },
+   "why": "EP.05 v2.2 + 新字段 frames/cuts/timelineVersion（真实算值；正例）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-beats-missing",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-beats-missing.tl.json",
+    "lines": "cases/S07-neg-beats-missing.lines.json",
+    "timing": "cases/S07-neg-beats-missing.timing.json"
+   },
+   "why": "load 少一拍（只挂 beats-count）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "FAIL",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "beats-count"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-duration-grid",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-duration-grid.tl.json",
+    "lines": "cases/S07-neg-duration-grid.lines.json",
+    "timing": "cases/S07-neg-duration-grid.timing.json"
+   },
+   "why": "duration 78.61 不是 1/30 整数倍（只挂 frames）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "FAIL",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "frames"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-tag-long",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-tag-long.tl.json",
+    "lines": "cases/S07-neg-tag-long.lines.json",
+    "timing": "cases/S07-neg-tag-long.timing.json"
+   },
+   "why": "tag 3.5 s（只挂 tag）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "FAIL",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "tag"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-beat-outside",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-beat-outside.tl.json",
+    "lines": "cases/S07-neg-beat-outside.lines.json",
+    "timing": "cases/S07-neg-beat-outside.timing.json"
+   },
+   "why": "ex2 b0 43.900 早于场景起点 43.922（只挂 beats-order）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "FAIL",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "beats-order"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-version-tampered",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-version-tampered.tl.json",
+    "lines": "cases/S07-neg-version-tampered.lines.json",
+    "timing": "cases/S07-neg-version-tampered.timing.json"
+   },
+   "why": "timelineVersion 被改（只挂 version）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "FAIL",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "version"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-cut-tc",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-cut-tc.tl.json",
+    "lines": "cases/S07-neg-cut-tc.lines.json",
+    "timing": "cases/S07-neg-cut-tc.timing.json"
+   },
+   "why": "ex1 切点写成下压拍−0.15（v2.1 旧公式，只挂 abcut）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "FAIL",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "abcut"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-minafter-beat",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-minafter-beat.tl.json",
+    "lines": "cases/S07-neg-minafter-beat.lines.json",
+    "timing": "cases/S07-neg-minafter-beat.timing.json"
+   },
+   "why": "ex3 MINAFTER 沿用旧拍号 b4（只挂 minafter-ref）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "PASS",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "FAIL",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "minafter-ref"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S07-neg-tail-floor",
+   "station": "S07-timeline",
+   "files": {
+    "tl": "cases/S07-neg-tail-floor.tl.json",
+    "lines": "cases/S07-neg-tail-floor.lines.json",
+    "timing": "cases/S07-neg-tail-floor.timing.json"
+   },
+   "why": "load TAIL 压到 0.1（只挂 lead-tail-floor）",
+   "expect": {
+    "voice-version": "SKIP",
+    "duration": "PASS",
+    "frames": "PASS",
+    "tag": "PASS",
+    "lead-tail-floor": "FAIL",
+    "beats-count": "PASS",
+    "beats-order": "PASS",
+    "minafter-ref": "PASS",
+    "minafter-met": "PASS",
+    "minafter-needed": "SKIP",
+    "minafter-sec": "SKIP",
+    "abcut": "PASS",
+    "version": "PASS",
+    "backfill": "SKIP",
+    "backup": "SKIP"
+   },
+   "fails": [
+    "lead-tail-floor"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S12-ep03-zh-v1",
+   "station": "S12-qc",
+   "files": {
+    "tl": "cases/S12-ep03-zh-v1.tl.json",
+    "lines": "cases/S12-ep03-zh-v1.lines.json"
+   },
+   "why": "EP.03 zh v1 已交付成片（开哥通过；正例）",
+   "mp4": "/workspace/work/breaking-sci/ep03-sit-fig4/out/breaking-sci-ep03-sit-fig4-zh-1080x1920-v1.mp4",
+   "mp4Sha256": "6cfaadd4a74572b93c6c8f6c2ffa093644810ac4987d6f39eca0022879fb597d",
+   "expect": {
+    "resolution": "PASS",
+    "frames": "PASS",
+    "duration": "PASS",
+    "av-length": "PASS",
+    "loudness": "PASS",
+    "true-peak": "PASS",
+    "audio-format": "PASS",
+    "faststart": "PASS",
+    "tag": "PASS",
+    "total": "PASS",
+    "banned-zh": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S12-neg-quiet",
+   "station": "S12-qc",
+   "files": {
+    "tl": "cases/S12-neg-quiet.tl.json",
+    "lines": "cases/S12-neg-quiet.lines.json"
+   },
+   "why": "音频 −6 dB 重编码，视频 copy（只挂 loudness）",
+   "mp4": "/workspace/work/ref-neg/ep03-neg-quiet.mp4",
+   "mp4Sha256": "209c19c337b1fe8829f56f35bb4b2e7a115fbcb276bbe25a371cb0e0cd45cc4c",
+   "expect": {
+    "resolution": "PASS",
+    "frames": "PASS",
+    "duration": "PASS",
+    "av-length": "PASS",
+    "loudness": "FAIL",
+    "true-peak": "PASS",
+    "audio-format": "PASS",
+    "faststart": "PASS",
+    "tag": "PASS",
+    "total": "PASS",
+    "banned-zh": "PASS"
+   },
+   "fails": [
+    "loudness"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S12-neg-trim2s",
+   "station": "S12-qc",
+   "files": {
+    "tl": "cases/S12-neg-trim2s.tl.json",
+    "lines": "cases/S12-neg-trim2s.lines.json"
+   },
+   "why": "截掉最后 2 s（挂 frames、duration；av 仍同长）",
+   "mp4": "/workspace/work/ref-neg/ep03-neg-trim2s.mp4",
+   "mp4Sha256": "716ebb75fa0654d7c52362b9acdbeb1973a1475272005224289c36d77b7b5f7d",
+   "expect": {
+    "resolution": "PASS",
+    "frames": "FAIL",
+    "duration": "FAIL",
+    "av-length": "PASS",
+    "loudness": "PASS",
+    "true-peak": "PASS",
+    "audio-format": "PASS",
+    "faststart": "PASS",
+    "tag": "PASS",
+    "total": "PASS",
+    "banned-zh": "PASS"
+   },
+   "fails": [
+    "duration",
+    "frames"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S12-neg-nofaststart",
+   "station": "S12-qc",
+   "files": {
+    "tl": "cases/S12-neg-nofaststart.tl.json",
+    "lines": "cases/S12-neg-nofaststart.lines.json"
+   },
+   "why": "remux 不加 faststart（只挂 faststart）",
+   "mp4": "/workspace/work/ref-neg/ep03-neg-nofaststart.mp4",
+   "mp4Sha256": "41d1f56d5c51cca7307a7a425f0102bbd4b10af8c58aea77a569589a76edc57d",
+   "expect": {
+    "resolution": "PASS",
+    "frames": "PASS",
+    "duration": "PASS",
+    "av-length": "PASS",
+    "loudness": "PASS",
+    "true-peak": "PASS",
+    "audio-format": "PASS",
+    "faststart": "FAIL",
+    "tag": "PASS",
+    "total": "PASS",
+    "banned-zh": "PASS"
+   },
+   "fails": [
+    "faststart"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S12-neg-audio-short",
+   "station": "S12-qc",
+   "files": {
+    "tl": "cases/S12-neg-audio-short.tl.json",
+    "lines": "cases/S12-neg-audio-short.lines.json"
+   },
+   "why": "音轨截到 84.0 s、视频不动（只挂 av-length）",
+   "mp4": "/workspace/work/ref-neg/ep03-neg-audio-short.mp4",
+   "mp4Sha256": "40424636d58fd2a9b103132638b966a89e28a0e56cf2380ddb0770a3f826c16d",
+   "expect": {
+    "resolution": "PASS",
+    "frames": "PASS",
+    "duration": "PASS",
+    "av-length": "FAIL",
+    "loudness": "PASS",
+    "true-peak": "PASS",
+    "audio-format": "PASS",
+    "faststart": "PASS",
+    "tag": "PASS",
+    "total": "PASS",
+    "banned-zh": "PASS"
+   },
+   "fails": [
+    "av-length"
+   ],
+   "warns": []
   }
  ]
 }

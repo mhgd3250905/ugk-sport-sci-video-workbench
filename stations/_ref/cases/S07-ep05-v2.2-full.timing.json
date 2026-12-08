@@ -1,0 +1,51 @@
+{
+ "LEAD": {
+  "hook": 0.4,
+  "ex1": 0.35,
+  "ex2": 0.3,
+  "ex3": 0.3
+ },
+ "TAIL": {
+  "load": 0.2,
+  "setup": 0.25,
+  "outro": 0.35
+ },
+ "MINAFTER": {
+  "ex1": [
+   "b3",
+   2.25
+  ],
+  "ex2": [
+   "b3",
+   2.25
+  ],
+  "ex3": [
+   "b3",
+   2.25
+  ],
+  "dose": [
+   "b0",
+   4.75
+  ]
+ },
+ "ABCUT": {
+  "ex1": {
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  },
+  "ex2": {
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  },
+  "ex3": {
+   "nameBeat": "b1",
+   "downBeat": "b2"
+  }
+ },
+ "_why": {
+  "ex1": "「再回来」后素材回段 f90→f149 = 2.0 s + 0.25 余量",
+  "dose": "真实速度一轮 2+0.5+2 = 4.5 s + 0.25",
+  "hook": "片头先给 0.4 s 画面"
+ },
+ "_note": "真实值：EP.05 zh v2.2（ep05-wrist/src/timeline.py + assets/tl-zh.json）。键名用 EP.05 原键；工作台新期用 S02 定的英文 key（如 ex-1）。"
+}
