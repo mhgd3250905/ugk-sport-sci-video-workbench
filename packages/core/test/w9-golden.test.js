@@ -5,7 +5,8 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Project } from '../src/project.js'
@@ -40,7 +41,33 @@ function buildCtx(project, stationId, files) {
     mkdirSync(stageDir, { recursive: true })
     writeFileSync(join(stageDir, 'tl-zh.json'), readFileSync(join(REF, files.tl)))
     project.setStage('timeline', { state: 'done', version: 'v001' })
+    // 口播（beats-count 按 lines 的 | ^ 数拍）：卡结构放 src/lines/zh.json
+    if (files.lines) {
+      mkdirSync(join(project.dir, 'src', 'lines'), { recursive: true })
+      writeFileSync(join(project.dir, 'src', 'lines', 'zh.json'), readFileSync(join(REF, files.lines)))
+    }
     return { project, station: { id: stationId }, version: 'v002', versionDir, state: { schema: 'vwb.stations-state@1', stations: {} } }
+  } else if (stationId === 'S12-qc') {
+    // S12：成片放 versionDir/out（软链/复制），时间线作 S07 通过版本，口播作 S02 上游（扫禁词）
+    const outDir = join(versionDir, 'out')
+    mkdirSync(outDir, { recursive: true })
+    const film = join(outDir, 'breaking-sci-golden-zh-1080x1920-v1.mp4')
+    try {
+      symlinkSync(files.mp4, film)
+    } catch {
+      copyFileSync(files.mp4, film)
+    }
+    const tlDir = join(project.dir, 'stations', 'S07-timeline', 'v001')
+    mkdirSync(tlDir, { recursive: true })
+    writeFileSync(join(tlDir, 'tl-zh.json'), readFileSync(join(REF, files.tl)))
+    state.stations['S07-timeline'] = { status: 'passed', version: 'v001' }
+    const s02 = join(project.dir, 'stations', 'S02-script', 'v001')
+    mkdirSync(s02, { recursive: true })
+    writeFileSync(join(s02, 'script.json'), readFileSync(join(REF, files.lines)))
+    state.stations['S02-script'] = { status: 'passed', version: 'v001' }
+    mkdirSync(join(project.dir, 'src', 'lines'), { recursive: true })
+    writeFileSync(join(project.dir, 'src', 'lines', 'zh.json'), readFileSync(join(REF, files.lines)))
+    return { project, station: { id: stationId }, version: 'v002', versionDir, state }
   } else if (stationId === 'S03-storyboard') {
     writeFileSync(join(versionDir, 'storyboard.json'), readFileSync(join(REF, files.storyboard)))
     // 上游 S02 的 script.json
@@ -81,11 +108,19 @@ function levelsOf(results) {
 
 const golden = readJson(join(REF, 'golden.json'))
 for (const item of golden.cases) {
-  test(`golden：${item.name}（${item.station}）`, async () => {
-    // S07/S12 的 golden 需要真实工程产物/mp4（绝对 /workspace 路径），本机没有——按卡跳过；见 docs/gaps.md
-    if (item.station === 'S07-timeline' || item.station === 'S12-qc') return
+  test(`golden：${item.name}（${item.station}）`, async (t) => {
+    // S01–S07 的输入都在仓库 cases/ 里，真跑。只有 S12 的 mp4 不进仓库：路径不存在或 sha256 不符就跳过；
+    // 量 mp4 要跑 ffmpeg ebur128（每条约 20–30 s），默认不跑，设 VWB_GOLDEN_MP4=1 才跑（_ref/README）。
+    const files = { ...item.files }
+    if (item.station === 'S12-qc') {
+      if (process.env.VWB_GOLDEN_MP4 !== '1') return t.skip('S12 量 mp4 较重：设 VWB_GOLDEN_MP4=1 才跑')
+      if (!item.mp4 || !existsSync(item.mp4)) return t.skip(`本机没有成片 ${item.mp4}`)
+      const sha = createHash('sha256').update(readFileSync(item.mp4)).digest('hex')
+      if (sha !== item.mp4Sha256) return t.skip(`成片 sha256 不符 ${item.mp4}`)
+      files.mp4 = item.mp4
+    }
     const project = tempProject()
-    const ctx = buildCtx(project, item.station, item.files)
+    const ctx = buildCtx(project, item.station, files)
     const result = await runChecksFor(item.station, ctx)
     const actual = levelsOf(result.results ?? [])
     const mismatches = []

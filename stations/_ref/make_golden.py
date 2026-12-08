@@ -1,6 +1,7 @@
 """生成参考答案：cases/*.json（输入）+ golden.json（每个 case 每条检查的 PASS/WARN/FAIL/SKIP）。
 JS 检查器验收：对每个 case 跑 S01/S02 检查器，逐条 id→level 必须与 golden.json 相同（msg 不比）。
-python make_golden.py   # 改了卡或参考检查器后重跑
+python make_golden.py              # 改了卡或参考检查器后重跑（S12 要本机有成片）
+python make_golden.py --keep-mp4   # 不量 mp4，S12 沿用现有 expect（没有成片的机器）
 """
 import json, os, sys, copy
 sys.path.insert(0, os.path.dirname(__file__))
@@ -136,14 +137,15 @@ mut3("no-literal", "删掉 ex1 的 literal（软）", lambda s3: s3["keys"][5].u
 
 
 # ---------- S07：时间线（真实定稿 + 单点反例） ----------
-BS = "/workspace/work/breaking-sci"
+BS = "/workspace/work/breaking-sci"  # 只用于 S12 的 mp4（不进仓库）；JSON 输入一律读仓库内 cases/
 tl05 = json.load(open(f"{ST}/S07-timeline/examples/ep05-tl-zh-v2.2.json", encoding="utf-8"))
 tl05v21 = json.load(open(f"{ST}/S07-timeline/examples/ep05-tl-zh-v2.1.json", encoding="utf-8"))
 lines05 = json.load(open(f"{ST}/S02-script/examples/lines/ep05-zh.json", encoding="utf-8"))
 lines05v11 = json.load(open(f"{ST}/S02-script/examples/lines/ep05-zh-v11.json", encoding="utf-8"))
 timing05 = json.load(open(f"{ST}/S07-timeline/output.example.json", encoding="utf-8"))
-tl03 = json.load(open(f"{BS}/ep03-sit-fig4/src/assets/tl-zh.json", encoding="utf-8"))
-lines03 = json.load(open(f"{BS}/ep03-sit-fig4/src/lines/zh.json", encoding="utf-8"))
+# EP.03 交付时间线/口播的仓库内副本（原件 breaking-sci/ep03-sit-fig4/src/assets/tl-zh.json、src/lines/zh.json）
+tl03 = json.load(open(f"{H}/cases/src-ep03-sit-fig4.tl-zh.json", encoding="utf-8"))
+lines03 = json.load(open(f"{H}/cases/src-ep03-sit-fig4.lines-zh.json", encoding="utf-8"))
 newf = json.load(open(f"{ST}/S07-timeline/examples/tl-zh-new-fields.example.json", encoding="utf-8"))
 
 put("S07-ep05-v2.2", "S07-timeline", {"tl": tl05, "lines": lines05, "timing": timing05}, "EP.05 zh v2.2 交付时间线（旧工具输出，无新字段；正例）")
@@ -199,6 +201,10 @@ for name, mp4, why in [
     put(name, "S12-qc", {"tl": tl03, "lines": lines03}, why, {"mp4": mp4, "mp4Sha256": sha(mp4) if os.path.exists(mp4) else None})
 
 # ---------- 跑参考检查器 ----------
+try:
+    OLD = {g["name"]: g for g in json.load(open(f"{H}/golden.json", encoding="utf-8"))["cases"]}
+except (OSError, ValueError):
+    OLD = {}
 gold = []
 for c in cases:
     ld = lambda r: json.load(open(f"{H}/{c['files'][r]}", encoding="utf-8")) if r in c["files"] else None
@@ -209,8 +215,14 @@ for c in cases:
     elif c["station"] == "S07-timeline":
         res = TL.check(ld("tl"), ld("lines"), ld("timing"), ld("voice-report"))
     elif c["station"] == "S12-qc":
-        if not os.path.exists(c["mp4"]):
-            sys.exit(f"缺 mp4：{c['mp4']}（反例先跑 make_neg_mp4.sh）")
+        if not os.path.exists(c["mp4"]) or "--keep-mp4" in sys.argv:
+            # 本机没有成片（Windows/CI）或显式 --keep-mp4：沿用现有 golden.json 里该 case 的 expect
+            keep = OLD.get(c["name"])
+            if not keep:
+                sys.exit(f"缺 mp4：{c['mp4']}（反例先跑 make_neg_mp4.sh），且旧 golden.json 里没有该 case")
+            c["mp4Sha256"] = keep.get("mp4Sha256") or c.get("mp4Sha256")
+            gold.append({**c, "expect": keep["expect"], "fails": keep["fails"], "warns": keep["warns"]})
+            continue
         res = OUT.check(c["mp4"], ld("tl"), ld("lines"))
     else:
         res = S.check(ld("script"), ld("brief"), ld("prev"))

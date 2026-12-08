@@ -17,4 +17,5 @@
 - **timelineVersion 的 JS 复现**：= sha256(按键排序、紧凑、中文不转义的 JSON：`duration, scenes, voice, subs, beats`) 前 16 位，口径是 Python `json.dumps(sort_keys=True, separators=(",",":"), ensure_ascii=False)`。Python 把整数值的秒数写成 `0.0`，`JSON.stringify` 写 `0`——JS 里 `Number.isInteger(v)` 的数要写成 `` `${v}.0` ``，否则 EP.05 v2.2 算出 a63985871642d392 而不是 f07eb8ba9bf51716。
 - 判定细节：frames 的「1/30 整数倍」按秒算 `|duration − round(duration×30)/30| < 0.001`；静音 tag（无文字）应有 1 拍（b0）；beats 在场景内允许 0.001 s 误差；abcut 重算 tc/aHold 与 cuts 字段差 ≤ 0.002 s；banned-zh 用 `common.BANNED` + 横叉/一字马（S12 卡表里有）。
 
-改卡或改参考检查器后：`python3 make_golden.py` 重生成（S12 case 要本机有成片；反例先跑 `./make_neg_mp4.sh`）。
+改卡或改参考检查器后：`python3 make_golden.py` 重生成（S12 case 要本机有成片；反例先跑 `./make_neg_mp4.sh`）；没有成片的机器用 `python3 make_golden.py --keep-mp4`，S12 沿用现有 expect。所有 JSON 输入（含 EP.03 原件副本 `cases/src-ep03-sit-fig4.*`）都在仓库内，只有 mp4 是绝对路径。
+- JS 测试：S01–S07 全部真跑；S12 默认跳过（要跑 ffmpeg），`VWB_GOLDEN_MP4=1 pnpm test` 且本机有成片、sha 相符时才跑。
