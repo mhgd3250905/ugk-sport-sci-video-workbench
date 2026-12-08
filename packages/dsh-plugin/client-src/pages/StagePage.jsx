@@ -88,32 +88,15 @@ function messageOf(cause) {
 }
 
 /**
- * 段名（老 Host 没给 refs.sections 时的客户端兜底）：与 core/chat.js 的 sectionOf 逐字一致——
- *  hook/open/intro → 开场钩子；tag/end/outro/close → 结尾；ex1/ex2/… → 动作一/二/…；其余 → 主体。
- * 分组规则是「连续同段名 = 一段」（README §2：按段分组），不同段名插进来就另起一段。
- */
-function sectionNameOf(key) {
-  const value = String(key ?? '').toLowerCase()
-  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
-  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
-  const action = /^ex(\d+)/.exec(value)
-  if (action) {
-    const names = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
-    return `动作${names[Number(action[1]) - 1] || action[1]}`
-  }
-  return '主体'
-}
-
-/**
  * 句 / 镜 / 选题字段卡。
  *
- *  - 口播句：文字 + 估时（服务端 chars/5 + 每句停顿 0.35s，`pause` 由 refs.metrics 给）；
+ *  - 口播句：文字 + 估时（**服务端唯一口径**：refs.items[].seconds，来自 core S02 checkCopy，前端不再自算公式）；
  *  - 镜卡：key、口播句、画面、素材、时长；素材空 / demo- / new- 开头标「需新做素材」；
  *    `needsReview` 命中（本页从 lastPatch 或对话历史算出来）才标「需重看」，其它镜不动；
  *  - 内联编辑：口播句「改字」、镜「改画面」，都保存 `onInlineSave` → POST /chat/apply（单条补丁），
  *    失败把服务端原文红字显示，成功由调用方刷新 refs 并给出新版本号。
  */
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, pause = 0.35 }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
@@ -133,11 +116,6 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   const assetText = String(item.asset ?? '').trim()
   const needsNewAsset = kind === 'shot' && (assetText === '' || /^(demo-|new-)/i.test(assetText))
   const shotSeconds = Number(item.seconds)
-  const spokenSeconds =
-    silent > 0
-      ? silent
-      : (Number.isFinite(Number(item.seconds)) ? Number(item.seconds) : Number(item.chars ?? 0) / 5) +
-        Number(pause ?? 0.35)
   const commit = async () => {
     setSaving(true)
     setSaveError('')
@@ -234,7 +212,9 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           </p>
           <p className="vwb-ref-card-text">
             <span className="vwb-ref-card-tag">画面</span>
-            {item.text || <span className="vwb-muted">（还没有画面描述）</span>}
+            <span className="vwb-ref-card-picture">
+              {item.text || <span className="vwb-muted">（还没有画面描述）</span>}
+            </span>
           </p>
           <p className="vwb-ref-card-meta">
             <span className="vwb-ref-card-tag">素材</span>
@@ -250,10 +230,13 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       ) : (
         <p className="vwb-ref-card-text">
           {item.text || <span className="vwb-muted">（空，等 AI 或你补）</span>}
-          {kind === 'line' && silent <= 0 ? (
-            <span className="vwb-ref-card-est" title="汉字数/5 + 每句停顿 0.35 s（| ^ 不计字数）">
+          {kind === 'line' &&
+          silent <= 0 &&
+          Number.isFinite(Number(item.seconds)) &&
+          Number(item.seconds) > 0 ? (
+            <span className="vwb-ref-card-est" title="服务端 core S02 checkCopy 的逐句估时（前端不自算）">
               {' '}
-              ≈ {spokenSeconds.toFixed(1)} s
+              ≈ {Number(item.seconds).toFixed(1)} s
             </span>
           ) : null}
           {lineProblems.length > 0 ? (
@@ -285,26 +268,23 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
 }
 
 /**
- * 口播稿总估时条：总量 = 全稿每句估时之和（汉字/5 + 0.35 s/句，静音句用它的静音秒数），
- * ≤ maxSec（默认 90）绿、> 红。服务端 core S02 的总量（含 Tag 3s / 示范动作 2.5s）作为副口径一起显示。
+ * 口播稿总估时条：**只读服务端 refs.metrics**（core S02 checkCopy 的唯一口径：
+ * estimatedSeconds / maxSec），前端不自写公式、不出现第二套数字。
+ * 进度条宽度 = estimatedSeconds / maxSec；≤ maxSec 绿、> maxSec 红。
  */
-function EstimateBar({ total, maxSec = 90, serverTotal = null, lineCount = 0 }) {
-  const value = Number(total ?? 0)
-  const cap = Number(maxSec ?? 90)
-  const tone = value <= cap ? 'ok' : 'over'
-  const ratio = Math.min(100, Math.round((value / Math.max(1, cap)) * 100))
-  const hasServer = Number.isFinite(Number(serverTotal)) && Number(serverTotal) > 0
+function EstimateBar({ metrics }) {
+  const total = Number(metrics?.estimatedSeconds ?? 0)
+  const maxSec = Number(metrics?.maxSec ?? 90)
+  const tone = total <= maxSec ? 'ok' : 'over'
+  const ratio = Math.min(100, Math.round((total / Math.max(1, maxSec)) * 100))
   return (
     <div className="vwb-estbar" data-tone={tone} aria-label="总估时">
       <div className="vwb-estbar-head">
-        <span>
-          总估时 <span className="vwb-mono">{value.toFixed(1)} s</span> / {cap} s
-          <span className="vwb-muted"> · {lineCount} 句 · 每句 汉字/5+0.35s</span>
+        <span>总估时</span>
+        <span className="vwb-mono">
+          {total.toFixed(1)} s / {maxSec} s
         </span>
-        <span className="vwb-muted">
-          {tone === 'ok' ? '✓ 在上限内' : `超上限 ${(value - cap).toFixed(1)} s，需要删句`}
-          {hasServer ? ` · 服务端口径 ${Number(serverTotal).toFixed(1)} s（含 Tag/示范动作）` : ''}
-        </span>
+        <span className="vwb-muted">{tone === 'ok' ? '✓ 在上限内' : '超过上限，需要删句'}</span>
       </div>
       <div className="vwb-estbar-track">
         <div className="vwb-estbar-fill" style={{ width: ratio + '%' }} />
@@ -432,51 +412,21 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const affectedShots = patchShotIds.length > 0 ? patchShotIds : historyShotIds
   const affectedSource = patchShotIds.length > 0 ? 'lastPatch' : historyShotIds.length > 0 ? `history:${historyShots.stage}` : 'none'
   const needsReview = (id) => affectedShots.includes(String(id))
-  const pauseSec = Number(refs.metrics?.pause ?? 0.35)
-  const lineSecondsOf = (item) => {
-    const silent = Number(item.silent)
-    if (silent > 0) return silent
-    const base = Number.isFinite(Number(item.seconds))
-      ? Number(item.seconds)
-      : Number(item.chars ?? 0) / 5
-    return base + pauseSec
-  }
-  const scriptTotal = items.reduce((sum, item) => sum + lineSecondsOf(item), 0)
-
   /**
-   * 口播稿按段分组（验收口径）：优先用服务端 refs.sections（core 给的 段名/ids/段估时）；
-   * 老 Host 没给就客户端按「连续同段名」现分，段估时 = 段内每句估时之和（与每句显示同口径）。
+   * 口播稿分段的唯一来源是服务端 refs.sections（core 保序连续切分，每条 {name, ids, seconds}）：
+   * 前端只负责渲染段头（段名 / 句数 / 段估时）、折叠，以及把 ids 映射回 items；没有 sections 时按「全稿」一段。
    */
-  const scriptSegments = useMemo(() => {
+  const renderSegments = useMemo(() => {
     const given = Array.isArray(refs.sections) ? refs.sections : []
     if (given.length > 0) {
-      return given.map((segment) => {
-        const segmentItems = (Array.isArray(segment.ids) ? segment.ids : [])
-          .map((id) => items.find((item) => item.id === id))
-          .filter(Boolean)
-        return {
-          name: segment.name ?? '段',
-          ids: segmentItems.map((item) => item.id),
-          items: segmentItems,
-          seconds: segmentItems.reduce((sum, item) => sum + lineSecondsOf(item), 0),
-          serverSeconds: Number.isFinite(Number(segment.seconds)) ? Number(segment.seconds) : null,
-        }
-      })
+      return given.map((segment) => ({
+        name: segment.name ?? '段',
+        ids: Array.isArray(segment.ids) ? segment.ids.map(String) : [],
+        seconds: Number(segment.seconds ?? 0),
+      }))
     }
-    const out = []
-    for (const item of items) {
-      const name = item.section || sectionNameOf(item.id)
-      const last = out[out.length - 1]
-      if (last && last.name === name) {
-        last.items.push(item)
-        last.ids.push(item.id)
-        last.seconds += lineSecondsOf(item)
-      } else {
-        out.push({ name, ids: [item.id], items: [item], seconds: lineSecondsOf(item), serverSeconds: null })
-      }
-    }
-    return out
-  }, [items, pauseSec, refs.sections])
+    return [{ name: '全稿', ids: items.map((item) => item.id), seconds: Number(refs.metrics?.estimatedSeconds ?? 0) }]
+  }, [items, refs.metrics, refs.sections])
 
   const toggleSegment = useCallback((name) => {
     setCollapsedSegments((previous) => ({ ...previous, [name]: !previous[name] }))
@@ -523,13 +473,16 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       else setLoading(true)
       setError('')
       try {
-        const [chatData, detail, progressData] = await Promise.all([
+        const wantsBoard = def.chat === 'storyboard' || def.chat === 'preview'
+        const [chatData, detail, progressData, boardData] = await Promise.all([
           api.getChat(slug, def.chat),
           options.detail ? Promise.resolve(options.detail) : api.getProject(slug),
           // ④预览进度单独读：读不到也不该整页崩（按钮会禁用并提示重试）。
           api.getChatProgress(slug).catch((cause) => ({ __error: messageOf(cause) })),
+          // 旧 Host 的 refs.items 只有 key/口播/画面：这里用现成的 GET /projects/<slug>/storyboard
+          // （同一份 storyboard.json 的 rows）补 seconds/asset/say，不另算、不编新接口。
+          wantsBoard ? api.getStoryboard(slug).catch(() => null) : Promise.resolve(null),
         ])
-        setChat(chatData)
         setProject(detail?.project ?? null)
         setHistory(Array.isArray(detail?.history) ? detail.history : [])
         if (progressData?.__error) {
@@ -540,7 +493,31 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           setProgressError('')
         }
         onProjectUpdated?.(detail?.project)
-        const nextItems = Array.isArray(chatData?.refs?.items) ? chatData.refs.items : []
+        let nextItems = Array.isArray(chatData?.refs?.items) ? chatData.refs.items : []
+        const boardRows = Array.isArray(boardData?.storyboard?.rows) ? boardData.storyboard.rows : []
+        if (boardRows.length > 0) {
+          const byScene = new Map(
+            boardRows.map((row) => [String(row.scene ?? row.key ?? '').trim(), row]),
+          )
+          nextItems = nextItems.map((item) => {
+            const row = byScene.get(String(item.id ?? '').trim())
+            if (!row) return item
+            return {
+              ...item,
+              // 旧 Host 的 refs.items 没有 seconds/say：这里用 storyboard rows 现成的字段补上
+              // （同一份 storyboard.json，不是另算），保证镜卡能显示 key/口播句/画面/素材/时长。
+              seconds: item.seconds ?? row.seconds ?? null,
+              asset: item.asset || String(row.asset ?? ''),
+              say: item.say || String(row.copy ?? row.say ?? row.text ?? ''),
+            }
+          })
+        }
+        // 补完字段再入库：直接 setChat(chatData) 会把合并后的 items 丢掉（镜卡会显示「接口没给」）。
+        setChat(
+          nextItems === (chatData?.refs?.items ?? null)
+            ? chatData
+            : { ...chatData, refs: { ...(chatData?.refs ?? {}), items: nextItems } },
+        )
         const ids = new Set(nextItems.map((item) => item.id))
         if (options.clearSelection) {
           setSelected([])
@@ -1082,14 +1059,19 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             </div>
           ) : uiStage === 'script' ? (
             <div className="vwb-script-page">
-              <EstimateBar
-                total={scriptTotal}
-                maxSec={Number(refs.metrics?.maxSec ?? 90)}
-                serverTotal={refs.metrics?.estimatedSeconds ?? null}
-                lineCount={items.filter((item) => !(Number(item.silent) > 0)).length}
-              />
-              {scriptSegments.map((segment) => {
+              {Number.isFinite(Number(refs.metrics?.estimatedSeconds)) ? (
+                <EstimateBar metrics={refs.metrics} />
+              ) : (
+                <p className="vwb-muted vwb-est-note">
+                  估时条：这次 GET /chat 没给 refs.metrics（旧 Host）；重启 Host 后按服务端口径显示
+                  estimatedSeconds / maxSec，前端不自算。
+                </p>
+              )}
+              {renderSegments.map((segment) => {
                 const collapsed = Boolean(collapsedSegments[segment.name])
+                const segmentItems = segment.ids
+                  .map((id) => items.find((item) => item.id === id))
+                  .filter(Boolean)
                 return (
                   <section className="vwb-segment" key={segment.name} data-collapsed={collapsed ? 'true' : 'false'}>
                     <button
@@ -1104,7 +1086,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                       </span>
                       <span className="vwb-seg-name">{segment.name}</span>
                       <span className="vwb-muted">
-                        {segment.items.length} 句 · ≈ {segment.seconds.toFixed(1)} s
+                        {segmentItems.length} 句
+                        {Number(segment.seconds) > 0 ? ` · ≈ ${Number(segment.seconds).toFixed(1)} s` : ''}
                       </span>
                       <span className="vwb-seg-keys vwb-mono">{segment.ids.join(' · ')}</span>
                     </button>
@@ -1115,7 +1098,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                         aria-multiselectable="true"
                         aria-label={`${segment.name}口播句`}
                       >
-                        {segment.items.map((item) => {
+                        {segmentItems.map((item) => {
                           const index = items.findIndex((entry) => entry.id === item.id)
                           return (
                             <RefCard
@@ -1127,7 +1110,6 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                               selected={selected.includes(item.id)}
                               onSelect={handleSelect}
                               onInlineSave={saveInline}
-                              pause={pauseSec}
                             />
                           )
                         })}
@@ -1155,7 +1137,6 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     selected={selected.includes(item.id)}
                     onSelect={handleSelect}
                     onInlineSave={uiStage === 'storyboard' ? saveInline : undefined}
-                    pause={pauseSec}
                   />
                 ),
               )}

@@ -8879,20 +8879,20 @@
 
 /* P2 口播稿页：分段 / 估时条 / 内联改字 / 镜级需重看 */
 .vwb-script-page { display: flex; flex-direction: column; gap: 14px; }
-.vwb-estbar { padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
+.vwb-estbar { padding: 10px 12px; border: 1px solid var(--vwb-hairline); border-radius: 12px; background: var(--vwb-surface-2); }
 .vwb-estbar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
-.vwb-estbar-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-label-secondary) 18%, transparent); overflow: hidden; }
-.vwb-estbar-fill { height: 100%; border-radius: 999px; background: var(--dsw-alias-state-success-primary); }
-.vwb-estbar[data-tone='over'] .vwb-estbar-fill { background: var(--dsw-alias-state-error-primary); }
-.vwb-estbar[data-tone='over'] .vwb-estbar-head { color: var(--dsw-alias-state-error-primary); }
+.vwb-estbar-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--vwb-text-dim) 18%, transparent); overflow: hidden; }
+.vwb-estbar-fill { height: 100%; border-radius: 999px; background: var(--vwb-ok); }
+.vwb-estbar[data-tone='over'] .vwb-estbar-fill { background: var(--vwb-bad); }
+.vwb-estbar[data-tone='over'] .vwb-estbar-head { color: var(--vwb-bad); }
 .vwb-segment { display: flex; flex-direction: column; gap: 8px; }
-.vwb-seg-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dsw-alias-label-secondary); border-bottom: 1px dashed var(--dsw-alias-border-l2); padding-bottom: 6px; }
-.vwb-seg-name { font-weight: 650; color: var(--dsw-alias-label-primary); }
+.vwb-seg-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--vwb-text-dim); border-bottom: 1px dashed var(--vwb-hairline); padding-bottom: 6px; }
+.vwb-seg-name { font-weight: 650; color: var(--vwb-text); }
 .vwb-inline-open { margin-top: 6px; }
 .vwb-inline-edit { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .vwb-inline-actions { display: flex; align-items: center; gap: 8px; }
-.vwb-inline-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; }
-.vwb-chip--need { border-color: var(--dsw-alias-state-warning-primary); color: var(--dsw-alias-state-warning-primary); }
+.vwb-inline-error { color: var(--vwb-bad); font-size: 11.5px; }
+.vwb-chip--need { border-color: var(--vwb-warn); color: var(--vwb-warn); }
 
 /* P2：口播页画布自适应高度（不裁结尾段），其它阶段保留 56vh 内部滚动 */
 .vwb-v2-canvas[data-stage='script'] { max-height: none; }
@@ -8903,18 +8903,19 @@
   width: 100%;
   padding: 4px 0 6px;
   border: 0;
-  border-bottom: 1px dashed var(--dsw-alias-border-l2);
+  border-bottom: 1px dashed var(--vwb-hairline);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--vwb-text-dim);
   font: inherit;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
-.vwb-seg-head:hover { color: var(--dsw-alias-label-primary); }
-.vwb-seg-caret { width: 10px; color: var(--dsw-alias-label-secondary); font-size: 10px; }
-.vwb-seg-keys { margin-left: auto; color: var(--dsw-alias-label-secondary); font-size: 10px; opacity: 0.75; overflow-wrap: anywhere; }
+.vwb-seg-head:hover { color: var(--vwb-text); }
+.vwb-seg-caret { width: 10px; color: var(--vwb-text-dim); font-size: 10px; }
+.vwb-seg-keys { margin-left: auto; color: var(--vwb-text-dim); font-size: 10px; opacity: 0.75; overflow-wrap: anywhere; }
 .vwb-segment[data-collapsed='true'] .vwb-seg-head { border-bottom-style: solid; }
 .vwb-ref-card-meta .vwb-ref-card-tag:nth-of-type(2) { margin-left: 4px; }
 .vwb-inline-note { font-size: 10.5px; line-height: 1.4; }
-.vwb-need-source { color: var(--dsw-alias-state-warning-primary); }
+.vwb-need-source { color: var(--vwb-warn); }
+.vwb-est-note { margin: 0; padding: 8px 10px; border: 1px dashed var(--vwb-hairline); border-radius: 10px; font-size: 11.5px; line-height: 1.5; }

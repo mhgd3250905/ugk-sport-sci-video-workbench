@@ -1,4 +1,4 @@
-/**
+﻿/**
  * UI v2 · 底部对话坞（P1 / P1.1）。
  *
  * 形态（docs/UI-V2.md §2 / §3 / §6）：
@@ -20,53 +20,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from './Icons.jsx'
 import PatchDiffCard from './PatchDiffCard.jsx'
-
-/**
- * 动作目录（id 只用于本坞的标签与落盘 meta，不会发给宿主）：
- *  - 「动作条」按阶段过滤（UI-V2 §2：每阶段只留这一阶段干得成的动作，避免点了干不成的事）；
- *  - `id` 与 dev/mock.js 的模型动作对齐，mock 模式下点哪个都能跑通。
- */
-const ACTIONS = [
-  // ①选题：只要选题卡 / 聊受众
-  { id: 'topic-card', label: '给我一张选题卡', hint: '按当前题目出一张选题卡（人点「定题」才过关卡）' },
-  { id: 'topic-audience', label: '聊聊受众', hint: '聊受众 / 钩子 / 论点，先不落盘' },
-  // ②口播稿：只写稿 / 审稿
-  { id: 'write-copy', label: '写口播', hint: '按选题/引用写或改一版口播（草稿）' },
-  { id: 'review-copy', label: '审文案', hint: '逐句挑问题，不重写整篇' },
-  // ③分镜：只出分镜 / 素材单
-  { id: 'storyboard', label: '写分镜', hint: '把口播拆成分镜素材表' },
-  { id: 'asset-spec', label: '素材单', hint: '把需新做的素材写成派单' },
-  // ④分镜预览：只看关键帧
-  { id: 'keyframe', label: '看关键帧', hint: '逐镜看关键帧/样帧；要改就 @ 那一镜，别整篇重跑' },
-  // ⑤出片：只看后段进度 / QC
-  { id: 'produce-status', label: '看出片进度', hint: '后段 8 步跑到哪一步、哪一步失败、失败原因' },
-  { id: 'produce-qc', label: '看 QC 摘要', hint: '成片质检摘要与失败项（不改上游，只定位）' },
-]
-
-const ACTION_BY_ID = ACTIONS.reduce((acc, item) => {
-  acc[item.id] = item
-  return acc
-}, {})
-
-/** 每个阶段只留这几颗动作按钮（顺序 = 显示顺序，第一个是默认）。 */
-const STAGE_ACTIONS = {
-  topic: ['topic-card', 'topic-audience'],
-  script: ['write-copy', 'review-copy'],
-  storyboard: ['storyboard', 'asset-spec'],
-  preview: ['keyframe'],
-  produce: ['produce-status', 'produce-qc'],
-}
-
-/** 当前阶段可用的动作（未知阶段退回口播稿那组，保证坞里永远有按钮）。 */
-function stageActionsOf(stageKey) {
-  const ids = STAGE_ACTIONS[stageKey] ?? STAGE_ACTIONS.script
-  return ids.map((id) => ACTION_BY_ID[id]).filter(Boolean)
-}
-
-/** 当前阶段的默认动作（= 动作条第一颗）。 */
-function defaultActionOf(stageKey) {
-  return stageActionsOf(stageKey)[0]?.id ?? 'write-copy'
-}
+// 动作条按阶段过滤：动作目录 / 每阶段可用动作抽在 lib/chat-actions.js（纯 JS，可单测）。
+import { ACTION_BY_ID, actionsForStage, defaultActionForStage } from '../lib/chat-actions.js'
 
 const STAGE_SHORT = {
   topic: '选题',
@@ -450,7 +405,7 @@ export default function ChatDock({
   const [messagesByStage, setMessagesByStage] = useState({})
   const [historyState, setHistoryState] = useState({})
   const [input, setInput] = useState('')
-  const [action, setAction] = useState(() => defaultActionOf(stage))
+  const [action, setAction] = useState(() => defaultActionForStage(stage))
   const [busy, setBusy] = useState(false)
   const textareaRef = useRef(null)
   const logEndRef = useRef(null)
@@ -465,7 +420,7 @@ export default function ChatDock({
 
   // 切阶段就把动作切回这一阶段的第一颗（动作条按阶段过滤，不留在上一阶段的动作上）。
   useEffect(() => {
-    setAction(defaultActionOf(stage))
+    setAction(defaultActionForStage(stage))
   }, [stage])
 
   useEffect(() => {
@@ -775,7 +730,7 @@ export default function ChatDock({
   const suggestions = SUGGESTIONS[stage] ?? []
   const canPatch = stage === 'script' || stage === 'storyboard' || stage === 'preview'
   // 动作条只显示本阶段那几颗；当前 action 万一不在其中（历史消息/切阶段瞬间）也回落到第一颗。
-  const stageActions = stageActionsOf(stage)
+  const stageActions = actionsForStage(stage)
   const actionMeta =
     stageActions.find((item) => item.id === action) ?? stageActions[0] ?? { id: '', label: '', hint: '' }
 

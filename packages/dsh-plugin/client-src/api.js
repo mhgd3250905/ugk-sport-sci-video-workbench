@@ -3521,25 +3521,18 @@ function mockPreviewChatPatches(slug, input = {}) {
   return { stage, selected, results, ok: results.every((item) => item.ok) }
 }
 
-/** 受影响下游（站 id，同 core.affectedDownstream）。 */
+/**
+ * 受影响下游（站 id）：与 core/chat.js 的 STAGE_DOWNSTREAM 逐字一致——
+ * 只列真正要重做的站，不整棵依赖树全列（口播改字 = 6 站）。
+ */
+const MOCK_STAGE_DOWNSTREAM = Object.freeze({
+  script: ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  storyboard: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  preview: ['S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+})
+
 function mockChatDownstream(stage) {
-  const from = stage === 'script' ? 'S02-script' : 'S03-storyboard'
-  const cards = mockState().pipeline?.cards ?? []
-  const byId = new Map(cards.map((card) => [card.id, card]))
-  const out = []
-  const seen = new Set()
-  const queue = [...(byId.get(from)?.downstream ?? [])]
-  while (queue.length > 0) {
-    const id = queue.shift()
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    out.push(id)
-    queue.push(...(byId.get(id)?.downstream ?? []))
-  }
-  if (out.length > 0) return out
-  return stage === 'script'
-    ? ['S03-storyboard', 'S04-assets', 'S06-voice', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S13-english', 'S14-archive']
-    : ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S13-english', 'S14-archive']
+  return [...(MOCK_STAGE_DOWNSTREAM[stage] ?? [])]
 }
 
 /** 应用补丁（同 core.applyPatches）：校验通过才落盘，生成新版本。 */

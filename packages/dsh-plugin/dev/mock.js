@@ -788,60 +788,71 @@ export function analyzeMockCopy(rawLines) {
   return { rows, metrics, problems }
 }
 
-/**
- * 段名：与 core/chat.js 的 sectionOf 逐字一致——能看出语义的 key 归到开场 / 结尾，其余算主体。
- * 界面把「连续同段名」的句卡归成一节，段头显示段名 / 句数 / 段估时。
- */
-export function sectionOfKey(key) {
-  const value = String(key ?? '').toLowerCase()
-  if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
-  if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
-  return '主体'
-}
+const CN_NUM = Object.freeze(['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'])
 
 /**
- * 段分组：与 core/chat.js 的 buildSections 同口径（只有一种段名时返回空数组：全稿一段，界面不分段头）。
- * @param {{id: string, section?: string, seconds?: number}[]} items
+ * 段名序列：与 core/chat.js 的 sectionNamesFor 逐字一致（**保序连续切分**，不按 key 跨位归组）。
+ *  - 第一句 = 开场钩子；
+ *  - tag/end/outro/close/ending 或最后一句 = 结尾；
+ *  - ex1/ex2/… 开一个「动作一/二/…」段，后面的普通句延续到下一个段头为止；
+ *  - 其余句沿用当前段名。
+ * @param {{id: string}[]} items
+ * @returns {string[]}
  */
-export function buildCopySections(items) {
-  const order = []
-  const map = new Map()
-  for (const item of items) {
-    const name = item.section || '主体'
-    if (!map.has(name)) {
-      map.set(name, [])
-      order.push(name)
-    }
-    map.get(name).push(item.id)
-  }
-  if (order.length <= 1) return []
-  return order.map((name) => {
-    const ids = map.get(name)
-    const seconds = items
-      .filter((item) => ids.includes(item.id))
-      .reduce((sum, item) => sum + Number(item.seconds || 0), 0)
-    return { name, ids, seconds: round1(seconds) }
+export function sectionNamesFor(items) {
+  const list = Array.isArray(items) ? items : []
+  let current = '开场钩子'
+  return list.map((item, index) => {
+    const key = String(item?.id ?? '').toLowerCase()
+    if (index === 0) return (current = '开场钩子')
+    if (index === list.length - 1 || /^(tag|end|outro|close|ending)/.test(key)) return (current = '结尾')
+    const action = /^ex(\d+)/.exec(key)
+    if (action) current = `动作${CN_NUM[Number(action[1]) - 1] || action[1]}`
+    return current
   })
 }
 
 /**
- * 口播稿 refs 的「检查口径」补充字段（core.checkCopy 的 mock 版，真机由 core scriptRefs 给）：
- *  - 每句：seconds（字数/5，不含停顿）、chars、problems、section（段名）；
- *  - sections：段分组（段名 / 句 key / 段估时）；只有一种段名时为空；
- *  - metrics：总估时（口播 + 每句 0.35 停顿 + Tag 3s + 示范动作 2s/个）、上限 90s、字数、pause 等。
+ * 段分组：与 core/chat.js 的 buildSections 同口径——相邻同段名合并成一段，
+ * 只有一段时返回空数组（界面按「全稿」一段展示）。
+ * @param {{id: string, seconds?: number}[]} items
+ */
+export function buildCopySections(items) {
+  const list = Array.isArray(items) ? items : []
+  const names = sectionNamesFor(list)
+  const out = []
+  for (let index = 0; index < list.length; index += 1) {
+    const name = names[index]
+    const last = out[out.length - 1]
+    if (last && last.name === name) {
+      last.ids.push(list[index].id)
+      last.seconds = round1(last.seconds + Number(list[index].seconds || 0))
+    } else {
+      out.push({ name, ids: [list[index].id], seconds: round1(Number(list[index].seconds || 0)) })
+    }
+  }
+  return out.length > 1 ? out : []
+}
+
+/**
+ * 口播稿 refs 的「检查口径」补充字段（core.checkCopy + core.chat.scriptRefs 的 mock 版）：
+ *  - 每句：seconds（字数/5，服务端口径，不含停顿）、chars、problems、section（段名）；
+ *  - sections：保序连续切分的段分组（段名 / 句 key / 段估时），只有一段时为空；
+ *  - metrics：总估时（口播 + 每句 0.35 停顿 + Tag 3s + 示范动作 2.5s/个）、上限 90s、字数、pause 等。
  * `|` `^` 不计字数（同 core.countChars：汉字按字、拉丁/数字串各计 1、标点不计）。
  *
  * @param {{key: string, text: string, silent?: number|null}[]} rawLines
  */
 export function copyRefExtras(rawLines) {
   const analysis = analyzeMockCopy(rawLines)
-  const items = analysis.rows.map((row) => ({
+  const rows = analysis.rows.map((row) => ({
     id: row.key,
     seconds: round1(Number(row.seconds || 0)),
     chars: row.chars,
     problems: row.problems,
-    section: sectionOfKey(row.key),
   }))
+  const names = sectionNamesFor(rows)
+  const items = rows.map((row, index) => ({ ...row, section: names[index] }))
   const sections = buildCopySections(items)
   const metrics = {
     chars: analysis.metrics.chars,
@@ -2613,7 +2624,7 @@ const CHAT_HISTORY = {
         meta: {
           version: 'v005',
           ids: ['L1', 'L2'],
-          downstream: ['S03-storyboard', 'S06-voice', 'S07-timeline', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+          downstream: ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
           // 口播改句只影响「引用这句的镜」；EP.05 分镜的 scene 是中文镜名，和句 key 对不上 → 空。
           affectedShots: [],
         },
@@ -2663,7 +2674,7 @@ const CHAT_HISTORY = {
         meta: {
           version: 'v003',
           ids: ['开场钩子', '常见误区'],
-          downstream: ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+          downstream: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
           affectedShots: ['开场钩子', '常见误区'],
         },
       },
@@ -2744,7 +2755,7 @@ export const mock = {
   // UI v2 P2：口播稿页的「检查口径」补充字段（每句 seconds/chars/problems/段名 + 段分组 + 总 metrics）。
   // api.js mock 层的 mockChatRefs(script) 直接调它，口径与 core.chat.scriptRefs 一致。
   copyRefExtras,
-  sectionOfKey,
+  sectionNamesFor,
   buildCopySections,
   // ── W4 ──────────────────────────────────────────────────────────────────
   // 配音 / 时间线 / 素材按 slug 分档；api.js 的 mock 层直接读写这里，
@@ -2812,7 +2823,7 @@ export const mock = {
         at: '2026-12-07T11:55:00+08:00',
         version: 'v003',
         count: 2,
-        downstream: ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+        downstream: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
         affectedShots: ['开场钩子', '常见误区'],
       },
     },
