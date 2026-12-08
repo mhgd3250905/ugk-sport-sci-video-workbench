@@ -42,6 +42,7 @@ import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.j
 import { createVersion, currentVersionDir, listVersionIds, pruneProject, pruneVersions, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
 import { readTemplateScenes } from './template-scenes.js'
+import { buildTaskPackage, claimStation, checkStation, listStationViews, rejectStation, approveStation, stationSummary, stationView, submitStation } from './stations/index.js'
 
 export const VERSION = '0.1.0'
 
@@ -108,6 +109,14 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   import <阶段> <路径>    把外部文件/目录导入为某阶段的新版本
   set-current <阶段> <版本>  切换某阶段的当前版本（不删不覆盖）
   versions <阶段> [<项目>]   列出某阶段的版本
+  station <子命令> [<项目>] [<站>]   W9 工位流水线（stations/*/station.json 是唯一来源）
+      list                 看 14 站状态 / 谁在做 / 版本 / 过期
+      show <项目> <站>      看一张工位卡与当前状态
+      claim <项目> <站>     领工位：生成任务包 stations-run/<项目>/<站>/task.md
+      submit <项目> <站>    交件：快照输出成新版本 + 跑检查（--note 说明，--by 谁）
+      check <项目> <站>     只跑检查（不交件）
+      reject <项目> <站> --note <原因>   退回（确认点用）
+      approve <项目> <站>   确认点「通过」（开哥用）
   queue <子命令>          持久化重任务队列
       list | show <id> | run [--max N] | add [--label 文案] [--timeout 毫秒] -- <命令…>
       cancel <id> | resume <id> | recover
@@ -252,6 +261,8 @@ export async function main(argv, io = {}) {
         return cmdVersions(positionals, roots, { out, json })
       case 'set-current':
         return cmdSetCurrent(positionals, roots, { out, json })
+      case 'station':
+        return await cmdStation(positionals, flags, roots, { out, err, json })
       case 'queue':
         return await cmdQueue(positionals, flags, roots, { out, err, json })
       case 'doctor':
@@ -1543,6 +1554,171 @@ function cmdSetCurrent(positionals, roots, { out, json }) {
   }
   out(`✓ ${stageId} 当前版本 → ${versionId}`)
   return 0
+}
+
+async function cmdStation(positionals, flags, roots, { out, json }) {
+  const sub = positionals[0] ?? 'list'
+  const resolveOne = (positional) => resolveProject(positional, roots)
+
+  switch (sub) {
+    case 'list': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const views = listStationViews(project)
+      const summary = stationSummary(project)
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, summary, stations: views.map(viewJson) }, null, 2))
+        return 0
+      }
+      out(`项目 ${project.slug} · ${views.length} 站`)
+      for (const view of views) {
+        const record = view.record
+        const kind = view.station.kind === 'auto' ? '⚙️' : view.station.kind === 'model' ? '🤖' : view.station.kind === 'auto+model' ? '⚙️🤖' : '  '
+        const gate = view.station.confirm ? '🛑' : '  '
+        out(
+          `${view.station.id.padEnd(15)} ${kind}${gate} ${pad(STATION_STATUS_LABEL[record.status] ?? record.status, 12)}${pad(record.version ?? '-', 8)}${view.station.name ?? ''}`,
+        )
+      }
+      out(`\n汇总：${Object.entries(summary.counts).map(([key, value]) => `${STATION_STATUS_LABEL[key] ?? key} ${value}`).join(' · ')}`)
+      return 0
+    }
+    case 'show': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const ref = positionals[2] ?? flags.station
+      if (!ref) throw new Error('要指定工位（如 S02-script / S02 / 02）')
+      const view = stationView(project, ref)
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, ...viewJson(view) }, null, 2))
+        return 0
+      }
+      printStation(view, out)
+      return 0
+    }
+    case 'claim': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await claimStation(project, positionals[2] ?? flags.station, {
+        by: flags.by,
+        buildTask: (ctx) => buildTaskPackage(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, station: result.station.id, taskFile: result.taskFile }, null, 2))
+        return 0
+      }
+      out(`✓ 已领工位 ${result.station.id}（${result.station.name}）`)
+      out(`  任务包：${result.taskFile}`)
+      out('  把任务包整份交给接单模型；它只写自己的输出文件。')
+      return 0
+    }
+    case 'submit': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await submitStation(project, positionals[2] ?? flags.station, {
+        note: flags.note,
+        handoff: { notes: flags.note ?? '', questions: [] },
+        check: async (ctx) => runStationChecks(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: result.status !== 'rejected', project: project.slug, ...result }, null, 2))
+        return result.status === 'rejected' ? 1 : 0
+      }
+      out(`✓ 交件 ${result.station.id} ${result.version}：${STATION_STATUS_LABEL[result.status] ?? result.status}`)
+      if (result.files.length) out(`  产物：${result.files.join('、')}`)
+      printChecks(result.checks, out)
+      if (result.status === 'rejected' && result.reason) out(`✗ ${result.reason}`)
+      return result.status === 'rejected' ? 1 : 0
+    }
+    case 'check': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await checkStation(project, positionals[2] ?? flags.station, {
+        check: async (ctx) => runStationChecks(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: result.ok !== false, project: project.slug, ...result }, null, 2))
+        return result.ok === false ? 1 : 0
+      }
+      out(`检查 ${result.version}：${STATION_STATUS_LABEL[result.status] ?? result.status}`)
+      printChecks(result.results, out)
+      return result.ok === false ? 1 : 0
+    }
+    case 'reject': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = rejectStation(project, positionals[2] ?? flags.station, flags.note)
+      out(`✗ 已退回 ${result.station.id}：${flags.note}`)
+      return 0
+    }
+    case 'approve': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = approveStation(project, positionals[2] ?? flags.station, flags.note)
+      out(`✓ 已通过 ${result.station.id}（${result.station.name}）`)
+      return 0
+    }
+    default:
+      throw new Error(`station 子命令未知：${sub}（list/show/claim/submit/check/reject/approve）`)
+  }
+}
+
+const STATION_STATUS_LABEL = {
+  open: '待接',
+  active: '进行中',
+  checking: '待检',
+  awaiting_confirm: '待开哥确认',
+  passed: '通过',
+  rejected: '退回',
+  expired: '过期',
+}
+
+function viewJson(view) {
+  return {
+    id: view.station.id,
+    name: view.station.name,
+    kind: view.station.kind,
+    confirm: view.station.confirm,
+    status: view.record.status,
+    statusLabel: STATION_STATUS_LABEL[view.record.status] ?? view.record.status,
+    version: view.record.version,
+    claimedBy: view.record.claimedBy,
+    reason: view.record.reason,
+    deps: view.deps,
+    ready: view.ready,
+    checks: view.record.checks ?? [],
+    taskFile: view.taskFile,
+    outputs: view.station.outputs,
+    inputs: view.station.inputs,
+  }
+}
+
+function printStation(view, out) {
+  const record = view.record
+  const kindLabel = view.station.kind === 'auto' ? '⚙️ 自动' : view.station.kind === 'model' ? '🤖 模型' : view.station.kind === 'auto+model' ? '⚙️🤖 自动+模型' : String(view.station.kind)
+  out(`${view.station.id} · ${view.station.name ?? ''}`)
+  out(`  类型：${kindLabel}${view.station.confirm ? '　确认点 🛑' : ''}`)
+  out(`  状态：${STATION_STATUS_LABEL[record.status] ?? record.status}${record.version ? `（${record.version}）` : ''}${record.claimedBy ? `　接单人：${record.claimedBy}` : ''}`)
+  if (record.reason) out(`  原因：${record.reason}`)
+  out(`  前置：${view.deps.map((dep) => `${dep.id}（${STATION_STATUS_LABEL[dep.status] ?? dep.status}）`).join('、') || '无'}`)
+  out(`  输入：${view.station.inputs.join('、') || '无'}`)
+  out(`  输出：${view.station.outputs.join('、') || '无'}`)
+  out(`  任务包：${view.taskFile}`)
+  if (view.record.checks?.length) printChecks(view.record.checks, out)
+}
+
+function printChecks(checks, out) {
+  if (!Array.isArray(checks) || checks.length === 0) return
+  out('  检查：')
+  for (const check of checks) {
+    out(`    ${check.ok ? '✓' : '✗'} ${check.id ?? ''}${check.msg ? `：${check.msg}` : ''}${!check.ok && check.fix ? `　→ ${check.fix}` : ''}`)
+  }
+}
+
+async function runStationChecks(ctx) {
+  // 检查器在第 2 步实现：stations/checks/<站>.js；没有检查器的站先按「输出已生成」处理。
+  const checkerFile = ctx.station.checker
+  if (!checkerFile) return { ok: true, results: [] }
+  try {
+    const rel = checkerFile.split('\\').join('/').replace(/^packages\/core\/src\//, '')
+    const mod = await import(`../${rel}`)
+    if (typeof mod.runChecks !== 'function') return { ok: true, results: [] }
+    return await mod.runChecks(ctx)
+  } catch (error) {
+    return { ok: false, results: [], message: `检查器加载失败：${error?.message ?? error}` }
+  }
 }
 
 async function cmdQueue(positionals, flags, roots, { out, err, json }) {
