@@ -5217,6 +5217,40 @@ function ChatDock({
   ));
 }
 
+// workbench/packages/dsh-plugin/client-src/lib/copy-metrics.js
+function spokenChars(text) {
+  return String(text ?? "").replace(/[|^]/g, "").replace(/[\s，。！？；：、,.!?;:\u2026—·「」『』“”‘’()（）【】《》]/g, "").length;
+}
+function estimateLineSeconds(line) {
+  const silent = Number(line?.silent);
+  if (Number.isFinite(silent) && silent > 0) return silent;
+  const chars = spokenChars(line?.text);
+  if (chars === 0) return 0;
+  return Math.max(0.4, Math.round((chars / 5 + 0.35) * 10) / 10);
+}
+function estimateTotalSeconds(lines) {
+  const list = Array.isArray(lines) ? lines : [];
+  return Math.round(list.reduce((sum, line) => sum + estimateLineSeconds(line), 0) * 10) / 10;
+}
+function segmentLines(items, perSegment = 4) {
+  const list = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Math.floor(Number(perSegment) || 4));
+  const out = [];
+  for (let start = 0; start < list.length; start += size) {
+    const chunk = list.slice(start, start + size);
+    out.push({
+      index: out.length + 1,
+      name: `第${out.length + 1}段`,
+      items: chunk,
+      seconds: Math.round(chunk.reduce((sum, line) => sum + estimateLineSeconds(line), 0) * 10) / 10
+    });
+  }
+  return out;
+}
+function estimateTone(totalSeconds2) {
+  return Number(totalSeconds2) <= 90 ? "ok" : "over";
+}
+
 // workbench/packages/dsh-plugin/client-src/components/SelectionHint.jsx
 var import_react18 = __toESM(require("react"), 1);
 function SelectionHint({ selected = [], onAsk, onClear }) {
@@ -5598,14 +5632,32 @@ function deriveUiStage(project) {
 function messageOf3(cause) {
   return cause instanceof Error ? cause.message : String(cause);
 }
-function estimateSeconds2(text) {
-  const chars = String(text ?? "").replace(/[|^]/g, "").length;
-  return chars > 0 ? Math.max(0.4, chars / 5) : 0;
-}
-function RefCard({ item, index, stage, version, selected, onSelect }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave }) {
   const kind = stage === "storyboard" || stage === "preview" ? "shot" : stage === "topic" ? "field" : "line";
   const label = kind === "field" ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id;
   const silent = Number(item.silent);
+  const [editing, setEditing] = import_react20.default.useState(false);
+  const [draft, setDraft] = import_react20.default.useState(String(item.text ?? ""));
+  const [saving, setSaving] = import_react20.default.useState(false);
+  const [saveError, setSaveError] = import_react20.default.useState("");
+  import_react20.default.useEffect(() => {
+    setDraft(String(item.text ?? ""));
+  }, [item.text]);
+  const kindAllowsEdit = stage === "script" && kind === "line" && Boolean(onInlineSave);
+  const commit = async () => {
+    setSaving(true);
+    setSaveError("");
+    try {
+      const result = await onInlineSave(item, draft);
+      if (result?.ok) {
+        setEditing(false);
+      } else {
+        setSaveError((result?.problems ?? []).join("；") || result?.error || "保存失败");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
   return /* @__PURE__ */ import_react20.default.createElement(
     "article",
     {
@@ -5626,8 +5678,48 @@ function RefCard({ item, index, stage, version, selected, onSelect }) {
       }
     },
     /* @__PURE__ */ import_react20.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-no", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-title" }, label), /* @__PURE__ */ import_react20.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id), version ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-version vwb-mono", title: "当前版本" }, version) : null, silent > 0 ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip" }, "静音 ", silent, " s") : null, kind === "shot" && !String(item.asset ?? "").trim() ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-chip vwb-chip--warn" }, "新画面") : null),
-    kind === "shot" ? /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, item.say ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say) : null, /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || "（还没有画面描述）"), item.asset ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), /* @__PURE__ */ import_react20.default.createElement("code", null, item.asset), Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, " · ", Number(item.seconds), " s") : null) : null) : /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" && item.text ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-est" }, " ≈ ", estimateSeconds2(item.text).toFixed(1), " s") : null)
+    kind === "shot" ? /* @__PURE__ */ import_react20.default.createElement(import_react20.default.Fragment, null, item.say ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say) : null, /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || "（还没有画面描述）"), item.asset ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), /* @__PURE__ */ import_react20.default.createElement("code", null, item.asset), Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, " · ", Number(item.seconds), " s") : null) : null) : editing ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-edit", onClick: (event) => event.stopPropagation() }, /* @__PURE__ */ import_react20.default.createElement(
+      "textarea",
+      {
+        className: "vwb-textarea",
+        rows: 3,
+        value: draft,
+        onChange: (event) => setDraft(event.target.value),
+        "aria-label": "内联改字"
+      }
+    ), /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-actions" }, /* @__PURE__ */ import_react20.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", onClick: commit, disabled: saving }, saving ? "保存中…" : "保存"), /* @__PURE__ */ import_react20.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "vwb-btn vwb-btn--xs",
+        onClick: () => {
+          setEditing(false);
+          setDraft(String(item.text ?? ""));
+          setSaveError("");
+        },
+        disabled: saving
+      },
+      "取消"
+    ), saveError ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-inline-error" }, saveError) : null)) : /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-est" }, " ≈ ", estimateLineSeconds(item).toFixed(1), " s") : null),
+    kindAllowsEdit && !editing ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-open" }, /* @__PURE__ */ import_react20.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "vwb-btn vwb-btn--xs",
+        onClick: (event) => {
+          event.stopPropagation();
+          setEditing(true);
+        }
+      },
+      "改字"
+    )) : null
   );
+}
+function EstimateBar({ items }) {
+  const total = estimateTotalSeconds(items);
+  const tone = estimateTone(total);
+  const ratio = Math.min(100, Math.round(total / 90 * 100));
+  return /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar", "data-tone": tone, "aria-label": "总估时" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-head" }, /* @__PURE__ */ import_react20.default.createElement("span", null, "总估时 ≈ ", total.toFixed(1), " s"), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, tone === "ok" ? "≤ 90 s" : "超过 90 s，需要删句")), /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-track" }, /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-estbar-fill", style: { width: ratio + "%" } })));
 }
 function FinalPanel({ items, project, busy, onApprove, onRefresh }) {
   const finalItem = (items ?? []).find((item) => item.id === "final") ?? null;
@@ -5760,6 +5852,25 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
     }, 350);
     return () => window.clearTimeout(selectionTimer.current);
   }, [chat, chatStage, selected, slug]);
+  const saveInline = (0, import_react20.useCallback)(
+    async (item, after) => {
+      if (!slug || !item) return { ok: false, problems: ["没有项目或句子"] };
+      if (String(after) === String(item.text ?? "")) return { ok: true };
+      try {
+        const data = await applyChatPatches(slug, {
+          stage: "script",
+          selected: [item.id],
+          patches: [{ id: item.id, before: String(item.text ?? ""), after: String(after), why: "内联改字" }]
+        });
+        await loadStageData(uiStage, { silent: true, keepSelection: true });
+        pushToast?.(`已保存 ${item.id}：新版本 ${data?.version ?? ""}`, "ok");
+        return { ok: true, version: data?.version };
+      } catch (cause) {
+        return { ok: false, problems: [messageOf3(cause)] };
+      }
+    },
+    [loadStageData, pushToast, slug, uiStage]
+  );
   const switchStage = (0, import_react20.useCallback)(
     (next) => {
       if (!STAGE_BY_KEY[next] || next === uiStage) return;
@@ -6069,7 +6180,31 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
         onApprove: (stage) => approveGate({ id: "film", label: "成片通过", stateId: stage.id }),
         onRefresh: refresh
       }
-    ) : items.length === 0 ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-v2-empty" }, /* @__PURE__ */ import_react20.default.createElement("p", null, /* @__PURE__ */ import_react20.default.createElement(Icon, { name: "inbox", size: 14 }), stageDef.label, "还没有内容。"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-muted" }, "可以在对话坞里让 AI 先产出，或去「高级」里的旧页（文案 / 分镜）补一版再回来。")) : /* @__PURE__ */ import_react20.default.createElement(
+    ) : items.length === 0 ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-v2-empty" }, /* @__PURE__ */ import_react20.default.createElement("p", null, /* @__PURE__ */ import_react20.default.createElement(Icon, { name: "inbox", size: 14 }), stageDef.label, "还没有内容。"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-muted" }, "可以在对话坞里让 AI 先产出，或去「高级」里的旧页（文案 / 分镜）补一版再回来。")) : uiStage === "script" ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-script-page" }, /* @__PURE__ */ import_react20.default.createElement(EstimateBar, { items }), segmentLines(items, 4).map((segment) => /* @__PURE__ */ import_react20.default.createElement("section", { className: "vwb-segment", key: segment.name }, /* @__PURE__ */ import_react20.default.createElement("header", { className: "vwb-seg-head" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-seg-name" }, segment.name), /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted" }, segment.items.length, " 句 · ≈ ", segment.seconds.toFixed(1), " s")), /* @__PURE__ */ import_react20.default.createElement(
+      "div",
+      {
+        className: "vwb-v2-grid",
+        role: "listbox",
+        "aria-multiselectable": "true",
+        "aria-label": `${segment.name}口播句`
+      },
+      segment.items.map((item) => {
+        const index = items.findIndex((entry) => entry.id === item.id);
+        return /* @__PURE__ */ import_react20.default.createElement(
+          RefCard,
+          {
+            key: item.id,
+            item,
+            index,
+            stage: uiStage,
+            version: currentVersion,
+            selected: selected.includes(item.id),
+            onSelect: handleSelect,
+            onInlineSave: saveInline
+          }
+        );
+      })
+    )))) : /* @__PURE__ */ import_react20.default.createElement(
       "div",
       {
         className: "vwb-v2-grid",

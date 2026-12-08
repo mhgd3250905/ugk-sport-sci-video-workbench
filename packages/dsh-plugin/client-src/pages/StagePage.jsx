@@ -16,6 +16,7 @@ import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
+import { estimateLineSeconds, estimateTotalSeconds, segmentLines, estimateTone } from '../lib/copy-metrics.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -88,15 +89,32 @@ function messageOf(cause) {
 }
 
 /** 口播卡片上的估算秒数（5 字/秒，仅展示用；真值以 core 检查为准）。 */
-function estimateSeconds(text) {
-  const chars = String(text ?? '').replace(/[|^]/g, '').length
-  return chars > 0 ? Math.max(0.4, chars / 5) : 0
-}
-
-function RefCard({ item, index, stage, version, selected, onSelect }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
+  const [editing, setEditing] = React.useState(false)
+  const [draft, setDraft] = React.useState(String(item.text ?? ''))
+  const [saving, setSaving] = React.useState(false)
+  const [saveError, setSaveError] = React.useState('')
+  React.useEffect(() => {
+    setDraft(String(item.text ?? ''))
+  }, [item.text])
+  const kindAllowsEdit = stage === 'script' && kind === 'line' && Boolean(onInlineSave)
+  const commit = async () => {
+    setSaving(true)
+    setSaveError('')
+    try {
+      const result = await onInlineSave(item, draft)
+      if (result?.ok) {
+        setEditing(false)
+      } else {
+        setSaveError((result?.problems ?? []).join('；') || result?.error || '保存失败')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <article
       className="vwb-ref-card"
@@ -151,15 +169,75 @@ function RefCard({ item, index, stage, version, selected, onSelect }) {
             </p>
           ) : null}
         </>
+      ) : editing ? (
+        <div className="vwb-inline-edit" onClick={(event) => event.stopPropagation()}>
+          <textarea
+            className="vwb-textarea"
+            rows={3}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-label="内联改字"
+          />
+          <div className="vwb-inline-actions">
+            <button type="button" className="vwb-btn vwb-btn--xs" onClick={commit} disabled={saving}>
+              {saving ? '保存中…' : '保存'}
+            </button>
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--xs"
+              onClick={() => {
+                setEditing(false)
+                setDraft(String(item.text ?? ''))
+                setSaveError('')
+              }}
+              disabled={saving}
+            >
+              取消
+            </button>
+            {saveError ? <span className="vwb-inline-error">{saveError}</span> : null}
+          </div>
+        </div>
       ) : (
         <p className="vwb-ref-card-text">
           {item.text || <span className="vwb-muted">（空，等 AI 或你补）</span>}
-          {kind === 'line' && item.text ? (
-            <span className="vwb-ref-card-est"> ≈ {estimateSeconds(item.text).toFixed(1)} s</span>
+          {kind === 'line' ? (
+            <span className="vwb-ref-card-est"> ≈ {estimateLineSeconds(item).toFixed(1)} s</span>
           ) : null}
         </p>
       )}
+      {kindAllowsEdit && !editing ? (
+        <div className="vwb-inline-open">
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--xs"
+            onClick={(event) => {
+              event.stopPropagation()
+              setEditing(true)
+            }}
+          >
+            改字
+          </button>
+        </div>
+      ) : null}
     </article>
+  )
+}
+
+/** 口播稿总估时条：≤90s 绿、>90s 红。 */
+function EstimateBar({ items }) {
+  const total = estimateTotalSeconds(items)
+  const tone = estimateTone(total)
+  const ratio = Math.min(100, Math.round((total / 90) * 100))
+  return (
+    <div className="vwb-estbar" data-tone={tone} aria-label="总估时">
+      <div className="vwb-estbar-head">
+        <span>总估时 ≈ {total.toFixed(1)} s</span>
+        <span className="vwb-muted">{tone === 'ok' ? '≤ 90 s' : '超过 90 s，需要删句'}</span>
+      </div>
+      <div className="vwb-estbar-track">
+        <div className="vwb-estbar-fill" style={{ width: ratio + '%' }} />
+      </div>
+    </div>
   )
 }
 
@@ -361,6 +439,27 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     }, 350)
     return () => window.clearTimeout(selectionTimer.current)
   }, [chat, chatStage, selected, slug])
+
+  /** 口播句内联改字：单句补丁走 /chat/apply（服务端校验 before/选中），成功后刷新 refs。 */
+  const saveInline = useCallback(
+    async (item, after) => {
+      if (!slug || !item) return { ok: false, problems: ['没有项目或句子'] }
+      if (String(after) === String(item.text ?? '')) return { ok: true }
+      try {
+        const data = await api.applyChatPatches(slug, {
+          stage: 'script',
+          selected: [item.id],
+          patches: [{ id: item.id, before: String(item.text ?? ''), after: String(after), why: '内联改字' }],
+        })
+        await loadStageData(uiStage, { silent: true, keepSelection: true })
+        pushToast?.(`已保存 ${item.id}：新版本 ${data?.version ?? ''}`, 'ok')
+        return { ok: true, version: data?.version }
+      } catch (cause) {
+        return { ok: false, problems: [messageOf(cause)] }
+      }
+    },
+    [loadStageData, pushToast, slug, uiStage],
+  )
 
   const switchStage = useCallback(
     (next) => {
@@ -773,6 +872,42 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               <p className="vwb-muted">
                 可以在对话坞里让 AI 先产出，或去「高级」里的旧页（文案 / 分镜）补一版再回来。
               </p>
+            </div>
+          ) : uiStage === 'script' ? (
+            <div className="vwb-script-page">
+              <EstimateBar items={items} />
+              {segmentLines(items, 4).map((segment) => (
+                <section className="vwb-segment" key={segment.name}>
+                  <header className="vwb-seg-head">
+                    <span className="vwb-seg-name">{segment.name}</span>
+                    <span className="vwb-muted">
+                      {segment.items.length} 句 · ≈ {segment.seconds.toFixed(1)} s
+                    </span>
+                  </header>
+                  <div
+                    className="vwb-v2-grid"
+                    role="listbox"
+                    aria-multiselectable="true"
+                    aria-label={`${segment.name}口播句`}
+                  >
+                    {segment.items.map((item) => {
+                      const index = items.findIndex((entry) => entry.id === item.id)
+                      return (
+                        <RefCard
+                          key={item.id}
+                          item={item}
+                          index={index}
+                          stage={uiStage}
+                          version={currentVersion}
+                          selected={selected.includes(item.id)}
+                          onSelect={handleSelect}
+                          onInlineSave={saveInline}
+                        />
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           ) : (
             <div
