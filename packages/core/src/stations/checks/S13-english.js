@@ -16,6 +16,7 @@ import { readJson } from '../../atomic.js'
 import { readTimeline } from '../../timeline.js'
 import { readVoice } from '../../voice.js'
 import {
+  applyLevels,
   fail,
   findBannedEn,
   hasCjk,
@@ -471,5 +472,6 @@ export async function runChecks(ctx) {
   }
   // duration（重跑后）
   results.push(checkRerunDuration(ctx, speeches))
-  return summarize(results)
+  // LEVELS.json 运行时读：后段 S06–S14 的 hard id 即使检查器给 WARN 也按 FAIL（Hark 审）
+  return summarize(applyLevels(stationId, results))
 }

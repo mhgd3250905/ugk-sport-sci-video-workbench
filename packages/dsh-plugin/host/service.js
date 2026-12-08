@@ -4,7 +4,7 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { core } from './core.js'
@@ -59,6 +59,21 @@ const STATUS_LABEL_CORE = Object.freeze({
   rejected: '退回',
   expired: '过期',
 })
+
+/** 第一个存在的文件（没有就 null）。 */
+function firstExisting(files) {
+  return files.find((file) => file && existsSync(file)) ?? null
+}
+
+/** 取文本末尾几行（时间线脚本失败时给人看的原因，不刷屏）。 */
+function tailLines(text, max = 500) {
+  const lines = String(text ?? '').trim().split(/\r?\n/).filter(Boolean)
+  const tail = lines.slice(-6).join('；')
+  return tail.length > max ? `…${tail.slice(-max)}` : tail
+}
+
+/** 配音文件扩展名（timeline.py 认的那几种）。 */
+const VOICE_AUDIO_RE = /\.(wav|mp3|m4a|aac|flac|ogg)$/i
 export function createService({ config = {}, logger = console } = {}) {
   let settings = loadSettings(config)
   let roots = rootsOf(settings)
@@ -804,15 +819,94 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
-    /** 按当前配音重建时间线并保存新版本。 */
+    /**
+     * 按当前配音重建时间线并保存新版本。
+     *
+     * Hark 清单 1（2026-12-09）：不再调老的 core.buildTimeline（那套是「句长首尾相接」的老口径），
+     * 改为跑 TEMPLATE/src/timeline.py zh —— 读 src/lines/zh.json + src/voice/zh/ + timing.json，
+     * 产出卡结构 assets/tl-zh.json（duration/scenes/voice/subs/beats + frames/cuts/timelineVersion/voiceVersion）。
+     * 再把卡结构同步成 core 的时间线版本，界面时间线编辑器/老阶段继续能用。
+     */
     async buildTimelineDoc(slug) {
       const project = resolveProject(slug)
-      const built = core.buildTimeline(project)
-      const saved = await core.saveTimeline(project, built.scenes, { note: '工作台按配音重建' })
+      const srcDir = join(project.dir, 'src')
+      const voiceDir = join(srcDir, 'voice', 'zh')
+      let audioFiles = []
+      try {
+        audioFiles = readdirSync(voiceDir)
+      } catch {
+        audioFiles = []
+      }
+      if (!audioFiles.some((name) => VOICE_AUDIO_RE.test(name))) {
+        throw new Error('还没有配音，先跑「配音」再生成时间线（python timeline.py zh 要读 src/voice/zh/NN-key.wav）。')
+      }
+      const script = join(core.defaultTemplateDir(), 'src', 'timeline.py')
+      if (!existsSync(script)) {
+        throw new Error(`找不到时间线脚本：${script}（仓库 TEMPLATE/src/timeline.py 缺失）。`)
+      }
+      const outDir = join(project.dir, 'assets')
+      const timing = firstExisting([
+        join(project.dir, 'timing.json'),
+        join(srcDir, 'timing.json'),
+        join(project.dir, 'stations', 'S07-timeline', 'timing.json'),
+      ])
+      const voiceReport = firstExisting([
+        join(srcDir, 'voice-report.json'),
+        join(project.dir, 'voice-report.json'),
+      ])
+      const args = [script, 'zh', '--src', srcDir, '--out', outDir]
+      if (timing) args.push('--timing', timing)
+      if (voiceReport) args.push('--voice-report', voiceReport)
+      const tempDir = roots?.cacheDirs?.TEMP ?? (roots?.cacheRoot ? join(roots.cacheRoot, 'tmp') : null)
+      const logFile = join(project.dir, 'out', 'timeline-python.log')
+      const result = await core.runProcess({
+        file: settings.pythonPath || 'python',
+        args,
+        cwd: srcDir,
+        // 中文 Windows 上 python 默认 GBK：显式 UTF-8；临时目录落到 E 盘缓存（不写 C 盘）
+        env: { PYTHONIOENCODING: 'utf-8', ...(tempDir ? { TEMP: tempDir, TMP: tempDir } : {}) },
+        roots,
+        timeoutMs: 10 * 60 * 1000,
+        logFile,
+      })
+      if (result.code !== 0) {
+        const reason = tailLines(result.stderr || result.stdout) || '没有任何输出'
+        throw new Error(
+          `时间线脚本失败（python timeline.py zh，退出码 ${result.code ?? result.signal ?? '未知'}）：${reason}。` +
+            '先查 src/lines/zh.json、src/voice/zh 的配音文件与 timing.json 格式；完整日志在 out/timeline-python.log。',
+        )
+      }
+      const tlFile = join(outDir, 'tl-zh.json')
+      const tlDoc = existsSync(tlFile) ? core.readJson(tlFile, null) : null
+      if (!tlDoc || typeof tlDoc.scenes !== 'object' || tlDoc.scenes === null) {
+        throw new Error(`时间线脚本跑完了，但没有写出卡结构 assets/tl-zh.json（${tlFile}）；看 out/timeline-python.log。`)
+      }
+      // 卡结构 → core 时间线版本（界面「时间线」页和老的下游阶段继续可用）
+      const voicedKeys = new Set((Array.isArray(tlDoc.voice) ? tlDoc.voice : []).map((line) => String(line?.key ?? '')))
+      const scenes = Object.entries(tlDoc.scenes).map(([key, span]) => {
+        const start = Number(span?.[0] ?? 0)
+        const end = Number(span?.[1] ?? start)
+        return {
+          key,
+          start,
+          end,
+          duration: Math.round((end - start) * 1000) / 1000,
+          silent: !voicedKeys.has(key),
+          text: '',
+          picture: '',
+          asset: '',
+          status: 'mapped',
+        }
+      })
+      const saved = await core.saveTimeline(project, scenes, { note: 'TEMPLATE/src/timeline.py 重建（卡结构 assets/tl-zh.json）' })
       const fresh = core.Project.load(project.dir)
       const timeline = core.readTimeline(fresh)
       return {
         built: saved.version,
+        script: 'TEMPLATE/src/timeline.py zh',
+        timelineVersion: tlDoc.timelineVersion ?? null,
+        frames: tlDoc.frames ?? null,
+        logFile,
         timeline: {
           ...timeline,
           scenes: core.attachPeaks(fresh, timeline.scenes, { buckets: 160 }),

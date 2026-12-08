@@ -282,11 +282,12 @@ export async function runChecks(ctx) {
   // ── voice-version ───────────────────────────────────────────────────────
   const reportVersion = String(voiceReport?.version ?? coreVoice.version ?? '')
   if (!tlDoc.voiceVersion) {
-    results.push(
-      cardLayout
-        ? fail('voice-version', 'tl-zh.json 没写 voiceVersion，没法判断时间线是不是用最新配音算的', '用最新 voice-report.version 重算时间线')
-        : warn('voice-version', '老结构 tl-zh.json 没有 voiceVersion，跳过配音版本核对'),
-    )
+    // 卡结构必须写 voiceVersion；老结构（stages/timeline）按卡 SKIP，不出该条
+    if (cardLayout) {
+      results.push(
+        fail('voice-version', 'tl-zh.json 没写 voiceVersion，没法判断时间线是不是用最新配音算的', '用最新 voice-report.version 重算时间线'),
+      )
+    }
   } else if (!reportVersion) {
     results.push(
       warn(

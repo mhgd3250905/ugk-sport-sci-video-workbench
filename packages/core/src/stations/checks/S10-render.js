@@ -1,4 +1,4 @@
-﻿/**
+/**
  * W9 工位检查器：S10-render（渲染编码）。
  *
  * 逐条实现 stations/S10-render/STATION.md §9.1 的机器检查：
@@ -10,15 +10,16 @@
  *  - 上游（S07 时间线、S08 shots.json、S09 review.json）从 stations/<站>/<版本>/ 读；
  *  - 本工位 versionDir 里若也快照了 out/ 产物，优先读 versionDir。
  */
-import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { readJson } from '../../atomic.js'
 import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
 import {
+  applyLevels,
   fail,
   pass,
+  pythonTimelineVersion,
   readOut,
   summarize,
   upstreamJson,
@@ -128,25 +129,13 @@ function readTimelineDoc(ctx, lang) {
   return null
 }
 
-/** timelineVersion 口径：S07 版本号 / 时间线指纹前 16 位 / 时间线自带版本字段，任一相等即算同源。 */
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
+/**
+ * timelineVersion 兜底口径（Hark 审 2026-12-09）：只认 Python 口径
+ * （sha256(json.dumps(duration/scenes/voice/subs/beats, sort_keys, 紧凑)) 前 16 位），
+ * 不再兼容 JS 的 JSON.stringify 口径；totalSeconds 不参与（卡结构没有这个字段）。
+ */
 function timelineFingerprint(doc) {
-  if (!doc || typeof doc !== 'object') return null
-  const subset = {}
-  for (const key of ['duration', 'totalSeconds', 'scenes', 'voice', 'subs', 'beats']) {
-    if (doc[key] !== undefined) subset[key] = doc[key]
-  }
-  return createHash('sha256').update(canonical(subset)).digest('hex').slice(0, 16)
+  return pythonTimelineVersion(doc)
 }
 
 /** 当前时间线的综合信息（scenes / duration / 版本号集合）。 */
@@ -634,6 +623,6 @@ export async function runChecks(ctx) {
   results.push(checkTimelineVersion(info))
   results.push(checkKey3dProbe(ctx, info))
   results.push(checkCleanup(ctx, info))
-  return summarize(results)
+  return summarize(applyLevels(stationId, results))
 }
 

@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
-import { fail, pass, summarize, warn } from './_shared.js'
+import { applyLevels, fail, pass, summarize, warn } from './_shared.js'
 
 export const stationId = 'S14-archive'
 
@@ -563,7 +563,7 @@ export async function runChecks(ctx) {
   const archive = json(join(ctx.versionDir, 'archive.json'))
   if (!archive) {
     return summarize(
-      [
+      applyLevels(stationId, [
         'pushed',
         'append-only',
         'author',
@@ -577,10 +577,9 @@ export async function runChecks(ctx) {
         'media-readme',
         'worktree-clean',
         'local-kept',
-      ].map((id) => fail(id, '交件目录里没有 archive.json', '推完分支后写 archive.json（branch/remote/parent/sha/author/episodeDir/pushed/renderRows/localKept）再交件')),
+      ].map((id) => fail(id, '交件目录里没有 archive.json', '推完分支后写 archive.json（branch/remote/parent/sha/author/episodeDir/pushed/renderRows/localKept）再交件'))),
     )
   }
-
   const repo = await findRepo(ctx, archive)
   const sha = String(archive.sha ?? '').trim()
   const episodeDir = episodeDirOf(archive)
@@ -603,5 +602,6 @@ export async function runChecks(ctx) {
   results.push(await checkMediaReadme(ctx, archive, repo))
   results.push(await checkWorktreeClean(ctx, archive, repo))
   results.push(checkLocalKept(ctx, archive))
-  return summarize(results)
+  // LEVELS.json 运行时读：后段 S06–S14 的 hard id 即使检查器给 WARN 也按 FAIL（Hark 审）
+  return summarize(applyLevels(stationId, results))
 }

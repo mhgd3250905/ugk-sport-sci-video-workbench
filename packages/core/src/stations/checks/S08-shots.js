@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readJson } from '../../atomic.js'
-import { fail, findBannedEn, findBannedZh, pass, summarize, upstreamJson, warn } from './_shared.js'
+import { applyLevels, fail, findBannedEn, findBannedZh, pass, summarize, upstreamJson, warn } from './_shared.js'
 
 export const stationId = 'S08-shots'
 
@@ -80,7 +80,7 @@ const OVER_REQUIRED = {
 
 const CHECK_IDS = [
   'schema', 'coverage', 'time', 'assets', 'joints', 'frames', 'sections', 'hold', 'ab-cut',
-  'compare', 'section', 'tiles', 'direction', 'position', 'text-length', 'text-layers', 'names',
+  'abcut-tc', 'compare', 'section', 'tiles', 'direction', 'position', 'text-length', 'text-layers', 'names',
   'events', 'banned',
 ]
 const CHECK_LABEL = {
@@ -93,6 +93,7 @@ const CHECK_LABEL = {
   sections: '讲解帧对 sections',
   hold: '静止段 ≤ 2 s',
   'ab-cut': 'ab-cut 切点与 B 起动',
+  'abcut-tc': 'ab-cut 切点 = S07 cuts[key].tc',
   compare: '错/对同机位同帧数、两边都 drive',
   section: '段落标题卡 ≤1.2 s 且后接素材',
   tiles: '小窗 2–4 格、素材存在',
@@ -160,7 +161,7 @@ export function runChecks(ctx) {
     checkFrames(state, parsed, catalog)
     checkSections(state, parsed, catalog)
     checkHold(state, parsed, timeline)
-    checkAbCut(state, parsed, catalog)
+    checkAbCut(state, parsed, catalog, timeline?.cuts ?? {})
     checkCompare(state, parsed, catalog)
     checkSectionShots(state, parsed)
     checkTiles(state, parsed)
@@ -216,7 +217,8 @@ function createState() {
           results.push(pass(id, `${CHECK_LABEL[id]}：通过`))
         }
       }
-      return summarize(results)
+      // LEVELS.json 运行时读：后段 S06–S14 的 hard id 即使检查器给 WARN 也按 FAIL（Hark 审）
+      return summarize(applyLevels(stationId, results))
     },
   }
 }
@@ -284,7 +286,14 @@ function normalizeTimeline(tl) {
     }
   }
   if (Object.keys(scenes).length === 0) return null
-  return { scenes, beats, subs: tl.subs, totalSeconds: Number(tl.totalSeconds ?? tl.duration ?? 0) }
+  return {
+    scenes,
+    beats,
+    subs: tl.subs,
+    // 卡结构新增 cuts（S07 算的 ab-cut 切点）：abcut-tc 检查用
+    cuts: tl.cuts && typeof tl.cuts === 'object' ? tl.cuts : {},
+    totalSeconds: Number(tl.totalSeconds ?? tl.duration ?? 0),
+  }
 }
 
 /** 口播原文（names 核对用）：S02 script.json / lines/zh.json；没有就用时间线的 subs 拼。 */
@@ -1216,13 +1225,27 @@ function checkStill(state, options) {
 // ════════════════════════════════════════════════════════════════════════
 // ab-cut
 // ════════════════════════════════════════════════════════════════════════
-function checkAbCut(state, parsed, catalog) {
+function checkAbCut(state, parsed, catalog, cuts = {}) {
   if (!parsed.T) return
   const { key } = parsed
   for (const item of parsed.shots) {
     if (item.type !== 'ab-cut') continue
     const { shot, f0, f1 } = item
     const cut = resolveSoft(parsed, shot.cut)
+    // abcut-tc（Hark 清单 4）：S07 卡结构 tl-zh.json 有 cuts[key].tc 时，画面切点必须用同一个值，
+    // 误差 ≤ 1/30 s；否则时间线改了、shooting 没跟上，A/B 切点会错肩。
+    const tc = Number(cuts?.[key]?.tc)
+    if (Number.isFinite(tc)) {
+      if (cut === null || !Number.isFinite(Number(cut))) {
+        state.fail('abcut-tc', `${key}：tl-zh.json 的 cuts.${key}.tc=${tc}，但 shot 没有可解的 cut`, `shot.cut 直接用 ${tc}（或 bN 写法算出同一秒）`)
+      } else if (Math.abs(Number(cut) - tc) > 1 / FPS + 1e-6) {
+        state.fail(
+          'abcut-tc',
+          `${key}：shot.cut=${formatSec(Number(cut))} 与 tl-zh.json 的 cuts.${key}.tc=${formatSec(tc)} 差 ${formatSec(Math.abs(Number(cut) - tc))} > 1/30 s`,
+          `shot.cut 改成 ${tc}（S07 按公式算的切点），或让 S07 重算时间线后同步；不要把 cut 写成旧值的 bN±偏移`,
+        )
+      }
+    }
     if (cut === null || f0 === null || f1 === null) continue
     const aHold = cut - f0
     if (aHold > 2.0 + TOL) {

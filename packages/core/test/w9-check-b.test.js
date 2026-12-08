@@ -639,7 +639,9 @@ function seedS06(project, { bad = false } = {}) {
   return emptyVersionDir(project, 'S06-voice')
 }
 
-test('S06 配音：好例通过（卡句序 00- 起 / raw / tighten / words）；坏例逐项报错', async () => {
+test('S06 配音：好例通过（卡句序 00- 起 / raw / tighten / words）；坏例逐项报错', async (t) => {
+  // S06 真实 wav 不在仓库：默认跳过（与 golden 同规则，VWB_GOLDEN_WAV=1 才跑）
+  if (process.env.VWB_GOLDEN_WAV !== '1') return t.skip('S06 需要真实 wav 夹具：设 VWB_GOLDEN_WAV=1 才跑')
   const goodProject = makeProject('s06-good')
   const goodDir = seedS06(goodProject)
   const good = await runS06(ctxFor(goodProject, 'S06-voice', { versionDir: goodDir, upstream: { 'S02-script': 'v001', 'S05-import': 'v001' } }))
@@ -669,7 +671,9 @@ test('S06 配音：好例通过（卡句序 00- 起 / raw / tighten / words）�
   assert.equal(wordsMatch.ok, true, '卡里写「警告，不拦」→ words-match 必须 ok=true')
 })
 
-test('S06 配音：有上一版时 md5/backup 按 key 核对；口播未定稿不许配音', async () => {
+test('S06 配音：有上一版时 md5/backup 按 key 核对；口播未定稿不许配音', async (t) => {
+  // S06 真实 wav 不在仓库：默认跳过（与 golden 同规则，VWB_GOLDEN_WAV=1 才跑）
+  if (process.env.VWB_GOLDEN_WAV !== '1') return t.skip('S06 需要真实 wav 夹具：设 VWB_GOLDEN_WAV=1 才跑')
   const project = makeProject('s06-prev')
   const dir = seedS06(project)
   const reportFile = join(project.dir, 'src', 'voice-report.json')
@@ -720,7 +724,7 @@ test('S06/S07：字段缺 + JSON 坏都不崩', async () => {
   assert.match(idList(result7), /upstream:bad|duration:bad/)
 })
 
-test('S06/S07：core 老结构（stages/voice、stages/timeline）降级容忍，不误判 fail', async () => {
+test('S06/S07：core 老结构按后段硬标准收紧（hard 的 WARN 也 FAIL，不再容忍）', async () => {
   // S06：stages/voice/v001/voice.json + 48 kHz wav（core voice.js 的实际产物）
   const project6 = makeProject('core-voice')
   project6.setStage('voice', { state: 'done', version: 'v001' })
@@ -740,8 +744,9 @@ test('S06/S07：core 老结构（stages/voice、stages/timeline）降级容忍�
   project6.save()
   const dir6 = emptyVersionDir(project6, 'S06-voice')
   const result6 = await runS06(ctxFor(project6, 'S06-voice', { versionDir: dir6, upstream: { 'S02-script': 'v001' } }))
-  assert.equal(result6.ok, true, detail(result6))
-  assert.equal(findResult(result6, 'complete').level, 'warn', 'core 缺 words.json 应只 warn')
+  // Hark 2026-12-08：后段 S06–S14 的 LEVELS.hard 项，检查器给 WARN 也按 FAIL；老结构不再容忍
+  assert.equal(result6.ok, false, detail(result6))
+  assert.equal(findResult(result6, 'complete').ok, false, '后段硬标准：complete 的 warn 要按 FAIL')
 
   // S07：stages/timeline/v001/tl-zh.json（scenes 是数组、没有 beats/cuts/timelineVersion）
   const project7 = makeProject('core-timeline')
@@ -769,8 +774,8 @@ test('S06/S07：core 老结构（stages/voice、stages/timeline）降级容忍�
   const result7 = await runS07(
     ctxFor(project7, 'S07-timeline', { versionDir: dir7, upstream: { 'S03-storyboard': 'v001', 'S06-voice': 'v001' } }),
   )
-  assert.equal(result7.ok, true, detail(result7))
-  assert.equal(findResult(result7, 'version').level, 'warn', 'core 老结构没有 timelineVersion 应只 warn')
+  assert.equal(result7.ok, false, '后段硬标准：老结构 S07 也按 FAIL（' + detail(result7) + '）')
+  // 后段硬标准：老结构缺 timelineVersion 允许 SKIP（检查器按卡）
 })
 
 // ═══════════════════════════════════════════════════════════════════════════

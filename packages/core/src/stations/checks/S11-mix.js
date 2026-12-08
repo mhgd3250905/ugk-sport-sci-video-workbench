@@ -1,4 +1,4 @@
-﻿/**
+/**
  * W9 工位检查器：S11-mix（混音合成）。
  *
  * 逐条实现 stations/S11-mix/STATION.md §9.1：
@@ -10,7 +10,6 @@
  *  - mux 视频必须 copy：mp4 视频包数 = out/video-<lang>.h264 包数 = round(duration×30)；
  *  - 成片 faststart（moov 在 mdat 前）、title、命名规则、audio/<lang>.m4a 都要核。
  */
-import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson } from '../../atomic.js'
@@ -18,7 +17,7 @@ import { measureLoudness } from '../../audio.js'
 import { runProcess } from '../../exec.js'
 import { readTimeline } from '../../timeline.js'
 import { readVoice } from '../../voice.js'
-import { fail, pass, readOut, summarize, sceneList } from './_shared.js'
+import { applyLevels, fail, pass, pythonTimelineVersion, readOut, summarize, sceneList } from './_shared.js'
 
 export const stationId = 'S11-mix'
 
@@ -116,15 +115,10 @@ function readTimelineDoc(ctx, lang) {
   return null
 }
 
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(value)
+function canonicalFingerprint(doc) {
+  // Hark 审 2026-12-09：只认 Python 口径（S07 工具是 python timeline.py），
+  // 不再兼容 JS 的 JSON.stringify 口径；totalSeconds 不参与（卡结构没有这个字段）。
+  return pythonTimelineVersion(doc)
 }
 
 function timelineInfo(ctx, lang) {
@@ -136,17 +130,9 @@ function timelineInfo(ctx, lang) {
   const versions = [ctx.project.stage('timeline')?.version, tl.version, doc?.timelineVersion, doc?.version]
     .filter(Boolean)
     .map(String)
-  // S07 若按 README §5 用 tl 指纹当 timelineVersion，这里也认
+  // S07 按卡写 Python 口径的 timelineVersion；没有时按同一公式兜底重算（不与 JS 口径兼容）
   if (doc) versions.push(canonicalFingerprint(doc))
   return { doc, scenes, duration, versions: [...new Set(versions.filter(Boolean))] }
-}
-
-function canonicalFingerprint(doc) {
-  const subset = {}
-  for (const key of ['duration', 'totalSeconds', 'scenes', 'voice', 'subs', 'beats']) {
-    if (doc[key] !== undefined) subset[key] = doc[key]
-  }
-  return createHash('sha256').update(canonical(subset)).digest('hex').slice(0, 16)
 }
 
 function articleFile(ctx, rel) {
@@ -540,6 +526,6 @@ export async function runChecks(ctx) {
     results.push(checkName(film))
   }
   results.push(await checkM4a(ctx, lang, mixWav))
-  return summarize(results)
+  return summarize(applyLevels(stationId, results))
 }
 

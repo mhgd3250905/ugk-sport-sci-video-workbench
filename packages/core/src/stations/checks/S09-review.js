@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson } from '../../atomic.js'
-import { fail, pass, summarize, upstreamJson, warn } from './_shared.js'
+import { applyLevels, fail, pass, summarize, upstreamJson, warn } from './_shared.js'
 
 export const stationId = 'S09-review'
 
@@ -141,7 +141,8 @@ function createState() {
           results.push(pass(id, `${CHECK_LABEL[id]}：通过`))
         }
       }
-      return summarize(results)
+      // LEVELS.json 运行时读：后段 S06–S14 的 hard id 即使检查器给 WARN 也按 FAIL（Hark 审）
+      return summarize(applyLevels(stationId, results))
     },
   }
 }

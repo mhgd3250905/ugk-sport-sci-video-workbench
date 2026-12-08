@@ -6,6 +6,7 @@
  *  - 字 = 汉字；句 = 以 。？！ 结尾的片段；字幕块 = 去掉 ^ 后按 | 切开
  *  - 拍数 = 把 ^ 换成 | 后按 | 切开的非空块数
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { readJson } from '../../atomic.js'
@@ -75,14 +76,6 @@ export function beatTexts(text) {
     .filter(Boolean)
 }
 
-/** 估算口播秒数（S02 §2 第 3 步公式：字数/5 + 演示加时；demo 段每拍 2.5s 由调用方加）。 */
-export function estimateSec(text, demo = false) {
-  const chars = countChars(spoken(text))
-  const base = chars / 5
-  const demoExtra = demo ? Math.max(0, beatCount(text) - 1) * 2.5 : 0
-  return Math.round((base + demoExtra) * 10) / 10
-}
-
 export function findBannedZh(text) {
   const source = String(text ?? '')
   return BANNED_ZH.filter((word) => source.includes(word))
@@ -108,9 +101,21 @@ export function warn(id, msg, fix) {
   return { id, ok: true, level: 'warn', msg, fix }
 }
 
+/** 后段工位（S06–S14）：LEVELS 的硬标准收紧，hard 里的 id 即使检查器给 WARN 也按 FAIL。 */
+const STRICT_STATION_RE = /^S(?:0[6-9]|1[0-4])(?:-|$)/
+
+/** 工位是否属于「后段」（S06–S14，开哥 2026-12-08 23:42：后半段全部硬标准）。 */
+export function isStrictStation(stationId) {
+  return STRICT_STATION_RE.test(String(stationId ?? ''))
+}
+
 /**
- * 按 stations/LEVELS.json 分级：soft 里的 id 一律降成 WARN（只提示，不挡流程）。
- * 检查器运行时不写死，读文件。
+ * 按 stations/LEVELS.json 分级（运行时读，不写死）：
+ *  - soft 里的 id：FAIL 降成 WARN（只提示，不挡流程；前后段都生效）。
+ *  - 后段（S06–S14）hard 里的 id：检查器给 WARN 也一律按 FAIL（开哥「后半段严格」）。
+ *  - 前段（S01–S03）保持常态：只做 soft 降级。
+ * 新加的检查 id 若 LEVELS.json 没列，按检查器自己的结论走（检查器判 FAIL 就是 FAIL）；
+ * Hark 之后给后段补 hard 列表时，这里自动生效，不需要改代码。
  */
 export function applyLevels(stationId, results) {
   const levelsFile = join(stationsDir(), 'LEVELS.json')
@@ -121,11 +126,58 @@ export function applyLevels(stationId, results) {
   } catch {
     return results
   }
-  const soft = new Set(levels?.[stationId]?.soft ?? [])
+  const entry = levels?.[stationId] ?? {}
+  const soft = new Set(entry.soft ?? [])
+  const hard = new Set(entry.hard ?? [])
+  const strict = isStrictStation(stationId)
   return results.map((item) => {
     if (soft.has(item.id) && item.ok === false) return { ...item, ok: true, level: 'warn', msg: item.msg }
+    if (strict && hard.has(item.id) && item.ok === true && item.level === 'warn') {
+      return {
+        id: item.id,
+        ok: false,
+        msg: `[后段硬标准] ${item.msg}`,
+        fix: item.fix || `后段（S06–S14）${item.id} 不能只提示；按卡改到通过（见 stations/LEVELS.json hard）`,
+      }
+    }
     return item
   })
+}
+
+/**
+ * Python json.dumps 的数字写法：整数值的浮点也写 `.0`（0.0 / 78.6）。
+ * 与 stations/_ref/ref_check_timeline.py 的 timelineVersion 口径一致。
+ */
+function pythonNumber(value) {
+  if (Object.is(value, -0)) return '-0.0'
+  if (Number.isInteger(value)) return `${value}.0`
+  return String(value)
+}
+
+/** 键按字典序、紧凑分隔符的 JSON（Python sort_keys=True, separators=(',',':'), ensure_ascii=False）。 */
+function pythonJson(value) {
+  if (value === null) return 'null'
+  if (typeof value === 'number') return pythonNumber(value)
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (Array.isArray(value)) return `[${value.map(pythonJson).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${pythonJson(value[key])}`).join(',')}}`
+}
+
+/**
+ * timelineVersion（Python 口径）：sha256(json.dumps({duration,scenes,voice,subs,beats},
+ * sort_keys=True, separators=(',',':'), ensure_ascii=False)) 前 16 位。
+ * Hark 审 2026-12-09：S10/S11/S12 只认 Python 口径，不再兼容 JS JSON.stringify 口径，
+ * 并且 totalSeconds 不参与（卡结构没有这个字段）。
+ */
+export function pythonTimelineVersion(doc) {
+  if (!doc || typeof doc !== 'object') return null
+  const subset = {}
+  for (const key of ['duration', 'scenes', 'voice', 'subs', 'beats']) {
+    if (doc[key] !== undefined) subset[key] = doc[key]
+  }
+  return createHash('sha256').update(pythonJson(subset), 'utf8').digest('hex').slice(0, 16)
 }
 
 export function summarize(results) {

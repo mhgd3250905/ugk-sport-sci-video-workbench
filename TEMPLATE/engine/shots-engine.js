@@ -926,7 +926,20 @@ function prepareShot(sh, row, keyCtx, errors) {
   out.fromT = fromR.ok ? fromR.t : keyCtx.start;
   out.toT = toR.ok ? toR.t : keyCtx.end;
   if (out.toT <= out.fromT) errors.push(`${where}: to (${out.toT}) 不晚于 from (${out.fromT})`);
-  if (sh.cut != null) { const r = resolveTimeExpr(sh.cut, keyCtx); if (!r.ok) errors.push(`${where}: cut → ${r.error}`); out._cutT = r.ok ? r.t : out.fromT; }
+  // ab-cut 切点（Hark 清单 3）：S07 卡结构 tl-zh.json 有 cuts[key].tc 就以它为准；没有才回退 shots.json 的 cut 写法并 warn。
+  const tlCut = sh.type === 'ab-cut' ? Number(TL && TL.cuts && TL.cuts[row.key] && TL.cuts[row.key].tc) : NaN;
+  if (Number.isFinite(tlCut)) {
+    out._cutT = tlCut;
+    if (sh.cut != null) {
+      const r = resolveTimeExpr(sh.cut, keyCtx);
+      if (r.ok && Math.abs(r.t - tlCut) > 1 / FPS + 1e-6) warn(`${where}: shots.cut=${r.t.toFixed(3)} 与 tl-zh.json cuts.${row.key}.tc=${tlCut.toFixed(3)} 不一致，按 S07 切点渲染`);
+    }
+  } else if (sh.cut != null) {
+    const r = resolveTimeExpr(sh.cut, keyCtx);
+    if (!r.ok) errors.push(`${where}: cut → ${r.error}`);
+    out._cutT = r.ok ? r.t : out.fromT;
+    if (sh.type === 'ab-cut') warn(`${where}: tl-zh.json 没有 cuts.${row.key}.tc，ab-cut 回退用 shots.cut=${sh.cut}（先跑 S07 重算时间线）`);
+  }
   // place
   out._place = { place: sh.place || 'full', scale: sh.scale, dy: sh.dy, dx: sh.dx };
   out._placeA = { place: 'full', ...(sh.placeA || {}), ...(sh.placeA ? {} : { scale: sh.scale, dy: sh.dy, dx: sh.dx }) };

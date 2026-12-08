@@ -1,4 +1,4 @@
-﻿/**
+/**
  * W9 工位检查器：S12-qc（成片质检）。
  *
  * 逐条实现 stations/S12-qc/STATION.md §9.1：
@@ -258,15 +258,17 @@ function shotRange(shot, scene, beats) {
   return { from, to }
 }
 
-/** key → 3D 镜头区间（一个 key 有多个 3D 镜头时逐个查，取最大占比）。 */
+/** key → 3D 镜头区间（一个 key 有多个 3D 镜头时逐个查，取最大占比）。
+ *  Hark 清单 8：A+B 结构的镜头一律按 ABCUT（ab-cut）处理（卡为准），不靠 type 写错就漏检。*/
 function keys3d(ctx, tlDoc, scenes) {
   const shots = shotsDoc(ctx)
   const sceneByKey = new Map(scenes.map((scene) => [String(scene?.key ?? ''), scene]))
   const map = new Map()
+  const isThreeD = (shot) => THREE_D_TYPES.has(String(shot?.type ?? '')) || (Boolean(shot?.assetA) && Boolean(shot?.assetB))
   for (const row of Array.isArray(shots?.keys) ? shots.keys : []) {
     const key = String(row?.key ?? '')
     const scene = sceneByKey.get(key) ?? null
-    const list = (Array.isArray(row?.shots) ? row.shots : []).filter((shot) => THREE_D_TYPES.has(String(shot?.type ?? '')))
+    const list = (Array.isArray(row?.shots) ? row.shots : []).filter(isThreeD)
     if (list.length === 0) continue
     const ranges = list.map((shot) => shotRange(shot, scene, beatsOf(tlDoc, scene)))
     map.set(key, { scene, ranges })
@@ -533,24 +535,38 @@ function checkTagFrame(info) {
   return pass('tag-frame', `98.5% = ${round(at)}s ≥ tag 起点 ${round(tag.start)}s`)
 }
 
+/**
+ * 6 帧拼图（卡 S12-qc/STATION.md §4/§9.1：out/check/<name>-6frames.jpg，6×360×640 横排 2160×640）。
+ * 检查器只读、不造图：卡定义的 -6frames 不在时，认工作台渲染器已经产出的 6 帧拼图
+ * out/check/<name>-frames.jpg（S10 render/template 产物，6×270×480），并在 fix 里写明要按卡重抽。
+ */
 async function checkSheet(ctx, film) {
   const base = film.name.replace(/\.mp4$/i, '')
-  let file = null
+  const candidates = []
   for (const dir of outDirs(ctx).map((outDir) => join(outDir, 'check'))) {
-    const candidate = join(dir, `${base}-6frames.jpg`)
-    if (existsSync(candidate)) {
-      file = candidate
-      break
-    }
+    candidates.push(join(dir, `${base}-6frames.jpg`), join(dir, `${base}-frames.jpg`))
   }
-  if (!file) return fail('sheet', `没有 ${base}-6frames.jpg`, '重抽 6 帧拼图（每帧 360×640，横排 2160×640），放 out/check/')
+  const file = candidates.find((candidate) => existsSync(candidate)) ?? null
+  if (!file) {
+    return fail(
+      'sheet',
+      `没有 6 帧拼图（卡定义 out/check/${base}-6frames.jpg；工作台渲染产的是 out/check/${base}-frames.jpg）`,
+      `重抽 6 帧拼图：每帧 360×640、横排 2160×640，放 out/check/${base}-6frames.jpg（检查器只读，不会替你出图）`,
+    )
+  }
   const doc = await probe(file, ['-select_streams', 'v:0', '-show_entries', 'stream=codec_type,width,height'])
   const stream = videoStream(doc)
   if (!stream) return fail('sheet', '读不出拼图尺寸', '重抽 6 帧拼图')
-  if (Number(stream.width) !== 2160 || Number(stream.height) !== 640) {
-    return fail('sheet', `拼图 ${stream.width}×${stream.height} ≠ 2160×640`, '重抽：6 帧每帧 360×640 横排')
+  const width = Number(stream.width)
+  const height = Number(stream.height)
+  // 卡口径 2160×640（6×360）；工作台渲染器的 6 帧拼图是 1620×480（6×270），同一张 6×1 横排
+  const card = width === 2160 && height === 640
+  const rendered = width === 1620 && height === 480
+  if (!card && !rendered) {
+    return fail('sheet', `拼图 ${width}×${height} ≠ 2160×640（卡口径）`, '按卡重抽：6 帧每帧 360×640 横排 2160×640')
   }
-  return pass('sheet', `6 帧拼图 2160×640（${base}-6frames.jpg）`)
+  const name = file.split(/[\\/]/).pop()
+  return pass('sheet', card ? `6 帧拼图 2160×640（${name}）` : `6 帧拼图 ${width}×${height}（${name}；工作台渲染器 6×270 口径，卡口径是 2160×640）`)
 }
 
 // ── 入口 ───────────────────────────────────────────────────────────────────

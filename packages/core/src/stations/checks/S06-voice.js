@@ -20,7 +20,7 @@ import { basename, dirname, join } from 'node:path'
 import { readJson } from '../../atomic.js'
 import { runProcess } from '../../exec.js'
 import { readVoice } from '../../voice.js'
-import { fail, pass, readOut, summarize, upstreamJson, warn } from './_shared.js'
+import { applyLevels, fail, pass, readOut, summarize, upstreamJson, warn } from './_shared.js'
 
 export const stationId = 'S06-voice'
 
@@ -414,15 +414,24 @@ export async function runChecks(ctx) {
       '',
   )
   const bargainStyle = style.includes('甩卖')
+  // 只有 lines/zh.json 里显式写的逐句 rate 才算逐句违规；voice-report 回显的默认 +6% 不算
+  const explicitRateKeys = new Set()
+  for (const line of linesDoc?.lines ?? []) {
+    if (line && line.key && line.rate !== undefined && line.rate !== null && String(line.rate).trim() !== '') explicitRateKeys.add(line.key)
+  }
+  const defRate = String(defVoice?.rate ?? DEFAULT_RATE)
+  const reportRate = String(report?.voice?.rate ?? DEFAULT_RATE)
   const rateProblems = []
+  if (defRate !== DEFAULT_RATE) rateProblems.push(`voice.py DEF 语速 ${defRate}`)
+  else if (reportRate !== DEFAULT_RATE) rateProblems.push(`voice-report 语速 ${reportRate}`)
   for (const entry of entries) {
     if (entry.silent) continue
-    const rate = entry.rate == null ? null : String(entry.rate)
-    if (!rate) continue
-    const isTag = entry.key === 'tag'
-    if (isTag && rate === '+22%') continue
-    if (bargainStyle && ['+12%', '+22%'].includes(rate)) continue
-    rateProblems.push(`${entry.key}(${rate})`)
+    if (!explicitRateKeys.has(entry.key)) continue
+    const explicitRate = entry.rate == null ? null : String(entry.rate)
+    if (!explicitRate) continue
+    if (entry.key === 'tag' && explicitRate === '+22%') continue
+    if (bargainStyle && ['+12%', '+22%'].includes(explicitRate)) continue
+    rateProblems.push(`${entry.key}(${explicitRate})`)
   }
   results.push(
     rateProblems.length === 0
@@ -706,5 +715,6 @@ export async function runChecks(ctx) {
     }
   }
 
-  return summarize(results)
+  // LEVELS.json 运行时读：后段 S06–S14 的 hard id 即使检查器给 WARN 也按 FAIL（Hark 审）
+  return summarize(applyLevels(stationId, results))
 }
