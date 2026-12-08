@@ -48,6 +48,11 @@ export async function tightenVoice(project, options = {}) {
 
   let savedSeconds = 0
   for (const line of voice.lines) {
+    if (line.status === 'empty') {
+      // 空骨架行（正文未填）：不配音、不进时间线，混音时也不当缺口
+      results.set(line.key, { file: '', durationSeconds: 0, tightened: false, originalSeconds: 0 })
+      continue
+    }
     if (line.silent) {
       results.set(line.key, {
         file: '',

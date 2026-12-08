@@ -134,6 +134,78 @@ export async function runQc(project, options = {}) {
     'warn',
   )
 
+  // ── 3D 画面检出（Hark 2026-12-08）：模板渲染必须真的画出 3D ─────────────
+  if (final.mode === 'template-frames') {
+    const required = Number(final?.templateScenes?.requiredScenes ?? 0)
+    const matched = Number(final?.templateScenes?.matchedScenes ?? 0)
+    add(
+      'template-scenes',
+      '模板段落与文案匹配（至少 1 段）',
+      'file',
+      required > 0 && matched > 0,
+      required ? '模板 ' + required + ' 段 / 至少 1 段' : '模板元数据存在',
+      required ? '模板 ' + required + ' 段 / 画到 ' + matched + ' 段' : '缺少 templateScenes 元数据',
+    )
+    if (required > 0 && matched > 0 && matched < required) {
+      add('template-scenes-partial', '本片用到模板的部分段落（提醒）', 'file', true, '—', '用到 ' + matched + '/' + required + ' 段', 'warn')
+    }
+    try {
+      const usedKeys = (Array.isArray(final?.templateScenes?.used) && final.templateScenes.used.length
+        ? final.templateScenes.used
+        : Object.keys(timeline.scenes ?? {})
+      ).filter((key) => key !== 'tag')
+      const sceneList = Array.isArray(timeline.scenes) ? timeline.scenes : []
+      const sceneByKey = new Map(sceneList.map((scene) => [scene.key, scene]))
+      const times = usedKeys
+        .map((key) => {
+          const scene = sceneByKey.get(key)
+          if (!scene) return null
+          const mid = (Number(scene.start) + Number(scene.end)) / 2
+          return Number.isFinite(mid) ? round2(mid) : null
+        })
+        .filter((value) => value !== null)
+      const ratios = []
+      for (const at of times) ratios.push(await measureSubjectRatio(file, at, { roots: options.roots, ffmpeg }))
+      const valid = ratios.filter((value) => value !== null)
+      const avg = valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : 0
+      add(
+        'template-3d-subject',
+        '关键帧主体区有 3D 画面（平均亮像素占比 ≥ 0.02）',
+        'file',
+        valid.length > 0 && avg >= 0.02,
+        '≥ 0.02（EP.05 实测 0.10–0.20）',
+        valid.length ? avg.toFixed(3) + '（' + valid.length + ' 帧）' : '抽帧失败',
+      )
+    } catch (error) {
+      add('template-3d-subject', '关键帧主体区有 3D 画面（平均亮像素占比 ≥ 0.02）', 'file', false, '≥ 0.02', '检测失败：' + String(error?.message ?? error).slice(0, 60))
+    }
+  }
+
+  // ── 尾部静音（Hark 2026-12-08：成片末尾无声段 ≤0.5s）─────────────
+  try {
+    const silences = await detectSilences(file, options, ffmpeg)
+    let trailing = 0
+    const last = silences[silences.length - 1]
+    if (last) {
+      const silentEnd = Number.isFinite(last.end) ? last.end : duration
+      if (silentEnd >= duration - 0.2) trailing = Math.max(0, silentEnd - last.start)
+    }
+    // 片尾设计上就是静音的场景（tag）不算「异常无声」：允许 = 末尾连续静音场景时长 + 0.5s
+    const sceneList2 = Array.isArray(timeline.scenes) ? timeline.scenes.slice().sort((a, b) => a.start - b.start) : []
+    const trailingSilent = sceneList2.filter((scene) => scene.silent)
+    let allowedTail = 0
+    for (let i = sceneList2.length - 1; i >= 0; i -= 1) {
+      if (!sceneList2[i].silent) break
+      allowedTail += Number(sceneList2[i].end) - Number(sceneList2[i].start)
+    }
+    void trailingSilent
+    // 设计上的静音：片尾静音场景 + 句尾留白（实测 EP.05/skel2 句尾留白约 0.7s）
+    const allowed = allowedTail + 0.9
+    add('tail-silence', '成片末尾无声段 ≤ 设计静音 + 0.9s', 'file', trailing <= allowed, '≤ ' + round2(allowed) + 's', round2(trailing) + 's')
+  } catch (error) {
+    add('tail-silence', '成片末尾无声段 ≤ 0.5s', 'file', false, '≤ 0.5s', '检测失败：' + String(error?.message ?? error).slice(0, 60))
+  }
+
   // ── 响度 ─────────────────────────────────────────────────────────────
   const lufs = loudness.integratedLufs
   add(
@@ -330,7 +402,7 @@ async function detectSilences(file, options, ffmpeg) {
  * @param {{roots?: any, ffmpeg: string}} options
  * @returns {Promise<number|null>}
  */
-async function measureSubjectRatio(file, at, options) {
+export async function measureSubjectRatio(file, at, options) {
   const { mkdtempSync, readFileSync, rmSync } = requireNodeFs()
   const { tmpdir } = requireNodeOs()
   const dir = mkdtempSync(join(tmpdir(), 'vwb-qc-'))

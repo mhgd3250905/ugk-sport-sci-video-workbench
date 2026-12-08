@@ -182,6 +182,9 @@ export async function composeProject(project, options) {
   // 模板段落校验（Hark 2026-12-08）：文案键必须能与模板段落对上，否则模板渲不出 3D 还静默成功。
   const templateMeta = readTemplateScenes(options.src)
   const sceneCheck = validateCopyScenes(copy?.lines ?? [], templateMeta.scenes)
+  // 「实际用到的段落」按时间线里真正出现的场景算（空骨架行不进时间线）
+  const timelineKeys = new Set((timeline?.scenes ?? []).map((scene) => scene.key))
+  const usedKeys = templateMeta.keys.filter((key) => timelineKeys.has(key))
   if (!sceneCheck.ok) throw new Error(sceneCheck.message)
   if (sceneCheck.missing.length > 0) {
     options.onLog?.(`模板共 ${templateMeta.keys.length} 段，本片用到 ${sceneCheck.used.length} 段（${sceneCheck.used.join('、')}）；其余段落不参与画面`)
@@ -259,9 +262,9 @@ export async function composeProject(project, options) {
     hasPoseAssets: existsSync(join(assetsDir, 'pose')),
     templateScenes: {
       required: templateMeta.keys,
-      used: sceneCheck.used,
-      missing: sceneCheck.missing,
-      matchedScenes: sceneCheck.used.length,
+      used: usedKeys,
+      missing: templateMeta.keys.filter((key) => !usedKeys.includes(key)),
+      matchedScenes: usedKeys.length,
       requiredScenes: templateMeta.keys.length,
     },
     note: '画面合成准备完成；真正出帧由 render 阶段跑 TEMPLATE index.html',

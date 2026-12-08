@@ -238,6 +238,9 @@ export async function renderFilmWithTemplate(project, options) {
   const copyDoc = readCopy(project)
   const sceneCheck = validateCopyScenes(copyDoc?.lines ?? [], templateMeta.scenes)
   if (!sceneCheck.ok) throw new Error(sceneCheck.message)
+  const timelineNow = readTimeline(project)
+  const timelineKeySet = new Set((timelineNow?.scenes ?? []).map((scene) => scene.key))
+  const usedKeys = templateMeta.keys.filter((key) => timelineKeySet.has(key))
   const info = inspectTemplate(options.src)
   options.onLog?.(`TEMPLATE：${info.dir}（assets ${info.hasPosAssets ? '齐' : '可能缺 pose 帧'}，语言 ${info.languages.join('/') || '未知'}）`)
 
@@ -354,9 +357,9 @@ export async function renderFilmWithTemplate(project, options) {
     },
     templateScenes: {
       required: templateMeta.keys,
-      used: sceneCheck.used,
-      missing: sceneCheck.missing,
-      matchedScenes: sceneCheck.used.length,
+      used: usedKeys,
+      missing: templateMeta.keys.filter((key) => !usedKeys.includes(key)),
+      matchedScenes: usedKeys.length,
       requiredScenes: templateMeta.keys.length,
     },
     renderCostMs: rendered.costMs,

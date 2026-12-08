@@ -133,6 +133,7 @@ export async function synthesizeVoice(project, options = {}) {
   // 兜底：key 过滤时，若某句根本没有旧音频，也要补上，否则这一版会缺句
   for (const line of plan.lines) {
     if (line.silent) continue
+    if (line.status === 'empty') continue
     if (keyFilter && !keyFilter.has(line.key)) continue
     if (line.durationSeconds === null || line.status === 'pending') targets.add(line.key)
   }
@@ -150,6 +151,11 @@ export async function synthesizeVoice(project, options = {}) {
       const manifestLines = []
       let done = 0
       for (const line of plan.lines) {
+        if (line.status === 'empty') {
+          // 空骨架行（正文未填）：不配音、不进时间线
+          manifestLines.push({ ...line, file: null, fileExists: false, status: 'empty' })
+          continue
+        }
         if (line.silent) {
           manifestLines.push({ ...line, file: null, fileExists: false, status: 'silent' })
           continue
