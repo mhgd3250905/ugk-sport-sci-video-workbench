@@ -428,7 +428,7 @@ export default function App({ openMedia }) {
           </span>
           <span className="vwb-brand-text">
             <span className="vwb-brand-title">BREAKING 科普 · 出片工作台</span>
-            <span className="vwb-brand-sub">14 个阶段 · 4 个开哥确认点 · 版本永不覆盖</span>
+            <span className="vwb-brand-sub">6 个阶段 · 5 个关卡 · 版本永不覆盖</span>
           </span>
         </div>
 

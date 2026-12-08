@@ -1,13 +1,15 @@
 /**
- * UI v2 · 阶段条（P1）。
+ * UI v2 · 阶段条（P1 / P1.1）。
  *
- * 6 格：选题 → 口播稿 → 分镜 → 分镜预览 → 出片 → 成片确认；下面一行是 4 个开哥确认点
- * （选题 / 口播定稿 / 新素材样帧 / 成片）。
+ * 6 格：选题 → 口播稿 → 分镜 → 分镜预览 → 出片 → 成片确认；下面一行是 5 个关卡
+ * （定题 / 口播定稿 / 分镜定稿 / 预览通过 / 成片通过，数据只认 GET /chat 的 chat.gates）。
  *
  * 两条硬规则（docs/UI-V2.md §1 / §6）：
  *  1. 阶段状态只从服务端数据映射，不在界面上编。
  *  2. **只有人点按钮能通过关卡**：通过按钮直接调 POST /projects/<slug>/approve；
  *     AI 回复里的「通过 / 退回 / 切阶段」一律不生效。界面上写清楚这一点。
+ *  3. ④「预览通过」是独立关卡：`GET /chat/progress` 的 allPassed !== true 时按钮禁用，
+ *     提示「逐镜全部通过后才可点」；全过后点了才进 ⑤出片（出片接口服务端还会再拦一次）。
  *
  * 纯展示组件：数据由 StagePage 组装，动作（切阶段 / 通过）由上层执行。
  */
@@ -31,6 +33,7 @@ const GATE_STATE = {
   running: { label: '进行中', tone: 'run' },
   failed: { label: '阶段失败', tone: 'bad' },
   todo: { label: '未到确认点', tone: 'todo' },
+  waiting: { label: '等逐镜通过', tone: 'warn' },
 }
 
 function statusMeta(status) {
@@ -41,6 +44,15 @@ function gateMeta(state) {
   return GATE_STATE[state] ?? GATE_STATE.todo
 }
 
+/** ④预览关卡的进度摘要：「9/12 逐镜通过」。 */
+function previewProgressText(progress) {
+  if (!progress) return '进度读取失败'
+  const total = Number(progress.total) || 0
+  const passed = Number(progress.passed) || 0
+  if (total === 0) return '还没有分镜'
+  return `${passed}/${total} 逐镜通过`
+}
+
 export default function StageBar({
   stages = [],
   current = '',
@@ -48,6 +60,8 @@ export default function StageBar({
   gates = [],
   gateBusy = '',
   onApproveGate,
+  onPassPreview,
+  progressError = '',
   onOpenConfirmPage,
 }) {
   return (
@@ -94,40 +108,77 @@ export default function StageBar({
         })}
       </ol>
 
-      <div className="vwb-stagebar-gates" role="group" aria-label="4 个确认点（只能人点）">
+      <div className="vwb-stagebar-gates" role="group" aria-label="5 个关卡（只能人点）">
         <span className="vwb-stagebar-gate-note" title="docs/UI-V2.md §1：AI 永远不能替开哥点关卡按钮">
           <Icon name="shield" size={12} />
           关卡只认人点 · <strong>AI 不能过关卡</strong>
         </span>
         {gates.map((gate) => {
+          const isPreview = gate.key === 'preview'
           const meta = gateMeta(gate.state)
-          const canApprove = gate.state === 'needs_review'
           const busy = gateBusy === gate.id
+          const allPassed = Boolean(gate.progress?.allPassed)
+          const disabledHint = progressError
+            ? `预览进度读取失败（${progressError}），点刷新重试；逐镜全部通过后才可点`
+            : '逐镜全部通过后才可点'
           return (
-            <span className="vwb-stagebar-gate" data-tone={meta.tone} key={gate.id}>
+            <span
+              className="vwb-stagebar-gate"
+              data-tone={meta.tone}
+              data-gate={gate.key}
+              data-passed={gate.passed ? 'true' : 'false'}
+              key={gate.id}
+            >
               <span className="vwb-stagebar-gate-dot" aria-hidden="true" />
               <span className="vwb-stagebar-gate-name">{gate.label}</span>
-              <span className="vwb-stagebar-gate-state">{meta.label}</span>
-              {canApprove ? (
-                <button
-                  type="button"
-                  className="vwb-btn vwb-btn--primary vwb-btn--xs"
-                  disabled={busy}
-                  onClick={() => onApproveGate?.(gate)}
-                  aria-label={`通过确认点「${gate.label}」`}
-                  title={`通过「${gate.label}」：只有你点这个按钮才会调 approve`}
-                >
-                  {busy ? '提交中…' : '人点通过'}
-                </button>
+              {isPreview ? (
+                <>
+                  <span className="vwb-stagebar-gate-state vwb-mono">
+                    {previewProgressText(gate.progress)}
+                  </span>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--primary vwb-btn--xs"
+                    disabled={!allPassed || busy}
+                    onClick={() => onPassPreview?.(gate)}
+                    aria-label="通过预览关卡（逐镜全部通过后才可点）"
+                    aria-disabled={!allPassed || busy}
+                    title={
+                      allPassed
+                        ? '逐镜全部通过：点这个进入出片（出片接口服务端还会再检查一次）'
+                        : disabledHint
+                    }
+                  >
+                    {busy ? '提交中…' : '预览通过'}
+                  </button>
+                  {!allPassed ? (
+                    <span className="vwb-stagebar-gate-hint">{disabledHint}</span>
+                  ) : (
+                    <span className="vwb-stagebar-gate-hint vwb-stagebar-gate-hint--ok">
+                      逐镜全过 · 可进 ⑤
+                    </span>
+                  )}
+                </>
+              ) : gate.state === 'needs_review' ? (
+                <>
+                  <span className="vwb-stagebar-gate-state">{meta.label}</span>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--primary vwb-btn--xs"
+                    disabled={busy}
+                    onClick={() => onApproveGate?.(gate)}
+                    aria-label={`通过关卡「${gate.label}」`}
+                    title={`通过「${gate.label}」：只有你点这个按钮才会调 approve`}
+                  >
+                    {busy ? '提交中…' : '人点通过'}
+                  </button>
+                </>
               ) : (
-                <span className="vwb-stagebar-gate-hint">
-                  {gate.state === 'done'
-                    ? gate.version || '✓'
-                    : gate.state === 'todo'
-                      ? '先产出内容'
-                      : gate.state === 'failed'
-                        ? '先修失败'
-                        : '等状态变化'}
+                <span className="vwb-stagebar-gate-state">
+                  {meta.label}
+                  {gate.state === 'done' && gate.version ? (
+                    <span className="vwb-mono"> · {gate.version}</span>
+                  ) : null}
                 </span>
               )}
             </span>

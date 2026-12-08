@@ -1,10 +1,13 @@
 /**
- * UI v2 · 阶段工作台（P1）：上方画布 + 底部对话坞（docs/UI-V2.md §1–§3）。
+ * UI v2 · 阶段工作台（P1 / P1.1）：上方画布 + 底部对话坞（docs/UI-V2.md §1–§3）。
  *
- *  - 顶部 StageBar：6 个阶段 + 4 个确认点；通过按钮只调 POST /projects/<slug>/approve（人点）。
+ *  - 顶部 StageBar：6 个阶段 + 5 个关卡（定题 / 口播定稿 / 分镜定稿 / 预览通过 / 成片通过，
+ *    关卡状态只认 GET /chat 的 gates）；通过按钮只调 POST /projects/<slug>/approve（人点）。
+ *  - ④预览通过：GET /chat/progress 的 allPassed 全过才让点，点了进 ⑤出片。
  *  - 画布：按阶段渲染 `GET /chat?stage=` 的 refs.items（口播=句卡片，分镜=镜卡片，选题=字段卡片）；
  *    单击 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选；选中项挂 @ 标签，变化写 `POST /chat/state`。
- *  - 底部 ChatDock：输入 + 消息流 + ```vwb-card / ```vwb-patch 渲染；补丁先 preview 再 apply。
+ *  - 底部 ChatDock：输入 + 消息流 + ```vwb-card / ```vwb-patch 渲染；补丁先 preview 再 apply；
+ *    对话历史走 GET/POST chat/history + chat/message（刷新后仍在）。
  *  - 出片页复用 RearProgress（P4 占位）；成片确认页展示成片路径 + 「成片通过」（人点 approve）。
  *  - 版本：卡片上显示当前版本；「恢复上一版」只调现有 GET/POST /versions，不编接口。
  */
@@ -15,7 +18,6 @@ import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
-import { gateShortLabel, gateStages } from '../components/ConfirmGates.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
 import { PageLoading } from '../components/Skeleton.jsx'
 
@@ -28,6 +30,30 @@ const UI_STAGES = [
   { key: 'produce', chat: 'produce', label: '出片', hint: '后段 8 步：失败红条 + 去修；成功 ✓ + 成片路径' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
 ]
+
+/**
+ * 5 个关卡（P1.1，键与后端 chat.gates 一致）：
+ *  - stateId：人点通过时调 POST /projects/<slug>/approve 的阶段 id；
+ *  - chatKey：读 chat.stages 里对应阶段状态（决定「等状态变化 / 待开哥确认」）；
+ *  - preview：独立关卡，按钮只认 GET /chat/progress 的 allPassed。
+ */
+const GATE_DEFS = [
+  { key: 'topic', label: '定题', stateId: 'brief', chatKey: 'topic' },
+  { key: 'script', label: '口播定稿', stateId: 'copy', chatKey: 'script' },
+  { key: 'storyboard', label: '分镜定稿', stateId: 'storyboard', chatKey: 'storyboard' },
+  { key: 'preview', label: '预览通过', stateId: '', chatKey: 'preview', preview: true },
+  { key: 'film', label: '成片通过', stateId: 'qc', chatKey: 'produce' },
+]
+
+/** 后端 station/阶段状态 → 关卡展示状态。 */
+function gateStateOf(passed, status, isPreview) {
+  if (passed) return 'done'
+  if (isPreview) return 'waiting'
+  if (status === 'awaiting_confirm') return 'needs_review'
+  if (status === 'active') return 'running'
+  if (status === 'rejected') return 'failed'
+  return 'todo'
+}
 
 const STAGE_BY_KEY = UI_STAGES.reduce((acc, item) => {
   acc[item.key] = item
@@ -214,6 +240,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [chat, setChat] = useState(null)
   const [project, setProject] = useState(null)
   const [history, setHistory] = useState([])
+  const [progress, setProgress] = useState(null)
+  const [progressError, setProgressError] = useState('')
   const [selected, setSelected] = useState([])
   const [versions, setVersions] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -246,13 +274,22 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       else setLoading(true)
       setError('')
       try {
-        const [chatData, detail] = await Promise.all([
+        const [chatData, detail, progressData] = await Promise.all([
           api.getChat(slug, def.chat),
           options.detail ? Promise.resolve(options.detail) : api.getProject(slug),
+          // ④预览进度单独读：读不到也不该整页崩（按钮会禁用并提示重试）。
+          api.getChatProgress(slug).catch((cause) => ({ __error: messageOf(cause) })),
         ])
         setChat(chatData)
         setProject(detail?.project ?? null)
         setHistory(Array.isArray(detail?.history) ? detail.history : [])
+        if (progressData?.__error) {
+          setProgress(null)
+          setProgressError(progressData.__error)
+        } else {
+          setProgress(progressData ?? null)
+          setProgressError('')
+        }
         onProjectUpdated?.(detail?.project)
         const nextItems = Array.isArray(chatData?.refs?.items) ? chatData.refs.items : []
         const ids = new Set(nextItems.map((item) => item.id))
@@ -454,17 +491,17 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   // ── 关卡（只有人点按钮能通过）─────────────────────────────────────────────
   const approveGate = useCallback(
     async (gate) => {
-      if (!gate?.id || gateBusy) return
+      if (!gate?.stateId || gateBusy) return
       setGateBusy(gate.id)
       try {
-        const result = await api.approveStage(slug, gate.id, '')
+        const result = await api.approveStage(slug, gate.stateId, '')
         if (result?.project) {
           setProject(result.project)
           setHistory(result.history ?? [])
           onProjectUpdated?.(result.project)
         }
         pushToast?.(
-          `已通过「${gate.label}」：${gate.id} 记为已定。这一步只有你点了才会调 approve，AI 不能代点。`,
+          `已通过「${gate.label}」：${gate.stateId} 记为已定。这一步只有你点了才会调 approve，AI 不能代点。`,
           'ok',
         )
         await loadStageData(uiStage, { silent: true, keepSelection: true })
@@ -476,6 +513,13 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     },
     [gateBusy, loadStageData, onProjectUpdated, pushToast, slug, uiStage],
   )
+
+  /** ④「预览通过」：逐镜全过才可点；点了只是人点放行 → 进 ⑤出片（接口层还会再拦一次）。 */
+  const passPreview = useCallback(() => {
+    const summary = progress ? `${progress.passed}/${progress.total} 逐镜全过` : '逐镜全过'
+    pushToast?.(`预览通过（${summary}）：进入出片。出片接口会再检查一次逐镜状态。`, 'ok')
+    switchStage('produce')
+  }, [progress, pushToast, switchStage])
 
   // ── 版本恢复（只调现有 /versions，不编接口）────────────────────────────────
   const restoreStageId =
@@ -561,16 +605,26 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     })
   }, [chatGates.film, chatStages, projectStages])
 
+  // ── 组装 5 个关卡（只从 chat.gates / chat.stages / chat/progress 映射，不编）──
   const gates = useMemo(
     () =>
-      gateStages(projectStages).map((stage) => ({
-        id: stage.id,
-        label: gateShortLabel(stage),
-        state: stage.state,
-        version: stage.version ?? '',
-        note: stage.note ?? '',
-      })),
-    [projectStages],
+      GATE_DEFS.map((def) => {
+        const stationState = chatStages?.[def.chatKey] ?? null
+        const passed = def.preview
+          ? Boolean(progress?.allPassed ?? chatGates.preview)
+          : chatGates?.[def.key] === true
+        return {
+          id: def.key,
+          key: def.key,
+          label: def.label,
+          stateId: def.stateId,
+          state: gateStateOf(passed, stationState?.status, Boolean(def.preview)),
+          version: stationState?.version ?? '',
+          passed,
+          progress: def.preview ? progress : null,
+        }
+      }),
+    [chatGates, chatStages, progress],
   )
 
   const handleRearProjectUpdated = useCallback(
@@ -615,6 +669,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         gates={gates}
         gateBusy={gateBusy}
         onApproveGate={approveGate}
+        onPassPreview={passPreview}
+        progressError={progressError}
         onOpenConfirmPage={() => onNavigate?.({ name: 'project', slug, tab: 'gates' })}
       />
 
@@ -700,9 +756,9 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             <FinalPanel
               items={items}
               project={project}
-              busy={gateBusy === 'qc'}
+              busy={gateBusy === 'film'}
               onApprove={(stage) =>
-                approveGate({ id: stage.id, label: gateShortLabel(stage) })
+                approveGate({ id: 'film', label: '成片通过', stateId: stage.id })
               }
               onRefresh={refresh}
             />

@@ -2421,6 +2421,199 @@ const CHAT_CARDS = {
   },
 }
 
+// ── W9 / UI v2 P1.1 mock 数据（对话历史落盘 + ④逐镜状态）────────────────────
+//
+// 形状对齐 core/chat.js：
+//  - chatData.history[slug][stage]：GET chat/history 的种子（刷新 / 重启后仍在）；
+//    一条 AI 回复的 meta.blocks 里带 vwb-patch 原文，随后一条 kind:'patch-adopted'
+//    是采用记录——界面据此把那张 PatchDiffCard 恢复成「已采用」。
+//  - chatData.preview[slug]：④逐镜通过状态（key = storyboard 的 scene，tag 不算）。
+
+const EP05_SCRIPT_PATCH = {
+  patches: [
+    {
+      id: 'L1',
+      before:
+        '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」，先别自己吓自己。',
+      after:
+        '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」——先别急，先分清是角度问题还是真伤了。',
+      why: '按开哥意见把后半句拆开，更像说话（只动这一句）',
+    },
+    {
+      id: 'L2',
+      before:
+        '先别慌，多数时候不是关节坏了，是支撑角度不对、前臂没锁住，压力全压在了手腕上。',
+      after:
+        '别慌，大多数时候不是关节坏了，是支撑角度不对、前臂没锁住，压力全压在了手腕上。',
+      why: '「先别慌」→「别慌」，去掉重复的「先别」（只动这一句）',
+    },
+  ],
+}
+
+const EP05_BOARD_PATCH = {
+  patches: [
+    {
+      id: '开场钩子',
+      before: '手腕撑地特写，关节轻响的动画波纹',
+      after: '手腕撑地特写（微距），关节轻响的波纹叠在画面右侧',
+      why: '画面描述写到机位和元素位置，方便生成预览（只动这一镜的 picture）',
+    },
+    {
+      id: '常见误区',
+      before: '骨骼示意图，标注「不是关节问题」',
+      after: '骨骼示意图，红圈标出腕关节，旁边字卡「不是关节问题」',
+      why: '补上红圈和字卡，避免预览里看不出重点（只动这一镜的 picture）',
+    },
+  ],
+}
+
+/** 一条 AI 回复的 meta.blocks：文本 + vwb-patch 原始块（与 ChatDock.parseBlocks 同序）。 */
+function chatBlocks(texts, patch) {
+  return [
+    ...(texts.before ? [{ type: 'text', text: texts.before }] : []),
+    { type: 'patch', raw: JSON.stringify(patch, null, 2), selected: texts.selected ?? [] },
+    ...(texts.after ? [{ type: 'text', text: texts.after }] : []),
+  ]
+}
+
+const EP05_SCRIPT_PATCH_AT = '2026-12-07T16:10:00+08:00'
+const EP05_BOARD_PATCH_AT = '2026-12-07T11:52:00+08:00'
+
+const CHAT_HISTORY = {
+  [ep05.slug]: {
+    script: [
+      {
+        id: 'seed-script-1',
+        at: '2026-12-07T16:09:00+08:00',
+        role: 'user',
+        text: '把前两句再口语一点（只改 @L1、@L2）',
+        kind: 'text',
+        meta: { action: 'write-copy', tags: ['L1', 'L2'] },
+      },
+      {
+        id: 'seed-script-2',
+        at: EP05_SCRIPT_PATCH_AT,
+        role: 'assistant',
+        text: [
+          '只改你引用的 @L1、@L2，其它句子不动。',
+          '',
+          '下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+          '',
+          '```vwb-patch',
+          JSON.stringify(EP05_SCRIPT_PATCH, null, 2),
+          '```',
+        ].join('\n'),
+        kind: 'text',
+        meta: {
+          action: 'write-copy',
+          blocks: chatBlocks(
+            {
+              before: '只改你引用的 @L1、@L2，其它句子不动。\n\n下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+              selected: ['L1', 'L2'],
+            },
+            EP05_SCRIPT_PATCH,
+          ),
+        },
+      },
+      {
+        id: 'seed-script-3',
+        at: '2026-12-07T16:12:00+08:00',
+        role: 'system',
+        text: '已采用 2 处补丁（v005）',
+        kind: 'patch-adopted',
+        meta: {
+          version: 'v005',
+          ids: ['L1', 'L2'],
+          downstream: ['S03-storyboard', 'S06-voice', 'S07-timeline', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+          // 口播改句只影响「引用这句的镜」；EP.05 分镜的 scene 是中文镜名，和句 key 对不上 → 空。
+          affectedShots: [],
+        },
+      },
+    ],
+    storyboard: [
+      {
+        id: 'seed-board-1',
+        at: '2026-12-07T11:51:00+08:00',
+        role: 'user',
+        text: '把开场钩子和常见误区这两镜的画面描述写具体（@开场钩子 @常见误区）',
+        kind: 'text',
+        meta: { action: 'storyboard', tags: ['开场钩子', '常见误区'] },
+      },
+      {
+        id: 'seed-board-2',
+        at: EP05_BOARD_PATCH_AT,
+        role: 'assistant',
+        text: [
+          '只改你引用的 @开场钩子、@常见误区，其它镜不动。',
+          '',
+          '```vwb-patch',
+          JSON.stringify(EP05_BOARD_PATCH, null, 2),
+          '```',
+          '',
+          '采用后下游站会标成需要重跑（黄条里能看到）。',
+        ].join('\n'),
+        kind: 'text',
+        meta: {
+          action: 'storyboard',
+          blocks: chatBlocks(
+            {
+              before: '只改你引用的 @开场钩子、@常见误区，其它镜不动。',
+              after: '采用后下游站会标成需要重跑（黄条里能看到）。',
+              selected: ['开场钩子', '常见误区'],
+            },
+            EP05_BOARD_PATCH,
+          ),
+        },
+      },
+      {
+        id: 'seed-board-3',
+        at: '2026-12-07T11:55:00+08:00',
+        role: 'system',
+        text: '已采用 2 处补丁（v003）',
+        kind: 'patch-adopted',
+        meta: {
+          version: 'v003',
+          ids: ['开场钩子', '常见误区'],
+          downstream: ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc'],
+          affectedShots: ['开场钩子', '常见误区'],
+        },
+      },
+    ],
+  },
+}
+
+/** EP.05：12 镜全过，「预览通过」按钮可点；EP.06：10/12，按钮禁用（缺 2 镜）。 */
+const CHAT_PREVIEW = {
+  [ep05.slug]: {
+    开场钩子: { ok: true, note: '钩子清楚，波纹不挡手', at: '2026-12-07T18:01:00+08:00' },
+    常见误区: { ok: true, note: '示意卡位置对', at: '2026-12-07T18:01:00+08:00' },
+    自我介绍: { ok: true, note: '出镜口播，画面稳', at: '2026-12-07T18:01:00+08:00' },
+    三动作预告: { ok: true, note: '九宫格依次点亮没问题', at: '2026-12-07T18:02:00+08:00' },
+    '动作一 内旋': { ok: true, note: '角度高亮能看清', at: '2026-12-07T18:02:00+08:00' },
+    次数提示: { ok: true, note: '数字字卡够大', at: '2026-12-07T18:02:00+08:00' },
+    '动作二 外旋': { ok: true, note: '顶视角手背贴地清楚', at: '2026-12-07T18:03:00+08:00' },
+    静音示范: { ok: true, note: '慢镜头保留动作声', at: '2026-12-07T18:03:00+08:00' },
+    '动作三 前压': { ok: true, note: '正面机位能看清指尖朝前', at: '2026-12-07T18:03:00+08:00' },
+    错误示范: { ok: true, note: '红叉标塌腕与耸肩', at: '2026-12-07T18:04:00+08:00' },
+    进度对比: { ok: true, note: '两周前后并排对比', at: '2026-12-07T18:04:00+08:00' },
+    收尾: { ok: true, note: '片尾 App 卡 + 二维码', at: '2026-12-07T18:04:00+08:00' },
+  },
+  [ep06.slug]: {
+    开场钩子: { ok: true, note: '顶端那 3 厘米用放大镜标了', at: '2026-12-08T00:10:00+08:00' },
+    常见误区: { ok: true, note: '耸肩 / 塌腰两个红叉都在', at: '2026-12-08T00:10:00+08:00' },
+    自我介绍: { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    三动作预告: { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    '动作一 内旋': { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    次数提示: { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    '动作二 外旋': { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    静音示范: { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    '动作三 前压': { ok: true, note: '', at: '2026-12-08T00:13:00+08:00' },
+    错误示范: { ok: true, note: '', at: '2026-12-08T00:13:00+08:00' },
+    进度对比: { ok: false, note: '前后对比帧还没出，等补素材', at: '2026-12-08T00:13:00+08:00' },
+    收尾: { ok: false, note: '片尾二维码位置待定', at: '2026-12-08T00:14:00+08:00' },
+  },
+}
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -2504,9 +2697,12 @@ export const mock = {
   },
   // ── W9 / UI v2 P1 ───────────────────────────────────────────────────────
   // 对话坞的选题字段与选题卡（api.js mock 层直接读；改这里就能换演示文案）。
+  // P1.1 追加 history / preview：对话历史种子 + ④逐镜通过状态。
   chatData: {
     topics: CHAT_TOPICS,
     cards: CHAT_CARDS,
+    history: CHAT_HISTORY,
+    preview: CHAT_PREVIEW,
   },
 }
 

@@ -3268,15 +3268,92 @@ function mockChatStageStatus(slug) {
   }
 }
 
-/** 4 个确认点（选题 / 口播定稿 / 新素材样帧 / 成片）。 */
+/**
+ * 5 个关卡（P1.1）：定题 / 口播定稿 / 分镜定稿 / 预览通过 / 成片通过。
+ * 口径同 core.gates：前三个看阶段/工位是否已定，preview 看逐镜是否全过，film 看成片是否已定。
+ */
 function mockChatGates(slug) {
   const state = (id) => mockProjectStageOf(slug, id)?.state === 'done'
+  const progress = mockPreviewProgress(slug)
   return {
     topic: state('brief'),
     script: state('copy'),
-    sample: state('asset-spec'),
+    storyboard: state('storyboard'),
+    preview: progress.allPassed,
     film: state('qc'),
   }
+}
+
+// ── UI v2 · P1.1 mock：④逐镜状态 + 对话历史落盘 ─────────────────────────────
+//
+// 形状对齐 core/chat.js 的 previewProgress / readChatHistory / appendChatMessage：
+//  - 逐镜状态按 storyboard 的 scene 记（tag 不算），全过才 allPassed；
+//  - 历史按项目+阶段存在 mock 运行时（刷新预览页会重新从 chatData.history 播种）；
+//  - applyPatches 成功会追加一条 kind:'patch-adopted'，界面刷新后据此恢复「已采用」。
+
+function mockPreviewShotKeys(slug) {
+  const board = mockGetStoryboard(slug).storyboard
+  return (board?.rows ?? [])
+    .map((row) => String(row.scene ?? row.key ?? '').trim())
+    .filter((key) => key && key !== 'tag')
+}
+
+function mockPreviewStateOf(slug) {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.previewShots || typeof runtime.previewShots !== 'object') {
+    const seeded = mockState().chatData?.preview?.[slug] ?? {}
+    runtime.previewShots = clone(seeded)
+  }
+  return runtime.previewShots
+}
+
+/** 同 core.previewProgress：{ total, passed, allPassed, shots }。 */
+function mockPreviewProgress(slug) {
+  const shots = mockPreviewShotKeys(slug)
+  const state = mockPreviewStateOf(slug)
+  const passed = shots.filter((key) => state?.[key]?.ok === true)
+  return {
+    total: shots.length,
+    passed: passed.length,
+    allPassed: shots.length > 0 && passed.length === shots.length,
+    shots: clone(state),
+  }
+}
+
+function mockMarkPreviewShot(slug, input = {}) {
+  const key = String(input?.key ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!mockPreviewShotKeys(slug).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const state = mockPreviewStateOf(slug)
+  state[key] = { ok: Boolean(input?.ok), note: String(input?.note ?? ''), at: new Date().toISOString() }
+  return mockPreviewProgress(slug)
+}
+
+/** mock 的对话历史：优先用运行时（本页新发的消息），首次读时从 chatData.history 播种。 */
+function mockChatHistoryOf(slug, stage) {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.history || typeof runtime.history !== 'object') runtime.history = {}
+  if (!Array.isArray(runtime.history[stage])) {
+    const seeded = mockState().chatData?.history?.[slug]?.[stage]
+    runtime.history[stage] = Array.isArray(seeded) ? clone(seeded) : []
+  }
+  return runtime.history[stage]
+}
+
+function mockAppendChatMessage(slug, input = {}) {
+  const stage = CHAT_STAGE_KEYS.includes(String(input?.stage ?? '')) ? String(input.stage) : 'script'
+  const list = mockChatHistoryOf(slug, stage)
+  const stamp = nowStamp()
+  const message = {
+    id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    at: stamp.at,
+    role: String(input?.role ?? 'user'),
+    text: String(input?.text ?? ''),
+    kind: String(input?.kind ?? 'text'),
+    meta: input?.meta ?? null,
+  }
+  list.push(message)
+  return { message: clone(message) }
 }
 
 function mockChatTopicItems(slug) {
@@ -3469,6 +3546,15 @@ async function mockApplyChatPatches(slug, input = {}) {
     version = saved?.storyboard?.version ?? null
   }
   const downstream = mockChatDownstream(stage)
+  // 同 core.affectedShotIds：只列和改动 id 直接对齐的镜（口播改句 → 引用该句的镜；分镜改镜 → 该镜）。
+  const wanted = new Set(byId.keys())
+  const affectedShots = (() => {
+    const board = mockGetStoryboard(slug).storyboard
+    const keys = (board?.rows ?? [])
+      .map((row) => String(row.scene ?? row.key ?? '').trim())
+      .filter((key) => key && key !== 'tag' && wanted.has(key))
+    return [...new Set(keys)]
+  })()
   const runtime = mockChatStateOf(slug)
   runtime.selected = []
   runtime.lastPatch = {
@@ -3477,7 +3563,16 @@ async function mockApplyChatPatches(slug, input = {}) {
     version,
     count: byId.size,
     downstream,
+    affectedShots,
   }
+  // 同 core.appendChatMessage：采用成功即落一条 patch-adopted，刷新后靠它恢复「已采用」。
+  mockAppendChatMessage(slug, {
+    stage,
+    role: 'system',
+    kind: 'patch-adopted',
+    text: `已采用 ${byId.size} 处补丁（${version ?? '新版本'}）`,
+    meta: { version, ids: [...byId.keys()], downstream, affectedShots },
+  })
   try {
     const detail = findInternalDetail(slug)
     detail.history.unshift({
@@ -3492,7 +3587,7 @@ async function mockApplyChatPatches(slug, input = {}) {
   } catch {
     // 写历史失败不影响补丁结果
   }
-  return { stage, version, applied: preview.results, downstream, state: clone(runtime) }
+  return { stage, version, applied: preview.results, downstream, affectedShots, state: clone(runtime) }
 }
 
 /** mock 里「再改」的确定性改写：保证 after ≠ before，且不破坏 | ^ 标记。 */
@@ -3647,5 +3742,55 @@ export async function runChatModel(slug, input = {}) {
   return request(`/projects/${encodeURIComponent(slug)}/model`, {
     method: 'POST',
     body: input,
+  })
+}
+
+// ── UI v2 · P1.1 追加接口（与 host/routes.js 一一对应；只加不改）──────────────
+
+/**
+ * GET /projects/<slug>/chat/progress → { total, passed, allPassed, shots }
+ * ④分镜预览的逐镜进度；「预览通过」按钮只认 allPassed === true。
+ */
+export async function getChatProgress(slug) {
+  if (isMockMode()) return offline(() => mockPreviewProgress(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/progress`)
+}
+
+/**
+ * POST /projects/<slug>/chat/preview-shot { key, ok, note } → progress
+ * 开哥在④点逐镜通过 / 要改（P3 才做逐镜页面，P1.1 先把接口与关卡接上）。
+ */
+export async function markChatPreviewShot(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockMarkPreviewShot(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/preview-shot`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/**
+ * GET /projects/<slug>/chat/history?stage= → { stage, messages }
+ * messages: [{ id, at, role, text, kind, meta }]；kind='patch-adopted' 是补丁采用记录。
+ */
+export async function getChatHistory(slug, stage = 'script') {
+  if (isMockMode()) {
+    return offline(() => {
+      const value = CHAT_STAGE_KEYS.includes(String(stage ?? '')) ? String(stage) : 'script'
+      return { stage: value, messages: clone(mockChatHistoryOf(slug, value)) }
+    })
+  }
+  const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/chat/history${query}`)
+}
+
+/**
+ * POST /projects/<slug>/chat/message { stage, role, text, kind, meta } → { message }
+ * 对话消息落盘（刷新 / 重启后仍在）。
+ */
+export async function appendChatMessage(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockAppendChatMessage(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/message`, {
+    method: 'POST',
+    body,
   })
 }

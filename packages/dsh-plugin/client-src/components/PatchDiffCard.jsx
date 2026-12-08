@@ -5,7 +5,9 @@
  * 结果交给这张卡逐条显示：id / 改前 / 改后 / why / problems。
  *
  * 按钮语义（docs/UI-V2.md §3）：
- *  - 「采用」：调 `POST /chat/apply`（带 selected）。成功显示新版本号 + 受影响下游站（黄条）；
+ *  - 「采用」：调 `POST /chat/apply`（带 selected）。成功显示新版本号 + 受影响下游站（黄条）
+ *    + 需重看的镜（affectedShots，没有则写「无受影响镜」），按钮变成不可点的「已采用」；
+ *    刷新后从对话历史（kind:'patch-adopted'）恢复同样的「已采用」状态。
  *    失败把服务端 problems / 错误原文红字显示，不在客户端「假装成功」。
  *  - 「不要」：本条不采用，画布不动。
  *  - 「再改」：把这条回填到对话坞输入框，继续 @ AI。
@@ -19,10 +21,20 @@ function previewChip(block) {
   if (block?.result) return { label: '已应用', tone: 'ok' }
   if (block?.applying) return { label: '应用中…', tone: 'run' }
   const preview = block?.preview
-  if (!preview || preview.status === 'loading') return { label: '服务端校验中…', tone: 'run' }
+  if (!preview || preview.status === 'idle') {
+    return { label: '历史补丁 · 采用时再校验', tone: 'todo' }
+  }
+  if (preview.status === 'loading') return { label: '服务端校验中…', tone: 'run' }
   if (preview.status === 'error') return { label: '校验请求失败', tone: 'bad' }
   if (preview.data?.ok) return { label: '服务端校验通过', tone: 'ok' }
   return { label: '服务端校验未通过', tone: 'bad' }
+}
+
+/** 受影响下游站（黄条）里的「需重看的镜」文案；后端没给就是空。 */
+function affectedShotList(block) {
+  return Array.isArray(block?.result?.affectedShots)
+    ? block.result.affectedShots.map((id) => String(id))
+    : []
 }
 
 export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, busy = false }) {
@@ -32,6 +44,13 @@ export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, bus
   const chip = previewChip(block)
   const applied = Boolean(block.result)
   const ignored = Boolean(block.ignored)
+  // 刚采用时用服务端 applied 结果；从 history 恢复时没有 applied，用补丁条数。
+  const appliedCount =
+    applied && Array.isArray(block.result.applied) && block.result.applied.length > 0
+      ? block.result.applied.filter((item) => item.ok).length
+      : applied
+        ? patches.length
+        : 0
 
   if (ignored && !applied) {
     return (
@@ -126,9 +145,8 @@ export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, bus
             <Icon name="check" size={13} />
             已应用并生成新版本
             {block.result.version ? <strong className="vwb-mono">{block.result.version}</strong> : null}
-            {Number.isFinite(block.result.applied?.length)
-              ? `（${block.result.applied.filter((item) => item.ok).length} 处）`
-              : ''}
+            {appliedCount > 0 ? `（${appliedCount} 处）` : ''}
+            {block.result.restored ? <span className="vwb-patch-restored"> · 从对话历史恢复</span> : null}
           </p>
           {Array.isArray(block.result.downstream) && block.result.downstream.length > 0 ? (
             <p className="vwb-patch-downstream">
@@ -142,6 +160,33 @@ export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, bus
               没有受影响的下游站。
             </p>
           )}
+          <p
+            className="vwb-patch-affected-shots"
+            data-empty={affectedShotList(block).length === 0 ? 'true' : 'false'}
+          >
+            <Icon name="film" size={11} />
+            需重看的镜：
+            {affectedShotList(block).length > 0 ? (
+              affectedShotList(block).map((id) => <code key={id}>{id}</code>)
+            ) : (
+              <span className="vwb-patch-affected-none">无受影响镜</span>
+            )}
+          </p>
+          <footer className="vwb-patch-actions">
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--primary vwb-btn--sm"
+              disabled
+              aria-label="这组补丁已采用"
+              title="这组补丁已经采用过了：版本指针已挪到新版本，旧版本不删"
+            >
+              <Icon name="check" size={12} />
+              已采用
+            </button>
+            <span className="vwb-patch-note">
+              {block.result.restored ? '从对话历史恢复的采用记录' : '采用 / 不要 / 再改 都是你点才生效'}
+            </span>
+          </footer>
         </div>
       ) : (
         <footer className="vwb-patch-actions">

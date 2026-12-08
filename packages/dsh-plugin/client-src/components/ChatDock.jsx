@@ -1,15 +1,19 @@
 /**
- * UI v2 · 底部对话坞（P1）。
+ * UI v2 · 底部对话坞（P1 / P1.1）。
  *
  * 形态（docs/UI-V2.md §2 / §3 / §6）：
  *   [@L1] [@L3]  [清空]            ← 选中对象 = 引用标签
  *   [阶段/动作小条] 输入框  [发送]
  *
- *  - 发送时把「阶段 + 选中 @id + 用户要求」拼成 prompt 调 `POST /projects/<slug>/model`；
+ *  - 打开 / 切阶段时 `GET /chat/history?stage=` 恢复历史消息（刷新 / 重启后仍在）；
+ *  - 发送时把「阶段 + 选中 @id + 用户要求」拼成 prompt 调 `POST /projects/<slug>/model`，
+ *    用户消息与 AI 回复都 `POST /chat/message` 落盘（AI 回复的 meta 带 vwb-card / vwb-patch 原始块）；
  *  - AI 回复：普通文本原样渲染；```vwb-card 渲染选题卡（「定题」按钮 = 人点 approve）；
  *    ```vwb-patch 渲染 PatchDiffCard，并**先走 chat/preview 服务端校验**再给按钮；
  *  - 页面兜底：无论 AI 是「调了工具」还是只在正文里贴代码块，这里都从文本里抽 ```vwb-patch
  *    再送服务端预览——客户端不自己判定补丁对不对；
+ *  - 补丁「采用」成功：立即标「已采用」；刷新后从 history 的 kind:'patch-adopted' 恢复该状态；
+ *  - 历史加载失败不崩：消息区给原因 + 「重试」；
  *  - AI 回复里的关卡动作一律忽略，关卡按钮只有画布/阶段条上的人点按钮。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -64,6 +68,38 @@ function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
+function parseJson(raw) {
+  try {
+    return { value: JSON.parse(String(raw ?? '')), error: '' }
+  } catch (cause) {
+    return { value: null, error: `JSON 解析失败：${messageOf(cause)}` }
+  }
+}
+
+function makeCardBlock(raw) {
+  const { value, error } = parseJson(raw)
+  return { type: 'card', raw, value, error }
+}
+
+/** 补丁块：previewStatus='loading' 是刚解析出来要送服务端校验；'idle' 是历史恢复（采用时再校验）。 */
+function makePatchBlock(raw, selected = [], previewStatus = 'idle') {
+  const { value, error } = parseJson(raw)
+  const patches = Array.isArray(value) ? value : value?.patches
+  return {
+    type: 'patch',
+    raw,
+    value,
+    error,
+    patches: Array.isArray(patches) ? patches : [],
+    preview: { status: previewStatus },
+    applying: false,
+    ignored: false,
+    result: null,
+    applyError: '',
+    selected: Array.isArray(selected) ? selected.map(String) : [],
+  }
+}
+
 /**
  * 把 AI 正文切成「文本 / vwb-card / vwb-patch」块。
  * 解析失败只标红，不阻塞其它块。
@@ -78,29 +114,10 @@ function parseBlocks(raw) {
     if (before) blocks.push({ type: 'text', text: before })
     const kind = match[1]
     const body = match[2].trim()
-    let value = null
-    let error = ''
-    try {
-      value = JSON.parse(body)
-    } catch (cause) {
-      error = `JSON 解析失败：${messageOf(cause)}`
-    }
     if (kind === 'vwb-card') {
-      blocks.push({ type: 'card', raw: body, value, error })
+      blocks.push(makeCardBlock(body))
     } else {
-      const patches = Array.isArray(value) ? value : value?.patches
-      blocks.push({
-        type: 'patch',
-        raw: body,
-        value,
-        error,
-        patches: Array.isArray(patches) ? patches : [],
-        preview: { status: 'loading' },
-        applying: false,
-        ignored: false,
-        result: null,
-        applyError: '',
-      })
+      blocks.push(makePatchBlock(body, [], 'loading'))
     }
     cursor = match.index + match[0].length
     match = FENCE_RE.exec(text)
@@ -109,6 +126,110 @@ function parseBlocks(raw) {
   if (tail) blocks.push({ type: 'text', text: tail })
   if (blocks.length === 0) blocks.push({ type: 'text', text })
   return blocks
+}
+
+/** 落盘时只留能还原界面的字段（运行态 preview/applying/result 不写历史）。 */
+function serializeBlock(block) {
+  if (!block) return null
+  if (block.type === 'text') return { type: 'text', text: block.text }
+  if (block.type === 'card') return { type: 'card', raw: block.raw }
+  return { type: 'patch', raw: block.raw, selected: block.selected ?? [] }
+}
+
+function serializeBlocks(blocks) {
+  return (Array.isArray(blocks) ? blocks : []).map(serializeBlock).filter(Boolean)
+}
+
+/** 历史里的 AI 回复优先用 meta.blocks 还原；没有就退回解析原文。 */
+function restoreBlocks(entry) {
+  const stored = Array.isArray(entry?.meta?.blocks) ? entry.meta.blocks : []
+  if (stored.length > 0) {
+    const blocks = stored
+      .map((block) => {
+        if (block?.type === 'text') return { type: 'text', text: String(block.text ?? '') }
+        if (block?.type === 'card') return makeCardBlock(block.raw)
+        if (block?.type === 'patch') return makePatchBlock(block.raw, block.selected, 'idle')
+        return null
+      })
+      .filter(Boolean)
+    if (blocks.length > 0) return blocks
+  }
+  return parseBlocks(entry?.text ?? '')
+}
+
+function sameIds(left, right) {
+  if (left.length !== right.length) return false
+  const a = [...left].sort()
+  const b = [...right].sort()
+  return a.every((id, index) => id === b[index])
+}
+
+/**
+ * 历史 → 消息列表。
+ * kind:'patch-adopted' 是补丁采用记录：把它前面最近一条 AI 补丁块标成「已采用」，
+ * 刷新 / 重启后按钮仍是「已采用」。
+ */
+function restoreHistory(entries) {
+  const list = []
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!entry || typeof entry !== 'object') continue
+    const id = String(entry.id ?? '') || `history-${list.length + 1}`
+    if (entry.kind === 'patch-adopted') {
+      const ids = Array.isArray(entry.meta?.ids) ? entry.meta.ids.map(String) : []
+      for (let index = list.length - 1; index >= 0; index -= 1) {
+        const message = list[index]
+        if (message.role !== 'ai') continue
+        const block = (message.blocks ?? []).find(
+          (item) =>
+            item.type === 'patch' &&
+            !item.result &&
+            item.patches.length > 0 &&
+            sameIds(
+              item.patches.map((patch) => String(patch?.id ?? '')),
+              ids,
+            ),
+        )
+        if (!block) continue
+        block.result = {
+          version: String(entry.meta?.version ?? ''),
+          downstream: Array.isArray(entry.meta?.downstream) ? entry.meta.downstream : [],
+          affectedShots: Array.isArray(entry.meta?.affectedShots)
+            ? entry.meta.affectedShots.map(String)
+            : [],
+          applied: [],
+          restored: true,
+        }
+        block.preview = { status: 'done', data: { ok: true, results: [] } }
+        break
+      }
+      continue
+    }
+    if (entry.role === 'user') {
+      list.push({
+        id,
+        role: 'user',
+        text: String(entry.text ?? ''),
+        tags: Array.isArray(entry.meta?.tags) ? entry.meta.tags.map(String) : [],
+        action: String(entry.meta?.action ?? ''),
+        state: 'done',
+        restored: true,
+      })
+      continue
+    }
+    if (entry.role === 'assistant') {
+      list.push({
+        id,
+        role: 'ai',
+        stage: String(entry.meta?.stage ?? ''),
+        action: String(entry.meta?.action ?? ''),
+        state: 'done',
+        blocks: restoreBlocks(entry),
+        raw: String(entry.text ?? ''),
+        restored: true,
+      })
+    }
+  }
+  return list
 }
 
 function buildPrompt(stage, stageLabel, selected, text) {
@@ -280,15 +401,20 @@ export default function ChatDock({
   focusToken = 0,
 }) {
   const [messagesByStage, setMessagesByStage] = useState({})
+  const [historyState, setHistoryState] = useState({})
   const [input, setInput] = useState('')
   const [action, setAction] = useState(DEFAULT_ACTION[stage] ?? 'write-copy')
   const [busy, setBusy] = useState(false)
   const textareaRef = useRef(null)
   const logEndRef = useRef(null)
   const seq = useRef(0)
+  const loadSeq = useRef({})
   const messages = messagesByStage[stage] ?? []
   const mock = api.isMockMode()
   const stageShort = stageLabel || STAGE_SHORT[stage] || stage
+  const stageHistory = historyState[stage] ?? null
+  const historyLoading = stageHistory?.status === 'loading'
+  const historyError = stageHistory?.status === 'error' ? stageHistory.message : ''
 
   useEffect(() => {
     setAction(DEFAULT_ACTION[stage] ?? 'write-copy')
@@ -305,6 +431,39 @@ export default function ChatDock({
       node.scrollIntoView({ block: 'nearest' })
     }
   }, [messages, busy])
+
+  // ── 对话历史（P1.1）：打开 / 切阶段时恢复；失败给重试，不整坞崩 ─────────────
+  const loadHistory = useCallback(
+    async (stageKey) => {
+      if (!slug || !stageKey) return
+      const token = (loadSeq.current[stageKey] ?? 0) + 1
+      loadSeq.current[stageKey] = token
+      setHistoryState((previous) => ({ ...previous, [stageKey]: { status: 'loading', message: '' } }))
+      try {
+        const data = await api.getChatHistory(slug, stageKey)
+        if (loadSeq.current[stageKey] !== token) return
+        const restored = restoreHistory(data?.messages)
+        setMessagesByStage((previous) => ({ ...previous, [stageKey]: restored }))
+        setHistoryState((previous) => ({ ...previous, [stageKey]: { status: 'done', message: '' } }))
+      } catch (cause) {
+        if (loadSeq.current[stageKey] !== token) return
+        setHistoryState((previous) => ({
+          ...previous,
+          [stageKey]: { status: 'error', message: messageOf(cause) },
+        }))
+      }
+    },
+    [slug],
+  )
+
+  // 打开 / 每次切阶段都读一次：刷新、重启、切回来都以落盘历史为准。
+  useEffect(() => {
+    loadHistory(stage)
+  }, [loadHistory, stage])
+
+  const retryHistory = useCallback(() => {
+    loadHistory(stage)
+  }, [loadHistory, stage])
 
   const nextId = () => {
     seq.current += 1
@@ -358,9 +517,21 @@ export default function ChatDock({
     [patchBlock, slug],
   )
 
+  /** 落盘一条对话消息；失败只提示，不打断对话（真实后端与 mock 都是同一接口）。 */
+  const persistMessage = useCallback(
+    (stageKey, payload) => {
+      return api
+        .appendChatMessage(slug, { stage: stageKey, ...payload })
+        .catch((cause) => {
+          pushToast?.(`对话记录没保存上：${messageOf(cause)}`, 'warn')
+        })
+    },
+    [pushToast, slug],
+  )
+
   const send = useCallback(async () => {
     const text = input.trim()
-    if (text === '' || busy || !slug) return
+    if (text === '' || busy || historyLoading || !slug) return
     const stageKey = stage
     const snapshot = selected.slice()
     const actionId = action
@@ -393,6 +564,13 @@ export default function ChatDock({
         },
       ],
     }))
+    // 用户消息落盘（role:'user'）；先写历史再调模型，保证 assistant 回复排在这条后面。
+    await persistMessage(stageKey, {
+      role: 'user',
+      text,
+      kind: 'text',
+      meta: { tags: snapshot, action: actionId },
+    })
 
     try {
       const result = await api.runChatModel(slug, {
@@ -415,6 +593,19 @@ export default function ChatDock({
         usage: result?.usage ?? null,
         model: result?.model ?? '',
       })
+      // AI 回复落盘：meta 带 vwb-card / vwb-patch 原始块，刷新后能还原卡片与补丁。
+      persistMessage(stageKey, {
+        role: 'assistant',
+        text: raw,
+        kind: 'text',
+        meta: {
+          action: actionId,
+          stage: stageKey,
+          model: result?.model ?? '',
+          selected: snapshot,
+          blocks: serializeBlocks(blocks),
+        },
+      })
       blocks.forEach((block, index) => {
         // 页面兜底：AI 只在正文里贴 ```vwb-patch 时，这里抽出来先送服务端 preview。
         if (block.type === 'patch') previewPatch(stageKey, aiId, index, block, snapshot)
@@ -426,7 +617,20 @@ export default function ChatDock({
     } finally {
       setBusy(false)
     }
-  }, [action, busy, input, patchMessage, previewPatch, pushToast, selected, slug, stage, stageShort])
+  }, [
+    action,
+    busy,
+    historyLoading,
+    input,
+    patchMessage,
+    persistMessage,
+    previewPatch,
+    pushToast,
+    selected,
+    slug,
+    stage,
+    stageShort,
+  ])
 
   const adopt = useCallback(
     async (stageKey, messageId, index, block) => {
@@ -447,12 +651,13 @@ export default function ChatDock({
           applying: false,
           result: data,
         }))
+        const affectedShots = Array.isArray(data?.affectedShots) ? data.affectedShots : []
         pushToast?.(
           `补丁已应用${data?.version ? `：新版本 ${data.version}` : ''}${
             Array.isArray(data?.downstream) && data.downstream.length > 0
               ? `；受影响下游 ${data.downstream.length} 站`
               : ''
-          }`,
+          }${affectedShots.length > 0 ? `；需重看 ${affectedShots.length} 镜` : ''}`,
           'ok',
         )
         onApplied?.(data)
@@ -555,7 +760,30 @@ export default function ChatDock({
       </div>
 
       <div className="vwb-dock-log" role="log" aria-live="polite">
-        {messages.length === 0 ? (
+        {historyError ? (
+          <div className="vwb-dock-history-error" role="alert" data-stage={stage}>
+            <span className="vwb-dock-history-error-text">
+              <Icon name="alert" size={12} />
+              对话历史没读出来：{historyError || '接口没给原因'}
+            </span>
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--xs"
+              onClick={retryHistory}
+              title={`重新 GET /chat/history?stage=${stage}`}
+            >
+              <Icon name="refresh" size={11} />
+              重试
+            </button>
+          </div>
+        ) : null}
+
+        {historyLoading && messages.length === 0 ? (
+          <p className="vwb-dock-history" aria-live="polite">
+            <Icon name="clock" size={12} />
+            正在读取「{stageShort}」的对话记录（GET /chat/history?stage={stage}）…
+          </p>
+        ) : messages.length === 0 ? (
           <div className="vwb-dock-intro">
             <p className="vwb-dock-intro-title">
               <Icon name="spark" size={13} />
@@ -598,6 +826,7 @@ export default function ChatDock({
                     </span>
                     <span className="vwb-dock-msg-name">
                       AI · {ACTIONS.find((item) => item.id === message.action)?.label ?? '回复'}
+                      {message.restored ? <span className="vwb-dock-restored"> · 已恢复</span> : null}
                     </span>
                     {streaming ? <span className="vwb-dock-live">正在写…</span> : null}
                     {message.state === 'error' ? <span className="vwb-dock-live">失败</span> : null}
@@ -626,7 +855,7 @@ export default function ChatDock({
           <button
             type="button"
             key={suggestion}
-            disabled={busy}
+            disabled={busy || historyLoading}
             onClick={() => {
               setInput(suggestion)
               textareaRef.current?.focus()
@@ -640,7 +869,7 @@ export default function ChatDock({
           <button
             type="button"
             className="vwb-dock-suggestion-bad"
-            disabled={busy}
+            disabled={busy || historyLoading}
             onClick={() => {
               setInput(BAD_PATCH_CHIP)
               textareaRef.current?.focus()
@@ -692,16 +921,16 @@ export default function ChatDock({
             }}
             placeholder={`在「${stageShort}」阶段说要求；Enter 发送，Shift+Enter 换行`}
             aria-label="对话坞输入"
-            disabled={busy}
+            disabled={busy || historyLoading}
           />
           <div className="vwb-dock-send">
             <button
               type="button"
               className="vwb-btn vwb-btn--primary"
               onClick={send}
-              disabled={busy || input.trim() === ''}
+              disabled={busy || historyLoading || input.trim() === ''}
             >
-              {busy ? 'AI 在写…' : '发送'}
+              {busy ? 'AI 在写…' : historyLoading ? '读历史…' : '发送'}
             </button>
             <span className="vwb-dock-send-hint">Enter 发送 · Shift+Enter 换行</span>
           </div>

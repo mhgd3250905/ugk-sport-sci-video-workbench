@@ -8767,3 +8767,112 @@
     justify-content: flex-end;
   }
 }
+
+/* ── UI v2 · P1.1：5 关卡 / 预览逐镜 / 对话历史 / affectedShots ─────────────
+ * 只追加：沿用 --vwb-* 语义色，不写死颜色，深浅主题都跟随宿主 token。
+ */
+
+/* 阶段条关卡：④预览进度与禁用提示 */
+.vwb-stagebar-gate[data-gate='preview'] {
+  gap: 6px;
+}
+
+.vwb-stagebar-gate-state.vwb-mono {
+  font-family: var(--vwb-mono);
+  font-size: 10.5px;
+  color: var(--vwb-text);
+}
+
+.vwb-stagebar-gate-hint--ok {
+  color: var(--vwb-ok);
+  font-weight: 620;
+}
+
+/* 关卡禁用按钮：仍要看得见「为什么不能点」，不只靠浏览器默认灰 */
+.vwb-stagebar-gate .vwb-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 补丁采用成功：需重看的镜 */
+.vwb-patch-affected-shots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--vwb-brand) 32%, transparent);
+  border-radius: 6px;
+  background: var(--vwb-brand-soft);
+  color: var(--vwb-brand);
+  font-size: 11px;
+}
+
+.vwb-patch-affected-shots code {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vwb-brand) 14%, transparent);
+  font-family: var(--vwb-mono);
+  font-size: 10.5px;
+}
+
+.vwb-patch-affected-shots[data-empty='true'] {
+  border-color: var(--vwb-hairline);
+  background: var(--vwb-surface-2);
+  color: var(--vwb-text-dim);
+}
+
+.vwb-patch-affected-none {
+  color: var(--vwb-text-dim);
+}
+
+.vwb-patch-restored {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+/* 补丁卡「已采用」按钮和说明并排 */
+.vwb-patch-applied .vwb-patch-actions {
+  margin-top: 2px;
+}
+
+/* 对话坞：历史读取中 / 读取失败（失败不崩，给重试） */
+.vwb-dock-history {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px dashed var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  color: var(--vwb-text-dim);
+  font-size: 11.5px;
+}
+
+.vwb-dock-history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--vwb-bad) 38%, transparent);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-bad-soft);
+  color: var(--vwb-bad);
+  font-size: 11.5px;
+}
+
+.vwb-dock-history-error-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.vwb-dock-restored {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 500;
+}
