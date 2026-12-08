@@ -98,4 +98,11 @@
 
 | H13 | ✅ 同题对照（原片时间线+原片配音） | 用 EP.05 原片 `tl-zh.json` + `audio/zh.m4a`（F:\codex-worktrees\...\breaking-sci\ep05-wrist）做 hook+load+ex1 片段：hook/load 时间码与原片一致、ex1 前移 24.56s；`compose --tl` 支持导入原片时间线、`render --picture template --reuse-mix` 用原片混音不重配 | 7 个对比点 PSNR：hook 42.7/42.2/40.5 dB、load 30.2/34.1 dB、ex1 31.3/31.7 dB；差异见 REPORT-original-timeline.md |
 | H14 | 🟡 af-q34 step | 之前按默认 step=2 导入（62 帧/15fps），导致模板 `seqAt()` 用 fps 算帧、load 换手相位错；已改 **step=1 / 124 帧 / 30fps**（PSNR 24.5→34.1 dB） | 以后视频库动作导入要按模板期望 fps 设 step（30fps 源 → step 1） |
-| H15 | 🟡 section 标签下划线 | 我们画面在「WHY · 手腕扛全身」下方多一条绿色高亮线（`sectionChip` 动画相位不同） | 待核模板 sectionChip 的动画起点是否该用 S[key][0]（原片没有这条线） |
+| H15 | ✅ 已核：非工作台叠加层 | `TEMPLATE/src/index.html` 与 EP.05 原片 index.html 逐行只差我加的 Proxy 3 行；8 个时间点扫 chip 带（y250–950）没有多余绿线。旧 TTS 时间线版本看到的线是 chip 相位错位残影；原片时间线重渲后不存在 | 无需修 |
+
+## I. 运维事实（2026-12-08 晚）
+
+| # | 项 | 结论 |
+|---|---|---|
+| I1 | 🟡 host 改 core 后要重启 | 插件 disable/enable 会重载 client 与 host 入口，但 **`@ugk/vwb-core` 已被 Node ESM 缓存**，core 改动不会生效 → 真机验证 core 改动必须重启 DSH（本次 PoseHub catalog sha 修复就卡在这） |
+| I2 | 🟡 真机 PoseHub 接口 400 修复待验证 | 已修「catalog sha 用 text() 算」与「pack 传 stable 当历史 pack」两处，CLI 新进程验证通过；真机界面待重启后复验 |
