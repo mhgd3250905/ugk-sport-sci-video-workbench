@@ -7,7 +7,7 @@
 - `ref_check_timeline.py`（S07）：§7.1 能从文件判定的项（duration、frames、tag、lead-tail-floor、beats-count、beats-order、minafter-ref/met、abcut、version；要 storyboard/media/voice-report 的记 SKIP）。
 - `ref_check_output.py`（S11+S12 的 mp4 客观项）：resolution、frames、duration、av-length、loudness、true-peak、audio-format、faststart、tag、total、banned-zh。一次 ffprobe `-count_packets` + 一次 `ffmpeg -vn -af ebur128=peak=true` + 读 mp4 顶层 box；ffprobe/ffmpeg 一次只跑一个。
 - `make_neg_mp4.sh`：从 EP.03 zh v1 成片造 S12 反例到 `/workspace/work/ref-neg/`（全部 `-c:v copy`，几秒跑完；faststart 二次写在 JuiceFS 上会 I/O error，所以先写 /tmp 再搬）。
-- `cases/`：S01–S03 共 38 个输入真实的有 EP.01–05 的 brief 与定稿口播（含被开哥打回的 EP.05 v10、EP.01/02 原受众），反例是在 EP.05 v12 定稿上每次只改一处，只应挂一条检查。
+- `cases/`：S01–S03 共 38 个输入。真实的有 EP.01–05 的 brief 与定稿口播（含被开哥打回的 EP.05 v10、EP.01/02 原受众），反例是在 EP.05 v12 定稿上每次只改一处，只应挂一条检查。
   S07：EP.05 v2.2 / v2.1、EP.03 的真实交付时间线（正例），EP.05 v2.2 补上新字段 frames/cuts/timelineVersion 的完整版（正例，版本 f07eb8ba9bf51716 与卡上一致），以及在完整版上各改一处的 8 个反例（版本跟着重算，只挂一条）。
   S12：EP.03 zh v1 成片（开哥已过，正例）+ 4 个只坏一处的 mp4（音量 −6 dB、截 2 s、无 faststart、音轨短 0.67 s）。**mp4 不进仓库**：case 只记 `mp4` 绝对路径和 `mp4Sha256`，输入里只有 tl/lines。
 - `golden.json`：每个 case 每条检查的 PASS/WARN/FAIL/SKIP。
