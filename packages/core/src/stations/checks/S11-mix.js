@@ -106,6 +106,8 @@ function readTimelineDoc(ctx, lang) {
   if (version) candidates.push(join(ctx.project.dir, 'stages', 'timeline', version, `tl-${lang}.json`))
   const upVersion = ctx.state?.stations?.['S07-timeline']?.version
   if (upVersion) candidates.push(join(ctx.project.dir, 'stations', 'S07-timeline', upVersion, `tl-${lang}.json`))
+  // Hark 审：S07 的输出是 assets/tl-zh.json，交件快照在 <v>/assets/ 下（原来只找 <v>/tl-zh.json，永远找不到）
+  if (upVersion) candidates.push(join(ctx.project.dir, 'stations', 'S07-timeline', upVersion, 'assets', `tl-${lang}.json`))
   candidates.push(join(ctx.project.dir, 'assets', `tl-${lang}.json`))
   for (const file of candidates) {
     const doc = json(file)
