@@ -164,17 +164,26 @@ export async function runQc(project, options = {}) {
           return Number.isFinite(mid) ? round2(mid) : null
         })
         .filter((value) => value !== null)
-      const ratios = []
-      for (const at of times) ratios.push(await measureSubjectRatio(file, at, { roots: options.roots, ffmpeg }))
-      const valid = ratios.filter((value) => value !== null)
-      const avg = valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : 0
+      const perScene = []
+      for (let index = 0; index < usedKeys.length; index += 1) {
+        const key = usedKeys[index]
+        const at = times[index]
+        if (at === undefined || at === null) continue
+        const ratio = await measureSubjectRatio(file, at, { roots: options.roots, ffmpeg })
+        perScene.push({ key, at, ratio })
+      }
+      const valid = perScene.filter((item) => item.ratio !== null)
+      const failedScenes = valid.filter((item) => item.ratio < 0.02)
+      const avg = valid.length ? valid.reduce((sum, item) => sum + item.ratio, 0) / valid.length : 0
       add(
         'template-3d-subject',
-        '关键帧主体区有 3D 画面（平均亮像素占比 ≥ 0.02）',
+        '逐段 3D 检出（每段中点主体区亮像素 ≥ 0.02）',
         'file',
-        valid.length > 0 && avg >= 0.02,
-        '≥ 0.02（EP.05 实测 0.10–0.20）',
-        valid.length ? avg.toFixed(3) + '（' + valid.length + ' 帧）' : '抽帧失败',
+        valid.length > 0 && failedScenes.length === 0,
+        '每段 ≥ 0.02（EP.05 实测 0.10–0.20）',
+        valid.length
+          ? (failedScenes.length ? '没画到：' + failedScenes.map((item) => item.key + '(' + item.ratio.toFixed(3) + ')').join('、') : '全部通过，均值 ' + avg.toFixed(3) + '（' + valid.length + ' 段）')
+          : '抽帧失败',
       )
     } catch (error) {
       add('template-3d-subject', '关键帧主体区有 3D 画面（平均亮像素占比 ≥ 0.02）', 'file', false, '≥ 0.02', '检测失败：' + String(error?.message ?? error).slice(0, 60))
