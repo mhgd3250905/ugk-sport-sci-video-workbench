@@ -190,6 +190,26 @@ export async function composeProject(project, options) {
     writeJson(appJson, {})
     options.onLog?.('app.json 缺失 → 写空表占位（真 app 手部动画待素材导入）')
   }
+  // #9 角标：模板的 episode.json 是 EP.05 的，写成本期项目的期号/标题（其余 clips/app 等沿用模板）
+  const epFile = join(workspace, 'episode.json')
+  const episodeDoc = readJson(epFile, null)
+  if (episodeDoc && typeof episodeDoc === 'object') {
+    const ep = String(project.data?.episode ?? '').trim()
+    const title = String(project.data?.title ?? '').trim()
+    let changed = false
+    if (ep && episodeDoc.ep !== ep) {
+      episodeDoc.ep = ep
+      changed = true
+    }
+    if (title && episodeDoc.title !== title) {
+      episodeDoc.title = title
+      changed = true
+    }
+    if (changed) {
+      writeJson(epFile, episodeDoc)
+      options.onLog?.(`本期角标：${episodeDoc.ep} · ${episodeDoc.title}`)
+    }
+  }
   // tl 定制：`--tl <file>` 时直接用导入的原片时间线（同题对照时用原片配音+时间线，不重算 beats）
   /** @type {any} */
   let asset

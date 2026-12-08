@@ -16,6 +16,10 @@ import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { assertRenderPrerequisites } from './render.js'
 import { buildMix, readMix } from './mix.js'
+import { buildTimelineAsset } from './compose.js'
+import { readCopy } from './copy.js'
+import { readVoice } from './voice.js'
+import { readTimeline } from './timeline.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiShort } from './time.js'
 
@@ -240,6 +244,24 @@ export async function renderFilmWithTemplate(project, options) {
   const audioFile = join(project.dir, 'out', 'mix-zh.wav')
   if (!existsSync(audioFile)) throw new Error('混音文件不存在：out/mix-zh.wav')
 
+  // #7 画面/音轨时长对齐：合成工作区里的 tl 与当前混音时长不一致（容差 1 帧）时，
+  // 自动用当前配音/时间线重新生成 tl（不拒绝用户），并让界面提示「配音已更新…」。
+  let recomposed = false
+  {
+    const tlPath = join(workspace, 'assets', `tl-${lang}.json`)
+    const tlDoc = readJson(tlPath, null)
+    const mixSeconds = Number(mix?.durationSeconds ?? 0)
+    const tlSeconds = Number(tlDoc?.duration ?? 0)
+    const tolerance = 1 / 30 + 1e-6
+    if (tlSeconds > 0 && mixSeconds > 0 && Math.abs(tlSeconds - mixSeconds) > tolerance) {
+      options.onLog?.(
+        `画面/音配时长的对齐：tl ${tlSeconds.toFixed(3)}s ≠ mix ${mixSeconds.toFixed(3)}s → 按当前配音重排画面`,
+      )
+      await rewriteTimelineWorkspace(project, workspace, lang)
+      recomposed = true
+    }
+  }
+
   options.onLog?.('起 Chromium 逐帧渲染（真渲染器，不是截图）…')
   const rendered = await renderTemplateFrames({
     workspace,
@@ -265,6 +287,24 @@ export async function renderFilmWithTemplate(project, options) {
     roots: options.roots,
   })
 
+  // 6 帧抽图（成片页与 QC 报告用）：从最终成片均匀取 6 帧拼一张
+  const checkDir = join(outDir, 'check')
+  mkdirSync(checkDir, { recursive: true })
+  const contactSheetFile = join(checkDir, `${fileName.replace(/\.mp4$/, '')}-frames.jpg`)
+  const sampleStep = Math.max(1, Math.round(rendered.frames / 6))
+  await runProcess({
+    file: options.ffmpeg ?? 'ffmpeg',
+    args: [
+      '-y', '-loglevel', 'error',
+      '-i', finalFile,
+      '-vf', `select='not(mod(n,${sampleStep}))',scale=270:480:force_original_aspect_ratio=decrease,tile=6x1`,
+      '-frames:v', '1',
+      contactSheetFile,
+    ],
+    roots: options.roots,
+    timeoutMs: 10 * 60 * 1000,
+  })
+
   const meta = {
     createdAt: formatShanghaiShort(),
     file: `out/${fileName}`,
@@ -286,6 +326,8 @@ export async function renderFilmWithTemplate(project, options) {
     },
     renderCostMs: rendered.costMs,
     sizeBytes: encoded.bytes,
+    contactSheet: existsSync(contactSheetFile) ? `out/check/${contactSheetFile.split(/[\\/]/).pop()}` : null,
+    recomposed,
   }
   writeJson(join(outDir, 'final.meta.json'), meta)
 
@@ -298,7 +340,7 @@ export async function renderFilmWithTemplate(project, options) {
   project.recordHistory({ action: 'run', stage: 'mux', version: version.id, note: `mux ${fileName}` })
   project.save()
 
-  return { version: version.id, ...meta, path: finalFile, framesDir: rendered.framesDir, costMs: rendered.costMs }
+  return { version: version.id, ...meta, recomposed, path: finalFile, framesDir: rendered.framesDir, costMs: rendered.costMs }
 }
 
 function tail(text, length) {
@@ -308,3 +350,34 @@ function tail(text, length) {
 
 void writeFileSync
 void readFileSync
+
+/**
+ * 用「当前配音 + 当前时间线 + 当前文案」重写已合成工作区里的 tl-<lang>.json。
+ * 供 #7 用：模板渲染前发现 tl 与 mix 时长不一致时自动重排画面（不拒绝用户）。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {string} workspace
+ * @param {string} lang
+ */
+async function rewriteTimelineWorkspace(project, workspace, lang) {
+  const timeline = readTimeline(project)
+  if (!timeline.version) throw new Error('还没有时间线，无法按当前配音重排画面：先去「时间线」页按配音重建。')
+  const copy = readCopy(project)
+  /** @type {Map<string, string>} */
+  const copyLines = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
+  const voice = readVoice(project, { lang })
+  /** @type {Map<string, any>} */
+  const wordMap = new Map()
+  for (const line of voice.lines ?? []) {
+    if (!line.words) continue
+    const file = join(project.dir, 'stages', 'voice', voice.version, line.words)
+    if (!existsSync(file)) continue
+    const doc = readJson(file, null)
+    if (doc?.words?.length) wordMap.set(line.key, doc)
+  }
+  const assetsDir = join(workspace, 'assets')
+  const shape = readJson(join(assetsDir, `tl-${lang}.json`), {})?.beats ?? {}
+  const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
+  writeJson(join(assetsDir, `tl-${lang}.json`), asset)
+  return asset
+}

@@ -176,7 +176,7 @@ export function createService({ config = {}, logger = console } = {}) {
       if (input.fromTemplate !== false) {
         try {
           // 向导已经给了选题三件套就不再播种模板 brief，避免同阶段出现两个版本
-          seeded = await core.seedFromTemplate(project, { brief: !hasBrief })
+          seeded = await core.seedFromTemplate(project, { brief: !hasBrief, content: false })
           project.recordHistory({
             action: 'seed',
             stage: 'copy',

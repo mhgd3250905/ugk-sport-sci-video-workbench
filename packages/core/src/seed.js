@@ -1,6 +1,7 @@
 /**
  * 从 TEMPLATE 起一期项目。
  *
+  }
  * 目的：让 `vwb new --from-template` 一条命令就能得到一个能立刻跑自检、能看懂
  * 阶段链路的项目，而不是空目录。对应 HANDBOOK 阶段 5「工程搭建」的第一步。
  *
@@ -42,6 +43,10 @@ export async function seedFromTemplate(project, options = {}) {
   if (!existsSync(srcDir)) {
     throw new Error(`模板目录不存在：${srcDir}`)
   }
+
+  // 空项目（界面/向导新建，Hark 2026-12-08 #2）：不播模板文案与选题，等用户自己写；
+  // CLI `vwb new --from-template` 仍是内容播种（options.content !== false）
+  if (options.content === false) return { seeded: [] }
 
   /** @type {{stage: string, version: string, files: number, note?: string}[]} */
   const seeded = []

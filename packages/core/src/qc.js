@@ -281,3 +281,39 @@ function baseName(name) {
 function round2(value) {
   return Math.round(value * 100) / 100
 }
+
+/**
+ * 用 ffmpeg silencedetect 找静音段（-50dB / ≥0.3s）。
+ * 返回 [{start, end}]；末尾静音 end 可能缺省（用 duration 补）。
+ *
+ * @param {string} file
+ * @param {{roots?: any}} options
+ * @param {string} ffmpeg
+ */
+async function detectSilences(file, options, ffmpeg) {
+  const result = await runProcess({
+    file: ffmpeg,
+    args: ['-hide_banner', '-nostats', '-i', file, '-af', 'silencedetect=noise=-50dB:d=0.3', '-f', 'null', '-'],
+    roots: options.roots,
+    timeoutMs: 10 * 60 * 1000,
+  })
+  const text = String(result.stderr ?? '')
+  /** @type {{start: number, end: number}[]} */
+  const segments = []
+  let current = null
+  for (const line of text.split(/\r?\n/)) {
+    const startMatch = /silence_start:\s*(-?[\d.]+)/.exec(line)
+    if (startMatch) {
+      current = { start: Number(startMatch[1]), end: Number.NaN }
+      continue
+    }
+    const endMatch = /silence_end:\s*(-?[\d.]+)/.exec(line)
+    if (endMatch && current) {
+      current.end = Number(endMatch[1])
+      segments.push(current)
+      current = null
+    }
+  }
+  if (current) segments.push(current)
+  return segments
+}
