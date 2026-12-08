@@ -14,6 +14,45 @@ import { readCopy, saveCopy } from './copy.js'
 import { readStoryboard, saveStoryboard } from './storyboard.js'
 import { readStationsState, listStations, stationTree } from './stations/index.js'
 
+const SKILLS_DIR = new URL('../prompts/skills/', import.meta.url)
+
+/** 读阶段技能原文（packages/core/prompts/skills/<stage>.md）。 */
+export function readStageSkill(stage) {
+  const value = assertStageImport(stage)
+  const file = new URL(`${value}.md`, SKILLS_DIR)
+  return existsSync(file) ? fsReadFileSync(file, 'utf8') : ''
+}
+
+/** 组装「对话坞 AI」的 system/user 提示：阶段技能 + 选中 refs + 输出格式。 */
+export function buildChatPrompt(project, input = {}) {
+  const stage = assertStage(input.stage ?? readChatState(project).stage)
+  const requirement = String(input.requirement ?? '').trim()
+  const refs = buildStageRefs(project, stage)
+  const selected = Array.isArray(input.selected) ? input.selected.map(String) : refs.selection ?? []
+  const chosen = (refs.items ?? []).filter((item) => selected.length === 0 || selected.includes(item.id))
+  const skill = readStageSkill(stage)
+  const format =
+    stage === 'topic'
+      ? '输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}。不要替人点「定题」。'
+      : stage === 'script' || stage === 'storyboard'
+        ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。不要改未选中的项，不要替人通过关卡。'
+        : '输出建议文本，不改文件。'
+  const system = [skill, format].filter(Boolean).join('\n\n---\n\n')
+  const context = [
+    `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
+    `阶段：${stage}`,
+    `选中 id：${selected.length ? selected.join('、') : '无'}`,
+    '当前 refs（只含选中项）：',
+    JSON.stringify(chosen, null, 1).slice(0, 12000),
+  ].join('\n')
+  return { stage, system, user: `${context}\n\n要求：${requirement}`, selected, refs: chosen }
+}
+
+function assertStageImport(stage) {
+  const value = String(stage ?? '').trim()
+  if (!CHAT_STAGES.includes(value)) throw new Error(`未知阶段：${stage}`)
+  return value
+}
 export const CHAT_STAGES = Object.freeze(['topic', 'script', 'storyboard', 'preview', 'produce'])
 
 export const STAGE_STATION = Object.freeze({

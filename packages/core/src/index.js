@@ -165,4 +165,6 @@ export {
   appendChatMessage,
   readChatHistory,
   affectedShotIds,
+  readStageSkill,
+  buildChatPrompt,
 } from './chat.js'

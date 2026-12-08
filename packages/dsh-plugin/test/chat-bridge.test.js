@@ -8,6 +8,7 @@ import { installDshChat, buildStageContext } from '../host/chat-bridge.js'
 function fakeCtx() {
   const captured = { skills: [], contexts: [], tools: [], commands: [] }
   const ctx = {
+    inject(names, callback) { callback(ctx) },
     get(name) {
       if (name === 'skills') return { register: (skill) => { captured.skills.push(skill); return () => {} } }
       if (name === 'systemPrompt') return { context: (entry) => { captured.contexts.push(entry); return () => {} } }

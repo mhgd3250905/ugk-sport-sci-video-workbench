@@ -67,7 +67,7 @@ export function buildStageContext(service) {
     `- 项目：${slug}${episode ? `（${episode}）` : ''}${title ? ` ${title}` : ''}`,
     `- 当前阶段：${stage ?? 'script'}`,
     `- 选中 id：${Array.isArray(selection) && selection.length ? selection.join('、') : '无'}`,
-    `- 关卡：选题=${gates?.topic ? '已过' : '未过'} 口播=${gates?.script ? '已过' : '未过'} 样帧=${gates?.sample ? '已过' : '未过'} 成片=${gates?.film ? '已过' : '未过'}`,
+    `- 关卡：定题=${gates?.topic ? '已过' : '未过'} 口播定稿=${gates?.script ? '已过' : '未过'} 分镜定稿=${gates?.storyboard ? '已过' : '未过'} 预览通过=${gates?.preview ? '已过' : '未过'} 成片通过=${gates?.film ? '已过' : '未过'}`,
     '- 规则：只改「选中 id」；改前/改后回 ```vwb-patch；关卡由人点按钮，AI 不要代为通过。',
   ]
   return lines.join('\n')
@@ -265,8 +265,9 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
   }
 
   // 4) /vwb 命令（切阶段/看状态；不通过关卡）
-  const commands = ctx.get?.('commands')
-  if (commands?.register) {
+  // commands 可能比本插件晚挂载：用 ctx.inject 等它就绪再注册（真机实测：直接 get 时机太早会注册不上）
+  const registerCommand = (commands) => {
+    if (!commands?.register) return
     const disposer = safe(
       () =>
         commands.register({
@@ -278,6 +279,11 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
       'command /vwb',
     )
     if (disposer) disposers.push(disposer)
+  }
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['commands'], (child) => registerCommand(child.get?.('commands') ?? child.commands))
+  } else {
+    registerCommand(ctx.get?.('commands'))
   }
 
   return () => {

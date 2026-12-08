@@ -3739,10 +3739,21 @@ export async function applyChatPatches(slug, body = {}) {
  */
 export async function runChatModel(slug, input = {}) {
   if (isMockMode()) return offline(() => mockChatModel(slug, input))
-  return request(`/projects/${encodeURIComponent(slug)}/model`, {
-    method: 'POST',
-    body: input,
-  })
+  // 对话坞：走 /chat/ai（服务端会拼阶段技能 + 选中 refs，要求回 vwb-card / vwb-patch）
+  try {
+    return await request(`/projects/${encodeURIComponent(slug)}/chat/ai`, {
+      method: 'POST',
+      body: {
+        stage: input.stage,
+        requirement: input.text ?? input.prompt ?? '',
+        selected: Array.isArray(input.selected) ? input.selected : undefined,
+      },
+    })
+  } catch (error) {
+    // 老 host 没有 /chat/ai：回退到 /model（草稿，无阶段技能）
+    if (String(error?.status ?? '') !== '404' && error?.status !== undefined) throw error
+    return request(`/projects/${encodeURIComponent(slug)}/model`, { method: 'POST', body: input })
+  }
 }
 
 // ── UI v2 · P1.1 追加接口（与 host/routes.js 一一对应；只加不改）──────────────

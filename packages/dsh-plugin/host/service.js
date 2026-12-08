@@ -410,6 +410,22 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
+    /** 对话坞 AI：阶段技能 + 选中 refs → 模型（返回可解析的 vwb-card / vwb-patch 文本）。 */
+    async runChatAi(slug, body = {}) {
+      const project = resolveProject(slug)
+      activeChatSlug = project.slug
+      const status = core.getModelStatus()
+      if (!status.available) {
+        const error = new Error(status.reason || '没有可用的模型')
+        // @ts-expect-error 业务码
+        error.code = 'model-unavailable'
+        throw error
+      }
+      const prompt = core.buildChatPrompt(project, body)
+      const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 2048 })
+      return { stage: prompt.stage, selected: prompt.selected, text: String(result?.text ?? '') }
+    },
+
     listProjects() {
       return core.Project.list(roots.projectsRoot).map(brief)
     },

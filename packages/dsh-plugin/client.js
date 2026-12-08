@@ -3072,10 +3072,19 @@ async function applyChatPatches(slug, body = {}) {
 }
 async function runChatModel(slug, input = {}) {
   if (isMockMode()) return offline(() => mockChatModel(slug, input));
-  return request(`/projects/${encodeURIComponent(slug)}/model`, {
-    method: "POST",
-    body: input
-  });
+  try {
+    return await request(`/projects/${encodeURIComponent(slug)}/chat/ai`, {
+      method: "POST",
+      body: {
+        stage: input.stage,
+        requirement: input.text ?? input.prompt ?? "",
+        selected: Array.isArray(input.selected) ? input.selected : void 0
+      }
+    });
+  } catch (error) {
+    if (String(error?.status ?? "") !== "404" && error?.status !== void 0) throw error;
+    return request(`/projects/${encodeURIComponent(slug)}/model`, { method: "POST", body: input });
+  }
 }
 async function getChatProgress(slug) {
   if (isMockMode()) return offline(() => mockPreviewProgress(slug));
