@@ -242,8 +242,14 @@ export async function renderFilmWithTemplate(project, options) {
   const workspace = reuseWorkspace ? composedWorkspace : prepareTemplateWorkspace(project, { src: options.src })
 
   options.onLog?.('混音（保证与当前时间线一致）…')
-  const mix = options.reuseMix && readMix(project).exists
-    ? readMix(project)
+  // 复用混音的前提：混音记录的时间线版本 == 当前时间线版本；否则说明配音/时间线改过了，必须重建混音
+  const currentTimeline = readTimeline(project)
+  const existingMix = readMix(project)
+  const mixTimeline = String(existingMix?.timelineVersion ?? '')
+  const mixStale = existingMix.exists && Boolean(currentTimeline.version) && mixTimeline !== '' && mixTimeline !== String(currentTimeline.version)
+  if (mixStale) options.onLog?.(`混音用的是旧时间线（${mixTimeline}）→ 重建混音（当前 ${currentTimeline.version}）`)
+  const mix = options.reuseMix && existingMix.exists && !mixStale
+    ? existingMix
     : await buildMix(project, { roots: options.roots })
   const audioFile = join(project.dir, 'out', 'mix-zh.wav')
   if (!existsSync(audioFile)) throw new Error('混音文件不存在：out/mix-zh.wav')
