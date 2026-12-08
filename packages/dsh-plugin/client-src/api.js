@@ -952,14 +952,25 @@ function mockTickQueue(queue) {
       job.progress = { percent: 0, line: '开始执行…' }
     }
     if (job.status !== 'running' || !job.startedAtMs) continue
-    const totalLines = Math.max(1, Number(job._total) || 1)
     const durationMs = Number(job._durationMs) || 8000
     const ratio = Math.min(1, (now - job.startedAtMs) / durationMs)
-    const done = Math.min(totalLines, Math.floor(ratio * totalLines))
+    const steps = Array.isArray(job._steps) ? job._steps.filter(Boolean) : null
     if (ratio >= 1) {
       job.status = 'completed'
       job.finishedAt = new Date(now).toISOString()
       job.finishedAtLabel = shanghaiLabel(new Date(now))
+      if (steps) {
+        const kind = job._w5Kind === 'mix' ? '混音' : '成片'
+        job.progress = { percent: 100, line: `完成：${kind}已产出` }
+        job.exitSummary = {
+          code: 0,
+          durationMs: now - job.startedAtMs,
+          stdoutTail: `${kind}完成，已写入 out/ 并刷新版本指针`,
+        }
+        if (job._w5Slug) mockFinishW5(job._w5Slug, job._w5Kind)
+        continue
+      }
+      const totalLines = Math.max(1, Number(job._total) || 1)
       job.progress = { percent: 100, line: `完成：${totalLines} 句已配好` }
       job.exitSummary = {
         code: 0,
@@ -969,6 +980,16 @@ function mockTickQueue(queue) {
       if (job._voiceSlug) mockFinishVoice(job._voiceSlug)
       continue
     }
+    if (steps) {
+      const index = Math.min(steps.length - 1, Math.floor(ratio * steps.length))
+      job.progress = {
+        percent: Math.max(0, Math.min(99, Math.round(ratio * 100))),
+        line: steps[index],
+      }
+      continue
+    }
+    const totalLines = Math.max(1, Number(job._total) || 1)
+    const done = Math.min(totalLines, Math.floor(ratio * totalLines))
     const key = Array.isArray(job._keys) ? job._keys[Math.min(done, totalLines - 1)] : ''
     job.progress = {
       percent: Math.max(0, Math.min(99, Math.round(ratio * 100))),
@@ -1243,6 +1264,146 @@ function mockSilenceWav() {
 }
 
 
+// ── W5 mock 实现（成片 / 混音 / 渲染 / 质检 / 版本历史；仍然一个网络请求都不发）──
+
+const EMPTY_FINAL_BUNDLE = {
+  final: { exists: false },
+  mix: { exists: false, timelineVersion: null, timelineSeconds: 0 },
+  qc: { exists: false },
+}
+
+/** GET /final 的 mock：没有成片的项目（ep06/ep07）给一套空态。 */
+function mockGetFinal(slug) {
+  const state = mockState()
+  const bundle = state.final?.[slug] ?? null
+  if (!bundle) return { ...clone(EMPTY_FINAL_BUNDLE), placeholder: true }
+  const final = bundle.final ?? { exists: false }
+  return {
+    final: clone(final),
+    mix: clone(bundle.mix ?? EMPTY_FINAL_BUNDLE.mix),
+    qc: clone(bundle.qc ?? { exists: false }),
+    placeholder: final.exists ? final.mode === 'placeholder-subtitles' : true,
+  }
+}
+
+/** 渲染 / 混音任务的假进度文案（真机是 CLI 的阶段日志，这里按阶段播）。 */
+const MOCK_W5_STEPS = {
+  render: ['准备：读时间线与混音…', '生成中文字幕块（ASS）…', 'ffmpeg 逐段渲帧 + 编码…', '抽 6 张关键帧拼图…'],
+  mix: ['tighten 压停顿…', '按时间线拼音频…', '响度归一（-14 LUFS）…'],
+}
+
+/** 入队一个渲染 / 混音任务（和 host 的 startRender / startMix 同形）。 */
+function mockStartW5Job(slug, kind) {
+  const queue = mockQueueState()
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-w5-${kind}-${seq}`,
+    seq,
+    label: kind === 'mix' ? `混音 ${slug}` : `渲染成片 ${slug}`,
+    stage: kind === 'mix' ? 'mux' : 'render',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    startedAt: null,
+    startedAtLabel: '',
+    finishedAt: null,
+    finishedAtLabel: '',
+    exitSummary: null,
+    _w5Slug: slug,
+    _w5Kind: kind,
+    _steps: MOCK_W5_STEPS[kind],
+    _durationMs: kind === 'mix' ? 7000 : 11000,
+  }
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, job: clone(mockJobView(job)) }
+}
+
+/** 渲染 / 混音跑完后就地刷新 mock 成片数据（模拟 CLI 落盘后的新读数）。 */
+function mockFinishW5(slug, kind) {
+  const state = mockState()
+  const bundle = state.final?.[slug]
+  if (!bundle) return
+  const label = shanghaiLabel()
+  if (kind === 'mix') {
+    bundle.mix = {
+      ...bundle.mix,
+      exists: true,
+      createdAt: label,
+      file: bundle.mix?.file ?? 'out/mix-zh.wav',
+      lufs: -14.3,
+      truePeak: -1.5,
+      stale: false,
+    }
+    bundle.final = {
+      ...bundle.final,
+      mix: {
+        version: bumpVersion(bundle.final?.mix?.version ?? 'v010'),
+        timelineVersion: bundle.final?.mix?.timelineVersion ?? bundle.mix.timelineVersion ?? null,
+        lufs: -14.3,
+        truePeak: -1.5,
+        tightened: true,
+      },
+    }
+    return
+  }
+  // 重新渲一版：文件名 / 抽帧图 / 时间都换新；旧的 QC 报告对应旧文件，
+  // 所以回到「还没有质检报告」，逼着再点一次「跑质检」（真机也是这个行为）。
+  const stamp = label.replace(/[: ]/g, '-')
+  const base = `breaking-sci-ep05-zh-1080x1920-${stamp}`
+  bundle.final = {
+    ...bundle.final,
+    exists: true,
+    createdAt: label,
+    mode: 'placeholder-subtitles',
+    file: `out/${base}.mp4`,
+    name: `${base}.mp4`,
+    contactSheet: `out/check/${base}-frames.jpg`,
+  }
+  bundle.qc = { exists: false }
+}
+
+function mockRunQc(slug) {
+  const state = mockState()
+  const bundle = state.final?.[slug]
+  if (!bundle || bundle.final?.exists !== true) {
+    throw new Error('还没有成片：先渲染一版，再跑质检。')
+  }
+  const source = bundle.qcAfterRun ?? bundle.qc
+  if (!source || source.exists !== true) {
+    throw new Error('演示数据缺少质检报告（dev/mock.js 版本不一致，重新构建预览页再试）。')
+  }
+  const report = clone(source)
+  report.createdAt = shanghaiLabel()
+  bundle.qc = clone(report)
+  return { report }
+}
+
+/** GET /versions 的 mock：没有版本的项目给空列表。 */
+function mockGetVersions(slug) {
+  const state = mockState()
+  const bundle = state.versions?.[slug] ?? null
+  if (!bundle) return { stages: [], history: [] }
+  return { stages: clone(bundle.stages ?? []), history: clone(bundle.history ?? []) }
+}
+
+/** POST /versions 的 mock：只挪 current 指针，不删不覆盖（同 core.setCurrent）。 */
+function mockSetCurrentVersion(slug, stageId, versionId) {
+  const state = mockState()
+  const bundle = state.versions?.[slug] ?? null
+  if (!bundle) throw new Error('这个项目还没有任何版本，不能切当前版本。')
+  const stage = (bundle.stages ?? []).find((item) => item.id === stageId)
+  if (!stage) throw new Error(`项目里没有阶段「${stageId}」的版本记录。`)
+  const version = String(versionId ?? '')
+  if (!(stage.versions ?? []).some((item) => item.id === version)) {
+    throw new Error(`版本不存在：${stageId}/${version}（现有：${(stage.versions ?? []).map((item) => item.id).join('、') || '无'}）`)
+  }
+  stage.current = version
+  stage.versions = stage.versions.map((item) => ({ ...item, current: item.id === version }))
+  return { stage: stageId, current: version }
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -1461,4 +1622,45 @@ export async function saveTimeline(slug, scenes, note) {
 export async function getAssets(slug) {
   if (isMockMode()) return offline(() => mockGetAssets(slug))
   return request(`/projects/${encodeURIComponent(slug)}/assets`)
+}
+
+// ── W5：成片 / 混音 / 渲染 / 质检 / 版本历史 ────────────────────────────────
+
+/** GET /projects/<slug>/final → { final: FinalDoc, mix: MixDoc, qc: QcDoc, placeholder } */
+export async function getFinal(slug) {
+  if (isMockMode()) return offline(() => mockGetFinal(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/final`)
+}
+
+/** POST /projects/<slug>/mix → { queued: true, job: JobView }（入队跑 CLI mix） */
+export async function startMix(slug) {
+  if (isMockMode()) return offline(() => mockStartW5Job(slug, 'mix'))
+  return request(`/projects/${encodeURIComponent(slug)}/mix`, { method: 'POST', body: {} })
+}
+
+/** POST /projects/<slug>/render → { queued: true, job: JobView }（入队跑 CLI render） */
+export async function startRender(slug) {
+  if (isMockMode()) return offline(() => mockStartW5Job(slug, 'render'))
+  return request(`/projects/${encodeURIComponent(slug)}/render`, { method: 'POST', body: {} })
+}
+
+/** POST /projects/<slug>/qc → { report }（同步跑质检，几秒内返回完整报告） */
+export async function runQc(slug) {
+  if (isMockMode()) return offline(() => mockRunQc(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/qc`, { method: 'POST', body: {} })
+}
+
+/** GET /projects/<slug>/versions → { stages: StageVersions[], history: HistoryEntry[] } */
+export async function getVersions(slug) {
+  if (isMockMode()) return offline(() => mockGetVersions(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/versions`)
+}
+
+/** POST /projects/<slug>/versions { stage, version } → { stage, current }（只挪指针） */
+export async function setCurrentVersion(slug, stage, version) {
+  if (isMockMode()) return offline(() => mockSetCurrentVersion(slug, stage, version))
+  return request(`/projects/${encodeURIComponent(slug)}/versions`, {
+    method: 'POST',
+    body: { stage, version },
+  })
 }

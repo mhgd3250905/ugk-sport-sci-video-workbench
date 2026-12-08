@@ -97,6 +97,8 @@ export function planVoice(project, options = {}) {
  * @param {(line: {key: string, index: number}, progress: {done: number, total: number}) => void} [options.onProgress]
  * @param {AbortSignal} [options.signal]
  * @param {number} [options.timeoutMs] 每句的超时
+ * @param {string[]} [options.keys]     只处理这几句（其余复用旧音频；没有旧音频的仍会补配）
+ * @param {boolean} [options.force]     强制重配（即使文本没变）
  */
 export async function synthesizeVoice(project, options = {}) {
   const lang = options.lang ?? 'zh'
@@ -104,6 +106,26 @@ export async function synthesizeVoice(project, options = {}) {
   const python = options.python ?? 'python'
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
   const timeoutMs = options.timeoutMs ?? 120_000
+  const force = Boolean(options.force)
+  const keyFilter = Array.isArray(options.keys) && options.keys.length > 0 ? new Set(options.keys) : null
+
+  /** 本版要真正跑 TTS 的句子：key 过滤 / 强制重配；没旧音频的无论怎样都补配。 */
+  const targets = new Set(
+    plan.lines
+      .filter((line) => {
+        if (line.silent) return false
+        const selected = keyFilter ? keyFilter.has(line.key) : true
+        return selected && (force || line.needRender)
+      })
+      .map((line) => line.key),
+  )
+  // 兜底：key 过滤时，若某句根本没有旧音频，也要补上，否则这一版会缺句
+  for (const line of plan.lines) {
+    if (line.silent) continue
+    if (keyFilter && !keyFilter.has(line.key)) continue
+    if (line.durationSeconds === null || line.status === 'pending') targets.add(line.key)
+  }
+  const total = targets.size
 
   /** 每句的产物先写到临时目录，全部成功后再一次性落成版本，避免半成品。 */
   const created = await createVersion(
@@ -123,7 +145,8 @@ export async function synthesizeVoice(project, options = {}) {
         }
         // 已经合成过且文本没变：直接复用旧文件（跨版本复制，保证新版本自包含）
         const previous = findPreviousFile(project, lang, line.fileName)
-        if (previous && !line.needRender) {
+        const reuse = Boolean(previous) && !targets.has(line.key) && !force
+        if (reuse) {
           copyFileSync(previous, join(voiceDir, line.fileName))
           manifestLines.push({
             ...line,
@@ -133,7 +156,7 @@ export async function synthesizeVoice(project, options = {}) {
             durationSeconds: line.durationSeconds ?? (await probeDuration(ffmpeg, previous)),
           })
           done += 1
-          options.onProgress?.(line, { done, total: plan.todo.length })
+          options.onProgress?.(line, { done, total })
           continue
         }
 
@@ -186,7 +209,7 @@ export async function synthesizeVoice(project, options = {}) {
           durationSeconds,
         })
         done += 1
-        options.onProgress?.(line, { done, total: plan.todo.length })
+        options.onProgress?.(line, { done, total })
       }
 
       writeJson(join(dir, 'voice.json'), {
@@ -202,7 +225,7 @@ export async function synthesizeVoice(project, options = {}) {
         ),
       })
     },
-    { note: `配音 ${plan.todo.length} 句（${plan.voice}）` },
+    { note: `配音 ${total} 句（${plan.voice}）` },
   )
 
   project.completeStage('voice')
@@ -210,7 +233,7 @@ export async function synthesizeVoice(project, options = {}) {
     action: 'run',
     stage: 'voice',
     version: created.id,
-    note: `合成 ${plan.todo.length} 句 / 复用 ${plan.lines.length - plan.todo.length} 句`,
+    note: `合成 ${total} 句 / 复用 ${plan.lines.length - total} 句`,
   })
   project.save()
 

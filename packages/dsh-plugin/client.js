@@ -39,13 +39,13 @@ __export(index_exports, {
   inject: () => inject
 });
 module.exports = __toCommonJS(index_exports);
-var import_react30 = __toESM(require("react"), 1);
+var import_react34 = __toESM(require("react"), 1);
 
 // packages/dsh-plugin/client-src/styles.css
-var styles_default = "/*\n * 出片工作台 · 样式\n *\n * 规矩（见 docs/UI-CONTRACT.md §3）：\n *  1. 组件只用 --vwb-* 语义变量；--vwb-* 集中在 :root 映射到 DSH 的 --dsw-alias-* token。\n *  2. 不写死颜色、不判断深浅色：宿主切主题时 token 自动变，这里的派生色用 color-mix 算。\n *  3. 类名一律 vwb- 前缀，避免和外宿主样式互相影响。\n */\n\n:root {\n  --vwb-bg: var(--dsw-alias-bg-base, #fff);\n  --vwb-surface: var(--dsw-alias-bg-layer-1, #fff);\n  --vwb-text: var(--dsw-alias-label-primary, #111);\n  --vwb-text-dim: var(--dsw-alias-label-secondary, #666);\n  --vwb-border: var(--dsw-alias-border-l2, #e5e5e5);\n  --vwb-brand: var(--dsw-alias-brand-primary, #247bbf);\n  --vwb-ok: var(--dsw-alias-state-success-primary, #12a150);\n  --vwb-warn: var(--dsw-alias-state-warning-primary, #d98e00);\n  --vwb-bad: var(--dsw-alias-state-error-primary, #d93a3a);\n\n  /* 派生变量：全部由上面 9 个语义色 + 透明混合得到，不引入新的写死颜色。 */\n  --vwb-hairline: color-mix(in srgb, var(--vwb-text) 12%, transparent);\n  --vwb-hairline-strong: color-mix(in srgb, var(--vwb-text) 20%, transparent);\n  --vwb-surface-2: color-mix(in srgb, var(--vwb-text) 4%, var(--vwb-surface));\n  --vwb-surface-3: color-mix(in srgb, var(--vwb-text) 8%, var(--vwb-surface));\n  --vwb-brand-soft: color-mix(in srgb, var(--vwb-brand) 14%, transparent);\n  --vwb-ok-soft: color-mix(in srgb, var(--vwb-ok) 14%, transparent);\n  --vwb-warn-soft: color-mix(in srgb, var(--vwb-warn) 16%, transparent);\n  --vwb-bad-soft: color-mix(in srgb, var(--vwb-bad) 14%, transparent);\n  --vwb-on-brand: var(--dsw-alias-label-primary-inverted, #fff);\n  --vwb-scrim: var(--dsw-alias-bg-mask-3, rgba(0, 0, 0, 0.48));\n  --vwb-shadow:\n    0 1px 2px color-mix(in srgb, var(--vwb-text) 8%, transparent),\n    0 10px 28px -16px color-mix(in srgb, var(--vwb-text) 28%, transparent);\n  --vwb-shadow-modal:\n    0 2px 6px color-mix(in srgb, var(--vwb-text) 10%, transparent),\n    0 24px 64px -20px color-mix(in srgb, var(--vwb-text) 40%, transparent);\n\n  --vwb-radius: 14px;\n  --vwb-radius-sm: 9px;\n  --vwb-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, 'Liberation Mono', monospace;\n  --vwb-ease: cubic-bezier(0.2, 0.7, 0.3, 1);\n}\n\n/* ── 基础 ─────────────────────────────────────────────────────────────── */\n\n.vwb-app {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-height: 100%;\n  padding: 22px 26px 48px;\n  background: var(--vwb-bg);\n  color: var(--vwb-text);\n  font-family: inherit;\n  font-size: 14px;\n  line-height: 1.55;\n  container-type: inline-size;\n  -webkit-font-smoothing: antialiased;\n}\n\n.vwb-app *,\n.vwb-app *::before,\n.vwb-app *::after {\n  box-sizing: border-box;\n}\n\n.vwb-app :focus-visible {\n  outline: 2px solid var(--vwb-brand);\n  outline-offset: 2px;\n}\n\n.vwb-app h1,\n.vwb-app h2,\n.vwb-app h3,\n.vwb-app h4,\n.vwb-app p {\n  margin: 0;\n}\n\n.vwb-mono {\n  font-family: var(--vwb-mono);\n  font-size: 0.92em;\n}\n\n.vwb-muted {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  margin: -1px;\n  padding: 0;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ── 按钮 ─────────────────────────────────────────────────────────────── */\n\n.vwb-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 8px 14px;\n  border: 1px solid var(--vwb-border);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13px;\n  font-weight: 560;\n  line-height: 1.3;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), border-color 0.15s var(--vwb-ease),\n    color 0.15s var(--vwb-ease), transform 0.1s var(--vwb-ease), opacity 0.15s var(--vwb-ease);\n}\n\n.vwb-btn:hover:not(:disabled) {\n  background: var(--vwb-surface-2);\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-btn:active:not(:disabled) {\n  transform: translateY(1px);\n}\n\n.vwb-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n.vwb-btn--primary {\n  background: var(--vwb-brand);\n  border-color: transparent;\n  color: var(--vwb-on-brand);\n}\n\n.vwb-btn--primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--vwb-brand) 88%, var(--vwb-text));\n  border-color: transparent;\n}\n\n.vwb-btn--ghost {\n  background: transparent;\n}\n\n.vwb-btn--danger {\n  background: transparent;\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n  color: var(--vwb-bad);\n}\n\n.vwb-btn--danger:hover:not(:disabled) {\n  background: var(--vwb-bad-soft);\n  border-color: var(--vwb-bad);\n}\n\n.vwb-btn--sm {\n  padding: 5px 10px;\n  font-size: 12px;\n  border-radius: 7px;\n}\n\n.vwb-btn--icon {\n  padding: 6px;\n  width: 30px;\n  height: 30px;\n  border-radius: 8px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-btn--icon:hover:not(:disabled) {\n  color: var(--vwb-text);\n}\n\n.vwb-btn-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n\n/* ── 顶栏 / 视图切换 ──────────────────────────────────────────────────── */\n\n.vwb-topbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px 18px;\n  padding-bottom: 16px;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-brand {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-brand-mark {\n  display: grid;\n  place-items: center;\n  width: 34px;\n  height: 34px;\n  flex: none;\n  border-radius: 10px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-brand-text {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  line-height: 1.25;\n}\n\n.vwb-brand-title {\n  font-size: 15px;\n  font-weight: 680;\n  letter-spacing: 0.01em;\n  white-space: nowrap;\n}\n\n.vwb-brand-sub {\n  font-size: 11.5px;\n  color: var(--vwb-text-dim);\n  white-space: nowrap;\n}\n\n.vwb-nav {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 3px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-nav-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px 13px;\n  border: 0;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 13px;\n  font-weight: 560;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease);\n}\n\n.vwb-nav-btn:hover {\n  color: var(--vwb-text);\n}\n\n.vwb-nav-btn[aria-selected='true'] {\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  box-shadow: 0 1px 2px color-mix(in srgb, var(--vwb-text) 12%, transparent);\n}\n\n.vwb-nav-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\n\n.vwb-topbar-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-mock-chip {\n  padding: 2px 8px;\n  border: 1px dashed color-mix(in srgb, var(--vwb-warn) 55%, transparent);\n  border-radius: 999px;\n  color: var(--vwb-warn);\n  font-size: 10.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n/* ── 页面骨架 ─────────────────────────────────────────────────────────── */\n\n.vwb-main {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  flex: 1;\n  min-width: 0;\n}\n\n.vwb-page {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-width: 0;\n  animation: vwb-fade-in 0.22s var(--vwb-ease);\n}\n\n.vwb-page-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px 16px;\n}\n\n.vwb-page-title {\n  font-size: 20px;\n  font-weight: 680;\n  letter-spacing: 0.01em;\n}\n\n.vwb-page-sub {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12.5px;\n}\n\n.vwb-page-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n\n/* ── 提示条 ───────────────────────────────────────────────────────────── */\n\n.vwb-banner {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  padding: 10px 14px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 32%, transparent);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-banner-icon {\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  flex: none;\n  border-radius: 50%;\n  background: color-mix(in srgb, var(--vwb-warn) 22%, transparent);\n  color: var(--vwb-warn);\n  font-size: 12px;\n  font-weight: 700;\n}\n\n.vwb-banner-text {\n  font-size: 12.5px;\n  font-weight: 560;\n}\n\n.vwb-banner-list {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n}\n\n.vwb-banner-link {\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 34%, transparent);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 11.5px;\n  font-weight: 560;\n  cursor: pointer;\n}\n\n.vwb-banner-link:hover {\n  background: color-mix(in srgb, var(--vwb-warn) 18%, transparent);\n}\n\n/* ── 项目卡片 ─────────────────────────────────────────────────────────── */\n\n.vwb-grid-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));\n  gap: 14px;\n}\n\n.vwb-project-card {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 16px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n  transition: transform 0.16s var(--vwb-ease), border-color 0.16s var(--vwb-ease),\n    box-shadow 0.16s var(--vwb-ease);\n}\n\n.vwb-project-card:hover {\n  transform: translateY(-2px);\n  border-color: color-mix(in srgb, var(--vwb-brand) 38%, var(--vwb-border));\n  box-shadow: var(--vwb-shadow);\n}\n\n.vwb-project-card[data-selected='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 1px var(--vwb-brand) inset;\n}\n\n.vwb-card-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-ep {\n  padding: 2px 7px;\n  border-radius: 6px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n}\n\n.vwb-card-time {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  white-space: nowrap;\n}\n\n.vwb-card-main {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-width: 0;\n}\n\n.vwb-card-title {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  min-height: 2.7em;\n  overflow: hidden;\n  font-size: 15px;\n  font-weight: 640;\n  line-height: 1.35;\n  overflow-wrap: anywhere;\n}\n\n.vwb-card-slug {\n  margin-top: 3px;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-card-progress {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 10px;\n}\n\n/* 进度环（SVG，stroke-dasharray 驱动） */\n.vwb-ring {\n  position: relative;\n  display: grid;\n  place-items: center;\n  flex: none;\n}\n\n.vwb-ring svg {\n  display: block;\n  transform: rotate(-90deg);\n}\n\n.vwb-ring-track {\n  fill: none;\n  stroke: var(--vwb-surface-3);\n}\n\n.vwb-ring-value {\n  fill: none;\n  stroke: var(--vwb-brand);\n  stroke-linecap: round;\n  transition: stroke-dashoffset 0.5s var(--vwb-ease), stroke 0.2s linear;\n}\n\n.vwb-ring-value[data-tone='ok'] {\n  stroke: var(--vwb-ok);\n}\n\n.vwb-ring-center {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0;\n  color: var(--vwb-text);\n  font-family: var(--vwb-mono);\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n  pointer-events: none;\n}\n\n.vwb-ring-center strong {\n  font-size: 12.5px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.vwb-ring-center span {\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n  line-height: 1;\n}\n\n/* 14 段进度条 */\n.vwb-segbar {\n  display: flex;\n  gap: 2px;\n  height: 6px;\n  border-radius: 999px;\n  overflow: hidden;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-seg {\n  flex-grow: 1;\n  flex-basis: 0;\n  min-width: 2px;\n  border-radius: 2px;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-seg[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n\n.vwb-seg[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n\n.vwb-seg[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n\n.vwb-seg[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n\n.vwb-card-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-next {\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-next strong {\n  color: var(--vwb-text);\n  font-weight: 600;\n}\n\n.vwb-badges {\n  display: flex;\n  flex: none;\n  gap: 5px;\n}\n\n.vwb-badge {\n  padding: 2px 7px;\n  border-radius: 999px;\n  font-size: 10.5px;\n  font-weight: 650;\n  white-space: nowrap;\n}\n\n.vwb-badge--warn {\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n}\n\n.vwb-badge--bad {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-badge--ok {\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-badge--brand {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-badge--dim {\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n}\n\n/* ── 空态 / 错误 / 加载 ───────────────────────────────────────────────── */\n\n.vwb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  padding: 52px 24px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: 16px;\n  text-align: center;\n}\n\n.vwb-empty-icon {\n  display: grid;\n  place-items: center;\n  width: 48px;\n  height: 48px;\n  margin-bottom: 2px;\n  border-radius: 14px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-empty-title {\n  font-size: 16px;\n  font-weight: 660;\n}\n\n.vwb-empty-text {\n  max-width: 460px;\n  color: var(--vwb-text-dim);\n  font-size: 12.5px;\n  line-height: 1.7;\n}\n\n.vwb-empty-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  justify-content: center;\n  margin-top: 6px;\n}\n\n.vwb-error-panel {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 18px 20px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 30%, transparent);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-error-title {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 13.5px;\n  font-weight: 650;\n  color: var(--vwb-bad);\n}\n\n.vwb-error-detail {\n  color: var(--vwb-text);\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-skel {\n  border-radius: 8px;\n  background: linear-gradient(\n    100deg,\n    var(--vwb-surface-2) 20%,\n    var(--vwb-surface-3) 42%,\n    var(--vwb-surface-2) 64%\n  );\n  background-size: 240% 100%;\n  animation: vwb-shimmer 1.3s linear infinite;\n}\n\n.vwb-skel--card {\n  height: 172px;\n  border-radius: var(--vwb-radius);\n  border: 1px solid var(--vwb-hairline);\n}\n\n.vwb-skel-page {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));\n  gap: 14px;\n}\n\n.vwb-skel-line {\n  height: 12px;\n}\n\n/* ── 看板 ─────────────────────────────────────────────────────────────── */\n\n.vwb-board {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-width: 0;\n}\n\n.vwb-board-head {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 18px 20px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-board-title-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px 16px;\n}\n\n.vwb-board-heading {\n  display: flex;\n  align-items: baseline;\n  flex-wrap: wrap;\n  gap: 8px 10px;\n  min-width: 0;\n}\n\n.vwb-board-heading h2 {\n  font-size: 19px;\n  font-weight: 680;\n  line-height: 1.35;\n  overflow-wrap: anywhere;\n}\n\n.vwb-chip {\n  padding: 2px 8px;\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-weight: 560;\n  white-space: nowrap;\n}\n\n.vwb-chip--brand {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-board-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-board-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  font-size: 12px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-current {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n}\n\n.vwb-current strong {\n  color: var(--vwb-text);\n  font-weight: 640;\n}\n\n.vwb-dir {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 7px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.8px;\n}\n\n.vwb-dir code {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n.vwb-progress-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n}\n\n.vwb-progress-row .vwb-segbar {\n  flex: 1;\n  height: 8px;\n}\n\n.vwb-progress-label {\n  flex: none;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n}\n\n.vwb-progress-label strong {\n  color: var(--vwb-text);\n  font-size: 13px;\n}\n\n.vwb-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 14px;\n  font-size: 11.5px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-legend-item {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n.vwb-legend-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--vwb-text-dim);\n}\n\n.vwb-legend-dot[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n.vwb-legend-dot[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n.vwb-legend-dot[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n.vwb-legend-dot[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n\n.vwb-groups {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.vwb-group {\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n  min-width: 0;\n}\n\n.vwb-group-head {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n}\n\n.vwb-group-title {\n  font-size: 13.5px;\n  font-weight: 660;\n  letter-spacing: 0.02em;\n}\n\n.vwb-group-count {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-group-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));\n  gap: 10px;\n}\n\n.vwb-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 13px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-border);\n  border-radius: 11px;\n  background: var(--vwb-surface);\n  transition: border-color 0.15s var(--vwb-ease), background 0.15s var(--vwb-ease);\n}\n\n.vwb-stage:hover {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-stage[data-tone='run'] {\n  border-left-color: var(--vwb-brand);\n}\n.vwb-stage[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n}\n.vwb-stage[data-tone='ok'] {\n  border-left-color: var(--vwb-ok);\n}\n.vwb-stage[data-tone='bad'] {\n  border-left-color: var(--vwb-bad);\n}\n.vwb-stage[data-tone='todo'] {\n  border-left-color: var(--vwb-hairline-strong);\n}\n\n.vwb-stage-head {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.vwb-stage-order {\n  min-width: 18px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-stage-title {\n  flex: 1;\n  min-width: 84px;\n  font-size: 13px;\n  font-weight: 620;\n  line-height: 1.35;\n}\n\n.vwb-gate {\n  padding: 0 5px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 36%, transparent);\n  border-radius: 5px;\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n  font-size: 9.5px;\n  font-weight: 650;\n  line-height: 16px;\n  white-space: nowrap;\n}\n\n/* 状态 pill */\n.vwb-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  border-radius: 999px;\n  font-size: 10.5px;\n  font-weight: 620;\n  line-height: 17px;\n  white-space: nowrap;\n}\n\n.vwb-pill-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: currentColor;\n}\n\n.vwb-pill[data-tone='todo'] {\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n}\n\n.vwb-pill[data-tone='run'] {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-pill[data-tone='warn'] {\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n}\n\n.vwb-pill[data-tone='ok'] {\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-pill[data-tone='bad'] {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-pill[data-tone='run'] .vwb-pill-dot {\n  animation: vwb-pulse 1.4s ease-in-out infinite;\n}\n\n.vwb-stage-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n}\n\n.vwb-stage-version {\n  padding: 1px 6px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 5px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.vwb-stage-updated {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 9.8px;\n}\n\n.vwb-stage-note {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-stage[data-tone='bad'] .vwb-stage-note {\n  color: color-mix(in srgb, var(--vwb-bad) 72%, var(--vwb-text));\n}\n\n.vwb-blocked {\n  padding: 5px 8px;\n  border-radius: 6px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.vwb-blocked::before {\n  content: '🔒 ';\n}\n\n.vwb-stage-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  padding-top: 2px;\n}\n\n.vwb-stage-actions:empty {\n  display: none;\n}\n\n/* ── 最近确认 ─────────────────────────────────────────────────────────── */\n\n.vwb-history {\n  display: flex;\n  flex-direction: column;\n  padding: 16px 18px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-history-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  margin-bottom: 4px;\n}\n\n.vwb-history-title {\n  font-size: 13.5px;\n  font-weight: 660;\n}\n\n.vwb-history-count {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n.vwb-hist-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-hist-item {\n  display: grid;\n  grid-template-columns: 9px minmax(0, 1fr) auto;\n  gap: 10px;\n  align-items: start;\n  padding: 10px 0;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-hist-item:last-child {\n  border-bottom: 0;\n  padding-bottom: 0;\n}\n\n.vwb-hist-dot {\n  width: 7px;\n  height: 7px;\n  margin-top: 6px;\n  border-radius: 50%;\n  background: var(--vwb-text-dim);\n}\n\n.vwb-hist-dot[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n.vwb-hist-dot[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n.vwb-hist-dot[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n.vwb-hist-dot[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n\n.vwb-hist-body {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.vwb-hist-line {\n  font-size: 12.5px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-hist-line strong {\n  font-weight: 650;\n}\n\n.vwb-hist-line .vwb-muted {\n  margin-left: 5px;\n}\n\n.vwb-hist-note {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n}\n\n.vwb-by {\n  margin-left: 6px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n}\n\n.vwb-hist-time {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  white-space: nowrap;\n}\n\n/* ── 新建向导 ─────────────────────────────────────────────────────────── */\n\n.vwb-wizard {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  max-width: 780px;\n  width: 100%;\n  margin: 0 auto;\n  padding: 22px 24px 24px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 16px;\n  background: var(--vwb-surface);\n}\n\n.vwb-stepper {\n  display: flex;\n  flex-wrap: wrap;\n  margin: 0;\n  padding: 0;\n  gap: 4px 0;\n  list-style: none;\n}\n\n.vwb-step {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  gap: 8px;\n  min-width: 140px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-step:not(:last-child)::after {\n  content: '';\n  flex: 1;\n  height: 1px;\n  margin: 0 10px;\n  background: var(--vwb-hairline);\n}\n\n.vwb-step-num {\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  flex: none;\n  border: 1px solid var(--vwb-hairline-strong);\n  border-radius: 50%;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-step[data-state='current'] {\n  color: var(--vwb-text);\n  font-weight: 620;\n}\n\n.vwb-step[data-state='current'] .vwb-step-num {\n  border-color: var(--vwb-brand);\n  background: var(--vwb-brand);\n  color: var(--vwb-on-brand);\n}\n\n.vwb-step[data-state='done'] {\n  color: var(--vwb-text);\n}\n\n.vwb-step[data-state='done'] .vwb-step-num {\n  border-color: color-mix(in srgb, var(--vwb-ok) 45%, transparent);\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-wizard-body {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  min-height: 210px;\n}\n\n.vwb-wizard-title {\n  font-size: 16px;\n  font-weight: 660;\n}\n\n.vwb-wizard-desc {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-field-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 14px;\n}\n\n.vwb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  min-width: 0;\n}\n\n.vwb-field--wide {\n  grid-column: 1 / -1;\n}\n\n.vwb-field-label {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 12.5px;\n  font-weight: 600;\n}\n\n.vwb-field-label .vwb-req {\n  margin-left: 4px;\n  color: var(--vwb-bad);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n.vwb-field-count {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 400;\n}\n\n.vwb-field-count[data-over='true'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-field-hint {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  line-height: 1.55;\n}\n\n.vwb-field-error {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--vwb-bad);\n  font-size: 11px;\n  line-height: 1.45;\n}\n\n.vwb-input,\n.vwb-select,\n.vwb-textarea {\n  width: 100%;\n  padding: 8px 10px;\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  background: var(--vwb-bg);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13px;\n  line-height: 1.45;\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-input::placeholder,\n.vwb-textarea::placeholder {\n  color: color-mix(in srgb, var(--vwb-text-dim) 72%, transparent);\n}\n\n.vwb-input:focus,\n.vwb-select:focus,\n.vwb-textarea:focus {\n  outline: none;\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-input--mono {\n  font-family: var(--vwb-mono);\n  font-size: 12px;\n}\n\n.vwb-textarea {\n  min-height: 84px;\n  resize: vertical;\n}\n\n.vwb-input[aria-invalid='true'],\n.vwb-textarea[aria-invalid='true'],\n.vwb-select[aria-invalid='true'] {\n  border-color: var(--vwb-bad);\n}\n\n.vwb-select {\n  appearance: none;\n  padding-right: 28px;\n  background-image: linear-gradient(45deg, transparent 50%, var(--vwb-text-dim) 50%),\n    linear-gradient(135deg, var(--vwb-text-dim) 50%, transparent 50%);\n  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;\n  background-size: 5px 5px, 5px 5px;\n  background-repeat: no-repeat;\n}\n\n.vwb-note-box {\n  padding: 10px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-brand);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.65;\n}\n\n.vwb-summary {\n  display: grid;\n  grid-template-columns: 104px minmax(0, 1fr);\n  gap: 0;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.vwb-summary-row {\n  display: contents;\n}\n\n.vwb-summary-key {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-summary-value {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-summary-row:last-child .vwb-summary-key,\n.vwb-summary-row:last-child .vwb-summary-value {\n  border-bottom: 0;\n}\n\n.vwb-summary-value[data-empty='true'] {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-form-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 30%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n  font-size: 12px;\n  line-height: 1.5;\n}\n\n.vwb-wizard-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding-top: 14px;\n  border-top: 1px solid var(--vwb-hairline);\n}\n\n.vwb-wizard-actions-right {\n  display: flex;\n  gap: 8px;\n  margin-left: auto;\n}\n\n/* ── 设置 ─────────────────────────────────────────────────────────────── */\n\n.vwb-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  max-width: 900px;\n  width: 100%;\n}\n\n.vwb-section {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  padding: 16px 18px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-section-head {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n.vwb-section-title {\n  font-size: 13.5px;\n  font-weight: 660;\n}\n\n.vwb-section-desc {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  padding-top: 2px;\n}\n\n.vwb-dirty-hint {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-doctor {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.vwb-doctor-summary {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  font-size: 12.5px;\n}\n\n.vwb-doctor-summary strong {\n  font-weight: 660;\n}\n\n.vwb-doctor-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 10px;\n  list-style: none;\n  overflow: hidden;\n}\n\n.vwb-check {\n  display: grid;\n  grid-template-columns: 22px minmax(0, 1fr);\n  gap: 2px 8px;\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-check:last-child {\n  border-bottom: 0;\n}\n\n.vwb-check[data-ok='false'] {\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-check-icon {\n  display: grid;\n  place-items: center;\n  width: 18px;\n  height: 18px;\n  margin-top: 2px;\n  border-radius: 50%;\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-check[data-ok='false'] .vwb-check-icon {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-check-name {\n  font-family: var(--vwb-mono);\n  font-size: 12px;\n  font-weight: 640;\n}\n\n.vwb-check-detail {\n  grid-column: 2;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n}\n\n.vwb-check-fix {\n  grid-column: 2;\n  color: var(--vwb-warn);\n  font-size: 11.5px;\n  line-height: 1.55;\n}\n\n.vwb-check-fix::before {\n  content: '↳ 修复：';\n  font-weight: 600;\n}\n\n/* ── 模态框 ───────────────────────────────────────────────────────────── */\n\n.vwb-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 80;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 20px;\n  background: var(--vwb-scrim);\n  animation: vwb-fade-in 0.15s var(--vwb-ease);\n}\n\n.vwb-modal {\n  display: flex;\n  flex-direction: column;\n  width: min(440px, 100%);\n  max-height: calc(100vh - 40px);\n  padding: 18px 20px 20px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 14px;\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow-modal);\n  animation: vwb-pop 0.18s var(--vwb-ease);\n}\n\n.vwb-modal-head {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.vwb-modal-title {\n  font-size: 15px;\n  font-weight: 660;\n  line-height: 1.4;\n}\n\n.vwb-modal-desc {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-modal-body {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin: 14px 0 4px;\n  overflow-y: auto;\n}\n\n.vwb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 16px;\n}\n\n.vwb-modal-error {\n  margin-top: 10px;\n}\n\n/* ── Toast ───────────────────────────────────────────────────────────── */\n\n.vwb-toasts {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  z-index: 90;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: min(360px, calc(100vw - 32px));\n  pointer-events: none;\n}\n\n.vwb-toast {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-brand);\n  border-radius: 10px;\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow);\n  color: var(--vwb-text);\n  font-size: 12.5px;\n  line-height: 1.55;\n  pointer-events: auto;\n  animation: vwb-toast-in 0.2s var(--vwb-ease);\n}\n\n.vwb-toast[data-tone='ok'] {\n  border-left-color: var(--vwb-ok);\n}\n.vwb-toast[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n}\n.vwb-toast[data-tone='bad'] {\n  border-left-color: var(--vwb-bad);\n}\n\n.vwb-toast-body {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.vwb-toast-close {\n  flex: none;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 15px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.vwb-toast-close:hover {\n  color: var(--vwb-text);\n}\n\n/* ── 崩溃兜底（ErrorBoundary / 宿主 SlotBoundary 共用） ─────────────── */\n\n.vwb-crash {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  margin: 16px;\n  padding: 16px 18px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 34%, transparent);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-text);\n  font-family: inherit;\n  font-size: 13px;\n}\n\n.vwb-crash-title {\n  color: var(--vwb-bad);\n  font-size: 14px;\n  font-weight: 680;\n}\n\n.vwb-crash-body {\n  font-size: 12.5px;\n  line-height: 1.65;\n}\n\n.vwb-crash-detail {\n  max-width: 100%;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  overflow-wrap: anywhere;\n}\n\n/* ── 动效 ─────────────────────────────────────────────────────────────── */\n\n@keyframes vwb-fade-in {\n  from {\n    opacity: 0;\n    transform: translateY(3px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-pop {\n  from {\n    opacity: 0;\n    transform: scale(0.97) translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-toast-in {\n  from {\n    opacity: 0;\n    transform: translateY(8px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-shimmer {\n  from {\n    background-position: 140% 0;\n  }\n  to {\n    background-position: -40% 0;\n  }\n}\n\n@keyframes vwb-pulse {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.35;\n  }\n}\n\n.vwb-spin {\n  display: inline-block;\n  animation: vwb-spin 0.9s linear infinite;\n}\n\n@keyframes vwb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .vwb-app *,\n  .vwb-app *::before,\n  .vwb-app *::after {\n    animation-duration: 0.001ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.001ms !important;\n  }\n}\n\n/* ── 窄容器（侧栏面板 / 小窗口） ─────────────────────────────────────── */\n\n@container (max-width: 680px) {\n  .vwb-app {\n    padding: 16px 16px 40px;\n  }\n\n  .vwb-brand-sub,\n  .vwb-mock-chip {\n    display: none;\n  }\n\n  .vwb-field-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-summary {\n    grid-template-columns: 88px minmax(0, 1fr);\n  }\n\n  .vwb-hist-item {\n    grid-template-columns: 8px minmax(0, 1fr);\n  }\n\n  .vwb-hist-time {\n    grid-column: 2;\n    grid-row: 2;\n    margin-top: 2px;\n  }\n\n  .vwb-wizard {\n    padding: 18px 16px;\n  }\n}\n\n@container (max-width: 460px) {\n  .vwb-topbar {\n    align-items: stretch;\n  }\n\n  .vwb-nav {\n    order: 3;\n    width: 100%;\n    justify-content: space-between;\n  }\n\n  .vwb-nav-btn {\n    flex: 1;\n    justify-content: center;\n    padding: 6px 8px;\n  }\n\n  .vwb-topbar-actions {\n    margin-left: auto;\n  }\n\n  .vwb-grid-cards {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-group-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-step {\n    min-width: 100%;\n  }\n\n  .vwb-step:not(:last-child)::after {\n    display: none;\n  }\n\n  .vwb-progress-row {\n    flex-wrap: wrap;\n  }\n}\n\n/* ════════════════════════════════════════════════════════════════════════\n * W3：hash 路由二级导航 / 文案编辑器 / 分镜表 / 模型助手\n *\n * 新增类一律 vwb- 前缀，颜色只用 --vwb-*（派生色用 color-mix），不改上面已有规则。\n * ════════════════════════════════════════════════════════════════════════ */\n\n/* ── 一期内的二级导航（看板 / 文案 / 分镜） ───────────────────────────── */\n\n.vwb-project-shell {\n  min-width: 0;\n}\n\n.vwb-project-bar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-project-id {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-project-name {\n  font-size: 16px;\n  font-weight: 660;\n  letter-spacing: 0.01em;\n}\n\n.vwb-subnav {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 3px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-subnav-btn {\n  padding: 5px 15px;\n  border: 0;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 12.5px;\n  font-weight: 600;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease);\n}\n\n.vwb-subnav-btn:hover {\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n}\n\n.vwb-subnav-btn[aria-current='page'] {\n  background: var(--vwb-brand);\n  color: var(--vwb-on-brand);\n  box-shadow: 0 1px 2px color-mix(in srgb, var(--vwb-text) 14%, transparent);\n}\n\n/* ── 文案实时指标条 ───────────────────────────────────────────────────── */\n\n.vwb-metrics {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: stretch;\n  gap: 1px;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-metric {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 132px;\n  padding: 10px 14px;\n  border-right: 1px solid var(--vwb-hairline);\n}\n\n.vwb-metric:last-child {\n  border-right: 0;\n}\n\n.vwb-metric--status {\n  flex: 1.5 1 240px;\n  flex-direction: row;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-metric-label {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  letter-spacing: 0.02em;\n}\n\n.vwb-metric-value {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n}\n\n.vwb-metric-value strong {\n  font-size: 20px;\n  font-weight: 680;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.15;\n}\n\n.vwb-metric-unit {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.vwb-metrics[data-over='true'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-metrics[data-over='true'] .vwb-metric-value strong {\n  color: var(--vwb-bad);\n}\n\n.vwb-metric-badge {\n  padding: 4px 10px;\n  border-radius: 999px;\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n  font-size: 11.5px;\n  font-weight: 650;\n  white-space: nowrap;\n}\n\n.vwb-metric-badge[data-over='true'] {\n  background: var(--vwb-bad);\n  color: var(--vwb-on-brand);\n}\n\n.vwb-metric-analyzing {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.vwb-dot {\n  display: inline-block;\n  width: 7px;\n  height: 7px;\n  flex: none;\n  border-radius: 50%;\n  background: var(--vwb-brand);\n}\n\n.vwb-dot--pulse {\n  animation: vwb-pulse 1.1s ease-in-out infinite;\n}\n\n/* ── 文案编辑器：两栏布局 ─────────────────────────────────────────────── */\n\n.vwb-copy-layout,\n.vwb-sb-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 302px;\n  gap: 16px;\n  align-items: start;\n}\n\n.vwb-copy-main,\n.vwb-sb-main {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-copy-side,\n.vwb-sb-side {\n  position: sticky;\n  top: 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  min-width: 0;\n}\n\n.vwb-lines {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-line {\n  padding: 8px 10px 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-line:hover {\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-line[data-silent='true'] {\n  border-style: dashed;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-line[data-active='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-line-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n}\n\n.vwb-line-key {\n  padding: 1px 7px;\n  border-radius: 6px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-line-stat {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-line-flag {\n  padding: 1px 7px;\n  border-radius: 999px;\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n  font-size: 10.5px;\n  font-weight: 600;\n}\n\n.vwb-line-flag[data-tone='error'] {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-line-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  margin-left: auto;\n}\n\n.vwb-line-silent-toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.vwb-line-silent-toggle input {\n  accent-color: var(--vwb-brand);\n}\n\n.vwb-line-seconds {\n  width: 64px;\n  padding: 3px 6px;\n  font-size: 11px;\n}\n\n.vwb-line-input {\n  width: 100%;\n  padding: 7px 9px;\n  border: 1px solid transparent;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13.5px;\n  line-height: 1.6;\n  overflow: hidden;\n  resize: none;\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-line-input:hover {\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-line-input:focus {\n  outline: none;\n  border-color: var(--vwb-brand);\n  background: var(--vwb-surface);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-line-readonly {\n  padding: 4px 2px;\n  font-size: 13.5px;\n  line-height: 1.65;\n  overflow-wrap: anywhere;\n}\n\n.vwb-add-line {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 9px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: var(--vwb-radius-sm);\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 12.5px;\n  cursor: pointer;\n  transition: border-color 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease),\n    background 0.15s var(--vwb-ease);\n}\n\n.vwb-add-line:hover {\n  border-color: var(--vwb-brand);\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-banner--info {\n  border-color: color-mix(in srgb, var(--vwb-brand) 32%, transparent);\n  background: var(--vwb-brand-soft);\n}\n\n/* ── 右侧面板 / 问题清单 ──────────────────────────────────────────────── */\n\n.vwb-panel {\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-panel-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-panel-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 13px;\n  font-weight: 660;\n}\n\n.vwb-panel-count {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-problems-empty {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-problem-list,\n.vwb-missing-list {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  max-height: 420px;\n  margin: 0;\n  padding: 0;\n  overflow: auto;\n  list-style: none;\n}\n\n.vwb-problem {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  width: 100%;\n  padding: 7px 8px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-text-dim);\n  border-radius: 8px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), border-color 0.15s var(--vwb-ease);\n}\n\n.vwb-problem:hover {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-problem[data-active='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 2px var(--vwb-brand-soft);\n}\n\n.vwb-problem[data-tone='error'] {\n  border-left-color: var(--vwb-bad);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-problem[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-problem[data-tone='style'] {\n  border-left-color: var(--vwb-text-dim);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-problem-key {\n  flex: none;\n  margin-top: 1px;\n  padding: 1px 5px;\n  border-radius: 5px;\n  background: color-mix(in srgb, var(--vwb-text) 10%, transparent);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 700;\n}\n\n.vwb-problem-body {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.vwb-problem-label {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 650;\n}\n\n.vwb-problem-message {\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-problem[data-tone='error'] .vwb-problem-label {\n  color: var(--vwb-bad);\n}\n\n.vwb-problem[data-tone='warn'] .vwb-problem-label {\n  color: var(--vwb-warn);\n}\n\n.vwb-problem-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-problem-legend > span {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n.vwb-mini-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-mini-list li {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 4px 0;\n  border-bottom: 1px dashed var(--vwb-hairline);\n  font-size: 12px;\n}\n\n.vwb-mini-list li:last-child {\n  border-bottom: 0;\n}\n\n.vwb-mini-list span {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-mini-list strong {\n  font-weight: 600;\n  text-align: right;\n  overflow-wrap: anywhere;\n}\n\n.vwb-mini-list strong[data-tone='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-mini-list strong[data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-mini-list strong[data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n/* ── 底部操作条 ───────────────────────────────────────────────────────── */\n\n.vwb-actionbar {\n  position: sticky;\n  bottom: 0;\n  z-index: 5;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 14px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow);\n}\n\n.vwb-version-pick {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-version-label {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  font-weight: 600;\n}\n\n.vwb-version-pick .vwb-select {\n  width: auto;\n  min-width: 258px;\n  max-width: 100%;\n  padding: 6px 28px 6px 10px;\n  font-size: 12px;\n}\n\n.vwb-actionbar-right {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-left: auto;\n}\n\n.vwb-actionbar-state {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n/* ── 版本对比（diff） ─────────────────────────────────────────────────── */\n\n.vwb-diff {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.vwb-diff-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-diff-title {\n  font-size: 15px;\n  font-weight: 660;\n}\n\n.vwb-diff-summary {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-diff-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-diff-row {\n  display: grid;\n  grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr);\n  gap: 10px;\n  padding: 8px 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-diff-key {\n  padding-top: 2px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-diff-side {\n  min-width: 0;\n  padding: 6px 8px;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-diff-tag {\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n  font-weight: 650;\n  letter-spacing: 0.04em;\n}\n\n.vwb-diff-text {\n  margin-top: 2px;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.vwb-diff-empty {\n  color: var(--vwb-text-dim);\n  font-style: italic;\n}\n\n.vwb-diff-row[data-change='changed'] {\n  border-color: color-mix(in srgb, var(--vwb-warn) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='changed'] .vwb-diff-side[data-side='to'] {\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-diff-row[data-change='added'] {\n  border-color: color-mix(in srgb, var(--vwb-ok) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='added'] .vwb-diff-side[data-side='to'] {\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-diff-row[data-change='removed'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='removed'] .vwb-diff-side[data-side='from'] {\n  background: var(--vwb-bad-soft);\n}\n\n/* ── 自检报告（折叠） ─────────────────────────────────────────────────── */\n\n.vwb-report-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.vwb-report {\n  padding: 8px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-report summary {\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.vwb-report summary strong[data-verdict='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-report summary strong[data-verdict='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-report-text {\n  max-height: 360px;\n  margin: 8px 0 0;\n  padding: 10px;\n  overflow: auto;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  line-height: 1.6;\n  white-space: pre-wrap;\n}\n\n.vwb-report-files {\n  margin-top: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n/* ── 模型助手面板 ─────────────────────────────────────────────────────── */\n\n.vwb-model {\n  gap: 10px;\n}\n\n.vwb-model-state {\n  max-width: 152px;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-model-state[data-available='yes'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-model-state[data-available='no'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-model-line {\n  font-size: 11.5px;\n  line-height: 1.55;\n}\n\n.vwb-model-actions {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.vwb-model-actions .vwb-btn {\n  width: 100%;\n}\n\n.vwb-model-off {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.vwb-model-reason {\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 26%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n  font-size: 12px;\n  line-height: 1.55;\n}\n\n.vwb-model-reason svg {\n  margin-top: 2px;\n}\n\n.vwb-model-hint {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-link {\n  color: var(--vwb-brand);\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n.vwb-link:hover {\n  text-decoration-thickness: 2px;\n}\n\n.vwb-model-running {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-model-running-line {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-model-stream {\n  max-height: 150px;\n  margin: 0;\n  padding: 8px;\n  overflow: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 6px;\n  background: var(--vwb-surface);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n.vwb-model-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-ok) 30%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-model-result-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-model-result-head strong {\n  font-size: 12.5px;\n}\n\n.vwb-model-result-meta {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-model-result .vwb-report {\n  background: var(--vwb-surface);\n}\n\n/* ── 分镜表 ───────────────────────────────────────────────────────────── */\n\n.vwb-sb-summary {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 18px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  font-size: 12.5px;\n}\n\n.vwb-sb-summary strong {\n  font-size: 15px;\n  font-weight: 680;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-sb-summary [data-missing='true'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-sb-summary-warn {\n  color: var(--vwb-bad);\n  font-weight: 600;\n}\n\n.vwb-sb-summary-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-sb-scroll {\n  overflow-x: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-sb-table {\n  width: 100%;\n  min-width: 880px;\n  border-collapse: collapse;\n  font-size: 12.5px;\n}\n\n.vwb-sb-table th {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  padding: 8px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-weight: 650;\n  text-align: left;\n  white-space: nowrap;\n}\n\n.vwb-sb-table td {\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  vertical-align: top;\n}\n\n.vwb-sb-table tbody tr:last-child td {\n  border-bottom: 0;\n}\n\n.vwb-sb-row[data-missing='true'] {\n  background: color-mix(in srgb, var(--vwb-bad) 5%, transparent);\n}\n\n.vwb-sb-row[data-missing='true'] td:first-child {\n  box-shadow: inset 3px 0 0 var(--vwb-bad);\n}\n\n.vwb-sb-row[data-invalid='true'] {\n  background: color-mix(in srgb, var(--vwb-warn) 7%, transparent);\n}\n\n.vwb-sb-col-index {\n  width: 78px;\n}\n\n.vwb-sb-col-seconds {\n  width: 104px;\n}\n\n.vwb-sb-col-flag {\n  width: 74px;\n}\n\n.vwb-sb-rownum {\n  display: block;\n  margin-bottom: 3px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-sb-rowbtns {\n  display: flex;\n  gap: 2px;\n}\n\n.vwb-sb-rowbtns .vwb-btn--icon {\n  padding: 2px 5px;\n  font-size: 11px;\n  line-height: 1.2;\n}\n\n.vwb-sb-input {\n  padding: 5px 7px;\n  font-size: 12px;\n}\n\n.vwb-sb-textarea {\n  min-height: 44px;\n  padding: 5px 7px;\n  font-size: 12px;\n  line-height: 1.5;\n  resize: vertical;\n}\n\n.vwb-sb-seconds {\n  width: 72px;\n  padding: 5px 7px;\n  font-size: 12px;\n}\n\n.vwb-version-view {\n  max-width: 720px;\n}\n\n/* ── W3 响应式（容器宽度，不是视口） ─────────────────────────────────── */\n\n@container (max-width: 920px) {\n  .vwb-copy-layout,\n  .vwb-sb-layout {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-copy-side,\n  .vwb-sb-side {\n    position: static;\n  }\n\n  .vwb-metric {\n    min-width: 116px;\n  }\n}\n\n@container (max-width: 620px) {\n  .vwb-project-bar {\n    align-items: flex-start;\n    flex-direction: column;\n  }\n\n  .vwb-subnav {\n    width: 100%;\n    justify-content: space-between;\n  }\n\n  .vwb-subnav-btn {\n    flex: 1;\n    text-align: center;\n  }\n\n  .vwb-metrics {\n    flex-direction: column;\n  }\n\n  .vwb-metric {\n    border-right: 0;\n    border-bottom: 1px solid var(--vwb-hairline);\n  }\n\n  .vwb-metric:last-child {\n    border-bottom: 0;\n  }\n\n  .vwb-actionbar {\n    position: static;\n  }\n\n  .vwb-version-pick {\n    width: 100%;\n  }\n\n  .vwb-version-pick .vwb-select {\n    flex: 1;\n    min-width: 0;\n  }\n\n  .vwb-actionbar-right {\n    width: 100%;\n  }\n\n  .vwb-diff-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-diff-key {\n    display: none;\n  }\n\n  .vwb-model-actions {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* ══ W4：配音 / 时间线 / 素材（只追加，不改上面任何规则） ═════════════════ */\n\n/* ── 共用：小号指标值、任务进度条 ─────────────────────────────────────── */\n\n.vwb-metric-value--sm strong {\n  font-size: 13.5px;\n  font-weight: 660;\n  letter-spacing: -0.01em;\n}\n\n.vwb-metric-value strong[data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-metric-value strong[data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  min-width: 0;\n  flex: 1;\n}\n\n.vwb-progress-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  font-size: 12px;\n}\n\n.vwb-progress-label {\n  font-weight: 620;\n}\n\n.vwb-progress-value {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11.5px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-progress-track {\n  position: relative;\n  height: 8px;\n  overflow: hidden;\n  border-radius: 999px;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-progress-fill {\n  display: block;\n  height: 100%;\n  border-radius: 999px;\n  background: var(--vwb-brand);\n  transition: width 0.35s var(--vwb-ease);\n}\n\n.vwb-progress-track[data-tone='ok'] .vwb-progress-fill {\n  background: var(--vwb-ok);\n}\n\n.vwb-progress-track[data-tone='bad'] .vwb-progress-fill {\n  background: var(--vwb-bad);\n}\n\n.vwb-progress-track[data-indeterminate='true'] .vwb-progress-fill {\n  width: 36%;\n  animation: vwb-progress-slide 1.4s var(--vwb-ease) infinite;\n}\n\n@keyframes vwb-progress-slide {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n.vwb-progress-detail {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  word-break: break-all;\n}\n\n/* ── 配音页 ───────────────────────────────────────────────────────────── */\n\n.vwb-voice-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-voice-progress[data-tone='ok'] {\n  border-color: color-mix(in srgb, var(--vwb-ok) 38%, transparent);\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-voice-progress[data-tone='bad'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 38%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-voice-progress-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 14px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-polling {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.vwb-voice-progress-warn {\n  color: var(--vwb-bad);\n  font-size: 12px;\n  font-weight: 560;\n}\n\n.vwb-voice-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-voice-row {\n  display: grid;\n  grid-template-columns: 34px minmax(0, 1fr) 236px;\n  gap: 4px 12px;\n  align-items: start;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-voice-row[data-tone='warn'] {\n  border-color: color-mix(in srgb, var(--vwb-warn) 34%, transparent);\n  background: color-mix(in srgb, var(--vwb-warn) 6%, var(--vwb-surface));\n}\n\n.vwb-voice-row[data-tone='todo'] {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-voice-index {\n  padding-top: 2px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-voice-main {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  min-width: 0;\n}\n\n.vwb-voice-line {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-voice-text {\n  font-size: 13px;\n  line-height: 1.55;\n  word-break: break-word;\n}\n\n.vwb-voice-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-duration {\n  color: var(--vwb-text);\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n}\n\n.vwb-voice-sep {\n  opacity: 0.5;\n}\n\n.vwb-voice-side {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 6px;\n  min-width: 0;\n}\n\n.vwb-voice-audio {\n  width: 210px;\n  max-width: 100%;\n  height: 32px;\n}\n\n.vwb-voice-audio-missing {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-buttons {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n/* ── 时间线页 ─────────────────────────────────────────────────────────── */\n\n.vwb-tl-hint {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-tl-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin: 0;\n  padding: 0 10px 0 0;\n  list-style: none;\n}\n\n.vwb-tl-row {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  transition:\n    border-color 0.2s var(--vwb-ease),\n    box-shadow 0.2s var(--vwb-ease);\n}\n\n.vwb-tl-row[data-active='true'] {\n  border-color: var(--vwb-brand);\n  background: color-mix(in srgb, var(--vwb-brand) 7%, var(--vwb-surface));\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-tl-row[data-silent='true'] {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-tl-row[data-issue='true'] {\n  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--vwb-warn) 70%, transparent);\n}\n\n.vwb-tl-row[data-active='true'][data-issue='true'] {\n  box-shadow:\n    0 0 0 3px var(--vwb-brand-soft),\n    inset 3px 0 0 var(--vwb-warn);\n}\n\n.vwb-tl-row-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  min-width: 0;\n}\n\n.vwb-tl-index {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-tl-times {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11.5px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.vwb-tl-times strong {\n  color: var(--vwb-text);\n  font-weight: 640;\n}\n\n.vwb-tl-unit {\n  opacity: 0.7;\n}\n\n.vwb-tl-duration {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-tl-row-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-left: auto;\n}\n\n.vwb-tl-playing {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-brand);\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-tl-noplay {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-tl-trackwrap {\n  position: relative;\n  min-width: 0;\n}\n\n.vwb-tl-track {\n  display: block;\n  width: 100%;\n  height: 44px;\n  margin: 0;\n  padding: 2px 0;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-brand);\n  font: inherit;\n  cursor: pointer;\n}\n\n.vwb-tl-track:hover:not(:disabled) {\n  border-color: color-mix(in srgb, var(--vwb-brand) 46%, transparent);\n  background: color-mix(in srgb, var(--vwb-brand) 6%, var(--vwb-surface-2));\n}\n\n.vwb-tl-track:disabled {\n  cursor: not-allowed;\n  opacity: 0.65;\n}\n\n.vwb-tl-track > .vwb-tl-wave {\n  height: 100%;\n}\n\n.vwb-tl-wave {\n  display: block;\n  width: 100%;\n  height: 40px;\n  color: var(--vwb-brand);\n}\n\n.vwb-tl-wave--silent {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background-image: repeating-linear-gradient(\n    45deg,\n    color-mix(in srgb, var(--vwb-text) 16%, transparent) 0 6px,\n    transparent 6px 13px\n  );\n}\n\n.vwb-tl-wave--empty {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.vwb-tl-wave-tag {\n  padding: 1px 8px;\n  border-radius: 999px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n}\n\n.vwb-tl-handle {\n  position: absolute;\n  top: 50%;\n  right: -8px;\n  display: grid;\n  place-items: center;\n  width: 18px;\n  height: 34px;\n  transform: translateY(-50%);\n  border: 1px solid color-mix(in srgb, var(--vwb-brand) 48%, transparent);\n  border-radius: 7px;\n  background: var(--vwb-surface);\n  box-shadow: 0 1px 3px color-mix(in srgb, var(--vwb-text) 20%, transparent);\n  cursor: ew-resize;\n  touch-action: none;\n}\n\n.vwb-tl-handle:hover,\n.vwb-tl-handle:focus-visible {\n  border-color: var(--vwb-brand);\n  background: color-mix(in srgb, var(--vwb-brand) 12%, var(--vwb-surface));\n}\n\n.vwb-tl-handle-grip {\n  width: 6px;\n  height: 14px;\n  border-left: 2px solid var(--vwb-brand);\n  border-right: 2px solid var(--vwb-brand);\n}\n\n.vwb-tl-picture {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.vwb-tl-audio {\n  display: none;\n}\n\n/* ── 素材页 ───────────────────────────────────────────────────────────── */\n\n.vwb-banner--bad {\n  border-color: color-mix(in srgb, var(--vwb-bad) 36%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-banner--bad .vwb-banner-icon {\n  background: color-mix(in srgb, var(--vwb-bad) 22%, transparent);\n  color: var(--vwb-bad);\n}\n\n.vwb-missing-chip {\n  padding: 2px 9px;\n  border: 1px dashed color-mix(in srgb, var(--vwb-bad) 46%, transparent);\n  border-radius: 999px;\n  color: var(--vwb-bad);\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-asset-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));\n  gap: 14px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-asset-card {\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-asset-media {\n  display: grid;\n  place-items: center;\n  aspect-ratio: 16 / 10;\n  overflow: hidden;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-asset-video,\n.vwb-asset-image {\n  display: block;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-asset-audio {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 10px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-asset-audio-el {\n  width: min(100%, 216px);\n  height: 32px;\n}\n\n.vwb-asset-broken {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  text-align: center;\n  background-image: repeating-linear-gradient(\n    45deg,\n    color-mix(in srgb, var(--vwb-text) 7%, transparent) 0 8px,\n    transparent 8px 16px\n  );\n}\n\n.vwb-asset-meta {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  padding: 10px 12px 12px;\n}\n\n.vwb-asset-title-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-asset-id {\n  overflow: hidden;\n  font-size: 12.5px;\n  font-weight: 660;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-asset-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n.vwb-asset-rel {\n  overflow: hidden;\n}\n\n.vwb-asset-rel > .vwb-mono {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-asset-sep {\n  opacity: 0.5;\n}\n\n.vwb-asset-actions {\n  display: flex;\n  justify-content: flex-end;\n  margin-top: 2px;\n}\n\n.vwb-check-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 8px 0 0;\n  padding: 0;\n  list-style: none;\n  font-size: 11.5px;\n}\n\n.vwb-check-list li {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  padding: 3px 0;\n  border-bottom: 1px dashed var(--vwb-hairline);\n  color: var(--vwb-text-dim);\n}\n\n.vwb-check-list li:last-child {\n  border-bottom: 0;\n}\n\n/* ── W4 响应式（按容器宽度） ──────────────────────────────────────────── */\n\n@container (max-width: 920px) {\n  .vwb-voice-row {\n    grid-template-columns: 30px minmax(0, 1fr);\n  }\n\n  .vwb-voice-side {\n    grid-column: 2;\n    flex-direction: row;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: flex-start;\n  }\n\n  .vwb-voice-buttons {\n    justify-content: flex-start;\n  }\n}\n\n@container (max-width: 620px) {\n  .vwb-asset-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-tl-row-actions {\n    margin-left: 0;\n  }\n\n  .vwb-tl-handle {\n    right: -7px;\n    width: 16px;\n  }\n\n  .vwb-voice-audio {\n    width: 100%;\n  }\n}\n\n/* ── W4：右栏媒体预览（宿主侧组件 MediaPreviewTab 用） ───────────────── */\n.vwb-media-preview {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  height: 100%;\n  padding: 12px 14px;\n  box-sizing: border-box;\n  color: var(--vwb-text);\n}\n\n.vwb-media-preview-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-media-preview-title {\n  flex: 1;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 600;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-media-preview-body {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--vwb-surface);\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  padding: 10px;\n  overflow: auto;\n}\n\n.vwb-media-video {\n  max-width: 100%;\n  max-height: 100%;\n  border-radius: 6px;\n  background: #000;\n}\n\n.vwb-media-image {\n  max-width: 100%;\n  max-height: 100%;\n  border-radius: 6px;\n  object-fit: contain;\n}\n\n.vwb-media-audio {\n  width: 100%;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  align-items: center;\n}\n\n.vwb-media-audio-name {\n  font-size: 13px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n  text-align: center;\n}\n\n.vwb-media-audio audio {\n  width: 100%;\n}\n\n.vwb-media-preview-foot {\n  font-size: 11px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n}\n\n.vwb-media-empty {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 24px 18px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-media-empty-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--vwb-text);\n}\n\n.vwb-media-empty-body {\n  font-size: 12px;\n  line-height: 1.6;\n}\r\n\n/* ── W4：页内媒体预览浮层（右栏不可用时的兜底） ─────────────────────── */\n.vwb-media-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 60;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: rgba(0, 0, 0, .45);\n}\n\n.vwb-media-overlay-card {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  width: min(880px, 100%);\n  max-height: 86vh;\n  padding: 14px;\n  box-sizing: border-box;\n  border-radius: 12px;\n  border: 1px solid var(--vwb-border);\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  box-shadow: 0 18px 48px rgba(0, 0, 0, .45);\n}\n\n.vwb-media-overlay-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-media-overlay-title {\n  flex: 1;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 600;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-media-overlay-body {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--vwb-bg);\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  padding: 10px;\n  overflow: auto;\n}\n\n.vwb-media-overlay-foot {\n  font-size: 11px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n}\n\n.vwb-media-audio-player {\n  width: 100%;\n}\r\n";
+var styles_default = "/*\n * 出片工作台 · 样式\n *\n * 规矩（见 docs/UI-CONTRACT.md §3）：\n *  1. 组件只用 --vwb-* 语义变量；--vwb-* 集中在 :root 映射到 DSH 的 --dsw-alias-* token。\n *  2. 不写死颜色、不判断深浅色：宿主切主题时 token 自动变，这里的派生色用 color-mix 算。\n *  3. 类名一律 vwb- 前缀，避免和外宿主样式互相影响。\n */\n\n:root {\n  --vwb-bg: var(--dsw-alias-bg-base, #fff);\n  --vwb-surface: var(--dsw-alias-bg-layer-1, #fff);\n  --vwb-text: var(--dsw-alias-label-primary, #111);\n  --vwb-text-dim: var(--dsw-alias-label-secondary, #666);\n  --vwb-border: var(--dsw-alias-border-l2, #e5e5e5);\n  --vwb-brand: var(--dsw-alias-brand-primary, #247bbf);\n  --vwb-ok: var(--dsw-alias-state-success-primary, #12a150);\n  --vwb-warn: var(--dsw-alias-state-warning-primary, #d98e00);\n  --vwb-bad: var(--dsw-alias-state-error-primary, #d93a3a);\n\n  /* 派生变量：全部由上面 9 个语义色 + 透明混合得到，不引入新的写死颜色。 */\n  --vwb-hairline: color-mix(in srgb, var(--vwb-text) 12%, transparent);\n  --vwb-hairline-strong: color-mix(in srgb, var(--vwb-text) 20%, transparent);\n  --vwb-surface-2: color-mix(in srgb, var(--vwb-text) 4%, var(--vwb-surface));\n  --vwb-surface-3: color-mix(in srgb, var(--vwb-text) 8%, var(--vwb-surface));\n  --vwb-brand-soft: color-mix(in srgb, var(--vwb-brand) 14%, transparent);\n  --vwb-ok-soft: color-mix(in srgb, var(--vwb-ok) 14%, transparent);\n  --vwb-warn-soft: color-mix(in srgb, var(--vwb-warn) 16%, transparent);\n  --vwb-bad-soft: color-mix(in srgb, var(--vwb-bad) 14%, transparent);\n  --vwb-on-brand: var(--dsw-alias-label-primary-inverted, #fff);\n  --vwb-scrim: var(--dsw-alias-bg-mask-3, rgba(0, 0, 0, 0.48));\n  --vwb-shadow:\n    0 1px 2px color-mix(in srgb, var(--vwb-text) 8%, transparent),\n    0 10px 28px -16px color-mix(in srgb, var(--vwb-text) 28%, transparent);\n  --vwb-shadow-modal:\n    0 2px 6px color-mix(in srgb, var(--vwb-text) 10%, transparent),\n    0 24px 64px -20px color-mix(in srgb, var(--vwb-text) 40%, transparent);\n\n  --vwb-radius: 14px;\n  --vwb-radius-sm: 9px;\n  --vwb-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, 'Liberation Mono', monospace;\n  --vwb-ease: cubic-bezier(0.2, 0.7, 0.3, 1);\n}\n\n/* ── 基础 ─────────────────────────────────────────────────────────────── */\n\n.vwb-app {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-height: 100%;\n  padding: 22px 26px 48px;\n  background: var(--vwb-bg);\n  color: var(--vwb-text);\n  font-family: inherit;\n  font-size: 14px;\n  line-height: 1.55;\n  container-type: inline-size;\n  -webkit-font-smoothing: antialiased;\n}\n\n.vwb-app *,\n.vwb-app *::before,\n.vwb-app *::after {\n  box-sizing: border-box;\n}\n\n.vwb-app :focus-visible {\n  outline: 2px solid var(--vwb-brand);\n  outline-offset: 2px;\n}\n\n.vwb-app h1,\n.vwb-app h2,\n.vwb-app h3,\n.vwb-app h4,\n.vwb-app p {\n  margin: 0;\n}\n\n.vwb-mono {\n  font-family: var(--vwb-mono);\n  font-size: 0.92em;\n}\n\n.vwb-muted {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  margin: -1px;\n  padding: 0;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ── 按钮 ─────────────────────────────────────────────────────────────── */\n\n.vwb-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 8px 14px;\n  border: 1px solid var(--vwb-border);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13px;\n  font-weight: 560;\n  line-height: 1.3;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), border-color 0.15s var(--vwb-ease),\n    color 0.15s var(--vwb-ease), transform 0.1s var(--vwb-ease), opacity 0.15s var(--vwb-ease);\n}\n\n.vwb-btn:hover:not(:disabled) {\n  background: var(--vwb-surface-2);\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-btn:active:not(:disabled) {\n  transform: translateY(1px);\n}\n\n.vwb-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n.vwb-btn--primary {\n  background: var(--vwb-brand);\n  border-color: transparent;\n  color: var(--vwb-on-brand);\n}\n\n.vwb-btn--primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--vwb-brand) 88%, var(--vwb-text));\n  border-color: transparent;\n}\n\n.vwb-btn--ghost {\n  background: transparent;\n}\n\n.vwb-btn--danger {\n  background: transparent;\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n  color: var(--vwb-bad);\n}\n\n.vwb-btn--danger:hover:not(:disabled) {\n  background: var(--vwb-bad-soft);\n  border-color: var(--vwb-bad);\n}\n\n.vwb-btn--sm {\n  padding: 5px 10px;\n  font-size: 12px;\n  border-radius: 7px;\n}\n\n.vwb-btn--icon {\n  padding: 6px;\n  width: 30px;\n  height: 30px;\n  border-radius: 8px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-btn--icon:hover:not(:disabled) {\n  color: var(--vwb-text);\n}\n\n.vwb-btn-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n\n/* ── 顶栏 / 视图切换 ──────────────────────────────────────────────────── */\n\n.vwb-topbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px 18px;\n  padding-bottom: 16px;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-brand {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-brand-mark {\n  display: grid;\n  place-items: center;\n  width: 34px;\n  height: 34px;\n  flex: none;\n  border-radius: 10px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-brand-text {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  line-height: 1.25;\n}\n\n.vwb-brand-title {\n  font-size: 15px;\n  font-weight: 680;\n  letter-spacing: 0.01em;\n  white-space: nowrap;\n}\n\n.vwb-brand-sub {\n  font-size: 11.5px;\n  color: var(--vwb-text-dim);\n  white-space: nowrap;\n}\n\n.vwb-nav {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 3px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-nav-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px 13px;\n  border: 0;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 13px;\n  font-weight: 560;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease);\n}\n\n.vwb-nav-btn:hover {\n  color: var(--vwb-text);\n}\n\n.vwb-nav-btn[aria-selected='true'] {\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  box-shadow: 0 1px 2px color-mix(in srgb, var(--vwb-text) 12%, transparent);\n}\n\n.vwb-nav-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n}\n\n.vwb-topbar-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-mock-chip {\n  padding: 2px 8px;\n  border: 1px dashed color-mix(in srgb, var(--vwb-warn) 55%, transparent);\n  border-radius: 999px;\n  color: var(--vwb-warn);\n  font-size: 10.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n/* ── 页面骨架 ─────────────────────────────────────────────────────────── */\n\n.vwb-main {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  flex: 1;\n  min-width: 0;\n}\n\n.vwb-page {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-width: 0;\n  animation: vwb-fade-in 0.22s var(--vwb-ease);\n}\n\n.vwb-page-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px 16px;\n}\n\n.vwb-page-title {\n  font-size: 20px;\n  font-weight: 680;\n  letter-spacing: 0.01em;\n}\n\n.vwb-page-sub {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12.5px;\n}\n\n.vwb-page-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n\n/* ── 提示条 ───────────────────────────────────────────────────────────── */\n\n.vwb-banner {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  padding: 10px 14px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 32%, transparent);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-banner-icon {\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  flex: none;\n  border-radius: 50%;\n  background: color-mix(in srgb, var(--vwb-warn) 22%, transparent);\n  color: var(--vwb-warn);\n  font-size: 12px;\n  font-weight: 700;\n}\n\n.vwb-banner-text {\n  font-size: 12.5px;\n  font-weight: 560;\n}\n\n.vwb-banner-list {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n}\n\n.vwb-banner-link {\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 34%, transparent);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 11.5px;\n  font-weight: 560;\n  cursor: pointer;\n}\n\n.vwb-banner-link:hover {\n  background: color-mix(in srgb, var(--vwb-warn) 18%, transparent);\n}\n\n/* ── 项目卡片 ─────────────────────────────────────────────────────────── */\n\n.vwb-grid-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));\n  gap: 14px;\n}\n\n.vwb-project-card {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 16px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n  transition: transform 0.16s var(--vwb-ease), border-color 0.16s var(--vwb-ease),\n    box-shadow 0.16s var(--vwb-ease);\n}\n\n.vwb-project-card:hover {\n  transform: translateY(-2px);\n  border-color: color-mix(in srgb, var(--vwb-brand) 38%, var(--vwb-border));\n  box-shadow: var(--vwb-shadow);\n}\n\n.vwb-project-card[data-selected='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 1px var(--vwb-brand) inset;\n}\n\n.vwb-card-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-ep {\n  padding: 2px 7px;\n  border-radius: 6px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  letter-spacing: 0.04em;\n}\n\n.vwb-card-time {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  white-space: nowrap;\n}\n\n.vwb-card-main {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-width: 0;\n}\n\n.vwb-card-title {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  min-height: 2.7em;\n  overflow: hidden;\n  font-size: 15px;\n  font-weight: 640;\n  line-height: 1.35;\n  overflow-wrap: anywhere;\n}\n\n.vwb-card-slug {\n  margin-top: 3px;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-card-progress {\n  display: flex;\n  flex: none;\n  align-items: center;\n  gap: 10px;\n}\n\n/* 进度环（SVG，stroke-dasharray 驱动） */\n.vwb-ring {\n  position: relative;\n  display: grid;\n  place-items: center;\n  flex: none;\n}\n\n.vwb-ring svg {\n  display: block;\n  transform: rotate(-90deg);\n}\n\n.vwb-ring-track {\n  fill: none;\n  stroke: var(--vwb-surface-3);\n}\n\n.vwb-ring-value {\n  fill: none;\n  stroke: var(--vwb-brand);\n  stroke-linecap: round;\n  transition: stroke-dashoffset 0.5s var(--vwb-ease), stroke 0.2s linear;\n}\n\n.vwb-ring-value[data-tone='ok'] {\n  stroke: var(--vwb-ok);\n}\n\n.vwb-ring-center {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 0;\n  color: var(--vwb-text);\n  font-family: var(--vwb-mono);\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n  pointer-events: none;\n}\n\n.vwb-ring-center strong {\n  font-size: 12.5px;\n  font-weight: 700;\n  line-height: 1;\n}\n\n.vwb-ring-center span {\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n  line-height: 1;\n}\n\n/* 14 段进度条 */\n.vwb-segbar {\n  display: flex;\n  gap: 2px;\n  height: 6px;\n  border-radius: 999px;\n  overflow: hidden;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-seg {\n  flex-grow: 1;\n  flex-basis: 0;\n  min-width: 2px;\n  border-radius: 2px;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-seg[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n\n.vwb-seg[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n\n.vwb-seg[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n\n.vwb-seg[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n\n.vwb-card-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-next {\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-next strong {\n  color: var(--vwb-text);\n  font-weight: 600;\n}\n\n.vwb-badges {\n  display: flex;\n  flex: none;\n  gap: 5px;\n}\n\n.vwb-badge {\n  padding: 2px 7px;\n  border-radius: 999px;\n  font-size: 10.5px;\n  font-weight: 650;\n  white-space: nowrap;\n}\n\n.vwb-badge--warn {\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n}\n\n.vwb-badge--bad {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-badge--ok {\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-badge--brand {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-badge--dim {\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n}\n\n/* ── 空态 / 错误 / 加载 ───────────────────────────────────────────────── */\n\n.vwb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  padding: 52px 24px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: 16px;\n  text-align: center;\n}\n\n.vwb-empty-icon {\n  display: grid;\n  place-items: center;\n  width: 48px;\n  height: 48px;\n  margin-bottom: 2px;\n  border-radius: 14px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-empty-title {\n  font-size: 16px;\n  font-weight: 660;\n}\n\n.vwb-empty-text {\n  max-width: 460px;\n  color: var(--vwb-text-dim);\n  font-size: 12.5px;\n  line-height: 1.7;\n}\n\n.vwb-empty-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  justify-content: center;\n  margin-top: 6px;\n}\n\n.vwb-error-panel {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 18px 20px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 30%, transparent);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-error-title {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 13.5px;\n  font-weight: 650;\n  color: var(--vwb-bad);\n}\n\n.vwb-error-detail {\n  color: var(--vwb-text);\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-skel {\n  border-radius: 8px;\n  background: linear-gradient(\n    100deg,\n    var(--vwb-surface-2) 20%,\n    var(--vwb-surface-3) 42%,\n    var(--vwb-surface-2) 64%\n  );\n  background-size: 240% 100%;\n  animation: vwb-shimmer 1.3s linear infinite;\n}\n\n.vwb-skel--card {\n  height: 172px;\n  border-radius: var(--vwb-radius);\n  border: 1px solid var(--vwb-hairline);\n}\n\n.vwb-skel-page {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));\n  gap: 14px;\n}\n\n.vwb-skel-line {\n  height: 12px;\n}\n\n/* ── 看板 ─────────────────────────────────────────────────────────────── */\n\n.vwb-board {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  min-width: 0;\n}\n\n.vwb-board-head {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 18px 20px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-board-title-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px 16px;\n}\n\n.vwb-board-heading {\n  display: flex;\n  align-items: baseline;\n  flex-wrap: wrap;\n  gap: 8px 10px;\n  min-width: 0;\n}\n\n.vwb-board-heading h2 {\n  font-size: 19px;\n  font-weight: 680;\n  line-height: 1.35;\n  overflow-wrap: anywhere;\n}\n\n.vwb-chip {\n  padding: 2px 8px;\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-weight: 560;\n  white-space: nowrap;\n}\n\n.vwb-chip--brand {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-board-actions {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-board-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 12px;\n  font-size: 12px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-current {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n}\n\n.vwb-current strong {\n  color: var(--vwb-text);\n  font-weight: 640;\n}\n\n.vwb-dir {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 7px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.8px;\n}\n\n.vwb-dir code {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n.vwb-progress-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n}\n\n.vwb-progress-row .vwb-segbar {\n  flex: 1;\n  height: 8px;\n}\n\n.vwb-progress-label {\n  flex: none;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n}\n\n.vwb-progress-label strong {\n  color: var(--vwb-text);\n  font-size: 13px;\n}\n\n.vwb-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 14px;\n  font-size: 11.5px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-legend-item {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n.vwb-legend-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--vwb-text-dim);\n}\n\n.vwb-legend-dot[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n.vwb-legend-dot[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n.vwb-legend-dot[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n.vwb-legend-dot[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n\n.vwb-groups {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n.vwb-group {\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n  min-width: 0;\n}\n\n.vwb-group-head {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n}\n\n.vwb-group-title {\n  font-size: 13.5px;\n  font-weight: 660;\n  letter-spacing: 0.02em;\n}\n\n.vwb-group-count {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-group-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));\n  gap: 10px;\n}\n\n.vwb-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 13px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-border);\n  border-radius: 11px;\n  background: var(--vwb-surface);\n  transition: border-color 0.15s var(--vwb-ease), background 0.15s var(--vwb-ease);\n}\n\n.vwb-stage:hover {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-stage[data-tone='run'] {\n  border-left-color: var(--vwb-brand);\n}\n.vwb-stage[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n}\n.vwb-stage[data-tone='ok'] {\n  border-left-color: var(--vwb-ok);\n}\n.vwb-stage[data-tone='bad'] {\n  border-left-color: var(--vwb-bad);\n}\n.vwb-stage[data-tone='todo'] {\n  border-left-color: var(--vwb-hairline-strong);\n}\n\n.vwb-stage-head {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.vwb-stage-order {\n  min-width: 18px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-stage-title {\n  flex: 1;\n  min-width: 84px;\n  font-size: 13px;\n  font-weight: 620;\n  line-height: 1.35;\n}\n\n.vwb-gate {\n  padding: 0 5px;\n  border: 1px solid color-mix(in srgb, var(--vwb-warn) 36%, transparent);\n  border-radius: 5px;\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n  font-size: 9.5px;\n  font-weight: 650;\n  line-height: 16px;\n  white-space: nowrap;\n}\n\n/* 状态 pill */\n.vwb-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  border-radius: 999px;\n  font-size: 10.5px;\n  font-weight: 620;\n  line-height: 17px;\n  white-space: nowrap;\n}\n\n.vwb-pill-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: currentColor;\n}\n\n.vwb-pill[data-tone='todo'] {\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n}\n\n.vwb-pill[data-tone='run'] {\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-pill[data-tone='warn'] {\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n}\n\n.vwb-pill[data-tone='ok'] {\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-pill[data-tone='bad'] {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-pill[data-tone='run'] .vwb-pill-dot {\n  animation: vwb-pulse 1.4s ease-in-out infinite;\n}\n\n.vwb-stage-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n}\n\n.vwb-stage-version {\n  padding: 1px 6px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 5px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.vwb-stage-updated {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 9.8px;\n}\n\n.vwb-stage-note {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-stage[data-tone='bad'] .vwb-stage-note {\n  color: color-mix(in srgb, var(--vwb-bad) 72%, var(--vwb-text));\n}\n\n.vwb-blocked {\n  padding: 5px 8px;\n  border-radius: 6px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.vwb-blocked::before {\n  content: '🔒 ';\n}\n\n.vwb-stage-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  padding-top: 2px;\n}\n\n.vwb-stage-actions:empty {\n  display: none;\n}\n\n/* ── 最近确认 ─────────────────────────────────────────────────────────── */\n\n.vwb-history {\n  display: flex;\n  flex-direction: column;\n  padding: 16px 18px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-history-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  margin-bottom: 4px;\n}\n\n.vwb-history-title {\n  font-size: 13.5px;\n  font-weight: 660;\n}\n\n.vwb-history-count {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n.vwb-hist-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-hist-item {\n  display: grid;\n  grid-template-columns: 9px minmax(0, 1fr) auto;\n  gap: 10px;\n  align-items: start;\n  padding: 10px 0;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-hist-item:last-child {\n  border-bottom: 0;\n  padding-bottom: 0;\n}\n\n.vwb-hist-dot {\n  width: 7px;\n  height: 7px;\n  margin-top: 6px;\n  border-radius: 50%;\n  background: var(--vwb-text-dim);\n}\n\n.vwb-hist-dot[data-tone='ok'] {\n  background: var(--vwb-ok);\n}\n.vwb-hist-dot[data-tone='warn'] {\n  background: var(--vwb-warn);\n}\n.vwb-hist-dot[data-tone='bad'] {\n  background: var(--vwb-bad);\n}\n.vwb-hist-dot[data-tone='run'] {\n  background: var(--vwb-brand);\n}\n\n.vwb-hist-body {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.vwb-hist-line {\n  font-size: 12.5px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-hist-line strong {\n  font-weight: 650;\n}\n\n.vwb-hist-line .vwb-muted {\n  margin-left: 5px;\n}\n\n.vwb-hist-note {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n}\n\n.vwb-by {\n  margin-left: 6px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n}\n\n.vwb-hist-time {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  white-space: nowrap;\n}\n\n/* ── 新建向导 ─────────────────────────────────────────────────────────── */\n\n.vwb-wizard {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n  max-width: 780px;\n  width: 100%;\n  margin: 0 auto;\n  padding: 22px 24px 24px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 16px;\n  background: var(--vwb-surface);\n}\n\n.vwb-stepper {\n  display: flex;\n  flex-wrap: wrap;\n  margin: 0;\n  padding: 0;\n  gap: 4px 0;\n  list-style: none;\n}\n\n.vwb-step {\n  display: flex;\n  flex: 1;\n  align-items: center;\n  gap: 8px;\n  min-width: 140px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-step:not(:last-child)::after {\n  content: '';\n  flex: 1;\n  height: 1px;\n  margin: 0 10px;\n  background: var(--vwb-hairline);\n}\n\n.vwb-step-num {\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  flex: none;\n  border: 1px solid var(--vwb-hairline-strong);\n  border-radius: 50%;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-step[data-state='current'] {\n  color: var(--vwb-text);\n  font-weight: 620;\n}\n\n.vwb-step[data-state='current'] .vwb-step-num {\n  border-color: var(--vwb-brand);\n  background: var(--vwb-brand);\n  color: var(--vwb-on-brand);\n}\n\n.vwb-step[data-state='done'] {\n  color: var(--vwb-text);\n}\n\n.vwb-step[data-state='done'] .vwb-step-num {\n  border-color: color-mix(in srgb, var(--vwb-ok) 45%, transparent);\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-wizard-body {\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n  min-height: 210px;\n}\n\n.vwb-wizard-title {\n  font-size: 16px;\n  font-weight: 660;\n}\n\n.vwb-wizard-desc {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-field-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 14px;\n}\n\n.vwb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  min-width: 0;\n}\n\n.vwb-field--wide {\n  grid-column: 1 / -1;\n}\n\n.vwb-field-label {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 12.5px;\n  font-weight: 600;\n}\n\n.vwb-field-label .vwb-req {\n  margin-left: 4px;\n  color: var(--vwb-bad);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n.vwb-field-count {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 400;\n}\n\n.vwb-field-count[data-over='true'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-field-hint {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  line-height: 1.55;\n}\n\n.vwb-field-error {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--vwb-bad);\n  font-size: 11px;\n  line-height: 1.45;\n}\n\n.vwb-input,\n.vwb-select,\n.vwb-textarea {\n  width: 100%;\n  padding: 8px 10px;\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  background: var(--vwb-bg);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13px;\n  line-height: 1.45;\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-input::placeholder,\n.vwb-textarea::placeholder {\n  color: color-mix(in srgb, var(--vwb-text-dim) 72%, transparent);\n}\n\n.vwb-input:focus,\n.vwb-select:focus,\n.vwb-textarea:focus {\n  outline: none;\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-input--mono {\n  font-family: var(--vwb-mono);\n  font-size: 12px;\n}\n\n.vwb-textarea {\n  min-height: 84px;\n  resize: vertical;\n}\n\n.vwb-input[aria-invalid='true'],\n.vwb-textarea[aria-invalid='true'],\n.vwb-select[aria-invalid='true'] {\n  border-color: var(--vwb-bad);\n}\n\n.vwb-select {\n  appearance: none;\n  padding-right: 28px;\n  background-image: linear-gradient(45deg, transparent 50%, var(--vwb-text-dim) 50%),\n    linear-gradient(135deg, var(--vwb-text-dim) 50%, transparent 50%);\n  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;\n  background-size: 5px 5px, 5px 5px;\n  background-repeat: no-repeat;\n}\n\n.vwb-note-box {\n  padding: 10px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-brand);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.65;\n}\n\n.vwb-summary {\n  display: grid;\n  grid-template-columns: 104px minmax(0, 1fr);\n  gap: 0;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.vwb-summary-row {\n  display: contents;\n}\n\n.vwb-summary-key {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-summary-value {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-summary-row:last-child .vwb-summary-key,\n.vwb-summary-row:last-child .vwb-summary-value {\n  border-bottom: 0;\n}\n\n.vwb-summary-value[data-empty='true'] {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-form-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 30%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n  font-size: 12px;\n  line-height: 1.5;\n}\n\n.vwb-wizard-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding-top: 14px;\n  border-top: 1px solid var(--vwb-hairline);\n}\n\n.vwb-wizard-actions-right {\n  display: flex;\n  gap: 8px;\n  margin-left: auto;\n}\n\n/* ── 设置 ─────────────────────────────────────────────────────────────── */\n\n.vwb-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  max-width: 900px;\n  width: 100%;\n}\n\n.vwb-section {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  padding: 16px 18px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-section-head {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n.vwb-section-title {\n  font-size: 13.5px;\n  font-weight: 660;\n}\n\n.vwb-section-desc {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  padding-top: 2px;\n}\n\n.vwb-dirty-hint {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-doctor {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.vwb-doctor-summary {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  font-size: 12.5px;\n}\n\n.vwb-doctor-summary strong {\n  font-weight: 660;\n}\n\n.vwb-doctor-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 10px;\n  list-style: none;\n  overflow: hidden;\n}\n\n.vwb-check {\n  display: grid;\n  grid-template-columns: 22px minmax(0, 1fr);\n  gap: 2px 8px;\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-check:last-child {\n  border-bottom: 0;\n}\n\n.vwb-check[data-ok='false'] {\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-check-icon {\n  display: grid;\n  place-items: center;\n  width: 18px;\n  height: 18px;\n  margin-top: 2px;\n  border-radius: 50%;\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-check[data-ok='false'] .vwb-check-icon {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-check-name {\n  font-family: var(--vwb-mono);\n  font-size: 12px;\n  font-weight: 640;\n}\n\n.vwb-check-detail {\n  grid-column: 2;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n}\n\n.vwb-check-fix {\n  grid-column: 2;\n  color: var(--vwb-warn);\n  font-size: 11.5px;\n  line-height: 1.55;\n}\n\n.vwb-check-fix::before {\n  content: '↳ 修复：';\n  font-weight: 600;\n}\n\n/* ── 模态框 ───────────────────────────────────────────────────────────── */\n\n.vwb-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 80;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 20px;\n  background: var(--vwb-scrim);\n  animation: vwb-fade-in 0.15s var(--vwb-ease);\n}\n\n.vwb-modal {\n  display: flex;\n  flex-direction: column;\n  width: min(440px, 100%);\n  max-height: calc(100vh - 40px);\n  padding: 18px 20px 20px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 14px;\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow-modal);\n  animation: vwb-pop 0.18s var(--vwb-ease);\n}\n\n.vwb-modal-head {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.vwb-modal-title {\n  font-size: 15px;\n  font-weight: 660;\n  line-height: 1.4;\n}\n\n.vwb-modal-desc {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-modal-body {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin: 14px 0 4px;\n  overflow-y: auto;\n}\n\n.vwb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 16px;\n}\n\n.vwb-modal-error {\n  margin-top: 10px;\n}\n\n/* ── Toast ───────────────────────────────────────────────────────────── */\n\n.vwb-toasts {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  z-index: 90;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: min(360px, calc(100vw - 32px));\n  pointer-events: none;\n}\n\n.vwb-toast {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-brand);\n  border-radius: 10px;\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow);\n  color: var(--vwb-text);\n  font-size: 12.5px;\n  line-height: 1.55;\n  pointer-events: auto;\n  animation: vwb-toast-in 0.2s var(--vwb-ease);\n}\n\n.vwb-toast[data-tone='ok'] {\n  border-left-color: var(--vwb-ok);\n}\n.vwb-toast[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n}\n.vwb-toast[data-tone='bad'] {\n  border-left-color: var(--vwb-bad);\n}\n\n.vwb-toast-body {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.vwb-toast-close {\n  flex: none;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 15px;\n  line-height: 1;\n  cursor: pointer;\n}\n\n.vwb-toast-close:hover {\n  color: var(--vwb-text);\n}\n\n/* ── 崩溃兜底（ErrorBoundary / 宿主 SlotBoundary 共用） ─────────────── */\n\n.vwb-crash {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 8px;\n  margin: 16px;\n  padding: 16px 18px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 34%, transparent);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-text);\n  font-family: inherit;\n  font-size: 13px;\n}\n\n.vwb-crash-title {\n  color: var(--vwb-bad);\n  font-size: 14px;\n  font-weight: 680;\n}\n\n.vwb-crash-body {\n  font-size: 12.5px;\n  line-height: 1.65;\n}\n\n.vwb-crash-detail {\n  max-width: 100%;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  overflow-wrap: anywhere;\n}\n\n/* ── 动效 ─────────────────────────────────────────────────────────────── */\n\n@keyframes vwb-fade-in {\n  from {\n    opacity: 0;\n    transform: translateY(3px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-pop {\n  from {\n    opacity: 0;\n    transform: scale(0.97) translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-toast-in {\n  from {\n    opacity: 0;\n    transform: translateY(8px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n@keyframes vwb-shimmer {\n  from {\n    background-position: 140% 0;\n  }\n  to {\n    background-position: -40% 0;\n  }\n}\n\n@keyframes vwb-pulse {\n  0%,\n  100% {\n    opacity: 1;\n  }\n  50% {\n    opacity: 0.35;\n  }\n}\n\n.vwb-spin {\n  display: inline-block;\n  animation: vwb-spin 0.9s linear infinite;\n}\n\n@keyframes vwb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .vwb-app *,\n  .vwb-app *::before,\n  .vwb-app *::after {\n    animation-duration: 0.001ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.001ms !important;\n  }\n}\n\n/* ── 窄容器（侧栏面板 / 小窗口） ─────────────────────────────────────── */\n\n@container (max-width: 680px) {\n  .vwb-app {\n    padding: 16px 16px 40px;\n  }\n\n  .vwb-brand-sub,\n  .vwb-mock-chip {\n    display: none;\n  }\n\n  .vwb-field-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-summary {\n    grid-template-columns: 88px minmax(0, 1fr);\n  }\n\n  .vwb-hist-item {\n    grid-template-columns: 8px minmax(0, 1fr);\n  }\n\n  .vwb-hist-time {\n    grid-column: 2;\n    grid-row: 2;\n    margin-top: 2px;\n  }\n\n  .vwb-wizard {\n    padding: 18px 16px;\n  }\n}\n\n@container (max-width: 460px) {\n  .vwb-topbar {\n    align-items: stretch;\n  }\n\n  .vwb-nav {\n    order: 3;\n    width: 100%;\n    justify-content: space-between;\n  }\n\n  .vwb-nav-btn {\n    flex: 1;\n    justify-content: center;\n    padding: 6px 8px;\n  }\n\n  .vwb-topbar-actions {\n    margin-left: auto;\n  }\n\n  .vwb-grid-cards {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-group-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-step {\n    min-width: 100%;\n  }\n\n  .vwb-step:not(:last-child)::after {\n    display: none;\n  }\n\n  .vwb-progress-row {\n    flex-wrap: wrap;\n  }\n}\n\n/* ════════════════════════════════════════════════════════════════════════\n * W3：hash 路由二级导航 / 文案编辑器 / 分镜表 / 模型助手\n *\n * 新增类一律 vwb- 前缀，颜色只用 --vwb-*（派生色用 color-mix），不改上面已有规则。\n * ════════════════════════════════════════════════════════════════════════ */\n\n/* ── 一期内的二级导航（看板 / 文案 / 分镜） ───────────────────────────── */\n\n.vwb-project-shell {\n  min-width: 0;\n}\n\n.vwb-project-bar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-project-id {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-project-name {\n  font-size: 16px;\n  font-weight: 660;\n  letter-spacing: 0.01em;\n}\n\n.vwb-subnav {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 3px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 999px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-subnav-btn {\n  padding: 5px 15px;\n  border: 0;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 12.5px;\n  font-weight: 600;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease);\n}\n\n.vwb-subnav-btn:hover {\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n}\n\n.vwb-subnav-btn[aria-current='page'] {\n  background: var(--vwb-brand);\n  color: var(--vwb-on-brand);\n  box-shadow: 0 1px 2px color-mix(in srgb, var(--vwb-text) 14%, transparent);\n}\n\n/* ── 文案实时指标条 ───────────────────────────────────────────────────── */\n\n.vwb-metrics {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: stretch;\n  gap: 1px;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-metric {\n  display: flex;\n  flex: 1 1 0;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 132px;\n  padding: 10px 14px;\n  border-right: 1px solid var(--vwb-hairline);\n}\n\n.vwb-metric:last-child {\n  border-right: 0;\n}\n\n.vwb-metric--status {\n  flex: 1.5 1 240px;\n  flex-direction: row;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-metric-label {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  letter-spacing: 0.02em;\n}\n\n.vwb-metric-value {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n}\n\n.vwb-metric-value strong {\n  font-size: 20px;\n  font-weight: 680;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.15;\n}\n\n.vwb-metric-unit {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.vwb-metrics[data-over='true'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-metrics[data-over='true'] .vwb-metric-value strong {\n  color: var(--vwb-bad);\n}\n\n.vwb-metric-badge {\n  padding: 4px 10px;\n  border-radius: 999px;\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n  font-size: 11.5px;\n  font-weight: 650;\n  white-space: nowrap;\n}\n\n.vwb-metric-badge[data-over='true'] {\n  background: var(--vwb-bad);\n  color: var(--vwb-on-brand);\n}\n\n.vwb-metric-analyzing {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.vwb-dot {\n  display: inline-block;\n  width: 7px;\n  height: 7px;\n  flex: none;\n  border-radius: 50%;\n  background: var(--vwb-brand);\n}\n\n.vwb-dot--pulse {\n  animation: vwb-pulse 1.1s ease-in-out infinite;\n}\n\n/* ── 文案编辑器：两栏布局 ─────────────────────────────────────────────── */\n\n.vwb-copy-layout,\n.vwb-sb-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 302px;\n  gap: 16px;\n  align-items: start;\n}\n\n.vwb-copy-main,\n.vwb-sb-main {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.vwb-copy-side,\n.vwb-sb-side {\n  position: sticky;\n  top: 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  min-width: 0;\n}\n\n.vwb-lines {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-line {\n  padding: 8px 10px 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-line:hover {\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-line[data-silent='true'] {\n  border-style: dashed;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-line[data-active='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-line-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n}\n\n.vwb-line-key {\n  padding: 1px 7px;\n  border-radius: 6px;\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-line-stat {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-line-flag {\n  padding: 1px 7px;\n  border-radius: 999px;\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n  font-size: 10.5px;\n  font-weight: 600;\n}\n\n.vwb-line-flag[data-tone='error'] {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-line-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  margin-left: auto;\n}\n\n.vwb-line-silent-toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.vwb-line-silent-toggle input {\n  accent-color: var(--vwb-brand);\n}\n\n.vwb-line-seconds {\n  width: 64px;\n  padding: 3px 6px;\n  font-size: 11px;\n}\n\n.vwb-line-input {\n  width: 100%;\n  padding: 7px 9px;\n  border: 1px solid transparent;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 13.5px;\n  line-height: 1.6;\n  overflow: hidden;\n  resize: none;\n  transition: border-color 0.15s var(--vwb-ease), box-shadow 0.15s var(--vwb-ease);\n}\n\n.vwb-line-input:hover {\n  border-color: var(--vwb-hairline-strong);\n}\n\n.vwb-line-input:focus {\n  outline: none;\n  border-color: var(--vwb-brand);\n  background: var(--vwb-surface);\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-line-readonly {\n  padding: 4px 2px;\n  font-size: 13.5px;\n  line-height: 1.65;\n  overflow-wrap: anywhere;\n}\n\n.vwb-add-line {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 9px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: var(--vwb-radius-sm);\n  background: transparent;\n  color: var(--vwb-text-dim);\n  font: inherit;\n  font-size: 12.5px;\n  cursor: pointer;\n  transition: border-color 0.15s var(--vwb-ease), color 0.15s var(--vwb-ease),\n    background 0.15s var(--vwb-ease);\n}\n\n.vwb-add-line:hover {\n  border-color: var(--vwb-brand);\n  background: var(--vwb-brand-soft);\n  color: var(--vwb-brand);\n}\n\n.vwb-banner--info {\n  border-color: color-mix(in srgb, var(--vwb-brand) 32%, transparent);\n  background: var(--vwb-brand-soft);\n}\n\n/* ── 右侧面板 / 问题清单 ──────────────────────────────────────────────── */\n\n.vwb-panel {\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-panel-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-panel-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 13px;\n  font-weight: 660;\n}\n\n.vwb-panel-count {\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-problems-empty {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-problem-list,\n.vwb-missing-list {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  max-height: 420px;\n  margin: 0;\n  padding: 0;\n  overflow: auto;\n  list-style: none;\n}\n\n.vwb-problem {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  width: 100%;\n  padding: 7px 8px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-text-dim);\n  border-radius: 8px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  transition: background 0.15s var(--vwb-ease), border-color 0.15s var(--vwb-ease);\n}\n\n.vwb-problem:hover {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-problem[data-active='true'] {\n  border-color: var(--vwb-brand);\n  box-shadow: 0 0 0 2px var(--vwb-brand-soft);\n}\n\n.vwb-problem[data-tone='error'] {\n  border-left-color: var(--vwb-bad);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-problem[data-tone='warn'] {\n  border-left-color: var(--vwb-warn);\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-problem[data-tone='style'] {\n  border-left-color: var(--vwb-text-dim);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-problem-key {\n  flex: none;\n  margin-top: 1px;\n  padding: 1px 5px;\n  border-radius: 5px;\n  background: color-mix(in srgb, var(--vwb-text) 10%, transparent);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  font-weight: 700;\n}\n\n.vwb-problem-body {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.vwb-problem-label {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 650;\n}\n\n.vwb-problem-message {\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-problem[data-tone='error'] .vwb-problem-label {\n  color: var(--vwb-bad);\n}\n\n.vwb-problem[data-tone='warn'] .vwb-problem-label {\n  color: var(--vwb-warn);\n}\n\n.vwb-problem-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-problem-legend > span {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n.vwb-mini-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-mini-list li {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 4px 0;\n  border-bottom: 1px dashed var(--vwb-hairline);\n  font-size: 12px;\n}\n\n.vwb-mini-list li:last-child {\n  border-bottom: 0;\n}\n\n.vwb-mini-list span {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-mini-list strong {\n  font-weight: 600;\n  text-align: right;\n  overflow-wrap: anywhere;\n}\n\n.vwb-mini-list strong[data-tone='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-mini-list strong[data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-mini-list strong[data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n/* ── 底部操作条 ───────────────────────────────────────────────────────── */\n\n.vwb-actionbar {\n  position: sticky;\n  bottom: 0;\n  z-index: 5;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 14px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  box-shadow: var(--vwb-shadow);\n}\n\n.vwb-version-pick {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-version-label {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  font-weight: 600;\n}\n\n.vwb-version-pick .vwb-select {\n  width: auto;\n  min-width: 258px;\n  max-width: 100%;\n  padding: 6px 28px 6px 10px;\n  font-size: 12px;\n}\n\n.vwb-actionbar-right {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-left: auto;\n}\n\n.vwb-actionbar-state {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n/* ── 版本对比（diff） ─────────────────────────────────────────────────── */\n\n.vwb-diff {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n.vwb-diff-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px 16px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-diff-title {\n  font-size: 15px;\n  font-weight: 660;\n}\n\n.vwb-diff-summary {\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-diff-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-diff-row {\n  display: grid;\n  grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr);\n  gap: 10px;\n  padding: 8px 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-diff-key {\n  padding-top: 2px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-diff-side {\n  min-width: 0;\n  padding: 6px 8px;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-diff-tag {\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n  font-weight: 650;\n  letter-spacing: 0.04em;\n}\n\n.vwb-diff-text {\n  margin-top: 2px;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.vwb-diff-empty {\n  color: var(--vwb-text-dim);\n  font-style: italic;\n}\n\n.vwb-diff-row[data-change='changed'] {\n  border-color: color-mix(in srgb, var(--vwb-warn) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='changed'] .vwb-diff-side[data-side='to'] {\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-diff-row[data-change='added'] {\n  border-color: color-mix(in srgb, var(--vwb-ok) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='added'] .vwb-diff-side[data-side='to'] {\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-diff-row[data-change='removed'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 42%, transparent);\n}\n\n.vwb-diff-row[data-change='removed'] .vwb-diff-side[data-side='from'] {\n  background: var(--vwb-bad-soft);\n}\n\n/* ── 自检报告（折叠） ─────────────────────────────────────────────────── */\n\n.vwb-report-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.vwb-report {\n  padding: 8px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-report summary {\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.vwb-report summary strong[data-verdict='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-report summary strong[data-verdict='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-report-text {\n  max-height: 360px;\n  margin: 8px 0 0;\n  padding: 10px;\n  overflow: auto;\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  line-height: 1.6;\n  white-space: pre-wrap;\n}\n\n.vwb-report-files {\n  margin-top: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n/* ── 模型助手面板 ─────────────────────────────────────────────────────── */\n\n.vwb-model {\n  gap: 10px;\n}\n\n.vwb-model-state {\n  max-width: 152px;\n  overflow: hidden;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-model-state[data-available='yes'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-model-state[data-available='no'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-model-line {\n  font-size: 11.5px;\n  line-height: 1.55;\n}\n\n.vwb-model-actions {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 6px;\n}\n\n.vwb-model-actions .vwb-btn {\n  width: 100%;\n}\n\n.vwb-model-off {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.vwb-model-reason {\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-bad) 26%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n  font-size: 12px;\n  line-height: 1.55;\n}\n\n.vwb-model-reason svg {\n  margin-top: 2px;\n}\n\n.vwb-model-hint {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-link {\n  color: var(--vwb-brand);\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n.vwb-link:hover {\n  text-decoration-thickness: 2px;\n}\n\n.vwb-model-running {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n}\n\n.vwb-model-running-line {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-model-stream {\n  max-height: 150px;\n  margin: 0;\n  padding: 8px;\n  overflow: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 6px;\n  background: var(--vwb-surface);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n\n.vwb-model-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px;\n  border: 1px solid color-mix(in srgb, var(--vwb-ok) 30%, transparent);\n  border-radius: 8px;\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-model-result-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.vwb-model-result-head strong {\n  font-size: 12.5px;\n}\n\n.vwb-model-result-meta {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n}\n\n.vwb-model-result .vwb-report {\n  background: var(--vwb-surface);\n}\n\n/* ── 分镜表 ───────────────────────────────────────────────────────────── */\n\n.vwb-sb-summary {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px 18px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n  font-size: 12.5px;\n}\n\n.vwb-sb-summary strong {\n  font-size: 15px;\n  font-weight: 680;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-sb-summary [data-missing='true'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-sb-summary-warn {\n  color: var(--vwb-bad);\n  font-weight: 600;\n}\n\n.vwb-sb-summary-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-sb-scroll {\n  overflow-x: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-sb-table {\n  width: 100%;\n  min-width: 880px;\n  border-collapse: collapse;\n  font-size: 12.5px;\n}\n\n.vwb-sb-table th {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  padding: 8px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-weight: 650;\n  text-align: left;\n  white-space: nowrap;\n}\n\n.vwb-sb-table td {\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  vertical-align: top;\n}\n\n.vwb-sb-table tbody tr:last-child td {\n  border-bottom: 0;\n}\n\n.vwb-sb-row[data-missing='true'] {\n  background: color-mix(in srgb, var(--vwb-bad) 5%, transparent);\n}\n\n.vwb-sb-row[data-missing='true'] td:first-child {\n  box-shadow: inset 3px 0 0 var(--vwb-bad);\n}\n\n.vwb-sb-row[data-invalid='true'] {\n  background: color-mix(in srgb, var(--vwb-warn) 7%, transparent);\n}\n\n.vwb-sb-col-index {\n  width: 78px;\n}\n\n.vwb-sb-col-seconds {\n  width: 104px;\n}\n\n.vwb-sb-col-flag {\n  width: 74px;\n}\n\n.vwb-sb-rownum {\n  display: block;\n  margin-bottom: 3px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n}\n\n.vwb-sb-rowbtns {\n  display: flex;\n  gap: 2px;\n}\n\n.vwb-sb-rowbtns .vwb-btn--icon {\n  padding: 2px 5px;\n  font-size: 11px;\n  line-height: 1.2;\n}\n\n.vwb-sb-input {\n  padding: 5px 7px;\n  font-size: 12px;\n}\n\n.vwb-sb-textarea {\n  min-height: 44px;\n  padding: 5px 7px;\n  font-size: 12px;\n  line-height: 1.5;\n  resize: vertical;\n}\n\n.vwb-sb-seconds {\n  width: 72px;\n  padding: 5px 7px;\n  font-size: 12px;\n}\n\n.vwb-version-view {\n  max-width: 720px;\n}\n\n/* ── W3 响应式（容器宽度，不是视口） ─────────────────────────────────── */\n\n@container (max-width: 920px) {\n  .vwb-copy-layout,\n  .vwb-sb-layout {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-copy-side,\n  .vwb-sb-side {\n    position: static;\n  }\n\n  .vwb-metric {\n    min-width: 116px;\n  }\n}\n\n@container (max-width: 620px) {\n  .vwb-project-bar {\n    align-items: flex-start;\n    flex-direction: column;\n  }\n\n  .vwb-subnav {\n    width: 100%;\n    justify-content: space-between;\n  }\n\n  .vwb-subnav-btn {\n    flex: 1;\n    text-align: center;\n  }\n\n  .vwb-metrics {\n    flex-direction: column;\n  }\n\n  .vwb-metric {\n    border-right: 0;\n    border-bottom: 1px solid var(--vwb-hairline);\n  }\n\n  .vwb-metric:last-child {\n    border-bottom: 0;\n  }\n\n  .vwb-actionbar {\n    position: static;\n  }\n\n  .vwb-version-pick {\n    width: 100%;\n  }\n\n  .vwb-version-pick .vwb-select {\n    flex: 1;\n    min-width: 0;\n  }\n\n  .vwb-actionbar-right {\n    width: 100%;\n  }\n\n  .vwb-diff-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-diff-key {\n    display: none;\n  }\n\n  .vwb-model-actions {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* ══ W4：配音 / 时间线 / 素材（只追加，不改上面任何规则） ═════════════════ */\n\n/* ── 共用：小号指标值、任务进度条 ─────────────────────────────────────── */\n\n.vwb-metric-value--sm strong {\n  font-size: 13.5px;\n  font-weight: 660;\n  letter-spacing: -0.01em;\n}\n\n.vwb-metric-value strong[data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-metric-value strong[data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  min-width: 0;\n  flex: 1;\n}\n\n.vwb-progress-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  font-size: 12px;\n}\n\n.vwb-progress-label {\n  font-weight: 620;\n}\n\n.vwb-progress-value {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11.5px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-progress-track {\n  position: relative;\n  height: 8px;\n  overflow: hidden;\n  border-radius: 999px;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-progress-fill {\n  display: block;\n  height: 100%;\n  border-radius: 999px;\n  background: var(--vwb-brand);\n  transition: width 0.35s var(--vwb-ease);\n}\n\n.vwb-progress-track[data-tone='ok'] .vwb-progress-fill {\n  background: var(--vwb-ok);\n}\n\n.vwb-progress-track[data-tone='bad'] .vwb-progress-fill {\n  background: var(--vwb-bad);\n}\n\n.vwb-progress-track[data-indeterminate='true'] .vwb-progress-fill {\n  width: 36%;\n  animation: vwb-progress-slide 1.4s var(--vwb-ease) infinite;\n}\n\n@keyframes vwb-progress-slide {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n.vwb-progress-detail {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  word-break: break-all;\n}\n\n/* ── 配音页 ───────────────────────────────────────────────────────────── */\n\n.vwb-voice-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-voice-progress[data-tone='ok'] {\n  border-color: color-mix(in srgb, var(--vwb-ok) 38%, transparent);\n  background: var(--vwb-ok-soft);\n}\n\n.vwb-voice-progress[data-tone='bad'] {\n  border-color: color-mix(in srgb, var(--vwb-bad) 38%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-voice-progress-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 14px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-polling {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.vwb-voice-progress-warn {\n  color: var(--vwb-bad);\n  font-size: 12px;\n  font-weight: 560;\n}\n\n.vwb-voice-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-voice-row {\n  display: grid;\n  grid-template-columns: 34px minmax(0, 1fr) 236px;\n  gap: 4px 12px;\n  align-items: start;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n}\n\n.vwb-voice-row[data-tone='warn'] {\n  border-color: color-mix(in srgb, var(--vwb-warn) 34%, transparent);\n  background: color-mix(in srgb, var(--vwb-warn) 6%, var(--vwb-surface));\n}\n\n.vwb-voice-row[data-tone='todo'] {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-voice-index {\n  padding-top: 2px;\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-voice-main {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  min-width: 0;\n}\n\n.vwb-voice-line {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-voice-text {\n  font-size: 13px;\n  line-height: 1.55;\n  word-break: break-word;\n}\n\n.vwb-voice-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-duration {\n  color: var(--vwb-text);\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n}\n\n.vwb-voice-sep {\n  opacity: 0.5;\n}\n\n.vwb-voice-side {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-end;\n  gap: 6px;\n  min-width: 0;\n}\n\n.vwb-voice-audio {\n  width: 210px;\n  max-width: 100%;\n  height: 32px;\n}\n\n.vwb-voice-audio-missing {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-voice-buttons {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n/* ── 时间线页 ─────────────────────────────────────────────────────────── */\n\n.vwb-tl-hint {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n}\n\n.vwb-tl-list {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin: 0;\n  padding: 0 10px 0 0;\n  list-style: none;\n}\n\n.vwb-tl-row {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 10px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  transition:\n    border-color 0.2s var(--vwb-ease),\n    box-shadow 0.2s var(--vwb-ease);\n}\n\n.vwb-tl-row[data-active='true'] {\n  border-color: var(--vwb-brand);\n  background: color-mix(in srgb, var(--vwb-brand) 7%, var(--vwb-surface));\n  box-shadow: 0 0 0 3px var(--vwb-brand-soft);\n}\n\n.vwb-tl-row[data-silent='true'] {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-tl-row[data-issue='true'] {\n  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--vwb-warn) 70%, transparent);\n}\n\n.vwb-tl-row[data-active='true'][data-issue='true'] {\n  box-shadow:\n    0 0 0 3px var(--vwb-brand-soft),\n    inset 3px 0 0 var(--vwb-warn);\n}\n\n.vwb-tl-row-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  min-width: 0;\n}\n\n.vwb-tl-index {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-weight: 700;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-tl-times {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11.5px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.vwb-tl-times strong {\n  color: var(--vwb-text);\n  font-weight: 640;\n}\n\n.vwb-tl-unit {\n  opacity: 0.7;\n}\n\n.vwb-tl-duration {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-tl-row-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-left: auto;\n}\n\n.vwb-tl-playing {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  color: var(--vwb-brand);\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-tl-noplay {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-tl-trackwrap {\n  position: relative;\n  min-width: 0;\n}\n\n.vwb-tl-track {\n  display: block;\n  width: 100%;\n  height: 44px;\n  margin: 0;\n  padding: 2px 0;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 8px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-brand);\n  font: inherit;\n  cursor: pointer;\n}\n\n.vwb-tl-track:hover:not(:disabled) {\n  border-color: color-mix(in srgb, var(--vwb-brand) 46%, transparent);\n  background: color-mix(in srgb, var(--vwb-brand) 6%, var(--vwb-surface-2));\n}\n\n.vwb-tl-track:disabled {\n  cursor: not-allowed;\n  opacity: 0.65;\n}\n\n.vwb-tl-track > .vwb-tl-wave {\n  height: 100%;\n}\n\n.vwb-tl-wave {\n  display: block;\n  width: 100%;\n  height: 40px;\n  color: var(--vwb-brand);\n}\n\n.vwb-tl-wave--silent {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background-image: repeating-linear-gradient(\n    45deg,\n    color-mix(in srgb, var(--vwb-text) 16%, transparent) 0 6px,\n    transparent 6px 13px\n  );\n}\n\n.vwb-tl-wave--empty {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.vwb-tl-wave-tag {\n  padding: 1px 8px;\n  border-radius: 999px;\n  background: var(--vwb-surface);\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n}\n\n.vwb-tl-handle {\n  position: absolute;\n  top: 50%;\n  right: -8px;\n  display: grid;\n  place-items: center;\n  width: 18px;\n  height: 34px;\n  transform: translateY(-50%);\n  border: 1px solid color-mix(in srgb, var(--vwb-brand) 48%, transparent);\n  border-radius: 7px;\n  background: var(--vwb-surface);\n  box-shadow: 0 1px 3px color-mix(in srgb, var(--vwb-text) 20%, transparent);\n  cursor: ew-resize;\n  touch-action: none;\n}\n\n.vwb-tl-handle:hover,\n.vwb-tl-handle:focus-visible {\n  border-color: var(--vwb-brand);\n  background: color-mix(in srgb, var(--vwb-brand) 12%, var(--vwb-surface));\n}\n\n.vwb-tl-handle-grip {\n  width: 6px;\n  height: 14px;\n  border-left: 2px solid var(--vwb-brand);\n  border-right: 2px solid var(--vwb-brand);\n}\n\n.vwb-tl-picture {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.vwb-tl-audio {\n  display: none;\n}\n\n/* ── 素材页 ───────────────────────────────────────────────────────────── */\n\n.vwb-banner--bad {\n  border-color: color-mix(in srgb, var(--vwb-bad) 36%, transparent);\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-banner--bad .vwb-banner-icon {\n  background: color-mix(in srgb, var(--vwb-bad) 22%, transparent);\n  color: var(--vwb-bad);\n}\n\n.vwb-missing-chip {\n  padding: 2px 9px;\n  border: 1px dashed color-mix(in srgb, var(--vwb-bad) 46%, transparent);\n  border-radius: 999px;\n  color: var(--vwb-bad);\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n.vwb-asset-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));\n  gap: 14px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-asset-card {\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-asset-media {\n  display: grid;\n  place-items: center;\n  aspect-ratio: 16 / 10;\n  overflow: hidden;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-asset-video,\n.vwb-asset-image {\n  display: block;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  background: var(--vwb-surface-3);\n}\n\n.vwb-asset-audio {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 10px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-asset-audio-el {\n  width: min(100%, 216px);\n  height: 32px;\n}\n\n.vwb-asset-broken {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  text-align: center;\n  background-image: repeating-linear-gradient(\n    45deg,\n    color-mix(in srgb, var(--vwb-text) 7%, transparent) 0 8px,\n    transparent 8px 16px\n  );\n}\n\n.vwb-asset-meta {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  padding: 10px 12px 12px;\n}\n\n.vwb-asset-title-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-asset-id {\n  overflow: hidden;\n  font-size: 12.5px;\n  font-weight: 660;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-asset-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n}\n\n.vwb-asset-rel {\n  overflow: hidden;\n}\n\n.vwb-asset-rel > .vwb-mono {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-asset-sep {\n  opacity: 0.5;\n}\n\n.vwb-asset-actions {\n  display: flex;\n  justify-content: flex-end;\n  margin-top: 2px;\n}\n\n.vwb-check-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 8px 0 0;\n  padding: 0;\n  list-style: none;\n  font-size: 11.5px;\n}\n\n.vwb-check-list li {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  padding: 3px 0;\n  border-bottom: 1px dashed var(--vwb-hairline);\n  color: var(--vwb-text-dim);\n}\n\n.vwb-check-list li:last-child {\n  border-bottom: 0;\n}\n\n/* ── W4 响应式（按容器宽度） ──────────────────────────────────────────── */\n\n@container (max-width: 920px) {\n  .vwb-voice-row {\n    grid-template-columns: 30px minmax(0, 1fr);\n  }\n\n  .vwb-voice-side {\n    grid-column: 2;\n    flex-direction: row;\n    flex-wrap: wrap;\n    align-items: center;\n    justify-content: flex-start;\n  }\n\n  .vwb-voice-buttons {\n    justify-content: flex-start;\n  }\n}\n\n@container (max-width: 620px) {\n  .vwb-asset-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .vwb-tl-row-actions {\n    margin-left: 0;\n  }\n\n  .vwb-tl-handle {\n    right: -7px;\n    width: 16px;\n  }\n\n  .vwb-voice-audio {\n    width: 100%;\n  }\n}\n\n/* ── W4：右栏媒体预览（宿主侧组件 MediaPreviewTab 用） ───────────────── */\n.vwb-media-preview {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  height: 100%;\n  padding: 12px 14px;\n  box-sizing: border-box;\n  color: var(--vwb-text);\n}\n\n.vwb-media-preview-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-media-preview-title {\n  flex: 1;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 600;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-media-preview-body {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--vwb-surface);\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  padding: 10px;\n  overflow: auto;\n}\n\n.vwb-media-video {\n  max-width: 100%;\n  max-height: 100%;\n  border-radius: 6px;\n  background: #000;\n}\n\n.vwb-media-image {\n  max-width: 100%;\n  max-height: 100%;\n  border-radius: 6px;\n  object-fit: contain;\n}\n\n.vwb-media-audio {\n  width: 100%;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  align-items: center;\n}\n\n.vwb-media-audio-name {\n  font-size: 13px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n  text-align: center;\n}\n\n.vwb-media-audio audio {\n  width: 100%;\n}\n\n.vwb-media-preview-foot {\n  font-size: 11px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n}\n\n.vwb-media-empty {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 24px 18px;\n  color: var(--vwb-text-dim);\n}\n\n.vwb-media-empty-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--vwb-text);\n}\n\n.vwb-media-empty-body {\n  font-size: 12px;\n  line-height: 1.6;\n}\r\n\n/* ── W4：页内媒体预览浮层（右栏不可用时的兜底） ─────────────────────── */\n.vwb-media-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 60;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: rgba(0, 0, 0, .45);\n}\n\n.vwb-media-overlay-card {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  width: min(880px, 100%);\n  max-height: 86vh;\n  padding: 14px;\n  box-sizing: border-box;\n  border-radius: 12px;\n  border: 1px solid var(--vwb-border);\n  background: var(--vwb-surface);\n  color: var(--vwb-text);\n  box-shadow: 0 18px 48px rgba(0, 0, 0, .45);\n}\n\n.vwb-media-overlay-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-media-overlay-title {\n  flex: 1;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 600;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-media-overlay-body {\n  flex: 1;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  background: var(--vwb-bg);\n  border: 1px solid var(--vwb-border);\n  border-radius: 8px;\n  padding: 10px;\n  overflow: auto;\n}\n\n.vwb-media-overlay-foot {\n  font-size: 11px;\n  color: var(--vwb-text-dim);\n  word-break: break-all;\n}\n\n.vwb-media-audio-player {\n  width: 100%;\n}\r\n\n/* ── W5：成片页（播放区 / 指标 / 占位横幅） ─────────────────────────────── */\n\n.vwb-metric-value strong[data-tone='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-metric-value strong[data-tone='todo'] {\n  color: var(--vwb-text);\n}\n\n.vwb-final-banner {\n  align-items: flex-start;\n}\n\n.vwb-final-banner .vwb-banner-icon {\n  margin-top: 1px;\n}\n\n.vwb-final-banner-note {\n  flex-basis: 100%;\n  padding-left: 34px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-final-stage {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  min-height: 240px;\n  padding: 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-final-video {\n  width: 100%;\n  max-height: 540px;\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface-3);\n  outline: none;\n}\n\n.vwb-final-missing {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  width: 100%;\n  min-height: 220px;\n  padding: 24px 18px;\n  border: 1px dashed var(--vwb-hairline-strong);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface);\n  color: var(--vwb-text-dim);\n  text-align: center;\n}\n\n.vwb-final-missing--sheet {\n  min-height: 160px;\n}\n\n.vwb-final-missing-title {\n  color: var(--vwb-text);\n  font-size: 13px;\n  font-weight: 650;\n}\n\n.vwb-final-missing-text {\n  max-width: 520px;\n  font-size: 11.5px;\n  line-height: 1.65;\n}\n\n.vwb-final-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px 18px;\n  padding: 2px 2px 0;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-final-meta-item {\n  display: inline-flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n}\n\n.vwb-final-meta-item--warn {\n  color: var(--vwb-warn);\n}\n\n.vwb-final-meta-key {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.03em;\n  white-space: nowrap;\n}\n\n.vwb-final-meta-item .vwb-mono {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 420px;\n}\n\n.vwb-final-sheet-img {\n  width: 100%;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-final-sheet-note {\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n/* ── W5：质检表 ───────────────────────────────────────────────────────── */\n\n.vwb-qc-head-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-qc-verdict {\n  padding: 2px 9px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 650;\n  white-space: nowrap;\n}\n\n.vwb-qc-verdict[data-tone='ok'] {\n  background: var(--vwb-ok-soft);\n  color: var(--vwb-ok);\n}\n\n.vwb-qc-verdict[data-tone='bad'] {\n  background: var(--vwb-bad-soft);\n  color: var(--vwb-bad);\n}\n\n.vwb-qc-verdict[data-tone='todo'] {\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n}\n\n.vwb-qc-empty {\n  color: var(--vwb-text-dim);\n  font-size: 12px;\n  line-height: 1.65;\n}\n\n.vwb-qc-summary {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 16px;\n  color: var(--vwb-text-dim);\n  font-size: 11.5px;\n}\n\n.vwb-qc-summary strong {\n  font-size: 14px;\n  font-variant-numeric: tabular-nums;\n}\n\n.vwb-qc-summary strong[data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-qc-summary strong[data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-qc-summary strong[data-tone='bad'] {\n  color: var(--vwb-bad);\n}\n\n.vwb-qc-bad {\n  color: var(--vwb-bad);\n  font-weight: 600;\n}\n\n.vwb-qc-warn {\n  color: var(--vwb-warn);\n  font-weight: 600;\n}\n\n.vwb-qc-scroll {\n  max-height: 460px;\n  overflow: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n}\n\n.vwb-qc-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 12px;\n}\n\n.vwb-qc-table th {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  padding: 7px 10px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.03em;\n  text-align: left;\n  white-space: nowrap;\n}\n\n.vwb-qc-table td {\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  vertical-align: top;\n}\n\n.vwb-qc-row:last-child td {\n  border-bottom: 0;\n}\n\n.vwb-qc-row[data-tone='bad'] {\n  background: var(--vwb-bad-soft);\n}\n\n.vwb-qc-row[data-tone='warn'] {\n  background: var(--vwb-warn-soft);\n}\n\n.vwb-qc-item {\n  min-width: 200px;\n}\n\n.vwb-qc-label {\n  display: block;\n  font-weight: 560;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.vwb-qc-row[data-tone='bad'] .vwb-qc-label {\n  color: var(--vwb-bad);\n}\n\n.vwb-qc-row[data-tone='warn'] .vwb-qc-label {\n  color: var(--vwb-warn);\n}\n\n.vwb-qc-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 2px;\n  color: var(--vwb-text-dim);\n  font-size: 10px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-qc-expected,\n.vwb-qc-actual {\n  max-width: 260px;\n  color: var(--vwb-text-dim);\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-qc-row[data-tone='bad'] .vwb-qc-actual {\n  color: var(--vwb-bad);\n}\n\n.vwb-qc-row[data-tone='warn'] .vwb-qc-actual {\n  color: var(--vwb-warn);\n}\n\n.vwb-qc-result {\n  width: 52px;\n  text-align: center;\n  white-space: nowrap;\n}\n\n.vwb-qc-mark {\n  display: inline-block;\n  font-size: 13px;\n  line-height: 1;\n}\n\n.vwb-qc-legend {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 14px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-qc-legend [data-tone='ok'] {\n  color: var(--vwb-ok);\n}\n\n.vwb-qc-legend [data-tone='warn'] {\n  color: var(--vwb-warn);\n}\n\n.vwb-qc-legend [data-tone='bad'] {\n  color: var(--vwb-bad);\n}\n\n/* ── W5：渲染队列面板 ─────────────────────────────────────────────────── */\n\n.vwb-queue-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.vwb-queue-note {\n  margin-left: auto;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-queue-error {\n  color: var(--vwb-bad);\n  font-size: 12px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.vwb-queue-warn {\n  color: var(--vwb-warn);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.vwb-queue-live {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--vwb-hairline);\n  border-left: 3px solid var(--vwb-brand);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface-2);\n}\n\n.vwb-queue-live[data-tone='ok'] {\n  border-left-color: var(--vwb-ok);\n}\n\n.vwb-queue-live[data-tone='bad'] {\n  border-left-color: var(--vwb-bad);\n}\n\n.vwb-queue-live-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n}\n\n.vwb-queue-live-label {\n  font-weight: 650;\n  overflow-wrap: anywhere;\n}\n\n.vwb-queue-polling {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-queue-live-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 14px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-queue-tail {\n  overflow-wrap: anywhere;\n}\n\n.vwb-queue-recent {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.vwb-queue-recent-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n.vwb-queue-empty {\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n\n.vwb-queue-list {\n  display: flex;\n  flex-direction: column;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.vwb-queue-item {\n  display: grid;\n  grid-template-columns: 46px minmax(0, 1fr) 46px auto;\n  gap: 10px;\n  align-items: center;\n  padding: 7px 0;\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-queue-item:last-child {\n  border-bottom: 0;\n}\n\n.vwb-queue-item[data-active='true'] {\n  padding-left: 8px;\n  margin-left: -8px;\n  border-radius: 6px;\n  background: var(--vwb-brand-soft);\n}\n\n.vwb-queue-seq {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-queue-item-main {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  min-width: 0;\n}\n\n.vwb-queue-item-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  font-weight: 560;\n  overflow-wrap: anywhere;\n}\n\n.vwb-queue-item-line {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  overflow-wrap: anywhere;\n}\n\n.vwb-queue-pct {\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  text-align: right;\n}\n\n/* ── W5：版本历史 ─────────────────────────────────────────────────────── */\n\n.vwb-ver-layout {\n  display: grid;\n  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);\n  gap: 14px;\n  align-items: start;\n}\n\n@media (max-width: 900px) {\n  .vwb-ver-layout {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n.vwb-ver-stages {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-ver-stage {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  width: 100%;\n  padding: 9px 10px;\n  border: 1px solid transparent;\n  border-radius: var(--vwb-radius-sm);\n  background: transparent;\n  color: var(--vwb-text);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.vwb-ver-stage:hover {\n  background: var(--vwb-surface-2);\n}\n\n.vwb-ver-stage[data-active='true'] {\n  border-color: color-mix(in srgb, var(--vwb-brand) 38%, transparent);\n  background: var(--vwb-brand-soft);\n}\n\n.vwb-ver-stage-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n.vwb-ver-stage-title {\n  font-size: 12.5px;\n  font-weight: 650;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.vwb-ver-stage-meta {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px;\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n}\n\n.vwb-ver-sep {\n  color: var(--vwb-text-dim);\n}\n\n.vwb-ver-stage-gate {\n  margin-left: 6px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--vwb-warn-soft);\n  color: var(--vwb-warn);\n  font-size: 9.5px;\n  font-weight: 650;\n}\n\n.vwb-ver-main {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius);\n  background: var(--vwb-surface);\n}\n\n.vwb-ver-main-head {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.vwb-ver-main-title {\n  display: inline-flex;\n  align-items: baseline;\n  gap: 8px;\n  font-size: 13.5px;\n  font-weight: 660;\n}\n\n.vwb-ver-scroll {\n  overflow: auto;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n}\n\n.vwb-ver-table {\n  width: 100%;\n  min-width: 620px;\n  border-collapse: collapse;\n  font-size: 12px;\n}\n\n.vwb-ver-table th {\n  padding: 7px 10px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.03em;\n  text-align: left;\n  white-space: nowrap;\n}\n\n.vwb-ver-table td {\n  padding: 7px 10px;\n  border-bottom: 1px solid var(--vwb-hairline);\n  vertical-align: middle;\n}\n\n.vwb-ver-row:last-child td,\n.vwb-ver-row[data-current='true'] td {\n  border-bottom: 1px solid var(--vwb-hairline);\n}\n\n.vwb-ver-table tbody tr:last-child td {\n  border-bottom: 0;\n}\n\n.vwb-ver-row[data-current='true'] td {\n  background: color-mix(in srgb, var(--vwb-ok) 7%, transparent);\n}\n\n.vwb-ver-row[data-current='true'] td:first-child {\n  box-shadow: inset 3px 0 0 var(--vwb-ok);\n}\n\n.vwb-ver-idcell {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  white-space: nowrap;\n}\n\n.vwb-ver-id {\n  padding: 1px 6px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: 6px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text);\n  font: inherit;\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.vwb-ver-id:hover {\n  border-color: var(--vwb-hairline-strong);\n  background: var(--vwb-surface-3);\n}\n\n.vwb-ver-time {\n  color: var(--vwb-text-dim);\n  font-family: var(--vwb-mono);\n  font-size: 10.5px;\n  white-space: nowrap;\n}\n\n.vwb-ver-note {\n  color: var(--vwb-text-dim);\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.vwb-ver-num {\n  font-family: var(--vwb-mono);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.vwb-ver-action {\n  white-space: nowrap;\n}\n\n.vwb-ver-current-note {\n  color: var(--vwb-ok);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n.vwb-ver-detail td {\n  padding: 6px 12px;\n  background: var(--vwb-surface-2);\n  color: var(--vwb-text-dim);\n  font-size: 11px;\n  line-height: 1.6;\n}\n\n.vwb-ver-hist-empty {\n  font-size: 11.5px;\n  line-height: 1.65;\n}\n\n/* ── W5：质检问题清单（不通过的项置顶，避免被滚动区藏住） ─────────────── */\n\n.vwb-qc-issues {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  margin: 0;\n  padding: 8px 10px;\n  border: 1px solid var(--vwb-hairline);\n  border-radius: var(--vwb-radius-sm);\n  background: var(--vwb-surface-2);\n  list-style: none;\n}\n\n.vwb-qc-issues li {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.vwb-qc-issues li[data-tone='bad'] .vwb-qc-issue-label {\n  color: var(--vwb-bad);\n  font-weight: 600;\n}\n\n.vwb-qc-issues li[data-tone='warn'] .vwb-qc-issue-label {\n  color: var(--vwb-warn);\n  font-weight: 600;\n}\n\n.vwb-qc-issue-label {\n  font-weight: 600;\n}\n\n.vwb-qc-issue-detail {\n  color: var(--vwb-text-dim);\n  overflow-wrap: anywhere;\n}\n\n.vwb-final-sheet-open {\n  display: block;\n  width: 100%;\n  padding: 0;\n  border: 0;\n  border-radius: var(--vwb-radius-sm);\n  background: transparent;\n  cursor: zoom-in;\n}\n\n.vwb-final-sheet-open:disabled {\n  cursor: default;\n}\n\n.vwb-final-sheet-open .vwb-final-sheet-img {\n  display: block;\n}\r\n";
 
 // packages/dsh-plugin/client-src/App.jsx
-var import_react27 = __toESM(require("react"), 1);
+var import_react31 = __toESM(require("react"), 1);
 
 // packages/dsh-plugin/client-src/api.js
 var PREFIX = "/video-workbench";
@@ -833,15 +833,26 @@ function mockTickQueue(queue) {
       job.progress = { percent: 0, line: "开始执行…" };
     }
     if (job.status !== "running" || !job.startedAtMs) continue;
-    const totalLines = Math.max(1, Number(job._total) || 1);
     const durationMs = Number(job._durationMs) || 8e3;
     const ratio = Math.min(1, (now - job.startedAtMs) / durationMs);
-    const done = Math.min(totalLines, Math.floor(ratio * totalLines));
+    const steps = Array.isArray(job._steps) ? job._steps.filter(Boolean) : null;
     if (ratio >= 1) {
       job.status = "completed";
       job.finishedAt = new Date(now).toISOString();
       job.finishedAtLabel = shanghaiLabel(new Date(now));
-      job.progress = { percent: 100, line: `完成：${totalLines} 句已配好` };
+      if (steps) {
+        const kind = job._w5Kind === "mix" ? "混音" : "成片";
+        job.progress = { percent: 100, line: `完成：${kind}已产出` };
+        job.exitSummary = {
+          code: 0,
+          durationMs: now - job.startedAtMs,
+          stdoutTail: `${kind}完成，已写入 out/ 并刷新版本指针`
+        };
+        if (job._w5Slug) mockFinishW5(job._w5Slug, job._w5Kind);
+        continue;
+      }
+      const totalLines2 = Math.max(1, Number(job._total) || 1);
+      job.progress = { percent: 100, line: `完成：${totalLines2} 句已配好` };
       job.exitSummary = {
         code: 0,
         durationMs: now - job.startedAtMs,
@@ -850,6 +861,16 @@ function mockTickQueue(queue) {
       if (job._voiceSlug) mockFinishVoice(job._voiceSlug);
       continue;
     }
+    if (steps) {
+      const index = Math.min(steps.length - 1, Math.floor(ratio * steps.length));
+      job.progress = {
+        percent: Math.max(0, Math.min(99, Math.round(ratio * 100))),
+        line: steps[index]
+      };
+      continue;
+    }
+    const totalLines = Math.max(1, Number(job._total) || 1);
+    const done = Math.min(totalLines, Math.floor(ratio * totalLines));
     const key = Array.isArray(job._keys) ? job._keys[Math.min(done, totalLines - 1)] : "";
     job.progress = {
       percent: Math.max(0, Math.min(99, Math.round(ratio * 100))),
@@ -1094,6 +1115,128 @@ function mockSilenceWav() {
     return "";
   }
 }
+var EMPTY_FINAL_BUNDLE = {
+  final: { exists: false },
+  mix: { exists: false, timelineVersion: null, timelineSeconds: 0 },
+  qc: { exists: false }
+};
+function mockGetFinal(slug) {
+  const state2 = mockState();
+  const bundle = state2.final?.[slug] ?? null;
+  if (!bundle) return { ...clone(EMPTY_FINAL_BUNDLE), placeholder: true };
+  const final = bundle.final ?? { exists: false };
+  return {
+    final: clone(final),
+    mix: clone(bundle.mix ?? EMPTY_FINAL_BUNDLE.mix),
+    qc: clone(bundle.qc ?? { exists: false }),
+    placeholder: final.exists ? final.mode === "placeholder-subtitles" : true
+  };
+}
+var MOCK_W5_STEPS = {
+  render: ["准备：读时间线与混音…", "生成中文字幕块（ASS）…", "ffmpeg 逐段渲帧 + 编码…", "抽 6 张关键帧拼图…"],
+  mix: ["tighten 压停顿…", "按时间线拼音频…", "响度归一（-14 LUFS）…"]
+};
+function mockStartW5Job(slug, kind) {
+  const queue = mockQueueState();
+  const seq = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
+  const job = {
+    id: `j-w5-${kind}-${seq}`,
+    seq,
+    label: kind === "mix" ? `混音 ${slug}` : `渲染成片 ${slug}`,
+    stage: kind === "mix" ? "mux" : "render",
+    kind: "stage",
+    status: "queued",
+    attempts: 0,
+    progress: { percent: 0, line: "已入队，等待执行…" },
+    startedAt: null,
+    startedAtLabel: "",
+    finishedAt: null,
+    finishedAtLabel: "",
+    exitSummary: null,
+    _w5Slug: slug,
+    _w5Kind: kind,
+    _steps: MOCK_W5_STEPS[kind],
+    _durationMs: kind === "mix" ? 7e3 : 11e3
+  };
+  queue.jobs.unshift(job);
+  queue.summary = mockQueueSummary(queue);
+  return { queued: true, job: clone(mockJobView(job)) };
+}
+function mockFinishW5(slug, kind) {
+  const state2 = mockState();
+  const bundle = state2.final?.[slug];
+  if (!bundle) return;
+  const label = shanghaiLabel();
+  if (kind === "mix") {
+    bundle.mix = {
+      ...bundle.mix,
+      exists: true,
+      createdAt: label,
+      file: bundle.mix?.file ?? "out/mix-zh.wav",
+      lufs: -14.3,
+      truePeak: -1.5,
+      stale: false
+    };
+    bundle.final = {
+      ...bundle.final,
+      mix: {
+        version: bumpVersion(bundle.final?.mix?.version ?? "v010"),
+        timelineVersion: bundle.final?.mix?.timelineVersion ?? bundle.mix.timelineVersion ?? null,
+        lufs: -14.3,
+        truePeak: -1.5,
+        tightened: true
+      }
+    };
+    return;
+  }
+  const stamp = label.replace(/[: ]/g, "-");
+  const base = `breaking-sci-ep05-zh-1080x1920-${stamp}`;
+  bundle.final = {
+    ...bundle.final,
+    exists: true,
+    createdAt: label,
+    mode: "placeholder-subtitles",
+    file: `out/${base}.mp4`,
+    name: `${base}.mp4`,
+    contactSheet: `out/check/${base}-frames.jpg`
+  };
+  bundle.qc = { exists: false };
+}
+function mockRunQc(slug) {
+  const state2 = mockState();
+  const bundle = state2.final?.[slug];
+  if (!bundle || bundle.final?.exists !== true) {
+    throw new Error("还没有成片：先渲染一版，再跑质检。");
+  }
+  const source = bundle.qcAfterRun ?? bundle.qc;
+  if (!source || source.exists !== true) {
+    throw new Error("演示数据缺少质检报告（dev/mock.js 版本不一致，重新构建预览页再试）。");
+  }
+  const report = clone(source);
+  report.createdAt = shanghaiLabel();
+  bundle.qc = clone(report);
+  return { report };
+}
+function mockGetVersions(slug) {
+  const state2 = mockState();
+  const bundle = state2.versions?.[slug] ?? null;
+  if (!bundle) return { stages: [], history: [] };
+  return { stages: clone(bundle.stages ?? []), history: clone(bundle.history ?? []) };
+}
+function mockSetCurrentVersion(slug, stageId, versionId) {
+  const state2 = mockState();
+  const bundle = state2.versions?.[slug] ?? null;
+  if (!bundle) throw new Error("这个项目还没有任何版本，不能切当前版本。");
+  const stage = (bundle.stages ?? []).find((item) => item.id === stageId);
+  if (!stage) throw new Error(`项目里没有阶段「${stageId}」的版本记录。`);
+  const version = String(versionId ?? "");
+  if (!(stage.versions ?? []).some((item) => item.id === version)) {
+    throw new Error(`版本不存在：${stageId}/${version}（现有：${(stage.versions ?? []).map((item) => item.id).join("、") || "无"}）`);
+  }
+  stage.current = version;
+  stage.versions = stage.versions.map((item) => ({ ...item, current: item.id === version }));
+  return { stage: stageId, current: version };
+}
 async function getBootstrap() {
   if (isMockMode()) return offline(mockBootstrap);
   return request("/bootstrap");
@@ -1230,6 +1373,33 @@ async function getAssets(slug) {
   if (isMockMode()) return offline(() => mockGetAssets(slug));
   return request(`/projects/${encodeURIComponent(slug)}/assets`);
 }
+async function getFinal(slug) {
+  if (isMockMode()) return offline(() => mockGetFinal(slug));
+  return request(`/projects/${encodeURIComponent(slug)}/final`);
+}
+async function startMix(slug) {
+  if (isMockMode()) return offline(() => mockStartW5Job(slug, "mix"));
+  return request(`/projects/${encodeURIComponent(slug)}/mix`, { method: "POST", body: {} });
+}
+async function startRender(slug) {
+  if (isMockMode()) return offline(() => mockStartW5Job(slug, "render"));
+  return request(`/projects/${encodeURIComponent(slug)}/render`, { method: "POST", body: {} });
+}
+async function runQc(slug) {
+  if (isMockMode()) return offline(() => mockRunQc(slug));
+  return request(`/projects/${encodeURIComponent(slug)}/qc`, { method: "POST", body: {} });
+}
+async function getVersions(slug) {
+  if (isMockMode()) return offline(() => mockGetVersions(slug));
+  return request(`/projects/${encodeURIComponent(slug)}/versions`);
+}
+async function setCurrentVersion(slug, stage, version) {
+  if (isMockMode()) return offline(() => mockSetCurrentVersion(slug, stage, version));
+  return request(`/projects/${encodeURIComponent(slug)}/versions`, {
+    method: "POST",
+    body: { stage, version }
+  });
+}
 
 // packages/dsh-plugin/client-src/components/ErrorBoundary.jsx
 var import_react = __toESM(require("react"), 1);
@@ -1363,7 +1533,9 @@ var PROJECT_TABS = [
   { key: "storyboard", label: "分镜", hint: "12 行分镜素材表" },
   { key: "voice", label: "配音", hint: "逐句 TTS、队列进度、单句重配" },
   { key: "timeline", label: "时间线", hint: "按配音排段、拖边界、波形与 issues" },
-  { key: "assets", label: "素材", hint: "素材网格与分镜对账" }
+  { key: "assets", label: "素材", hint: "素材网格与分镜对账" },
+  { key: "final", label: "成片", hint: "成片预览、QC 报告、渲染队列" },
+  { key: "versions", label: "版本", hint: "每个阶段的版本与最近操作" }
 ];
 function ProjectTabs({ slug, tab, project, onNavigate }) {
   return /* @__PURE__ */ import_react4.default.createElement("div", { className: "vwb-project-shell" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "vwb-project-bar" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "vwb-project-id" }, /* @__PURE__ */ import_react4.default.createElement(
@@ -1401,6 +1573,13 @@ var import_react5 = __toESM(require("react"), 1);
 
 // packages/dsh-plugin/client-src/components/Utils.jsx
 var GROUP_ORDER = ["内容", "素材", "声音", "画面", "产出", "收尾"];
+var STATE_TONE = {
+  todo: "todo",
+  running: "run",
+  needs_review: "warn",
+  done: "ok",
+  failed: "bad"
+};
 var ACTION_LABEL = {
   approve: "通过",
   reject: "退回",
@@ -4598,8 +4777,783 @@ function AssetsPage(props) {
   return /* @__PURE__ */ import_react24.default.createElement(ErrorBoundary, { label: "素材" }, /* @__PURE__ */ import_react24.default.createElement(AssetsPageInner, { ...props }));
 }
 
-// packages/dsh-plugin/client-src/pages/SettingsPage.jsx
+// packages/dsh-plugin/client-src/pages/FinalPage.jsx
+var import_react27 = __toESM(require("react"), 1);
+
+// packages/dsh-plugin/client-src/components/QcTable.jsx
 var import_react25 = __toESM(require("react"), 1);
+var GROUP_LABEL = {
+  video: "画面",
+  audio: "声音",
+  file: "文件",
+  timeline: "时间线"
+};
+var TONE_MARK = { ok: "✅", warn: "⚠️", bad: "❌" };
+var TONE_LABEL = { ok: "通过", warn: "提醒", bad: "不合格" };
+function toneOf(qc, check) {
+  const id = String(check?.id ?? "");
+  const errors = Array.isArray(qc?.errors) ? qc.errors : [];
+  const warnings = Array.isArray(qc?.warnings) ? qc.warnings : [];
+  if (errors.includes(id)) return "bad";
+  if (warnings.includes(id)) return "warn";
+  if (check?.ok === false) return check.level === "warn" ? "warn" : "bad";
+  return "ok";
+}
+function openReport(url) {
+  const target = String(url ?? "");
+  if (target === "") return;
+  window.open(target, "_blank", "noopener,noreferrer");
+}
+function QcTable({ qc }) {
+  const exists = qc?.exists === true;
+  const checks = Array.isArray(qc?.checks) ? qc.checks : [];
+  const errors = Array.isArray(qc?.errors) ? qc.errors : [];
+  const warnings = Array.isArray(qc?.warnings) ? qc.warnings : [];
+  const passed = Number.isFinite(Number(qc?.passed)) ? Number(qc.passed) : checks.filter((check) => check?.ok !== false).length;
+  const total = Number.isFinite(Number(qc?.total)) ? Number(qc.total) : checks.length;
+  const verdictTone = !exists ? "todo" : qc.ok === true ? "ok" : "bad";
+  const reportUrl = String(qc?.url ?? "");
+  return /* @__PURE__ */ import_react25.default.createElement("section", { className: "vwb-panel vwb-qc", "aria-label": "成片质检" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-panel-head" }, /* @__PURE__ */ import_react25.default.createElement("h3", { className: "vwb-panel-title" }, "成片质检", /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-panel-count" }, exists ? `${passed}/${total} 项通过` : "还没有报告")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-qc-head-right" }, exists ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-verdict", "data-tone": verdictTone }, qc.ok === true ? "通过" : "不合格") : null, /* @__PURE__ */ import_react25.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--sm",
+      onClick: () => openReport(reportUrl),
+      disabled: !exists || reportUrl === "",
+      "aria-label": "在新标签页打开质检报告",
+      title: reportUrl === "" ? "这次没有可打开的报告文件（演示数据里没有真实的 md 报告）" : "在新标签页打开 md 报告"
+    },
+    "打开报告"
+  ))), !exists ? /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-qc-empty" }, "还没有质检报告：成片渲完后点「跑质检」，会跑 21 项检查（规格 / 响度 / 时长 / 抽帧 / 时间线）， 并写一份 md 报告。") : /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-qc-summary" }, /* @__PURE__ */ import_react25.default.createElement("span", null, "通过", " ", /* @__PURE__ */ import_react25.default.createElement("strong", { "data-tone": verdictTone }, passed, "/", total)), qc.createdAt ? /* @__PURE__ */ import_react25.default.createElement("span", null, "报告时间 ", qc.createdAt) : null, errors.length > 0 ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-bad" }, "不合格 ", errors.length, " 项") : null, warnings.length > 0 ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-warn" }, "提醒 ", warnings.length, " 项") : null), errors.length > 0 || warnings.length > 0 ? /* @__PURE__ */ import_react25.default.createElement("ul", { className: "vwb-qc-issues", "aria-label": "不通过的检查项" }, checks.filter((check) => toneOf(qc, check) !== "ok").map((check) => {
+    const tone = toneOf(qc, check);
+    const id = String(check?.id ?? check?.label ?? "");
+    return /* @__PURE__ */ import_react25.default.createElement("li", { key: id, "data-tone": tone }, /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-mark", "data-tone": tone, "aria-hidden": "true" }, TONE_MARK[tone]), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-issue-label" }, check?.label || id), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-issue-detail" }, "期望 ", check?.expected ?? "—", " · 实际 ", check?.actual ?? "—"));
+  })) : null, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-qc-scroll" }, /* @__PURE__ */ import_react25.default.createElement("table", { className: "vwb-qc-table" }, /* @__PURE__ */ import_react25.default.createElement("thead", null, /* @__PURE__ */ import_react25.default.createElement("tr", null, /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "检查项"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "期望"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "实际"), /* @__PURE__ */ import_react25.default.createElement("th", { scope: "col" }, "结果"))), /* @__PURE__ */ import_react25.default.createElement("tbody", null, checks.map((check) => {
+    const tone = toneOf(qc, check);
+    const id = String(check?.id ?? check?.label ?? "");
+    return /* @__PURE__ */ import_react25.default.createElement("tr", { className: "vwb-qc-row", "data-tone": tone, key: id }, /* @__PURE__ */ import_react25.default.createElement("td", { className: "vwb-qc-item" }, /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-label" }, check?.label || id), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-qc-meta" }, /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-chip" }, GROUP_LABEL[check?.group] ?? check?.group ?? "其他"), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-mono" }, id))), /* @__PURE__ */ import_react25.default.createElement("td", { className: "vwb-qc-expected" }, check?.expected ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "vwb-qc-actual" }, check?.actual ?? "—"), /* @__PURE__ */ import_react25.default.createElement("td", { className: "vwb-qc-result" }, /* @__PURE__ */ import_react25.default.createElement(
+      "span",
+      {
+        className: "vwb-qc-mark",
+        "data-tone": tone,
+        role: "img",
+        "aria-label": TONE_LABEL[tone],
+        title: TONE_LABEL[tone]
+      },
+      TONE_MARK[tone]
+    )));
+  })))), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-qc-legend" }, /* @__PURE__ */ import_react25.default.createElement("span", { "data-tone": "ok" }, "✅ 通过"), /* @__PURE__ */ import_react25.default.createElement("span", { "data-tone": "warn" }, "⚠️ 提醒（不挡交付）"), /* @__PURE__ */ import_react25.default.createElement("span", { "data-tone": "bad" }, "❌ 不合格（必须修）"))));
+}
+
+// packages/dsh-plugin/client-src/components/RenderQueuePanel.jsx
+var import_react26 = __toESM(require("react"), 1);
+var POLL_INTERVAL_MS2 = 1500;
+var POLL_TIMEOUT_MS2 = 15 * 60 * 1e3;
+var RECENT_LIMIT = 5;
+var FAILED_STATUS2 = /* @__PURE__ */ new Set(["failed", "cancelled", "interrupted"]);
+var JOB_STATUS_LABEL2 = {
+  queued: "排队中",
+  running: "执行中",
+  completed: "完成",
+  failed: "失败",
+  cancelled: "已取消",
+  interrupted: "被中断"
+};
+var JOB_STATUS_TONE = {
+  queued: "todo",
+  running: "run",
+  completed: "ok",
+  failed: "bad",
+  cancelled: "bad",
+  interrupted: "bad"
+};
+function messageOf7(cause) {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+function percentOf(job) {
+  const value = Number(job?.progress?.percent);
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : null;
+}
+function JobStatus({ status }) {
+  const label = JOB_STATUS_LABEL2[status] ?? status ?? "未知";
+  const tone = JOB_STATUS_TONE[status] ?? "todo";
+  return /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-pill", "data-tone": tone, title: `任务状态：${label}` }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-pill-dot", "aria-hidden": "true" }), label);
+}
+function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = true }) {
+  const [jobs, setJobs] = (0, import_react26.useState)([]);
+  const [summary, setSummary] = (0, import_react26.useState)(null);
+  const [jobsLoading, setJobsLoading] = (0, import_react26.useState)(true);
+  const [jobsError, setJobsError] = (0, import_react26.useState)("");
+  const [submitting, setSubmitting] = (0, import_react26.useState)("");
+  const [runError, setRunError] = (0, import_react26.useState)("");
+  const [active, setActive] = (0, import_react26.useState)(null);
+  const [polling, setPolling] = (0, import_react26.useState)(false);
+  const [pollError, setPollError] = (0, import_react26.useState)("");
+  const [timedOut, setTimedOut] = (0, import_react26.useState)(false);
+  const [pollToken, setPollToken] = (0, import_react26.useState)(0);
+  const activeJobIdRef = (0, import_react26.useRef)("");
+  const activeKindRef = (0, import_react26.useRef)("");
+  const startedAtRef = (0, import_react26.useRef)(0);
+  const applyQueue = (0, import_react26.useCallback)((data) => {
+    const list = Array.isArray(data?.jobs) ? data.jobs : [];
+    setJobs(list);
+    setSummary(data?.summary ?? null);
+    setJobsError("");
+    return list;
+  }, []);
+  const loadQueue = (0, import_react26.useCallback)(
+    async ({ silent = false } = {}) => {
+      if (!slug) return;
+      if (!silent) setJobsLoading(true);
+      try {
+        const data = await getQueue();
+        applyQueue(data);
+      } catch (cause) {
+        if (silent) pushToast?.(`刷新队列失败：${messageOf7(cause)}`, "bad");
+        else setJobsError(messageOf7(cause));
+      } finally {
+        if (!silent) setJobsLoading(false);
+      }
+    },
+    [applyQueue, pushToast, slug]
+  );
+  (0, import_react26.useEffect)(() => {
+    loadQueue();
+  }, [loadQueue]);
+  const startJob = (0, import_react26.useCallback)(
+    async (kind) => {
+      if (!slug || submitting || polling) return;
+      setSubmitting(kind);
+      setRunError("");
+      try {
+        const data = kind === "mix" ? await startMix(slug) : await startRender(slug);
+        const job = data?.job ?? null;
+        if (!data || data.queued !== true || !job?.id) {
+          setRunError("服务端没有返回任务号：稍后点「刷新队列」看看有没有排进去。");
+          return;
+        }
+        activeJobIdRef.current = job.id;
+        activeKindRef.current = kind;
+        startedAtRef.current = Date.now();
+        setActive({ job, kind });
+        setPolling(true);
+        setTimedOut(false);
+        setPollError("");
+        setPollToken((value) => value + 1);
+        await loadQueue({ silent: true });
+        pushToast?.(
+          `已入队：${job.label ?? (kind === "mix" ? "混音任务" : "渲染任务")}。每 1.5 秒查一次队列，完成会自动刷新成片。`,
+          "ok"
+        );
+      } catch (cause) {
+        setRunError(messageOf7(cause));
+        pushToast?.(`入队失败：${messageOf7(cause)}`, "bad");
+      } finally {
+        setSubmitting("");
+      }
+    },
+    [loadQueue, polling, pushToast, slug, submitting]
+  );
+  (0, import_react26.useEffect)(() => {
+    if (!pollToken) return void 0;
+    const jobId = activeJobIdRef.current;
+    if (!jobId) return void 0;
+    let cancelled = false;
+    let timer = null;
+    const kindLabel = activeKindRef.current === "mix" ? "混音" : "渲染";
+    const tick = async () => {
+      if (cancelled) return;
+      try {
+        const data = await getQueue();
+        if (cancelled) return;
+        const list = applyQueue(data);
+        const job = list.find((item) => item.id === jobId) ?? null;
+        if (!job) {
+          setPolling(false);
+          setPollError(
+            "队列里已经看不到这个任务（可能被清理了）：点「刷新队列」看看最终结果。"
+          );
+          return;
+        }
+        setActive({ job, kind: activeKindRef.current });
+        if (job.status === "completed") {
+          setPolling(false);
+          await onJobDone?.(activeKindRef.current);
+          if (cancelled) return;
+          pushToast?.(`${kindLabel}完成：${job.label ?? jobId}。成片数据已刷新。`, "ok");
+          return;
+        }
+        if (FAILED_STATUS2.has(job.status)) {
+          setPolling(false);
+          const detail = job.exitSummary?.stdoutTail || job.progress?.line || `任务状态：${job.status}`;
+          setRunError(`${kindLabel}失败：${detail}`);
+          pushToast?.(`${kindLabel}失败：${detail}`, "bad");
+          return;
+        }
+      } catch (cause) {
+        if (cancelled) return;
+        setPolling(false);
+        setPollError(messageOf7(cause));
+        return;
+      }
+      timer = window.setTimeout(tick, POLL_INTERVAL_MS2);
+    };
+    timer = window.setTimeout(tick, 200);
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [applyQueue, onJobDone, pollToken, pushToast]);
+  (0, import_react26.useEffect)(() => {
+    if (!polling) return void 0;
+    const startedAt = startedAtRef.current || Date.now();
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt > POLL_TIMEOUT_MS2) {
+        setPolling(false);
+        setTimedOut(true);
+        pushToast?.(
+          "等了 15 分钟还没跑完：任务还在队列里，可以稍后点「刷新队列」看结果（当前没有取消接口）。",
+          "warn"
+        );
+      }
+    }, 5e3);
+    return () => window.clearInterval(timer);
+  }, [polling, pushToast]);
+  const runQcNow = (0, import_react26.useCallback)(async () => {
+    if (!slug || submitting || polling) return;
+    setSubmitting("qc");
+    setRunError("");
+    try {
+      const data = await runQc(slug);
+      const report = data?.report ?? null;
+      await onJobDone?.("qc");
+      const passed = Number(report?.passed) || 0;
+      const total = Number(report?.total) || 0;
+      const warnings = Array.isArray(report?.warnings) ? report.warnings.length : 0;
+      const errors = Array.isArray(report?.errors) ? report.errors.length : 0;
+      pushToast?.(
+        report?.ok ? `质检完成：通过 ${passed}/${total}${warnings > 0 ? `（${warnings} 项提醒）` : ""}。` : `质检不合格：${passed}/${total}，${errors} 项必须修。`,
+        report?.ok ? "ok" : "bad"
+      );
+    } catch (cause) {
+      const message = messageOf7(cause);
+      setRunError(`跑质检失败：${message}`);
+      pushToast?.(`跑质检失败：${message}`, "bad");
+    } finally {
+      setSubmitting("");
+    }
+  }, [onJobDone, polling, pushToast, slug, submitting]);
+  const activeJob = active?.job ?? null;
+  const activePercent = percentOf(activeJob);
+  const activeFailed = Boolean(activeJob && FAILED_STATUS2.has(activeJob.status));
+  const busy = polling || Boolean(submitting);
+  const recent = [...jobs].sort((a, b) => (Number(b?.seq) || 0) - (Number(a?.seq) || 0)).slice(0, RECENT_LIMIT);
+  const activeTone = !activeJob ? "run" : activeJob.status === "completed" ? "ok" : activeFailed ? "bad" : "run";
+  return /* @__PURE__ */ import_react26.default.createElement("section", { className: "vwb-panel vwb-queue", "aria-label": "渲染队列" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-panel-head" }, /* @__PURE__ */ import_react26.default.createElement("h3", { className: "vwb-panel-title" }, "渲染队列", /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-panel-count" }, jobsLoading && jobs.length === 0 ? "读取中…" : summary?.total ? `共 ${summary.total} 条 · ${summary.counts?.running ?? 0} 个在跑` : "队列空")), /* @__PURE__ */ import_react26.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--sm",
+      onClick: () => loadQueue({ silent: true }),
+      disabled: jobsLoading,
+      "aria-label": "刷新渲染队列",
+      title: "重新读 GET /queue"
+    },
+    /* @__PURE__ */ import_react26.default.createElement(Icon, { name: "refresh", size: 13, className: jobsLoading ? "vwb-spin" : "" }),
+    "刷新队列"
+  )), /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-actions" }, /* @__PURE__ */ import_react26.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--primary",
+      onClick: () => startJob("render"),
+      disabled: busy,
+      "aria-label": "渲染成片（入队跑 CLI render）",
+      title: "入队跑 CLI render：混音 + 字幕 + 编码 + 抽帧，通常 15–60 s"
+    },
+    /* @__PURE__ */ import_react26.default.createElement(Icon, { name: "film", size: 13 }),
+    submitting === "render" ? "入队中…" : "渲染成片"
+  ), /* @__PURE__ */ import_react26.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn",
+      onClick: () => startJob("mix"),
+      disabled: busy,
+      "aria-label": "只混音（入队跑 CLI mix）",
+      title: "入队跑 CLI mix：tighten + 拼音频 + 响度归一，不重新编码画面"
+    },
+    /* @__PURE__ */ import_react26.default.createElement(Icon, { name: "spark", size: 13 }),
+    submitting === "mix" ? "入队中…" : "只混音"
+  ), /* @__PURE__ */ import_react26.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn",
+      onClick: runQcNow,
+      disabled: busy || !canQc,
+      "aria-label": "跑质检（同步执行 21 项检查）",
+      title: canQc ? "同步跑 CLI qc：规格 / 响度 / 时长 / 抽帧 / 时间线，几秒出报告" : "还没有成片：先点「渲染成片」，渲完再跑质检"
+    },
+    /* @__PURE__ */ import_react26.default.createElement(Icon, { name: "shield", size: 13 }),
+    submitting === "qc" ? "质检中…" : "跑质检"
+  ), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-note" }, "渲染开始后不支持取消（W6）")), runError ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-queue-error", role: "alert" }, runError) : null, activeJob ? /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-live", "data-tone": activeTone }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-live-head" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-chip vwb-mono" }, activeJob.id), /* @__PURE__ */ import_react26.default.createElement("strong", { className: "vwb-queue-live-label" }, activeJob.label), /* @__PURE__ */ import_react26.default.createElement(JobStatus, { status: activeJob.status }), polling ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-polling" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-dot vwb-dot--pulse", "aria-hidden": "true" }), "每 1.5 s 查一次队列") : null), /* @__PURE__ */ import_react26.default.createElement(
+    ProgressTrack,
+    {
+      percent: activePercent,
+      label: `${active?.kind === "mix" ? "混音" : "渲染"}任务 · ${JOB_STATUS_LABEL2[activeJob.status] ?? activeJob.status}`,
+      detail: activeJob.progress?.line || "等待服务端回报进度…",
+      tone: activeTone === "bad" ? "bad" : activeTone === "ok" ? "ok" : "brand"
+    }
+  ), /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-live-meta" }, activeJob.startedAtLabel ? /* @__PURE__ */ import_react26.default.createElement("span", null, "开始 ", activeJob.startedAtLabel) : null, activeJob.finishedAtLabel ? /* @__PURE__ */ import_react26.default.createElement("span", null, "结束 ", activeJob.finishedAtLabel) : null, activeJob.exitSummary?.stdoutTail ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-tail vwb-mono" }, "最后日志：", activeJob.exitSummary.stdoutTail) : null), activeFailed ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-queue-error", role: "alert" }, active?.kind === "mix" ? "混音" : "渲染", "失败：", activeJob.exitSummary?.stdoutTail || activeJob.progress?.line || `任务状态 ${activeJob.status}`) : null, timedOut ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-queue-warn", role: "alert" }, "等了 15 分钟还没完成，已停止自动刷新；任务还在队列里，点「刷新队列」看结果。") : null, pollError ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-queue-warn", role: "alert" }, pollError) : null) : null, jobsError ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-queue-error", role: "alert" }, "队列没读出来：", jobsError) : null, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-recent" }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-recent-head" }, /* @__PURE__ */ import_react26.default.createElement("span", null, "队列最近 ", recent.length > 0 ? recent.length : "", " 条"), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-muted" }, "按 seq 倒序 · 最多 5 条")), recent.length === 0 ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-muted vwb-queue-empty" }, jobsLoading ? "正在读队列…" : "队列里还没有任务：点上面的「渲染成片」入队。") : /* @__PURE__ */ import_react26.default.createElement("ol", { className: "vwb-queue-list" }, recent.map((job) => {
+    const isActive = job.id === activeJob?.id;
+    const percent2 = percentOf(job);
+    return /* @__PURE__ */ import_react26.default.createElement(
+      "li",
+      {
+        className: "vwb-queue-item",
+        key: job.id,
+        "data-active": isActive ? "true" : "false",
+        "data-status": job.status
+      },
+      /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-seq vwb-mono" }, "#", job.seq ?? "—"),
+      /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-queue-item-main" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-item-label" }, job.label, isActive ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-badge vwb-badge--brand" }, "当前") : null), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-item-line" }, job.progress?.line || job.startedAtLabel || "—")),
+      /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-queue-pct vwb-mono" }, percent2 === null ? "—" : `${percent2}%`),
+      /* @__PURE__ */ import_react26.default.createElement(JobStatus, { status: job.status })
+    );
+  }))));
+}
+
+// packages/dsh-plugin/client-src/pages/FinalPage.jsx
+var PLACEHOLDER_MODE = "placeholder-subtitles";
+var MODE_LABEL = {
+  "placeholder-subtitles": "占位画面（字幕）",
+  "rendered-frames": "真实渲帧"
+};
+function messageOf8(cause) {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+function formatDuration(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return `${number.toFixed(1)}s`;
+}
+function formatMb(bytes) {
+  const number = Number(bytes);
+  if (!Number.isFinite(number) || number <= 0) return "0.00 MB";
+  return `${(number / 1024 / 1024).toFixed(2)} MB`;
+}
+function formatDb(value, unit) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return `${number.toFixed(1)} ${unit}`;
+}
+function formatCount(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "—";
+  return number.toLocaleString("en-US");
+}
+function pickNumber(...values) {
+  for (const value of values) {
+    if (value === null || value === void 0 || value === "") continue;
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  return null;
+}
+function relFromUrl3(url) {
+  const raw = String(url ?? "");
+  if (raw === "" || !raw.includes("?")) return null;
+  try {
+    return new URLSearchParams(raw.slice(raw.indexOf("?") + 1)).get("rel");
+  } catch {
+    return null;
+  }
+}
+function FinalPageInner({ slug, pushToast, openMedia }) {
+  const [loading, setLoading] = (0, import_react27.useState)(true);
+  const [error, setError] = (0, import_react27.useState)("");
+  const [bundle, setBundle] = (0, import_react27.useState)(null);
+  const [videoBroken, setVideoBroken] = (0, import_react27.useState)(false);
+  const [sheetBroken, setSheetBroken] = (0, import_react27.useState)(false);
+  const queueRef = (0, import_react27.useRef)(null);
+  const load = (0, import_react27.useCallback)(
+    async ({ silent = false } = {}) => {
+      if (!slug) return;
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        const next = await getFinal(slug);
+        setBundle({
+          final: next.final && typeof next.final === "object" ? next.final : { exists: false },
+          mix: next.mix && typeof next.mix === "object" ? next.mix : null,
+          qc: next.qc && typeof next.qc === "object" ? next.qc : { exists: false },
+          placeholder: next.placeholder === true
+        });
+        setVideoBroken(false);
+        setSheetBroken(false);
+      } catch (cause) {
+        if (silent) pushToast?.(`刷新成片数据失败：${messageOf8(cause)}`, "bad");
+        else setError(messageOf8(cause));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [pushToast, slug]
+  );
+  (0, import_react27.useEffect)(() => {
+    load();
+  }, [load]);
+  const handleJobDone = (0, import_react27.useCallback)(async () => {
+    await load({ silent: true });
+  }, [load]);
+  const final = bundle?.final ?? { exists: false };
+  const mix = bundle?.mix ?? null;
+  const qc = bundle?.qc ?? { exists: false };
+  const hasFinal = final.exists === true;
+  const placeholder = final.mode === PLACEHOLDER_MODE || bundle?.placeholder === true && hasFinal;
+  const lufs = pickNumber(final.mix?.lufs, mix?.lufs);
+  const truePeak = pickNumber(final.mix?.truePeak, mix?.truePeak);
+  const qcExists = qc.exists === true;
+  const qcPassed = Number.isFinite(Number(qc.passed)) ? Number(qc.passed) : null;
+  const qcTotal = Number.isFinite(Number(qc.total)) ? Number(qc.total) : null;
+  const qcWarnings = Array.isArray(qc.warnings) ? qc.warnings.length : 0;
+  const qcTone = !qcExists ? "todo" : qc.ok === true ? qcWarnings > 0 ? "warn" : "ok" : "bad";
+  const qcText = qcExists && qcPassed !== null && qcTotal !== null ? `${qcPassed}/${qcTotal}` : "—";
+  const qcNote = !qcExists ? "还没跑质检" : qc.ok !== true ? `${Array.isArray(qc.errors) ? qc.errors.length : 0} 项不合格` : qcWarnings > 0 ? `通过 · ${qcWarnings} 项提醒` : "全部通过";
+  const sheetRel = (0, import_react27.useMemo)(() => relFromUrl3(final.contactSheetUrl), [final.contactSheetUrl]);
+  const scrollToQueue = (0, import_react27.useCallback)(() => {
+    const node = queueRef.current;
+    if (node && typeof node.scrollIntoView === "function") {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    pushToast?.("下面的「渲染队列」里点「渲染成片」就会入队，跑完这里会自动刷新。", "info");
+  }, [pushToast]);
+  const openSheet = (0, import_react27.useCallback)(() => {
+    const url = String(final.contactSheetUrl ?? "");
+    if (sheetRel && typeof openMedia === "function") {
+      openMedia({ project: slug, rel: sheetRel, kind: "image", title: "成片 6 帧抽图" });
+      return;
+    }
+    if (url !== "" && !url.startsWith("data:")) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }, [final.contactSheetUrl, openMedia, sheetRel, slug]);
+  const canOpenSheet = Boolean(sheetRel) && typeof openMedia === "function";
+  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-page vwb-final-page" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react27.default.createElement("div", null, /* @__PURE__ */ import_react27.default.createElement("h2", { className: "vwb-page-title" }, "成片"), /* @__PURE__ */ import_react27.default.createElement("p", { className: "vwb-page-sub" }, loading ? `正在读取 ${slug} 的成片数据…` : hasFinal ? `成片 ${final.name || final.file || "—"} · 渲染于 ${final.createdAt || "—"} · 响度与 QC 都以这一版为准` : "这一期还没有成片：在下面的渲染队列里点「渲染成片」，跑完这里会自动刷新。")), /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-page-actions" }, /* @__PURE__ */ import_react27.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--sm",
+      onClick: () => load({ silent: true }),
+      disabled: loading,
+      "aria-label": "刷新成片数据"
+    },
+    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "refresh", size: 13, className: loading ? "vwb-spin" : "" }),
+    "刷新"
+  ))), error ? /* @__PURE__ */ import_react27.default.createElement(
+    ErrorPanel,
+    {
+      title: "成片数据没加载出来",
+      message: error,
+      onRetry: () => load(),
+      retryLabel: "重新加载"
+    }
+  ) : loading ? /* @__PURE__ */ import_react27.default.createElement(InlineSkeleton, { lines: 8 }) : /* @__PURE__ */ import_react27.default.createElement(import_react27.default.Fragment, null, placeholder && hasFinal ? /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-banner vwb-final-banner", role: "status" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-banner-icon", "aria-hidden": "true" }, /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "alert", size: 13 })), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-banner-text" }, "当前是占位画面（深色底 + 逐句字幕），3D 素材到位后同一管线替换为真实渲帧。"), final.note ? /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-banner-note" }, final.note) : null) : null, /* @__PURE__ */ import_react27.default.createElement("section", { className: "vwb-metrics", "aria-label": "成片指标" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-metric" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-label" }, "时长"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-value" }, /* @__PURE__ */ import_react27.default.createElement("strong", null, hasFinal ? formatDuration(final.durationSeconds) : "—")), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-unit" }, mix && mix.exists === true ? `音轨 ${formatDuration(mix.durationSeconds)} · ${mix.channels ?? 1} 声道` : "成片渲完后按时长自动量")), /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-metric" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-label" }, "帧数 · fps"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-value" }, /* @__PURE__ */ import_react27.default.createElement("strong", null, hasFinal ? formatCount(final.frames) : "—"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-unit" }, "帧")), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-unit" }, final.fps ? `${final.fps} fps` : "—", final.width && final.height ? ` · ${final.width}×${final.height}` : "")), /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-metric" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-label" }, "响度"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-value" }, /* @__PURE__ */ import_react27.default.createElement("strong", null, lufs === null ? "—" : formatDb(lufs, "LUFS"))), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-unit" }, "真峰 ", truePeak === null ? "—" : formatDb(truePeak, "dB"), mix && mix.exists === true && Number.isFinite(Number(mix.placed)) ? ` · 铺了 ${Number(mix.placed)} 段音频` : "")), /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-metric" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-label" }, "QC 通过数"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-value" }, /* @__PURE__ */ import_react27.default.createElement("strong", { "data-tone": qcTone === "todo" ? void 0 : qcTone }, qcText)), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-metric-unit" }, qcNote))), /* @__PURE__ */ import_react27.default.createElement("section", { className: "vwb-final-stage", "aria-label": "成片播放区" }, hasFinal && final.url && !videoBroken ? /* @__PURE__ */ import_react27.default.createElement(
+    "video",
+    {
+      key: `${final.name ?? ""}-${final.createdAt ?? ""}`,
+      className: "vwb-final-video",
+      src: final.url,
+      controls: true,
+      preload: "metadata",
+      playsInline: true,
+      "aria-label": "成片播放器",
+      onError: () => setVideoBroken(true)
+    }
+  ) : hasFinal ? /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-final-missing", role: "img", "aria-label": "成片预览不可用" }, /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "film", size: 22 }), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-missing-title" }, "预览不可用"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-missing-text" }, final.url ? "浏览器加载不了这个地址（演示数据里没有真实 mp4；正式环境是 /video-workbench/media 的字节流）。成片本身的数据和 QC 仍然可看。" : "成片记录里没有可播放的地址，只能看下面的指标与 QC。")) : /* @__PURE__ */ import_react27.default.createElement(
+    EmptyState,
+    {
+      icon: "film",
+      title: "还没渲染成片",
+      text: "成片是「混音 → 字幕 → 编码 → 抽帧」一次跑完的产物。往下滚到渲染队列，点「渲染成片」就会入队，跑完这里自动刷新。",
+      actions: /* @__PURE__ */ import_react27.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "vwb-btn vwb-btn--primary",
+          onClick: scrollToQueue,
+          "aria-label": "去渲染队列"
+        },
+        /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "film", size: 13 }),
+        "去渲染"
+      )
+    }
+  )), hasFinal ? /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-final-meta", "aria-label": "成片文件信息" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-item" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-key" }, "文件"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-mono" }, final.name || final.file || "—")), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-item" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-key" }, "大小"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-mono" }, formatMb(final.sizeBytes))), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-item" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-key" }, "模式"), /* @__PURE__ */ import_react27.default.createElement("span", null, MODE_LABEL[final.mode] ?? final.mode ?? "—")), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-item" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-key" }, "渲染时间"), /* @__PURE__ */ import_react27.default.createElement("span", null, final.createdAt || "—")), mix && mix.exists === true && mix.stale === true ? /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-item vwb-final-meta-item--warn" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-meta-key" }, "提醒"), /* @__PURE__ */ import_react27.default.createElement("span", null, "混音比当前时间线旧，建议先「只混音」再渲染")) : null) : null, /* @__PURE__ */ import_react27.default.createElement(QcTable, { qc }), /* @__PURE__ */ import_react27.default.createElement("section", { className: "vwb-panel vwb-final-sheet", "aria-label": "6 帧抽图" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-panel-head" }, /* @__PURE__ */ import_react27.default.createElement("h3", { className: "vwb-panel-title" }, "6 帧抽图", /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-panel-count" }, final.contactSheet ? "关键帧自查" : "还没有抽帧图")), /* @__PURE__ */ import_react27.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--sm",
+      onClick: openSheet,
+      disabled: !canOpenSheet,
+      "aria-label": "在右栏放大查看 6 帧抽图",
+      title: canOpenSheet ? "在右栏「媒体预览」里看大图" : "演示数据没有真实 jpg；正式环境里会打开右栏大图"
+    },
+    "放大查看"
+  )), final.contactSheetUrl && !sheetBroken ? /* @__PURE__ */ import_react27.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-final-sheet-open",
+      onClick: openSheet,
+      disabled: !canOpenSheet,
+      "aria-label": "点开 6 帧抽图看大图（右栏媒体预览）",
+      title: canOpenSheet ? "在右栏「媒体预览」里看大图" : "演示数据没有真实 jpg；正式环境里会打开右栏大图"
+    },
+    /* @__PURE__ */ import_react27.default.createElement(
+      "img",
+      {
+        className: "vwb-final-sheet-img",
+        src: final.contactSheetUrl,
+        alt: "成片 6 帧抽图（开头 / 三个动作 / 错误示范 / 收尾）",
+        loading: "lazy",
+        onError: () => setSheetBroken(true)
+      }
+    )
+  ) : /* @__PURE__ */ import_react27.default.createElement(
+    "div",
+    {
+      className: "vwb-final-missing vwb-final-missing--sheet",
+      role: "img",
+      "aria-label": hasFinal ? "6 帧抽图预览不可用" : "还没有抽帧图"
+    },
+    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "film", size: 20 }),
+    /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-missing-title" }, hasFinal ? "预览不可用" : "还没有抽帧图"),
+    /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-final-missing-text" }, hasFinal ? "演示数据里没有真实 jpg；正式环境里这里是 out/check/*-frames.jpg 的 6 帧拼图。" : "成片渲完后会自动抽 6 张关键帧拼成一张图，用来在整片交付前抽查画面。")
+  ), /* @__PURE__ */ import_react27.default.createElement("p", { className: "vwb-final-sheet-note" }, "一张图 6 帧：开头钩子 / 三个动作 / 错误示范 / 收尾，用来在整片渲完前抽查画面。")), /* @__PURE__ */ import_react27.default.createElement("div", { ref: queueRef }, /* @__PURE__ */ import_react27.default.createElement(
+    RenderQueuePanel,
+    {
+      slug,
+      pushToast,
+      onJobDone: handleJobDone,
+      canQc: hasFinal
+    }
+  ))));
+}
+function FinalPage(props) {
+  return /* @__PURE__ */ import_react27.default.createElement(ErrorBoundary, { label: "成片" }, /* @__PURE__ */ import_react27.default.createElement(FinalPageInner, { ...props }));
+}
+
+// packages/dsh-plugin/client-src/pages/VersionsPage.jsx
+var import_react28 = __toESM(require("react"), 1);
+function messageOf9(cause) {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+function formatMb2(bytes) {
+  const number = Number(bytes);
+  if (!Number.isFinite(number) || number <= 0) return "0.00 MB";
+  return `${(number / 1024 / 1024).toFixed(2)} MB`;
+}
+function formatCreatedAt(value) {
+  const raw = String(value ?? "").trim();
+  if (raw === "") return "—";
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1e3);
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+}
+function sortVersions(versions) {
+  return [...versions].sort((a, b) => String(b?.id ?? "").localeCompare(String(a?.id ?? "")));
+}
+function VersionsPageInner({ slug, pushToast }) {
+  const [loading, setLoading] = (0, import_react28.useState)(true);
+  const [error, setError] = (0, import_react28.useState)("");
+  const [data, setData] = (0, import_react28.useState)(null);
+  const [selectedId, setSelectedId] = (0, import_react28.useState)("");
+  const [expanded, setExpanded] = (0, import_react28.useState)({});
+  const [switching, setSwitching] = (0, import_react28.useState)("");
+  const load = (0, import_react28.useCallback)(
+    async ({ silent = false } = {}) => {
+      if (!slug) return;
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        const next = await getVersions(slug);
+        setData({
+          stages: Array.isArray(next.stages) ? next.stages : [],
+          history: Array.isArray(next.history) ? next.history : []
+        });
+      } catch (cause) {
+        if (silent) pushToast?.(`刷新版本失败：${messageOf9(cause)}`, "bad");
+        else setError(messageOf9(cause));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [pushToast, slug]
+  );
+  (0, import_react28.useEffect)(() => {
+    load();
+  }, [load]);
+  const stages = (0, import_react28.useMemo)(
+    () => (data?.stages ?? []).filter(
+      (stage) => Array.isArray(stage.versions) && stage.versions.length > 0
+    ),
+    [data]
+  );
+  const history = data?.history ?? [];
+  (0, import_react28.useEffect)(() => {
+    if (stages.length === 0) {
+      if (selectedId !== "") setSelectedId("");
+      return;
+    }
+    if (!stages.some((stage) => stage.id === selectedId)) setSelectedId(stages[0].id);
+  }, [selectedId, stages]);
+  const selected = stages.find((stage) => stage.id === selectedId) ?? stages[0] ?? null;
+  const versions = (0, import_react28.useMemo)(
+    () => selected ? sortVersions(selected.versions ?? []) : [],
+    [selected]
+  );
+  const toggleExpanded = (0, import_react28.useCallback)((key) => {
+    setExpanded((current) => ({ ...current, [key]: !current[key] }));
+  }, []);
+  const setCurrent = (0, import_react28.useCallback)(
+    async (stage, version) => {
+      if (!slug || switching) return;
+      setSwitching(version.id);
+      try {
+        await setCurrentVersion(slug, stage.id, version.id);
+        pushToast?.(
+          `已把「${stage.title}」的当前版本切到 ${version.id}（旧版本不删不改，只挪指针）。`,
+          "ok"
+        );
+        await load({ silent: true });
+      } catch (cause) {
+        pushToast?.(`切当前版本失败：${messageOf9(cause)}`, "bad");
+      } finally {
+        setSwitching("");
+      }
+    },
+    [load, pushToast, slug, switching]
+  );
+  return /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-page vwb-ver-page" }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react28.default.createElement("div", null, /* @__PURE__ */ import_react28.default.createElement("h2", { className: "vwb-page-title" }, "版本历史"), /* @__PURE__ */ import_react28.default.createElement("p", { className: "vwb-page-sub" }, loading ? `正在读取 ${slug} 的版本…` : stages.length > 0 ? `${stages.length} 个阶段有版本 · 最近操作 ${history.length} 条 · 版本永不覆盖，只是把「当前」指针挪过去` : "版本按阶段留档：每次产出都是新版本目录，旧版本不删不改。")), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-page-actions" }, /* @__PURE__ */ import_react28.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "vwb-btn vwb-btn--sm",
+      onClick: () => load({ silent: true }),
+      disabled: loading,
+      "aria-label": "刷新版本历史"
+    },
+    /* @__PURE__ */ import_react28.default.createElement(Icon, { name: "refresh", size: 13, className: loading ? "vwb-spin" : "" }),
+    "刷新"
+  ))), error ? /* @__PURE__ */ import_react28.default.createElement(
+    ErrorPanel,
+    {
+      title: "版本数据没加载出来",
+      message: error,
+      onRetry: () => load(),
+      retryLabel: "重新加载"
+    }
+  ) : loading ? /* @__PURE__ */ import_react28.default.createElement(InlineSkeleton, { lines: 8 }) : stages.length === 0 ? /* @__PURE__ */ import_react28.default.createElement(
+    EmptyState,
+    {
+      icon: "inbox",
+      title: "这个项目还没有任何版本",
+      text: "阶段第一次产出时才会建 v001。先去「文案」「配音」「时间线」里跑一次，回来后这里就有版本可翻了。"
+    }
+  ) : /* @__PURE__ */ import_react28.default.createElement(import_react28.default.Fragment, null, /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-ver-layout" }, /* @__PURE__ */ import_react28.default.createElement("nav", { className: "vwb-ver-stages", "aria-label": "有版本的阶段" }, stages.map((stage) => {
+    const active = stage.id === selected?.id;
+    const count = stage.versions?.length ?? 0;
+    return /* @__PURE__ */ import_react28.default.createElement(
+      "button",
+      {
+        key: stage.id,
+        type: "button",
+        className: "vwb-ver-stage",
+        "data-active": active ? "true" : "false",
+        "aria-current": active ? "true" : void 0,
+        onClick: () => setSelectedId(stage.id),
+        "aria-label": `查看「${stage.title}」的版本（当前 ${stage.current || "无"}，共 ${count} 个）`
+      },
+      /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-ver-stage-head" }, /* @__PURE__ */ import_react28.default.createElement("strong", { className: "vwb-ver-stage-title" }, stage.title), /* @__PURE__ */ import_react28.default.createElement(
+        "span",
+        {
+          className: "vwb-pill",
+          "data-tone": STATE_TONE[stage.state] ?? "todo",
+          title: `阶段状态：${stage.stateLabel ?? stage.state ?? "未知"}`
+        },
+        /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-pill-dot", "aria-hidden": "true" }),
+        stage.stateLabel ?? stage.state ?? "未知"
+      )),
+      /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-ver-stage-meta" }, "当前 ", /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-mono" }, stage.current || "—"), /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-ver-sep", "aria-hidden": "true" }, "·"), count, " 个版本", stage.gate ? /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-ver-stage-gate" }, "开哥确认点") : null)
+    );
+  })), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-ver-main", "aria-label": "版本列表" }, selected ? /* @__PURE__ */ import_react28.default.createElement(import_react28.default.Fragment, null, /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-ver-main-head" }, /* @__PURE__ */ import_react28.default.createElement("h3", { className: "vwb-ver-main-title" }, selected.title, " 的版本", /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-panel-count" }, "当前 ", selected.current || "—", " · 共 ", versions.length, " 个"))), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-ver-scroll" }, /* @__PURE__ */ import_react28.default.createElement("table", { className: "vwb-ver-table" }, /* @__PURE__ */ import_react28.default.createElement("thead", null, /* @__PURE__ */ import_react28.default.createElement("tr", null, /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "版本"), /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "创建时间"), /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "备注"), /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "文件数"), /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "大小"), /* @__PURE__ */ import_react28.default.createElement("th", { scope: "col" }, "操作"))), /* @__PURE__ */ import_react28.default.createElement("tbody", null, versions.map((version) => {
+    const key = `${selected.id}:${version.id}`;
+    const open = Boolean(expanded[key]);
+    const isCurrent = version.current === true || selected.current === version.id;
+    return /* @__PURE__ */ import_react28.default.createElement(import_react28.Fragment, { key }, /* @__PURE__ */ import_react28.default.createElement(
+      "tr",
+      {
+        className: "vwb-ver-row",
+        "data-current": isCurrent ? "true" : "false"
+      },
+      /* @__PURE__ */ import_react28.default.createElement("td", { className: "vwb-ver-idcell" }, /* @__PURE__ */ import_react28.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "vwb-ver-id vwb-mono",
+          onClick: () => toggleExpanded(key),
+          "aria-expanded": open ? "true" : "false",
+          "aria-label": `${version.id} ${open ? "收起" : "展开"}文件计数`,
+          title: "展开这个版本的文件计数（报告里没有逐文件名）"
+        },
+        version.id
+      ), isCurrent ? /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-badge vwb-badge--ok" }, "当前") : null),
+      /* @__PURE__ */ import_react28.default.createElement("td", { className: "vwb-ver-time", title: version.createdAt || "" }, formatCreatedAt(version.createdAt)),
+      /* @__PURE__ */ import_react28.default.createElement("td", { className: "vwb-ver-note" }, version.note || "（无备注）"),
+      /* @__PURE__ */ import_react28.default.createElement("td", { className: "vwb-ver-num" }, version.files ?? 0),
+      /* @__PURE__ */ import_react28.default.createElement(
+        "td",
+        {
+          className: "vwb-ver-num",
+          title: `${Number(version.bytes) || 0} 字节`
+        },
+        formatMb2(version.bytes)
+      ),
+      /* @__PURE__ */ import_react28.default.createElement("td", { className: "vwb-ver-action" }, isCurrent ? /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-ver-current-note" }, "当前版本") : /* @__PURE__ */ import_react28.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "vwb-btn vwb-btn--sm",
+          onClick: () => setCurrent(selected, version),
+          disabled: Boolean(switching),
+          "aria-label": `把「${selected.title}」的当前版本设为 ${version.id}`,
+          title: "只挪指针：不复制、不删除任何版本"
+        },
+        switching === version.id ? "切换中…" : "设为当前"
+      ))
+    ), open ? /* @__PURE__ */ import_react28.default.createElement("tr", { className: "vwb-ver-detail" }, /* @__PURE__ */ import_react28.default.createElement("td", { colSpan: 6 }, "这个版本共 ", version.files ?? 0, " 个文件，合计", " ", formatMb2(version.bytes), "。版本报告里只有文件数与字节数， 没有逐文件名清单。")) : null);
+  }))))) : /* @__PURE__ */ import_react28.default.createElement("p", { className: "vwb-muted" }, "左边选一个阶段看版本。"))), /* @__PURE__ */ import_react28.default.createElement("section", { className: "vwb-history", "aria-label": "最近操作" }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-history-head" }, /* @__PURE__ */ import_react28.default.createElement("h3", { className: "vwb-history-title" }, "最近操作"), /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-history-count" }, history.length > 0 ? `最近 ${history.length} 条` : "暂无记录")), history.length === 0 ? /* @__PURE__ */ import_react28.default.createElement("p", { className: "vwb-muted vwb-ver-hist-empty" }, "还没有操作记录。通过 / 退回 / 执行 / 播种都会写进这里，能回看谁在什么时候改了哪一版。") : /* @__PURE__ */ import_react28.default.createElement("ol", { className: "vwb-hist-list" }, history.map((entry, index) => {
+    const stage = stages.find((item) => item.id === entry.stage) ?? null;
+    return /* @__PURE__ */ import_react28.default.createElement("li", { className: "vwb-hist-item", key: `${entry.at ?? ""}-${index}` }, /* @__PURE__ */ import_react28.default.createElement(
+      "span",
+      {
+        className: "vwb-hist-dot",
+        "data-tone": actionTone(entry.action),
+        "aria-hidden": "true"
+      }
+    ), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-hist-body" }, /* @__PURE__ */ import_react28.default.createElement("p", { className: "vwb-hist-line" }, /* @__PURE__ */ import_react28.default.createElement("strong", null, actionLabel(entry.action)), /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-muted" }, stage ? stage.title : /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-mono" }, entry.stage || "项目"), entry.version ? ` · ${entry.version}` : ""), entry.by ? /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-by" }, entry.by) : null), entry.note ? /* @__PURE__ */ import_react28.default.createElement("p", { className: "vwb-hist-note" }, entry.note) : null), /* @__PURE__ */ import_react28.default.createElement("span", { className: "vwb-hist-time" }, entry.atLabel || entry.at || "—"));
+  })))));
+}
+function VersionsPage(props) {
+  return /* @__PURE__ */ import_react28.default.createElement(ErrorBoundary, { label: "版本历史" }, /* @__PURE__ */ import_react28.default.createElement(VersionsPageInner, { ...props }));
+}
+
+// packages/dsh-plugin/client-src/pages/SettingsPage.jsx
+var import_react29 = __toESM(require("react"), 1);
 var PATH_FIELDS = [
   {
     key: "projectsRoot",
@@ -4696,16 +5650,16 @@ function validate(form) {
   return errors;
 }
 function SettingsPage({ pushToast }) {
-  const uid = (0, import_react25.useId)();
-  const [form, setForm] = (0, import_react25.useState)(null);
-  const [baseline, setBaseline] = (0, import_react25.useState)(null);
-  const [loading, setLoading] = (0, import_react25.useState)(true);
-  const [loadError, setLoadError] = (0, import_react25.useState)("");
-  const [showErrors, setShowErrors] = (0, import_react25.useState)(false);
-  const [saving, setSaving] = (0, import_react25.useState)(false);
-  const [saveError, setSaveError] = (0, import_react25.useState)("");
-  const [doctor, setDoctor] = (0, import_react25.useState)({ status: "idle", checks: [], error: "" });
-  const load = (0, import_react25.useCallback)(async () => {
+  const uid = (0, import_react29.useId)();
+  const [form, setForm] = (0, import_react29.useState)(null);
+  const [baseline, setBaseline] = (0, import_react29.useState)(null);
+  const [loading, setLoading] = (0, import_react29.useState)(true);
+  const [loadError, setLoadError] = (0, import_react29.useState)("");
+  const [showErrors, setShowErrors] = (0, import_react29.useState)(false);
+  const [saving, setSaving] = (0, import_react29.useState)(false);
+  const [saveError, setSaveError] = (0, import_react29.useState)("");
+  const [doctor, setDoctor] = (0, import_react29.useState)({ status: "idle", checks: [], error: "" });
+  const load = (0, import_react29.useCallback)(async () => {
     setLoading(true);
     setLoadError("");
     try {
@@ -4719,7 +5673,7 @@ function SettingsPage({ pushToast }) {
       setLoading(false);
     }
   }, []);
-  (0, import_react25.useEffect)(() => {
+  (0, import_react29.useEffect)(() => {
     load();
   }, [load]);
   const setField = (key, value) => {
@@ -4795,10 +5749,10 @@ function SettingsPage({ pushToast }) {
     }
   };
   if (loading) {
-    return /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-page-sub" }, "正在读取工作台设置…"))), /* @__PURE__ */ import_react25.default.createElement(SettingsSkeleton, null));
+    return /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react29.default.createElement("div", null, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-page-sub" }, "正在读取工作台设置…"))), /* @__PURE__ */ import_react29.default.createElement(SettingsSkeleton, null));
   }
   if (loadError || !form) {
-    return /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-page-sub" }, "路径、声线、编码与自检"))), /* @__PURE__ */ import_react25.default.createElement(
+    return /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react29.default.createElement("div", null, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-page-sub" }, "路径、声线、编码与自检"))), /* @__PURE__ */ import_react29.default.createElement(
       ErrorPanel,
       {
         title: "设置没加载出来",
@@ -4810,7 +5764,7 @@ function SettingsPage({ pushToast }) {
   }
   const doctorPassed = doctor.checks.filter((check) => check.ok).length;
   const doctorFailed = doctor.checks.length - doctorPassed;
-  return /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react25.default.createElement("div", null, /* @__PURE__ */ import_react25.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-page-sub" }, "路径、声线、编码与运行环境自检。改动只在点「保存设置」后生效。")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-page-actions" }, /* @__PURE__ */ import_react25.default.createElement(
+  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page-head" }, /* @__PURE__ */ import_react29.default.createElement("div", null, /* @__PURE__ */ import_react29.default.createElement("h2", { className: "vwb-page-title" }, "设置"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-page-sub" }, "路径、声线、编码与运行环境自检。改动只在点「保存设置」后生效。")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-page-actions" }, /* @__PURE__ */ import_react29.default.createElement(
     "button",
     {
       type: "button",
@@ -4820,7 +5774,7 @@ function SettingsPage({ pushToast }) {
       title: dirty ? "还原到上次保存的值" : "没有未保存的改动"
     },
     "还原"
-  ), /* @__PURE__ */ import_react25.default.createElement(
+  ), /* @__PURE__ */ import_react29.default.createElement(
     "button",
     {
       type: "button",
@@ -4830,7 +5784,7 @@ function SettingsPage({ pushToast }) {
       title: dirty ? "保存设置" : "没有改动"
     },
     saving ? "保存中…" : "保存设置"
-  ))), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-settings" }, saveError ? /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-form-error", role: "alert" }, /* @__PURE__ */ import_react25.default.createElement(Icon, { name: "alert", size: 14 }), /* @__PURE__ */ import_react25.default.createElement("span", null, saveError)) : null, /* @__PURE__ */ import_react25.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-paths` }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react25.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-paths` }, "路径"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-section-desc" }, "本机工具链入口。缺什么就用下面的「运行环境自检」查出来，再回来改这里。")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-field-grid" }, PATH_FIELDS.map((field) => /* @__PURE__ */ import_react25.default.createElement(
+  ))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-settings" }, saveError ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-form-error", role: "alert" }, /* @__PURE__ */ import_react29.default.createElement(Icon, { name: "alert", size: 14 }), /* @__PURE__ */ import_react29.default.createElement("span", null, saveError)) : null, /* @__PURE__ */ import_react29.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-paths` }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react29.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-paths` }, "路径"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-section-desc" }, "本机工具链入口。缺什么就用下面的「运行环境自检」查出来，再回来改这里。")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-field-grid" }, PATH_FIELDS.map((field) => /* @__PURE__ */ import_react29.default.createElement(
     Field,
     {
       key: field.key,
@@ -4840,7 +5794,7 @@ function SettingsPage({ pushToast }) {
       hint: field.hint,
       error: showErrors ? errors[field.key] : ""
     },
-    /* @__PURE__ */ import_react25.default.createElement(
+    /* @__PURE__ */ import_react29.default.createElement(
       "input",
       {
         id: `${uid}-${field.key}`,
@@ -4852,9 +5806,9 @@ function SettingsPage({ pushToast }) {
         "aria-invalid": showErrors && Boolean(errors[field.key])
       }
     )
-  )))), /* @__PURE__ */ import_react25.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-voice` }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react25.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-voice` }, "音色"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-section-desc" }, "声线是系列规格，只影响之后新生成的配音；已出的成片不会重配。")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-field-grid" }, VOICE_FIELDS.map((field) => {
+  )))), /* @__PURE__ */ import_react29.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-voice` }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react29.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-voice` }, "音色"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-section-desc" }, "声线是系列规格，只影响之后新生成的配音；已出的成片不会重配。")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-field-grid" }, VOICE_FIELDS.map((field) => {
     const options = field.options.includes(form[field.key]) ? field.options : [form[field.key], ...field.options];
-    return /* @__PURE__ */ import_react25.default.createElement(
+    return /* @__PURE__ */ import_react29.default.createElement(
       Field,
       {
         key: field.key,
@@ -4862,7 +5816,7 @@ function SettingsPage({ pushToast }) {
         label: field.label,
         hint: field.hint
       },
-      /* @__PURE__ */ import_react25.default.createElement(
+      /* @__PURE__ */ import_react29.default.createElement(
         "select",
         {
           id: `${uid}-${field.key}`,
@@ -4870,10 +5824,10 @@ function SettingsPage({ pushToast }) {
           value: form[field.key],
           onChange: (event) => setField(field.key, event.target.value)
         },
-        options.map((option) => /* @__PURE__ */ import_react25.default.createElement("option", { key: option, value: option }, option))
+        options.map((option) => /* @__PURE__ */ import_react29.default.createElement("option", { key: option, value: option }, option))
       )
     );
-  }))), /* @__PURE__ */ import_react25.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-output` }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react25.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-output` }, "输出"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-section-desc" }, "母版规格默认 1080×1920 / 30 fps / x264 crf18。NVENC 只用于草稿和预览，换母版编码要先问开哥。")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-field-grid" }, /* @__PURE__ */ import_react25.default.createElement(
+  }))), /* @__PURE__ */ import_react29.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-output` }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react29.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-output` }, "输出"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-section-desc" }, "母版规格默认 1080×1920 / 30 fps / x264 crf18。NVENC 只用于草稿和预览，换母版编码要先问开哥。")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-field-grid" }, /* @__PURE__ */ import_react29.default.createElement(
     Field,
     {
       id: `${uid}-encoder`,
@@ -4881,7 +5835,7 @@ function SettingsPage({ pushToast }) {
       wide: true,
       hint: form.encoder === "nvenc" ? "已选 NVENC（草稿/预览用）。母版仍应为 x264 crf18。" : "x264 crf18 是母版默认；NVENC 更快但只建议草稿/预览。"
     },
-    /* @__PURE__ */ import_react25.default.createElement(
+    /* @__PURE__ */ import_react29.default.createElement(
       "select",
       {
         id: `${uid}-encoder`,
@@ -4889,10 +5843,10 @@ function SettingsPage({ pushToast }) {
         value: form.encoder,
         onChange: (event) => setField("encoder", event.target.value)
       },
-      /* @__PURE__ */ import_react25.default.createElement("option", { value: "x264" }, "x264（母版默认，libx264 crf18）"),
-      /* @__PURE__ */ import_react25.default.createElement("option", { value: "nvenc" }, "NVENC（草稿 / 预览）")
+      /* @__PURE__ */ import_react29.default.createElement("option", { value: "x264" }, "x264（母版默认，libx264 crf18）"),
+      /* @__PURE__ */ import_react29.default.createElement("option", { value: "nvenc" }, "NVENC（草稿 / 预览）")
     )
-  ), NUMERIC_FIELDS.map((field) => /* @__PURE__ */ import_react25.default.createElement(
+  ), NUMERIC_FIELDS.map((field) => /* @__PURE__ */ import_react29.default.createElement(
     Field,
     {
       key: field.key,
@@ -4901,7 +5855,7 @@ function SettingsPage({ pushToast }) {
       hint: `${field.min}–${field.max}`,
       error: showErrors ? errors[field.key] : ""
     },
-    /* @__PURE__ */ import_react25.default.createElement(
+    /* @__PURE__ */ import_react29.default.createElement(
       "input",
       {
         id: `${uid}-${field.key}`,
@@ -4916,7 +5870,7 @@ function SettingsPage({ pushToast }) {
         "aria-invalid": showErrors && Boolean(errors[field.key])
       }
     )
-  )))), /* @__PURE__ */ import_react25.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-doctor` }, /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react25.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-doctor` }, "运行环境自检"), /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-section-desc" }, "和 vwb doctor 同一套判定：node / python / edge-tts / ffmpeg / Chromium / TEMPLATE / 缓存重定向。✗ 的行下面会给一条能直接照做的修复建议。")), /* @__PURE__ */ import_react25.default.createElement("div", { className: "vwb-form-actions" }, /* @__PURE__ */ import_react25.default.createElement(
+  )))), /* @__PURE__ */ import_react29.default.createElement("section", { className: "vwb-section", "aria-labelledby": `${uid}-doctor` }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-section-head" }, /* @__PURE__ */ import_react29.default.createElement("h3", { className: "vwb-section-title", id: `${uid}-doctor` }, "运行环境自检"), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-section-desc" }, "和 vwb doctor 同一套判定：node / python / edge-tts / ffmpeg / Chromium / TEMPLATE / 缓存重定向。✗ 的行下面会给一条能直接照做的修复建议。")), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-form-actions" }, /* @__PURE__ */ import_react29.default.createElement(
     "button",
     {
       type: "button",
@@ -4924,7 +5878,7 @@ function SettingsPage({ pushToast }) {
       onClick: runDoctor2,
       disabled: doctor.status === "loading"
     },
-    /* @__PURE__ */ import_react25.default.createElement(
+    /* @__PURE__ */ import_react29.default.createElement(
       Icon,
       {
         name: "shield",
@@ -4933,7 +5887,7 @@ function SettingsPage({ pushToast }) {
       }
     ),
     doctor.status === "loading" ? "自检中…" : "运行环境自检"
-  ), doctor.status === "done" ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-dirty-hint", role: "status" }, "共 ", doctor.checks.length, " 项 ·", " ", /* @__PURE__ */ import_react25.default.createElement("span", { style: { color: "var(--vwb-ok)" } }, doctorPassed, " 通过"), doctorFailed > 0 ? /* @__PURE__ */ import_react25.default.createElement(import_react25.default.Fragment, null, " · ", /* @__PURE__ */ import_react25.default.createElement("span", { style: { color: "var(--vwb-bad)" } }, doctorFailed, " 需处理")) : null) : null), doctor.status === "error" ? /* @__PURE__ */ import_react25.default.createElement(
+  ), doctor.status === "done" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-dirty-hint", role: "status" }, "共 ", doctor.checks.length, " 项 ·", " ", /* @__PURE__ */ import_react29.default.createElement("span", { style: { color: "var(--vwb-ok)" } }, doctorPassed, " 通过"), doctorFailed > 0 ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, " · ", /* @__PURE__ */ import_react29.default.createElement("span", { style: { color: "var(--vwb-bad)" } }, doctorFailed, " 需处理")) : null) : null), doctor.status === "error" ? /* @__PURE__ */ import_react29.default.createElement(
     ErrorPanel,
     {
       title: "自检没跑起来",
@@ -4941,11 +5895,11 @@ function SettingsPage({ pushToast }) {
       onRetry: runDoctor2,
       retryLabel: "再跑一次"
     }
-  ) : null, doctor.status === "done" && doctor.checks.length > 0 ? /* @__PURE__ */ import_react25.default.createElement("ul", { className: "vwb-doctor-list", "aria-label": "环境自检结果" }, doctor.checks.map((check, index) => /* @__PURE__ */ import_react25.default.createElement("li", { className: "vwb-check", "data-ok": check.ok ? "true" : "false", key: `${check.name}-${index}` }, /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-check-icon", "aria-hidden": "true" }, check.ok ? "✓" : "✗"), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-check-name" }, check.name, /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-visually-hidden" }, check.ok ? "：通过" : "：未通过")), /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-check-detail" }, check.detail), !check.ok && check.fix ? /* @__PURE__ */ import_react25.default.createElement("span", { className: "vwb-check-fix" }, check.fix) : null))) : null, doctor.status === "idle" ? /* @__PURE__ */ import_react25.default.createElement("p", { className: "vwb-muted", style: { fontSize: 11.5 } }, "还没跑过自检。第一次装好或换电脑后先跑一次。") : null)));
+  ) : null, doctor.status === "done" && doctor.checks.length > 0 ? /* @__PURE__ */ import_react29.default.createElement("ul", { className: "vwb-doctor-list", "aria-label": "环境自检结果" }, doctor.checks.map((check, index) => /* @__PURE__ */ import_react29.default.createElement("li", { className: "vwb-check", "data-ok": check.ok ? "true" : "false", key: `${check.name}-${index}` }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-check-icon", "aria-hidden": "true" }, check.ok ? "✓" : "✗"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-check-name" }, check.name, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-visually-hidden" }, check.ok ? "：通过" : "：未通过")), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-check-detail" }, check.detail), !check.ok && check.fix ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-check-fix" }, check.fix) : null))) : null, doctor.status === "idle" ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-muted", style: { fontSize: 11.5 } }, "还没跑过自检。第一次装好或换电脑后先跑一次。") : null)));
 }
 
 // packages/dsh-plugin/client-src/MediaOverlay.jsx
-var import_react26 = __toESM(require("react"), 1);
+var import_react30 = __toESM(require("react"), 1);
 
 // packages/dsh-plugin/client-src/mediaStore.js
 var state = { payload: null, listeners: /* @__PURE__ */ new Set() };
@@ -4984,9 +5938,9 @@ function kindOfMedia(payload) {
   return "video";
 }
 function MediaOverlay() {
-  const [payload, setPayload] = import_react26.default.useState(getMedia());
-  import_react26.default.useEffect(() => subscribeMedia(setPayload), []);
-  import_react26.default.useEffect(() => {
+  const [payload, setPayload] = import_react30.default.useState(getMedia());
+  import_react30.default.useEffect(() => subscribeMedia(setPayload), []);
+  import_react30.default.useEffect(() => {
     if (!payload?.inline) return void 0;
     const onKey = (event) => {
       if (event.key === "Escape") closeMedia();
@@ -4998,7 +5952,7 @@ function MediaOverlay() {
   const url = mediaUrlOf(payload);
   const kind = kindOfMedia(payload);
   const title = payload.title ?? payload.rel ?? "媒体预览";
-  return /* @__PURE__ */ import_react26.default.createElement(
+  return /* @__PURE__ */ import_react30.default.createElement(
     "div",
     {
       className: "vwb-media-overlay",
@@ -5009,21 +5963,32 @@ function MediaOverlay() {
         if (event.target === event.currentTarget) closeMedia();
       }
     },
-    /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-media-overlay-card" }, /* @__PURE__ */ import_react26.default.createElement("header", { className: "vwb-media-overlay-head" }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-media-overlay-title", title }, title), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-chip" }, kind), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", onClick: closeMedia, "aria-label": "关闭预览" }, "关闭")), /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-media-overlay-body" }, kind === "video" ? /* @__PURE__ */ import_react26.default.createElement("video", { className: "vwb-media-video", src: url, controls: true, autoPlay: true, preload: "metadata" }) : kind === "audio" ? /* @__PURE__ */ import_react26.default.createElement("audio", { className: "vwb-media-audio-player", src: url, controls: true, autoPlay: true, preload: "metadata" }) : /* @__PURE__ */ import_react26.default.createElement("img", { className: "vwb-media-image", src: url, alt: title })), /* @__PURE__ */ import_react26.default.createElement("footer", { className: "vwb-media-overlay-foot" }, /* @__PURE__ */ import_react26.default.createElement("code", { className: "vwb-mono" }, payload.rel)))
+    /* @__PURE__ */ import_react30.default.createElement("div", { className: "vwb-media-overlay-card" }, /* @__PURE__ */ import_react30.default.createElement("header", { className: "vwb-media-overlay-head" }, /* @__PURE__ */ import_react30.default.createElement("span", { className: "vwb-media-overlay-title", title }, title), /* @__PURE__ */ import_react30.default.createElement("span", { className: "vwb-chip" }, kind), /* @__PURE__ */ import_react30.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", onClick: closeMedia, "aria-label": "关闭预览" }, "关闭")), /* @__PURE__ */ import_react30.default.createElement("div", { className: "vwb-media-overlay-body" }, kind === "video" ? /* @__PURE__ */ import_react30.default.createElement("video", { className: "vwb-media-video", src: url, controls: true, autoPlay: true, preload: "metadata" }) : kind === "audio" ? /* @__PURE__ */ import_react30.default.createElement("audio", { className: "vwb-media-audio-player", src: url, controls: true, autoPlay: true, preload: "metadata" }) : /* @__PURE__ */ import_react30.default.createElement("img", { className: "vwb-media-image", src: url, alt: title })), /* @__PURE__ */ import_react30.default.createElement("footer", { className: "vwb-media-overlay-foot" }, /* @__PURE__ */ import_react30.default.createElement("code", { className: "vwb-mono" }, payload.rel)))
   );
 }
 
 // packages/dsh-plugin/client-src/App.jsx
 var MOCK = isMockMode();
 var DEFAULT_ROUTE = { name: "projects" };
-var TABS = /* @__PURE__ */ new Set(["board", "copy", "storyboard", "voice", "timeline", "assets"]);
+var TABS = /* @__PURE__ */ new Set([
+  "board",
+  "copy",
+  "storyboard",
+  "voice",
+  "timeline",
+  "assets",
+  "final",
+  "versions"
+]);
 var TAB_LABEL = {
   board: "阶段看板",
   copy: "文案编辑器",
   storyboard: "分镜表",
   voice: "配音",
   timeline: "时间线",
-  assets: "素材"
+  assets: "素材",
+  final: "成片",
+  versions: "版本历史"
 };
 function readRoute() {
   const raw = String(typeof window !== "undefined" ? window.location.hash : "").replace(/^#/, "");
@@ -5068,15 +6033,15 @@ function suggestEpisode(projects) {
   return `EP.${String(max + 1).padStart(2, "0")}`;
 }
 function App({ openMedia }) {
-  const [route, setRoute] = (0, import_react27.useState)(() => readRoute() ?? { ...DEFAULT_ROUTE });
-  const [wizardOpen, setWizardOpen] = (0, import_react27.useState)(false);
-  const [boot, setBoot] = (0, import_react27.useState)({ status: "loading", data: null, error: "" });
-  const [projects, setProjects] = (0, import_react27.useState)([]);
-  const [toasts, setToasts] = (0, import_react27.useState)([]);
-  const [boundaryRetry, setBoundaryRetry] = (0, import_react27.useState)(0);
-  const toastSeq = (0, import_react27.useRef)(0);
-  const toastTimers = (0, import_react27.useRef)(/* @__PURE__ */ new Map());
-  const dismissToast = (0, import_react27.useCallback)((id) => {
+  const [route, setRoute] = (0, import_react31.useState)(() => readRoute() ?? { ...DEFAULT_ROUTE });
+  const [wizardOpen, setWizardOpen] = (0, import_react31.useState)(false);
+  const [boot, setBoot] = (0, import_react31.useState)({ status: "loading", data: null, error: "" });
+  const [projects, setProjects] = (0, import_react31.useState)([]);
+  const [toasts, setToasts] = (0, import_react31.useState)([]);
+  const [boundaryRetry, setBoundaryRetry] = (0, import_react31.useState)(0);
+  const toastSeq = (0, import_react31.useRef)(0);
+  const toastTimers = (0, import_react31.useRef)(/* @__PURE__ */ new Map());
+  const dismissToast = (0, import_react31.useCallback)((id) => {
     const timer = toastTimers.current.get(id);
     if (timer) {
       window.clearTimeout(timer);
@@ -5084,7 +6049,7 @@ function App({ openMedia }) {
     }
     setToasts((list) => list.filter((toast) => toast.id !== id));
   }, []);
-  const pushToast = (0, import_react27.useCallback)(
+  const pushToast = (0, import_react31.useCallback)(
     (text, tone = "ok") => {
       if (!text) return;
       const id = ++toastSeq.current;
@@ -5094,7 +6059,7 @@ function App({ openMedia }) {
     },
     [dismissToast]
   );
-  const fallbackOpenMedia = (0, import_react27.useCallback)(
+  const fallbackOpenMedia = (0, import_react31.useCallback)(
     (payload) => {
       if (payload && typeof payload === "object") {
         console.info("[video-workbench] openMedia（独立预览没有右侧栏）", payload);
@@ -5107,14 +6072,14 @@ function App({ openMedia }) {
     [pushToast]
   );
   const openMediaFn = typeof openMedia === "function" ? openMedia : fallbackOpenMedia;
-  (0, import_react27.useEffect)(
+  (0, import_react31.useEffect)(
     () => () => {
       for (const timer of toastTimers.current.values()) window.clearTimeout(timer);
       toastTimers.current.clear();
     },
     []
   );
-  (0, import_react27.useEffect)(() => {
+  (0, import_react31.useEffect)(() => {
     const sync = () => {
       const next = readRoute();
       if (!next) {
@@ -5129,7 +6094,7 @@ function App({ openMedia }) {
     if (!readRoute()) window.history.replaceState(null, "", "#/projects");
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const navigate = (0, import_react27.useCallback)((next) => {
+  const navigate = (0, import_react31.useCallback)((next) => {
     if (!next) return;
     const hash = hashOf(next);
     if (window.location.hash === hash) {
@@ -5139,7 +6104,7 @@ function App({ openMedia }) {
     }
     window.location.hash = hash;
   }, []);
-  const loadBootstrap = (0, import_react27.useCallback)(async () => {
+  const loadBootstrap = (0, import_react31.useCallback)(async () => {
     setBoot((current) => ({ ...current, status: "loading", error: "" }));
     try {
       const data = await getBootstrap();
@@ -5150,10 +6115,10 @@ function App({ openMedia }) {
       setBoot({ status: "error", data: null, error: message });
     }
   }, []);
-  (0, import_react27.useEffect)(() => {
+  (0, import_react31.useEffect)(() => {
     loadBootstrap();
   }, [loadBootstrap]);
-  const handleCreated = (0, import_react27.useCallback)(
+  const handleCreated = (0, import_react31.useCallback)(
     async (result) => {
       const project = result?.project;
       setWizardOpen(false);
@@ -5170,7 +6135,7 @@ function App({ openMedia }) {
     },
     [navigate, pushToast]
   );
-  const handleProjectUpdated = (0, import_react27.useCallback)((project) => {
+  const handleProjectUpdated = (0, import_react31.useCallback)((project) => {
     if (!project?.slug) return;
     setProjects((list) => {
       const brief = briefFrom(project);
@@ -5181,11 +6146,11 @@ function App({ openMedia }) {
       return next;
     });
   }, []);
-  const handleBoundaryRetry = (0, import_react27.useCallback)(() => {
+  const handleBoundaryRetry = (0, import_react31.useCallback)(() => {
     setBoundaryRetry((value) => value + 1);
     if (boot.status === "error") loadBootstrap();
   }, [boot.status, loadBootstrap]);
-  const openProject = (0, import_react27.useCallback)(
+  const openProject = (0, import_react31.useCallback)(
     (project) => {
       const slug = typeof project === "string" ? project : project?.slug;
       if (!slug) return;
@@ -5200,7 +6165,7 @@ function App({ openMedia }) {
   const pageKey = `${route.name}:${route.name === "project" ? `${route.slug}:${route.tab}` : ""}:${wizardOpen ? "new" : ""}:${boundaryRetry}`;
   let content;
   if (route.name === "projects") {
-    content = wizardOpen ? /* @__PURE__ */ import_react27.default.createElement(
+    content = wizardOpen ? /* @__PURE__ */ import_react31.default.createElement(
       WizardPage,
       {
         defaults: {
@@ -5211,7 +6176,7 @@ function App({ openMedia }) {
         onCancel: () => setWizardOpen(false),
         onCreated: handleCreated
       }
-    ) : /* @__PURE__ */ import_react27.default.createElement(
+    ) : /* @__PURE__ */ import_react31.default.createElement(
       ProjectListPage,
       {
         projects,
@@ -5224,9 +6189,9 @@ function App({ openMedia }) {
       }
     );
   } else if (route.name === "settings") {
-    content = /* @__PURE__ */ import_react27.default.createElement(SettingsPage, { pushToast });
+    content = /* @__PURE__ */ import_react31.default.createElement(SettingsPage, { pushToast });
   } else {
-    content = /* @__PURE__ */ import_react27.default.createElement(import_react27.default.Fragment, null, /* @__PURE__ */ import_react27.default.createElement(
+    content = /* @__PURE__ */ import_react31.default.createElement(import_react31.default.Fragment, null, /* @__PURE__ */ import_react31.default.createElement(
       ProjectTabs,
       {
         slug: route.slug,
@@ -5234,7 +6199,7 @@ function App({ openMedia }) {
         project: selectedProject,
         onNavigate: navigate
       }
-    ), /* @__PURE__ */ import_react27.default.createElement(ErrorBoundary, { key: pageKey, label: pageLabel, onRetry: handleBoundaryRetry }, route.tab === "copy" ? /* @__PURE__ */ import_react27.default.createElement(CopyEditorPage, { key: route.slug, slug: route.slug, pushToast }) : route.tab === "storyboard" ? /* @__PURE__ */ import_react27.default.createElement(StoryboardPage, { key: route.slug, slug: route.slug, pushToast }) : route.tab === "voice" ? /* @__PURE__ */ import_react27.default.createElement(
+    ), /* @__PURE__ */ import_react31.default.createElement(ErrorBoundary, { key: pageKey, label: pageLabel, onRetry: handleBoundaryRetry }, route.tab === "copy" ? /* @__PURE__ */ import_react31.default.createElement(CopyEditorPage, { key: route.slug, slug: route.slug, pushToast }) : route.tab === "storyboard" ? /* @__PURE__ */ import_react31.default.createElement(StoryboardPage, { key: route.slug, slug: route.slug, pushToast }) : route.tab === "voice" ? /* @__PURE__ */ import_react31.default.createElement(
       VoicePage,
       {
         key: route.slug,
@@ -5242,7 +6207,7 @@ function App({ openMedia }) {
         pushToast,
         openMedia: openMediaFn
       }
-    ) : route.tab === "timeline" ? /* @__PURE__ */ import_react27.default.createElement(
+    ) : route.tab === "timeline" ? /* @__PURE__ */ import_react31.default.createElement(
       TimelinePage,
       {
         key: route.slug,
@@ -5250,7 +6215,7 @@ function App({ openMedia }) {
         pushToast,
         openMedia: openMediaFn
       }
-    ) : route.tab === "assets" ? /* @__PURE__ */ import_react27.default.createElement(
+    ) : route.tab === "assets" ? /* @__PURE__ */ import_react31.default.createElement(
       AssetsPage,
       {
         key: route.slug,
@@ -5258,7 +6223,15 @@ function App({ openMedia }) {
         pushToast,
         openMedia: openMediaFn
       }
-    ) : /* @__PURE__ */ import_react27.default.createElement(
+    ) : route.tab === "final" ? /* @__PURE__ */ import_react31.default.createElement(
+      FinalPage,
+      {
+        key: route.slug,
+        slug: route.slug,
+        pushToast,
+        openMedia: openMediaFn
+      }
+    ) : route.tab === "versions" ? /* @__PURE__ */ import_react31.default.createElement(VersionsPage, { key: route.slug, slug: route.slug, pushToast }) : /* @__PURE__ */ import_react31.default.createElement(
       BoardPage,
       {
         key: route.slug,
@@ -5269,7 +6242,7 @@ function App({ openMedia }) {
       }
     )));
   }
-  return /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-app", "data-view": pageLabel }, /* @__PURE__ */ import_react27.default.createElement("header", { className: "vwb-topbar" }, /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-brand" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "logo", size: 22 })), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-brand-text" }, /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-brand-title" }, "BREAKING 科普 · 出片工作台"), /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-brand-sub" }, "14 个阶段 · 4 个开哥确认点 · 版本永不覆盖"))), /* @__PURE__ */ import_react27.default.createElement("nav", { className: "vwb-nav", role: "tablist", "aria-label": "工作台视图" }, /* @__PURE__ */ import_react27.default.createElement(
+  return /* @__PURE__ */ import_react31.default.createElement("div", { className: "vwb-app", "data-view": pageLabel }, /* @__PURE__ */ import_react31.default.createElement("header", { className: "vwb-topbar" }, /* @__PURE__ */ import_react31.default.createElement("div", { className: "vwb-brand" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-brand-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react31.default.createElement(Icon, { name: "logo", size: 22 })), /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-brand-text" }, /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-brand-title" }, "BREAKING 科普 · 出片工作台"), /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-brand-sub" }, "14 个阶段 · 4 个开哥确认点 · 版本永不覆盖"))), /* @__PURE__ */ import_react31.default.createElement("nav", { className: "vwb-nav", role: "tablist", "aria-label": "工作台视图" }, /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       type: "button",
@@ -5279,9 +6252,9 @@ function App({ openMedia }) {
       "aria-controls": "vwb-main",
       onClick: () => navigate({ name: "projects" })
     },
-    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "film", size: 13 }),
+    /* @__PURE__ */ import_react31.default.createElement(Icon, { name: "film", size: 13 }),
     "项目列表"
-  ), /* @__PURE__ */ import_react27.default.createElement(
+  ), /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       type: "button",
@@ -5292,10 +6265,10 @@ function App({ openMedia }) {
       onClick: () => navigate(selectedSlug ? { name: "project", slug: selectedSlug, tab: "board" } : { name: "projects" }),
       title: selectedSlug ? `打开 ${selectedSlug} 的看板` : "先在项目列表里选一期"
     },
-    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "spark", size: 13 }),
+    /* @__PURE__ */ import_react31.default.createElement(Icon, { name: "spark", size: 13 }),
     "看板",
-    selectedProject ? /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-nav-chip" }, selectedProject.episode || "看板") : null
-  ), /* @__PURE__ */ import_react27.default.createElement(
+    selectedProject ? /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-nav-chip" }, selectedProject.episode || "看板") : null
+  ), /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       type: "button",
@@ -5305,9 +6278,9 @@ function App({ openMedia }) {
       "aria-controls": "vwb-main",
       onClick: () => navigate({ name: "settings" })
     },
-    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "settings", size: 13 }),
+    /* @__PURE__ */ import_react31.default.createElement(Icon, { name: "settings", size: 13 }),
     "设置"
-  )), /* @__PURE__ */ import_react27.default.createElement("div", { className: "vwb-topbar-actions" }, MOCK ? /* @__PURE__ */ import_react27.default.createElement("span", { className: "vwb-mock-chip", title: "独立预览页使用 dev/mock.js 的手写数据，不连 Host" }, "演示数据") : null, /* @__PURE__ */ import_react27.default.createElement(
+  )), /* @__PURE__ */ import_react31.default.createElement("div", { className: "vwb-topbar-actions" }, MOCK ? /* @__PURE__ */ import_react31.default.createElement("span", { className: "vwb-mock-chip", title: "独立预览页使用 dev/mock.js 的手写数据，不连 Host" }, "演示数据") : null, /* @__PURE__ */ import_react31.default.createElement(
     "button",
     {
       type: "button",
@@ -5318,14 +6291,14 @@ function App({ openMedia }) {
       },
       disabled: wizardOpen
     },
-    /* @__PURE__ */ import_react27.default.createElement(Icon, { name: "plus", size: 14 }),
+    /* @__PURE__ */ import_react31.default.createElement(Icon, { name: "plus", size: 14 }),
     "新建一期"
-  ))), /* @__PURE__ */ import_react27.default.createElement("main", { className: "vwb-main", id: "vwb-main", "aria-label": pageLabel }, /* @__PURE__ */ import_react27.default.createElement(ErrorBoundary, { key: pageKey, label: pageLabel, onRetry: handleBoundaryRetry }, content)), /* @__PURE__ */ import_react27.default.createElement(ToastViewport, { toasts, onDismiss: dismissToast }), /* @__PURE__ */ import_react27.default.createElement(MediaOverlay, null));
+  ))), /* @__PURE__ */ import_react31.default.createElement("main", { className: "vwb-main", id: "vwb-main", "aria-label": pageLabel }, /* @__PURE__ */ import_react31.default.createElement(ErrorBoundary, { key: pageKey, label: pageLabel, onRetry: handleBoundaryRetry }, content)), /* @__PURE__ */ import_react31.default.createElement(ToastViewport, { toasts, onDismiss: dismissToast }), /* @__PURE__ */ import_react31.default.createElement(MediaOverlay, null));
 }
 
 // packages/dsh-plugin/client-src/SlotBoundary.jsx
-var import_react28 = __toESM(require("react"), 1);
-var SlotBoundary = class extends import_react28.default.Component {
+var import_react32 = __toESM(require("react"), 1);
+var SlotBoundary = class extends import_react32.default.Component {
   constructor(props) {
     super(props);
     this.state = { error: null };
@@ -5338,7 +6311,7 @@ var SlotBoundary = class extends import_react28.default.Component {
   }
   render() {
     if (!this.state.error) return this.props.children;
-    return /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-crash", role: "alert" }, /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-crash-title" }, "出片工作台出错了"), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-crash-body" }, this.props.name ? `位置：${this.props.name}。` : "", "界面已降级显示，不会影响其他功能。可以重试，或去 DSH 日志里看具体报错。"), /* @__PURE__ */ import_react28.default.createElement("div", { className: "vwb-crash-detail" }, String(this.state.error?.message ?? this.state.error)), /* @__PURE__ */ import_react28.default.createElement(
+    return /* @__PURE__ */ import_react32.default.createElement("div", { className: "vwb-crash", role: "alert" }, /* @__PURE__ */ import_react32.default.createElement("div", { className: "vwb-crash-title" }, "出片工作台出错了"), /* @__PURE__ */ import_react32.default.createElement("div", { className: "vwb-crash-body" }, this.props.name ? `位置：${this.props.name}。` : "", "界面已降级显示，不会影响其他功能。可以重试，或去 DSH 日志里看具体报错。"), /* @__PURE__ */ import_react32.default.createElement("div", { className: "vwb-crash-detail" }, String(this.state.error?.message ?? this.state.error)), /* @__PURE__ */ import_react32.default.createElement(
       "button",
       {
         type: "button",
@@ -5354,7 +6327,7 @@ var SlotBoundary = class extends import_react28.default.Component {
 };
 
 // packages/dsh-plugin/client-src/MediaPreviewTab.jsx
-var import_react29 = __toESM(require("react"), 1);
+var import_react33 = __toESM(require("react"), 1);
 function mediaUrl2(payload) {
   if (!payload?.project || !payload?.rel) return null;
   return `/video-workbench/media?project=${encodeURIComponent(payload.project)}&rel=${encodeURIComponent(payload.rel)}`;
@@ -5368,18 +6341,18 @@ function kindOf(payload) {
   return "video";
 }
 function MediaPreviewBody() {
-  const [payload, setPayload] = import_react29.default.useState(getMedia());
-  import_react29.default.useEffect(() => subscribeMedia(setPayload), []);
+  const [payload, setPayload] = import_react33.default.useState(getMedia());
+  import_react33.default.useEffect(() => subscribeMedia(setPayload), []);
   if (!payload) {
-    return /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-empty" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-empty-title" }, "还没有要预览的媒体"), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-empty-body" }, "在配音、时间线或素材页点「预览」，这个页签会显示对应的音频 / 视频 / 图片。"));
+    return /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-empty" }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-empty-title" }, "还没有要预览的媒体"), /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-empty-body" }, "在配音、时间线或素材页点「预览」，这个页签会显示对应的音频 / 视频 / 图片。"));
   }
   const url = mediaUrl2(payload);
   const kind = kindOf(payload);
   const title = payload.title ?? payload.rel ?? "媒体预览";
-  return /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-preview" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-preview-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-media-preview-title", title }, title), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip" }, kind)), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-preview-body" }, kind === "video" ? /* @__PURE__ */ import_react29.default.createElement("video", { className: "vwb-media-video", src: url, controls: true, preload: "metadata" }) : kind === "audio" ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-audio" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-audio-name" }, title), /* @__PURE__ */ import_react29.default.createElement("audio", { src: url, controls: true, preload: "metadata" })) : /* @__PURE__ */ import_react29.default.createElement("img", { className: "vwb-media-image", src: url, alt: title })), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-media-preview-foot" }, /* @__PURE__ */ import_react29.default.createElement("code", { className: "vwb-mono" }, payload.rel)));
+  return /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-preview" }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-preview-head" }, /* @__PURE__ */ import_react33.default.createElement("span", { className: "vwb-media-preview-title", title }, title), /* @__PURE__ */ import_react33.default.createElement("span", { className: "vwb-chip" }, kind)), /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-preview-body" }, kind === "video" ? /* @__PURE__ */ import_react33.default.createElement("video", { className: "vwb-media-video", src: url, controls: true, preload: "metadata" }) : kind === "audio" ? /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-audio" }, /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-audio-name" }, title), /* @__PURE__ */ import_react33.default.createElement("audio", { src: url, controls: true, preload: "metadata" })) : /* @__PURE__ */ import_react33.default.createElement("img", { className: "vwb-media-image", src: url, alt: title })), /* @__PURE__ */ import_react33.default.createElement("div", { className: "vwb-media-preview-foot" }, /* @__PURE__ */ import_react33.default.createElement("code", { className: "vwb-mono" }, payload.rel)));
 }
 function MediaPreviewTab() {
-  return /* @__PURE__ */ import_react29.default.createElement(SlotBoundary, { name: "媒体预览" }, /* @__PURE__ */ import_react29.default.createElement(MediaPreviewBody, null));
+  return /* @__PURE__ */ import_react33.default.createElement(SlotBoundary, { name: "媒体预览" }, /* @__PURE__ */ import_react33.default.createElement(MediaPreviewBody, null));
 }
 
 // packages/dsh-plugin/client-src/index.jsx
@@ -5390,7 +6363,7 @@ var MEDIA_TAB_ID = "@local/dsh-video-workbench/media";
 var WORKBENCH_HASH = /^#\/(projects|settings|p\/)/;
 function WorkbenchIcon(props) {
   const active = Boolean(props?.active);
-  return /* @__PURE__ */ import_react30.default.createElement(
+  return /* @__PURE__ */ import_react34.default.createElement(
     "svg",
     {
       viewBox: "0 0 24 24",
@@ -5399,7 +6372,7 @@ function WorkbenchIcon(props) {
       "aria-hidden": "true",
       style: { display: "block", opacity: active ? 1 : 0.85 }
     },
-    /* @__PURE__ */ import_react30.default.createElement(
+    /* @__PURE__ */ import_react34.default.createElement(
       "rect",
       {
         x: "2.5",
@@ -5412,9 +6385,9 @@ function WorkbenchIcon(props) {
         strokeWidth: "1.6"
       }
     ),
-    /* @__PURE__ */ import_react30.default.createElement("path", { d: "M10 9.2l5 2.8-5 2.8z", fill: "currentColor" }),
-    /* @__PURE__ */ import_react30.default.createElement("circle", { cx: "6.2", cy: "7.6", r: "0.9", fill: "currentColor" }),
-    /* @__PURE__ */ import_react30.default.createElement("circle", { cx: "6.2", cy: "16.4", r: "0.9", fill: "currentColor" })
+    /* @__PURE__ */ import_react34.default.createElement("path", { d: "M10 9.2l5 2.8-5 2.8z", fill: "currentColor" }),
+    /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "6.2", cy: "7.6", r: "0.9", fill: "currentColor" }),
+    /* @__PURE__ */ import_react34.default.createElement("circle", { cx: "6.2", cy: "16.4", r: "0.9", fill: "currentColor" })
   );
 }
 function apply(ctx) {
@@ -5471,13 +6444,13 @@ function apply(ctx) {
     }
   };
   function WorkbenchEntry(props) {
-    import_react30.default.useEffect(() => {
+    import_react34.default.useEffect(() => {
       syncPanelWithHash();
       const onHashChange = () => syncPanelWithHash();
       window.addEventListener("hashchange", onHashChange);
       return () => window.removeEventListener("hashchange", onHashChange);
     }, []);
-    return /* @__PURE__ */ import_react30.default.createElement(SlotBoundary, { name: `侧栏入口 ${PANEL_LABEL}` }, /* @__PURE__ */ import_react30.default.createElement(WorkbenchIcon, { ...props }));
+    return /* @__PURE__ */ import_react34.default.createElement(SlotBoundary, { name: `侧栏入口 ${PANEL_LABEL}` }, /* @__PURE__ */ import_react34.default.createElement(WorkbenchIcon, { ...props }));
   }
   ctx.slots.inject(
     "sidebar.panellist",
@@ -5490,7 +6463,7 @@ function apply(ctx) {
     "main",
     () => ctx.slots.register(
       { name: "main", key: PANEL_ID },
-      () => /* @__PURE__ */ import_react30.default.createElement(SlotBoundary, { name: PANEL_LABEL }, /* @__PURE__ */ import_react30.default.createElement(App, { openMedia }))
+      () => /* @__PURE__ */ import_react34.default.createElement(SlotBoundary, { name: PANEL_LABEL }, /* @__PURE__ */ import_react34.default.createElement(App, { openMedia }))
     )
   );
 }

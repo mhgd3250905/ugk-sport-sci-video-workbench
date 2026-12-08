@@ -1,5 +1,5 @@
 /**
- * 一期内的二级导航（看板 / 文案 / 分镜 / 配音 / 时间线 / 素材），项目内各页面共用。
+ * 一期内的二级导航（看板 / 文案 / 分镜 / 配音 / 时间线 / 素材 / 成片 / 版本），项目内各页面共用。
  *
  * 放在 App 的页面壳里而不是各页内部：这样 BoardPage 不用改，各页面也自动一致。
  * 切换靠 hash（`#/p/<slug>/<tab>`），刷新和浏览器前进后退都能还原。
@@ -14,6 +14,8 @@ export const PROJECT_TABS = [
   { key: 'voice', label: '配音', hint: '逐句 TTS、队列进度、单句重配' },
   { key: 'timeline', label: '时间线', hint: '按配音排段、拖边界、波形与 issues' },
   { key: 'assets', label: '素材', hint: '素材网格与分镜对账' },
+  { key: 'final', label: '成片', hint: '成片预览、QC 报告、渲染队列' },
+  { key: 'versions', label: '版本', hint: '每个阶段的版本与最近操作' },
 ]
 
 export default function ProjectTabs({ slug, tab, project, onNavigate }) {

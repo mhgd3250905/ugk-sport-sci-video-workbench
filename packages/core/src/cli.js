@@ -22,6 +22,9 @@ import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
 import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
+import { buildMix, readMix } from './mix.js'
+import { readFinal, renderFilm } from './render.js'
+import { runQc } from './qc.js'
 import { buildTimeline, readTimeline, saveTimeline } from './timeline.js'
 import { planVoice, synthesizeVoice } from './voice.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
@@ -51,8 +54,13 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   storyboard [<项目>]     看当前分镜（解释 TEMPLATE 表头也算）
   storyboard-save <项目> --file <rows.json> [--note <备注>]  保存分镜新版本
   voice [<项目>]          配音：--plan 只看计划；默认合成待配的句子
+      [--keys hook,load]  只重配这几句；--force 强制重配
   timeline [<项目>]       看时间线；--build 按配音重建并保存新版本
   assets [<项目>]         素材清单与「分镜要但还没到」的对账
+  mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
+  render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
+  qc [<项目>]             成片质检（规格/响度/完整性逐项绿红）
+  final [<项目>]          看当前成片与混音状态
   diff <阶段> [<项目>] [--from v001] [--to v002]  逐句/逐行对比两个版本
   model <动作> [<项目>]   跑模型动作（write-copy / review-copy / storyboard / asset-spec）
       [--comment "开哥意见"]；只出草稿，不自动落盘
@@ -145,6 +153,14 @@ export async function main(argv, io = {}) {
         return await cmdTimeline(positionals, flags, roots, { out, json })
       case 'assets':
         return cmdAssets(positionals, roots, { out, json })
+      case 'mix':
+        return await cmdMix(positionals, flags, roots, { out, json })
+      case 'render':
+        return await cmdRender(positionals, flags, roots, { out, json })
+      case 'qc':
+        return await cmdQc(positionals, flags, roots, { out, json })
+      case 'final':
+        return cmdFinal(positionals, roots, { out, json })
       case 'diff':
         return cmdDiff(positionals, flags, roots, { out, json })
       case 'model':
@@ -544,12 +560,18 @@ async function cmdVoice(positionals, flags, roots, { out, json }) {
     return 0
   }
 
-  out(`开始配音：${plan.todo.length} 句（${plan.voice} ${plan.rate} / ${plan.pitch}）`)
+  const keys = typeof flags.keys === 'string' && flags.keys.trim() !== ''
+    ? flags.keys.split(',').map((item) => item.trim()).filter(Boolean)
+    : undefined
+  const scope = keys ? `只重配 ${keys.join('、')}` : `${plan.todo.length} 句`
+  out(`开始配音：${scope}（${plan.voice} ${plan.rate} / ${plan.pitch}）`)
   const startedAt = Date.now()
   const result = await synthesizeVoice(project, {
     lang,
     python: flags.python,
     ffmpeg: flags.ffmpeg,
+    keys,
+    force: Boolean(flags.force),
     roots,
     onProgress: (line, progress) => {
       if (!json) out(`  [${progress.done}/${progress.total}] ${line.key}`)
@@ -621,6 +643,93 @@ function cmdAssets(positionals, roots, { out, json }) {
     out('')
     out(`缺素材：${report.missing.join('、')}`)
   }
+  return report.ok ? 0 : 1
+}
+
+function cmdFinal(positionals, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const final = readFinal(project)
+  const mix = readMix(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, final, mix }, null, 2))
+    return final.exists ? 0 : 1
+  }
+  if (!final.exists) {
+    out('还没有成片。先 `vwb render`。')
+    if (mix.exists) out(`混音倒是有了：${mix.durationSeconds}s / ${mix.lufs} LUFS`)
+    return 1
+  }
+  out(`成片：${final.file}`)
+  out(`${final.width}×${final.height} · ${final.fps}fps · ${final.frames} 帧 · ${final.durationSeconds}s · ${(final.sizeBytes / 1024 / 1024).toFixed(1)} MB`)
+  out(`画面：${final.mode}（${final.note}）`)
+  out(`混音：${mix.exists ? `${mix.durationSeconds}s / ${mix.lufs} LUFS / TP ${mix.truePeak}` : '—'}`)
+  return 0
+}
+
+async function cmdMix(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  out('混音中：tighten → 重建时间线 → 拼音频 → 响度归一…')
+  const startedAt = Date.now()
+  const result = await buildMix(project, {
+    ffmpeg: flags.ffmpeg,
+    roots,
+    tighten: flags.tighten !== false,
+    lufs: flags.lufs ? Number(flags.lufs) : undefined,
+  })
+  const cost = ((Date.now() - startedAt) / 1000).toFixed(1)
+  if (json) {
+    out(JSON.stringify({ ok: true, mix: result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 混音完成（耗时 ${cost}s）`)
+  out(`  时长 ${result.durationSeconds}s · 采样率 ${result.sampleRate} Hz · 单声道`)
+  out(`  响度 ${result.lufs} LUFS / 真峰 ${result.truePeak} dBFS（目标 ${result.target.lufs} / ${result.target.truePeak}）`)
+  out(`  tighten：${result.tightened ? `已做（省 ${result.tightenSavedSeconds}s）` : '未做'}`)
+  out(`  文件：${result.file}`)
+  return 0
+}
+
+async function cmdRender(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const startedAt = Date.now()
+  const result = await renderFilm(project, {
+    ffmpeg: flags.ffmpeg,
+    roots,
+    tighten: flags.tighten !== false,
+    onProgress: (progress) => {
+      if (!json) out(`  [${String(progress.percent).padStart(3)}%] ${progress.line ?? progress.stage}`)
+    },
+  })
+  const cost = ((Date.now() - startedAt) / 1000).toFixed(1)
+  if (json) {
+    out(JSON.stringify({ ok: true, final: result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 成片完成（耗时 ${cost}s）`)
+  out(`  ${result.file}`)
+  out(`  ${result.width}×${result.height} · ${result.fps}fps · ${result.frames} 帧 · ${result.durationSeconds}s`)
+  out(`  画面模式：${result.mode}`)
+  out(`  抽帧图：${result.contactSheet}`)
+  return 0
+}
+
+async function cmdQc(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const report = await runQc(project, { ffmpeg: flags.ffmpeg, roots })
+  if (json) {
+    out(JSON.stringify({ ok: report.ok, report }, null, 2))
+    return report.ok ? 0 : 1
+  }
+  out(`质检 ${report.ok ? '通过' : '不合格'}：${report.passed}/${report.total} 项`)
+  out('')
+  for (const check of report.checks) {
+    const mark = check.ok ? '✓' : check.level === 'warn' ? '!' : '✗'
+    out(`  ${mark} ${check.label.padEnd(22)}期望 ${check.expected} · 实际 ${check.actual}`)
+  }
+  out('')
+  out(`报告：${report.files.md}`)
   return report.ok ? 0 : 1
 }
 

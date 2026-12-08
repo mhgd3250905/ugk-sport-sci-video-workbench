@@ -84,11 +84,14 @@ export function analyzeTimeline(scenes) {
           message: `「${scene.key}」与前一段重叠 ${round3(previousEnd - scene.start)}s`,
         })
       }
-      if (scene.asset === '') {
-        issues.push({ type: 'missing-asset', at: round3(scene.start), message: `「${scene.key}」没有素材` })
-      }
-      if (scene.status === 'unmapped') {
-        issues.push({ type: 'unmapped', at: round3(scene.start), message: `「${scene.key}」在分镜表里没有对应行` })
+      // 静音段（片尾 App Tag 等）用的是模板固定画面，不要求 3D 素材，也不算"未对齐分镜"
+      if (!scene.silent) {
+        if (scene.asset === '') {
+          issues.push({ type: 'missing-asset', at: round3(scene.start), message: `「${scene.key}」没有素材` })
+        }
+        if (scene.status === 'unmapped') {
+          issues.push({ type: 'unmapped', at: round3(scene.start), message: `「${scene.key}」在分镜表里没有对应行` })
+        }
       }
       previousEnd = Math.max(previousEnd, scene.end)
     })

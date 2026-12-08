@@ -257,6 +257,8 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
+          if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
+          if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
           if (action === 'storyboard') {
             return sendJson(res, 200, { ok: true, ...service.getStoryboard(slug) })
           }
@@ -307,6 +309,15 @@ function registerOn(ctx, webServer, { service, logger }) {
           return sendJson(res, 200, {
             ok: true,
             ...(await service.runModel(slug, body.action, body)),
+          })
+        }
+        if (action === 'mix') return sendJson(res, 200, { ok: true, ...service.startMix(slug) })
+        if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug) })
+        if (action === 'qc') return sendJson(res, 200, { ok: true, ...(await service.runQcNow(slug)) })
+        if (action === 'versions') {
+          return sendJson(res, 200, {
+            ok: true,
+            ...service.setCurrentVersion(slug, body.stage, body.version),
           })
         }
         return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知操作：${action}` })

@@ -1300,42 +1300,312 @@ const ep05AssetsDoc = (() => {
   }
 })()
 
-/** 队列：一个 running 的配音任务 + 一个已完成的时间线任务（最新在前）。 */
-const QUEUE_RUNNING_JOB = {
-  id: 'j-w4demo01',
-  seq: 42,
-  label: '配音 ep05-wrist（2 句）',
-  stage: 'voice',
+// ── W5 mock 数据（成片 / 混音 / 质检 / 版本历史 / 渲染队列）────────────────
+//
+// 形状对齐 docs/UI-CONTRACT.md §8 与 host/service.js 的映射结果：
+//  - final[slug]    = { final: FinalDoc, mix: MixDoc, qc: QcDoc, qcAfterRun: QcDoc }
+//  - versions[slug] = { stages: StageVersions[], history: HistoryEntry[] }
+//  - queue          = { summary, jobs: JobView[] }（最新在前；成片页与配音页共用同一队列）
+//
+// 演示数据里没有真实 mp4/jpg：url 用「会静默失败」的 data URI 占位，
+// 页面加载失败后显示「预览不可用」占位，不会往控制台丢 ERR_FILE_NOT_FOUND。
+
+const MOCK_VIDEO_PLACEHOLDER = 'data:video/mp4;base64,'
+const MOCK_IMAGE_PLACEHOLDER = 'data:image/png;base64,'
+const EP05_FINAL_BASE = 'breaking-sci-ep05-zh-1080x1920-2026-12-08-08-25'
+
+/** 21 项 QC 检查（id / 期望 / 实际照真机 ep05 的 out/check/*-qc.json 抄）。 */
+const EP05_QC_CHECKS = [
+  { id: 'video-width', label: '画面宽度', group: 'video', expected: '1080', actual: '1080', level: 'error' },
+  { id: 'video-height', label: '画面高度', group: 'video', expected: '1920', actual: '1920', level: 'error' },
+  { id: 'video-fps', label: '帧率', group: 'video', expected: '30 fps', actual: '30', level: 'error' },
+  { id: 'video-codec', label: '视频编码', group: 'video', expected: 'h264', actual: 'h264', level: 'error' },
+  { id: 'video-profile', label: 'H.264 profile', group: 'video', expected: 'High', actual: 'High', level: 'error' },
+  { id: 'video-level', label: 'H.264 level', group: 'video', expected: '4.1', actual: '4.1', level: 'error' },
+  { id: 'video-pixfmt', label: '像素格式', group: 'video', expected: 'yuv420p', actual: 'yuv420p', level: 'error' },
+  { id: 'video-bframes', label: 'B 帧', group: 'video', expected: '0', actual: '0', level: 'error' },
+  { id: 'video-colorspace', label: '色彩空间', group: 'video', expected: 'bt709', actual: 'bt709', level: 'warn' },
+  { id: 'video-colorrange', label: '色彩范围', group: 'video', expected: 'tv', actual: 'tv', level: 'warn' },
+  { id: 'audio-codec', label: '音频编码', group: 'audio', expected: 'aac', actual: 'aac', level: 'error' },
+  { id: 'audio-samplerate', label: '音频采样率', group: 'audio', expected: '48000 Hz', actual: '48000', level: 'error' },
+  { id: 'audio-bitrate', label: '音频码率', group: 'audio', expected: '≥ 160 kbps（目标 192）', actual: '172 kbps', level: 'warn' },
+  { id: 'loudness', label: '整体响度 −14 LUFS（±1）', group: 'audio', expected: '−14 ±1 LUFS', actual: '-14.3 LUFS', level: 'error' },
+  { id: 'true-peak', label: '真峰 ≤ −1.0 dBTP', group: 'audio', expected: '≤ −1.0 dBTP', actual: '-4.1 dBTP', level: 'error' },
+  { id: 'duration-max', label: '总时长 ≤ 90 s', group: 'file', expected: '≤ 90s', actual: '77.17s', level: 'error' },
+  { id: 'duration-timeline', label: '时长与时间线一致（±0.35s）', group: 'file', expected: '77.15s', actual: '77.17s', level: 'error' },
+  { id: 'frames-fps', label: '帧数 ≈ 时长 × 帧率', group: 'file', expected: '2315 帧', actual: '2315 帧', level: 'warn' },
+  { id: 'file-exists', label: '成片文件存在', group: 'file', expected: '> 0 字节', actual: '2232940 字节', level: 'error' },
+  { id: 'contact-sheet', label: '抽帧图存在', group: 'file', expected: 'out/check/…-frames.jpg', actual: `out/check/${EP05_FINAL_BASE}-frames.jpg`, level: 'warn' },
+  { id: 'timeline-clean', label: '时间线无遗留问题', group: 'timeline', expected: '0 个问题', actual: '0 个', level: 'warn' },
+]
+
+/** 复制 21 项检查（默认全部通过），`patches` 按 id 覆盖（跑质检时把 2 项改成提醒）。 */
+function makeQcChecks(patches = {}) {
+  return EP05_QC_CHECKS.map((check) => {
+    const patch = patches[check.id]
+    return patch ? { ...check, ok: true, ...patch } : { ...check, ok: true }
+  })
+}
+
+/** 汇总成 QcDoc：errors / warnings 按 level 分，passed 现算。 */
+function makeQcDoc(checks, createdAt) {
+  const errors = checks.filter((check) => !check.ok && check.level === 'error').map((check) => check.id)
+  const warnings = checks.filter((check) => !check.ok && check.level === 'warn').map((check) => check.id)
+  return {
+    exists: true,
+    ok: errors.length === 0,
+    passed: checks.filter((check) => check.ok).length,
+    total: checks.length,
+    errors,
+    warnings,
+    checks,
+    createdAt,
+    url: mockMedia(ep05.slug, `out/check/${EP05_FINAL_BASE}-qc.md`),
+  }
+}
+
+/** 初始读数：21/21 全绿（成片页第一次打开时看到的就是这一版）。 */
+const EP05_QC_GREEN = makeQcDoc(makeQcChecks(), '2026-12-08 08:28:31')
+
+/**
+ * 「跑质检」的返回：21 项里 2 项提醒（音频码率偏低、时间线 2 个遗留问题），
+ * 比全绿更像一次真实复检；提醒不改变结论（ok 仍为 true）。
+ */
+const EP05_QC_RUN = makeQcDoc(
+  makeQcChecks({
+    'audio-bitrate': { ok: false, actual: '152 kbps（低于 160）' },
+    'timeline-clean': {
+      ok: false,
+      actual: '2 个（「mistake」没有素材；「cta」在分镜表里没有对应行）',
+    },
+  }),
+  '2026-12-08 08:41:02',
+)
+
+const ep05FinalDoc = {
+  exists: true,
+  createdAt: '2026-12-08 08:25',
+  file: `out/${EP05_FINAL_BASE}.mp4`,
+  name: `${EP05_FINAL_BASE}.mp4`,
+  width: SPEC.width,
+  height: SPEC.height,
+  fps: SPEC.fps,
+  frames: 2315,
+  durationSeconds: 77.2,
+  mode: 'placeholder-subtitles',
+  note: '占位画面：深色底 + 逐句字幕 + 段落标记；3D 素材到位后替换为 index.html 渲帧',
+  mix: { version: 'v011', timelineVersion: 'v011', lufs: -14.3, truePeak: -1.5, tightened: true },
+  contactSheet: `out/check/${EP05_FINAL_BASE}-frames.jpg`,
+  subtitles: 'out/subs-zh.ass',
+  url: MOCK_VIDEO_PLACEHOLDER,
+  contactSheetUrl: MOCK_IMAGE_PLACEHOLDER,
+  sizeBytes: 2_232_940,
+}
+
+const ep05MixDoc = {
+  exists: true,
+  createdAt: '2026-12-08 08:25',
+  file: 'out/mix-zh.wav',
+  url: mockMedia(ep05.slug, 'out/mix-zh.wav'),
+  durationSeconds: 77.151,
+  sampleRate: 48_000,
+  channels: 1,
+  voiceVersion: 'v002',
+  timelineVersion: 'v012',
+  tightened: true,
+  tightenSavedSeconds: 0.42,
+  lufs: -14.3,
+  truePeak: -1.5,
+  target: { lufs: -14, truePeak: -1.5 },
+  placed: 12,
+  stale: false,
+}
+
+const finalDemo = {
+  [ep05.slug]: {
+    final: ep05FinalDoc,
+    mix: ep05MixDoc,
+    qc: EP05_QC_GREEN,
+    qcAfterRun: EP05_QC_RUN,
+  },
+}
+
+/**
+ * 版本历史：4 个有版本的阶段（copy 3 版 / voice 3 版 / timeline 2 版 / mux 2 版）。
+ * versions 按 id 倒序（最新在前），current 只是指针，和 core 的「永不覆盖」一致；
+ * `createdAt` 照 core.versionReport 给 ISO（界面自己按上海时间格式化）。
+ */
+const ep05VersionStages = [
+  {
+    id: 'copy',
+    order: 2,
+    title: '文案（口播稿）',
+    gate: true,
+    state: 'done',
+    stateLabel: '已定',
+    current: 'v004',
+    versions: [
+      { id: 'v004', current: true, createdAt: '2026-12-07T10:20:00.000Z', note: '定稿：327 字 · 估 72.4 s · 禁词 0', files: 3, bytes: 18_432 },
+      { id: 'v003', current: false, createdAt: '2026-12-07T06:02:00.000Z', note: '拆长句、补出处、删研究段', files: 3, bytes: 17_920 },
+      { id: 'v002', current: false, createdAt: '2026-12-07T03:15:00.000Z', note: '第二版：去掉禁词、钩子缩短', files: 3, bytes: 17_408 },
+    ],
+  },
+  {
+    id: 'voice',
+    order: 6,
+    title: '配音',
+    gate: false,
+    state: 'running',
+    stateLabel: '进行中',
+    current: 'v003',
+    versions: [
+      { id: 'v003', current: true, createdAt: '2026-12-07T22:55:00.000Z', note: '13 句：11 句已配 + 1 句静音 + 1 句待配', files: 15, bytes: 9_437_184 },
+      { id: 'v002', current: false, createdAt: '2026-12-07T11:40:00.000Z', note: '整批重配 + tighten 压停顿', files: 15, bytes: 9_216_000 },
+      { id: 'v001', current: false, createdAt: '2026-12-07T04:08:00.000Z', note: '首版：13 句全配', files: 14, bytes: 9_003_008 },
+    ],
+  },
+  {
+    id: 'timeline',
+    order: 7,
+    title: '时间线',
+    gate: false,
+    state: 'running',
+    stateLabel: '进行中',
+    current: 'v003',
+    versions: [
+      { id: 'v003', current: true, createdAt: '2026-12-07T23:02:00.000Z', note: '按配音重建：13 段 / 67.99 s', files: 2, bytes: 42_496 },
+      { id: 'v002', current: false, createdAt: '2026-12-07T12:16:00.000Z', note: '手工拖边界：修 2 段重叠', files: 2, bytes: 41_984 },
+    ],
+  },
+  {
+    id: 'mux',
+    order: 11,
+    title: '编码 mux',
+    gate: false,
+    state: 'done',
+    stateLabel: '已定',
+    current: 'v002',
+    versions: [
+      { id: 'v002', current: true, createdAt: '2026-12-08T00:25:00.000Z', note: '成片 77.2 s / 2315 帧（占位画面）', files: 3, bytes: 2_232_940 },
+      { id: 'v001', current: false, createdAt: '2026-12-08T00:21:00.000Z', note: '第一版成片 77.2 s', files: 3, bytes: 2_118_656 },
+    ],
+  },
+]
+
+/** 最近操作：通过绿 / 退回红 / 执行蓝 / 播种灰（时间从新到旧）。 */
+const ep05HistoryW5 = [
+  {
+    at: '2026-12-08T08:28:31+08:00',
+    atLabel: '2026-12-08 08:28',
+    action: 'approve',
+    stage: 'qc',
+    version: 'v002',
+    note: '开哥确认成片：占位画面先看节奏，可以交付',
+    by: '开哥',
+  },
+  {
+    at: '2026-12-08T08:25:12+08:00',
+    atLabel: '2026-12-08 08:25',
+    action: 'run',
+    stage: 'qc',
+    version: 'v002',
+    note: '质检通过 21/21',
+    by: '工作台',
+  },
+  {
+    at: '2026-12-08T08:24:40+08:00',
+    atLabel: '2026-12-08 08:24',
+    action: 'run',
+    stage: 'mux',
+    version: 'v002',
+    note: '成片 77.2 s / 2315 帧（占位画面）',
+    by: '工作台',
+  },
+  {
+    at: '2026-12-08T07:12:00+08:00',
+    atLabel: '2026-12-08 07:12',
+    action: 'run',
+    stage: 'timeline',
+    version: 'v003',
+    note: '按配音重建：13 段 / 67.99 s',
+    by: '工作台',
+  },
+  {
+    at: '2026-12-07T14:02:00+08:00',
+    atLabel: '2026-12-07 14:02',
+    action: 'reject',
+    stage: 'copy',
+    version: 'v003',
+    note: '第 10 句有硬禁词，改完再定',
+    by: '开哥',
+  },
+  {
+    at: '2026-12-06T21:12:00+08:00',
+    atLabel: '2026-12-06 21:12',
+    action: 'seed',
+    stage: 'brief',
+    version: 'v001',
+    note: '从 TEMPLATE 播种选题三件套',
+    by: '工作台',
+  },
+]
+
+const versionsDemo = {
+  [ep05.slug]: { stages: ep05VersionStages, history: ep05HistoryW5 },
+}
+
+/** 队列：一个 running 的渲染任务 + 两条已完成历史（最新在前，seq 倒序）。 */
+const QUEUE_RENDER_RUNNING = {
+  id: 'j-w5demo02',
+  seq: 45,
+  label: '渲染成片 ep05-wrist',
+  stage: 'render',
   kind: 'stage',
   status: 'running',
   attempts: 1,
-  progress: { percent: 46, line: '第 6/13 句：dose.wav 合成中…' },
+  progress: { percent: 62, line: 'ffmpeg 编码 1432/2315 帧…' },
   startedAt: null,
-  startedAtLabel: '2026-12-08 07:20',
+  startedAtLabel: '2026-12-08 08:33',
   finishedAt: null,
   finishedAtLabel: '',
   exitSummary: null,
 }
 
-const QUEUE_DONE_JOB = {
-  id: 'j-w4demo00',
-  seq: 41,
-  label: '时间线 ep05-wrist（按配音重建）',
-  stage: 'timeline',
+const QUEUE_MIX_DONE = {
+  id: 'j-w5demo01',
+  seq: 44,
+  label: '混音 ep05-wrist',
+  stage: 'mux',
   kind: 'stage',
   status: 'completed',
   attempts: 1,
-  progress: { percent: 100, line: '完成：13 段 / 67.99 s' },
+  progress: { percent: 100, line: '完成：-14.3 LUFS / 真峰 -1.5 dB' },
   startedAt: null,
-  startedAtLabel: '2026-12-08 07:12',
+  startedAtLabel: '2026-12-08 08:24',
   finishedAt: null,
-  finishedAtLabel: '2026-12-08 07:13',
-  exitSummary: { code: 0, durationMs: 41_200, stdoutTail: '时间线 v003 已写入' },
+  finishedAtLabel: '2026-12-08 08:25',
+  exitSummary: { code: 0, durationMs: 38_400, stdoutTail: '混音完成：-14.3 LUFS / 真峰 -1.5 dB' },
+}
+
+const QUEUE_RENDER_DONE = {
+  id: 'j-w5demo00',
+  seq: 43,
+  label: '渲染成片 ep05-wrist（上一版）',
+  stage: 'render',
+  kind: 'stage',
+  status: 'completed',
+  attempts: 1,
+  progress: { percent: 100, line: '完成：成片 77.2 s / 2315 帧' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 08:21',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 08:22',
+  exitSummary: { code: 0, durationMs: 61_500, stdoutTail: '成片已写入 out/，抽帧图 6 张' },
 }
 
 const queue = {
-  summary: { counts: { running: 1, completed: 1 }, total: 2 },
-  jobs: [QUEUE_RUNNING_JOB, QUEUE_DONE_JOB],
+  summary: { counts: { running: 1, completed: 2 }, total: 3 },
+  jobs: [QUEUE_RENDER_RUNNING, QUEUE_MIX_DONE, QUEUE_RENDER_DONE],
 }
 
 // ── 导出 ───────────────────────────────────────────────────────────────────
@@ -1388,6 +1658,11 @@ export const mock = {
   analyzeTimeline: analyzeMockTimeline,
   makePeaks,
   makeVoicePlan,
+  // ── W5 ──────────────────────────────────────────────────────────────────
+  // 成片 / 混音 / 质检 / 版本历史按 slug 分档；api.js 的 mock 层直接读写这里：
+  // 「渲染成片」会往 queue 插任务，轮询时推进进度并就地刷新这一份 final。
+  final: finalDemo,
+  versions: versionsDemo,
 }
 
 export const STAGES = STAGE_DEFS
