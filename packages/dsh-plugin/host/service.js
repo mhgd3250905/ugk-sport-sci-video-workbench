@@ -1496,7 +1496,7 @@ function makeSlug(title, episode) {
   const fromTitle = core.slugify(title)
   if (fromTitle !== 'ep') return fromTitle
   const number = /^EP\.(\d+)$/.exec(episode)?.[1]
-  if (number) return `ep-${String(Number(number))}`
+  if (number) return `ep-${String(Number(number)).padStart(2, '0')}`
   return 'ep'
 }
 
