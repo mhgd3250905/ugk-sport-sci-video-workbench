@@ -8893,3 +8893,6 @@
 .vwb-inline-actions { display: flex; align-items: center; gap: 8px; }
 .vwb-inline-error { color: var(--dsw-alias-state-error-primary); font-size: 11.5px; }
 .vwb-chip--need { border-color: var(--dsw-alias-state-warning-primary); color: var(--dsw-alias-state-warning-primary); }
+
+/* P2：口播页画布自适应高度（不裁结尾段），其它阶段保留 56vh 内部滚动 */
+.vwb-v2-canvas[data-stage='script'] { max-height: none; }

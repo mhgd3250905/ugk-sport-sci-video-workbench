@@ -203,7 +203,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       ) : (
         <p className="vwb-ref-card-text">
           {item.text || <span className="vwb-muted">（空，等 AI 或你补）</span>}
-          {kind === 'line' ? (
+          {kind === 'line' && !(Number(item.silent) > 0) ? (
             <span className="vwb-ref-card-est"> ≈ {Number(item.seconds ?? 0).toFixed(1)} s</span>
           ) : null}
           {lineProblems.length > 0 ? (
@@ -793,6 +793,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       <div className="vwb-v2-body">
         <section
           className="vwb-v2-canvas"
+          data-stage={uiStage}
           aria-label={`${stageDef.label}画布`}
           data-dragging={dragBox ? 'true' : 'false'}
           ref={canvasRef}

@@ -49,9 +49,15 @@ import SettingsPage from './pages/SettingsPage.jsx'
 import { ConfirmGatesPage } from './components/ConfirmGates.jsx'
 import MediaOverlay from './MediaOverlay.jsx'
 
-const MOCK = api.isMockMode()
-/** 示例数据角标：dev/mock.js 里 `sample: true`（P2 起），"全 mock 也能走通"的截图靠它一眼认出来。 */
-const SAMPLE = MOCK && Boolean(typeof window !== 'undefined' && window.__VWB_MOCK__?.sample)
+/**
+ * mock / 示例数据判定必须**在渲染时**做，不能放模块顶层：
+ * dev/preview.jsx 是 `import App` 之后才写 `window.__VWB_MOCK__`（ES import 先于模块体执行），
+ * 模块顶层判会永远是 false —— 顶栏就看不到「演示数据 · sample」角标。
+ */
+function mockFlags() {
+  const mock = api.isMockMode()
+  return { mock, sample: mock && Boolean(typeof window !== 'undefined' && window.__VWB_MOCK__?.sample) }
+}
 
 const DEFAULT_ROUTE = { name: 'projects' }
 
@@ -144,6 +150,7 @@ export default function App({ openMedia }) {
   const [projects, setProjects] = useState([])
   const [toasts, setToasts] = useState([])
   const [boundaryRetry, setBoundaryRetry] = useState(0)
+  const { mock: MOCK, sample: SAMPLE } = mockFlags()
 
   const toastSeq = useRef(0)
   const toastTimers = useRef(new Map())

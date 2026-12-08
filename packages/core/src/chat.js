@@ -243,6 +243,8 @@ function sectionOf(key) {
   const value = String(key ?? '').toLowerCase()
   if (/^(hook|open|intro|opening)/.test(value)) return '开场钩子'
   if (/^(tag|end|outro|close|ending)/.test(value)) return '结尾'
+  const action = /^ex(\d+)/.exec(value)
+  if (action) return '动作' + ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][Number(action[1]) - 1] || '动作' + action[1]
   return '主体'
 }
 

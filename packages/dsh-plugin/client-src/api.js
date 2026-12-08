@@ -3436,7 +3436,13 @@ function mockChatRefs(slug, stage) {
         seconds: item.silent ? Number(item.silent) : Math.round((String(item.text ?? '').replace(/[|^\s，。！？；：、,.!?;:]/g, '').length / 5) * 10) / 10,
         chars: String(item.text ?? '').replace(/[|^\s，。！？；：、,.!?;:]/g, '').length,
         problems: [],
-        section: index === 0 ? '开场钩子' : index === items.length - 1 ? '结尾' : '主体',
+        section: /^(hook|open|intro)/i.test(item.id)
+          ? '开场钩子'
+          : /^(tag|end|outro)/i.test(item.id)
+            ? '结尾'
+            : /^ex(\d+)/i.test(item.id)
+              ? '动作' + (['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][Number(/^ex(\d+)/i.exec(item.id)[1]) - 1] || /^ex(\d+)/i.exec(item.id)[1])
+              : '主体',
       }))
     : items
   const sectionsRef = isScript
