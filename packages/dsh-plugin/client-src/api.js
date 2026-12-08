@@ -3180,3 +3180,472 @@ function mockRunStation(slug, stationId) {
       )
   }
 }
+
+// ── UI v2 · P1 对话坞（只加不改：阶段 refs / 选中态 / 补丁预览与应用 / 对话模型）──
+//
+// 真实接口（host/routes.js 已实现）：
+//   GET  /projects/<slug>/chat?stage=       → 阶段 refs + 关卡 + 选中
+//   POST /projects/<slug>/chat/state        → { stage?, selected? }
+//   POST /projects/<slug>/chat/preview      → 服务端校验 vwb-patch（不落盘）
+//   POST /projects/<slug>/chat/apply        → 应用补丁，生成新版本，列受影响下游
+//   POST /projects/<slug>/model             → 草稿文本（可能含 ```vwb-card / ```vwb-patch）
+//
+// mock 口径与 core/chat.js 一致：id 用原 key、before 必须全文匹配、只改选中 id；
+// 预览/应用都在「服务端」（这里指 mock 层）校验，界面不自己判定。
+
+const CHAT_STAGE_KEYS = Object.freeze(['topic', 'script', 'storyboard', 'preview', 'produce'])
+const CHAT_PATCHABLE_STAGES = Object.freeze(['script', 'storyboard', 'preview'])
+const CHAT_STAGE_LABEL = {
+  topic: '选题',
+  script: '口播稿',
+  storyboard: '分镜',
+  preview: '分镜预览',
+  produce: '出片',
+}
+const CHAT_TOPIC_FIELDS = [
+  { id: 'title', label: '标题' },
+  { id: 'audience', label: '受众' },
+  { id: 'hook', label: '钩子' },
+  { id: 'claim', label: '论点' },
+  { id: 'structure', label: '结构' },
+  { id: 'app', label: '片尾 App' },
+  { id: 'style', label: '语言风格' },
+]
+const CHAT_STATION_OF_STAGE = {
+  topic: 'S01-brief',
+  script: 'S02-script',
+  storyboard: 'S03-storyboard',
+  preview: 'S09-review',
+  produce: 'S12-qc',
+}
+
+function mockChatRuntime() {
+  const state = mockState()
+  if (!state.chatRuntime || typeof state.chatRuntime !== 'object') state.chatRuntime = {}
+  return state.chatRuntime
+}
+
+/** 每个项目一份对话坞状态：{ stage, selected, lastPatch }（同 core.readChatState/writeChatState）。 */
+function mockChatStateOf(slug) {
+  findInternalDetail(slug)
+  const runtime = mockChatRuntime()
+  if (!runtime[slug]) runtime[slug] = { stage: 'script', selected: [], lastPatch: null }
+  if (!Array.isArray(runtime[slug].selected)) runtime[slug].selected = []
+  return runtime[slug]
+}
+
+function mockProjectStageOf(slug, id) {
+  return findInternalDetail(slug).project.stages.find((stage) => stage.id === id) ?? null
+}
+
+function mockStationStatus(state) {
+  if (state === 'done') return 'passed'
+  if (state === 'needs_review') return 'awaiting_confirm'
+  if (state === 'running') return 'active'
+  if (state === 'failed') return 'rejected'
+  return 'open'
+}
+
+/** 同 service.stageStates：5 个对话阶段各自的站状态。 */
+function mockChatStageStatus(slug) {
+  const brief = mockProjectStageOf(slug, 'brief')
+  const copy = mockProjectStageOf(slug, 'copy')
+  const board = mockProjectStageOf(slug, 'storyboard')
+  const qc = mockProjectStageOf(slug, 'qc')
+  const entry = (station, stage) => ({
+    station,
+    status: stage ? mockStationStatus(stage.state) : 'open',
+    version: stage?.version ?? null,
+    flagged: Boolean(stage?.stale?.stale),
+    reason: stage?.note ?? '',
+  })
+  return {
+    topic: entry('S01-brief', brief),
+    script: entry('S02-script', copy),
+    storyboard: entry('S03-storyboard', board),
+    preview: entry('S09-review', board),
+    produce: entry('S12-qc', qc),
+  }
+}
+
+/** 4 个确认点（选题 / 口播定稿 / 新素材样帧 / 成片）。 */
+function mockChatGates(slug) {
+  const state = (id) => mockProjectStageOf(slug, id)?.state === 'done'
+  return {
+    topic: state('brief'),
+    script: state('copy'),
+    sample: state('asset-spec'),
+    film: state('qc'),
+  }
+}
+
+function mockChatTopicItems(slug) {
+  const topics = mockState().chatData?.topics ?? {}
+  const values = topics[slug] ?? {}
+  return CHAT_TOPIC_FIELDS.map((field) => ({
+    id: field.id,
+    label: field.label,
+    text: typeof values[field.id] === 'string' ? values[field.id] : '',
+    kind: 'field',
+  }))
+}
+
+function mockChatItemsOf(slug, stage) {
+  if (stage === 'topic') {
+    return { items: mockChatTopicItems(slug), source: mockProjectStageOf(slug, 'brief')?.version ?? null }
+  }
+  if (stage === 'script') {
+    const copy = mockGetCopy(slug).copy
+    return {
+      items: (copy?.lines ?? []).map((line) => ({
+        id: line.key,
+        label: line.key,
+        text: String(line.text ?? ''),
+        silent: line.silent ?? null,
+        kind: 'line',
+      })),
+      source: copy?.version ?? null,
+    }
+  }
+  if (stage === 'storyboard' || stage === 'preview') {
+    const board = mockGetStoryboard(slug).storyboard
+    return {
+      items: (board?.rows ?? []).map((row, index) => ({
+        id: String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`,
+        label: String(row.scene ?? row.key ?? `镜 ${index + 1}`),
+        text: String(row.picture ?? row.copy ?? ''),
+        say: String(row.copy ?? ''),
+        asset: String(row.asset ?? ''),
+        seconds: row.seconds ?? 0,
+        kind: 'shot',
+      })),
+      source: board?.version ?? null,
+    }
+  }
+  // produce：成片 / QC（同 core.produceRefs）
+  const bundle = mockGetFinal(slug)
+  const items = []
+  if (bundle.final?.exists) {
+    items.push({
+      id: 'final',
+      label: '成片',
+      text: String(bundle.final.file ?? bundle.final.name ?? ''),
+      kind: 'film',
+      meta: clone(bundle.final),
+    })
+  }
+  if (bundle.qc?.exists) {
+    items.push({
+      id: 'qc',
+      label: 'QC',
+      text: `${bundle.qc.passed ?? '?'}/${bundle.qc.total ?? '?'}`,
+      kind: 'qc',
+      checks: clone(bundle.qc.checks ?? []),
+    })
+  }
+  return { items, source: bundle.final?.createdAt ?? null }
+}
+
+/** 阶段 refs（同 core.buildStageRefs）。 */
+function mockChatRefs(slug, stage) {
+  const value = CHAT_STAGE_KEYS.includes(stage) ? stage : 'script'
+  const { items, source } = mockChatItemsOf(slug, value)
+  const state = mockChatStateOf(slug)
+  const project = findInternalDetail(slug).project
+  return {
+    project: { slug: project.slug, episode: project.episode ?? '', title: project.title ?? '' },
+    stage: value,
+    items,
+    source,
+    gates: mockChatGates(slug),
+    stages: mockChatStageStatus(slug),
+    selection: [...(state.selected ?? [])],
+  }
+}
+
+function mockGetChat(slug, stage) {
+  const value = CHAT_STAGE_KEYS.includes(String(stage ?? '')) ? String(stage) : 'script'
+  const refs = mockChatRefs(slug, value)
+  return {
+    stage: value,
+    refs,
+    // 真实 service.getChat 的顶层 selection 读的是 state.selection（恒空），
+    // 界面以 refs.selection 为准；这里两个都给，兼容两种读法。
+    selection: [...refs.selection],
+    gates: refs.gates,
+    stages: refs.stages,
+  }
+}
+
+function mockSaveChatState(slug, patch = {}) {
+  const state = mockChatStateOf(slug)
+  if (CHAT_STAGE_KEYS.includes(patch.stage)) state.stage = patch.stage
+  if (Array.isArray(patch.selected)) state.selected = patch.selected.map(String)
+  return { state: clone(state) }
+}
+
+/** 校验补丁（同 core.previewPatches）：id 存在 / before 全文匹配 / 只改选中。 */
+function mockPreviewChatPatches(slug, input = {}) {
+  const stage = CHAT_STAGE_KEYS.includes(String(input.stage ?? '')) ? String(input.stage) : 'script'
+  if (!CHAT_PATCHABLE_STAGES.includes(stage)) {
+    throw new Error(`阶段 ${stage} 不支持 vwb-patch（只有 script / storyboard / preview）`)
+  }
+  const patches = Array.isArray(input.patches) ? input.patches : []
+  if (patches.length === 0) throw new Error('patches 为空')
+  const selected = Array.isArray(input.selected)
+    ? input.selected.map(String)
+    : [...(mockChatStateOf(slug).selected ?? [])]
+  const refs = mockChatRefs(slug, stage)
+  const ids = new Set(refs.items.map((item) => item.id))
+  const current = new Map(refs.items.map((item) => [item.id, String(item.text ?? '')]))
+  const results = patches.map((patch) => {
+    const id = String(patch?.id ?? '')
+    const before = String(patch?.before ?? '')
+    const after = String(patch?.after ?? '')
+    const problems = []
+    if (!ids.has(id)) problems.push(`id 不存在：${id}`)
+    if (selected.length > 0 && !selected.includes(id)) {
+      problems.push(`不在选中范围（选中：${selected.join('、')}）`)
+    }
+    const currentText = current.has(id) ? current.get(id) : null
+    if (currentText === null) problems.push(`当前取不到 ${id} 的文本`)
+    else if (before !== currentText) problems.push('before 与当前文本不一致（可能已改过；请重新取 refs）')
+    if (after.trim() === '' && stage !== 'script') problems.push('after 为空')
+    return { id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' }
+  })
+  return { stage, selected, results, ok: results.every((item) => item.ok) }
+}
+
+/** 受影响下游（站 id，同 core.affectedDownstream）。 */
+function mockChatDownstream(stage) {
+  const from = stage === 'script' ? 'S02-script' : 'S03-storyboard'
+  const cards = mockState().pipeline?.cards ?? []
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  const out = []
+  const seen = new Set()
+  const queue = [...(byId.get(from)?.downstream ?? [])]
+  while (queue.length > 0) {
+    const id = queue.shift()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    queue.push(...(byId.get(id)?.downstream ?? []))
+  }
+  if (out.length > 0) return out
+  return stage === 'script'
+    ? ['S03-storyboard', 'S04-assets', 'S06-voice', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S13-english', 'S14-archive']
+    : ['S04-assets', 'S07-timeline', 'S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S13-english', 'S14-archive']
+}
+
+/** 应用补丁（同 core.applyPatches）：校验通过才落盘，生成新版本。 */
+async function mockApplyChatPatches(slug, input = {}) {
+  const preview = mockPreviewChatPatches(slug, input)
+  if (!preview.ok) {
+    const bad = preview.results.filter((item) => !item.ok)
+    throw new Error(
+      `补丁校验未通过：${bad.map((item) => `${item.id}(${item.problems.join('，')})`).join('；')}`,
+    )
+  }
+  const stage = preview.stage
+  const byId = new Map(preview.results.map((item) => [item.id, item]))
+  const note = `对话坞补丁（${byId.size} 处）`
+  let version = null
+  if (stage === 'script') {
+    const copy = mockGetCopy(slug).copy
+    const lines = (copy?.lines ?? []).map((line) =>
+      byId.has(line.key) ? { ...line, text: byId.get(line.key).after } : line,
+    )
+    const saved = mockSaveCopy(slug, lines, note)
+    version = saved?.copy?.version ?? null
+  } else {
+    const board = mockGetStoryboard(slug).storyboard
+    const rows = (board?.rows ?? []).map((row, index) => {
+      const id = String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`
+      const patch = byId.get(id)
+      if (!patch) return row
+      return { ...row, picture: patch.after }
+    })
+    const saved = mockSaveStoryboard(slug, rows, note)
+    version = saved?.storyboard?.version ?? null
+  }
+  const downstream = mockChatDownstream(stage)
+  const runtime = mockChatStateOf(slug)
+  runtime.selected = []
+  runtime.lastPatch = {
+    stage,
+    at: new Date().toISOString(),
+    version,
+    count: byId.size,
+    downstream,
+  }
+  try {
+    const detail = findInternalDetail(slug)
+    detail.history.unshift({
+      at: new Date().toISOString(),
+      atLabel: shanghaiLabel(),
+      action: 'chat-patch',
+      stage: stage === 'script' ? 'S02-script' : 'S03-storyboard',
+      version,
+      note: `对话坞应用 ${byId.size} 处补丁`,
+      by: '工作台',
+    })
+  } catch {
+    // 写历史失败不影响补丁结果
+  }
+  return { stage, version, applied: preview.results, downstream, state: clone(runtime) }
+}
+
+/** mock 里「再改」的确定性改写：保证 after ≠ before，且不破坏 | ^ 标记。 */
+function mockChatRewrite(text, stage) {
+  const source = String(text ?? '')
+  if (stage === 'script') {
+    let after = source
+      .replace('先别慌，', '先别急，')
+      .replace('多数时候', '大多数时候')
+      .replace(/——/g, '，')
+      .replace('研究表明，', '有不少人反馈，')
+    if (after === source) after = `${source.replace(/[。！？]$/, '')}，这么说更顺一点。`
+    return after
+  }
+  if (source.includes('特写') || source.includes('近景')) return `${source}，动作再清楚一点`
+  return `${source}（近景特写，动作与角度更清楚）`
+}
+
+function mockChatModel(slug, input = {}) {
+  const state = mockState()
+  const status = state.model
+  if (!status || !status.available) {
+    const error = new Error(status?.reason || '模型暂不可用：宿主没有配置可用的模型。')
+    error.code = 'model-unavailable'
+    throw error
+  }
+  const action = String(input.action ?? '')
+  if (!(status.actions ?? []).some((item) => item.id === action)) {
+    throw new Error(`未知的模型动作：${action}`)
+  }
+  const stage = CHAT_STAGE_KEYS.includes(String(input.stage ?? '')) ? String(input.stage) : 'script'
+  const refs = mockChatRefs(slug, stage)
+  const selected = Array.isArray(input.selected) ? input.selected.map(String) : []
+  const prompt = String(input.text ?? input.prompt ?? '').trim()
+  const tags = selected.length > 0 ? selected.map((id) => `@${id}`).join('、') : '（没选具体对象）'
+  const stageLabel = CHAT_STAGE_LABEL[stage] ?? stage
+  const touches = refs.items.filter((item) => selected.includes(item.id))
+  let text = ''
+
+  if (stage === 'topic' && /选题|定题|卡片|标题|聊/.test(prompt)) {
+    const fallback = {
+      title: mockState().projects.find((item) => item.slug === slug)?.title ?? slug,
+      audience: '还没定（等开哥补）',
+      hook: '（等开哥给一句能停住手指的开头）',
+      claim: '（等开哥给核心论点）',
+      structure: '钩子 → 怎么做 → 为什么 → 用在哪些动作 → 要点/练法 → 收尾',
+      app: '片尾挂「跟练助手」',
+      assets: [{ id: '待定', status: '待确认动作库素材' }],
+      questions: ['这一期的目标受众要不要再收窄？'],
+    }
+    const card = clone(mockState().chatData?.cards?.[slug] ?? fallback)
+    text = [
+      `按「${stageLabel}」阶段的技能过了一遍：题目能立住，钩子够具体，动作库也有对应素材。`,
+      '',
+      '我把选题卡整理在下面。**定题只能你点**——AI 不能替你过关卡；点了才会进「口播稿」。',
+      '',
+      '```vwb-card',
+      JSON.stringify(card, null, 2),
+      '```',
+    ].join('\n')
+  } else if (CHAT_PATCHABLE_STAGES.includes(stage) && /改|口语|紧凑|补丁|这句|这镜|换|修/.test(prompt)) {
+    const targets = (touches.length > 0 ? touches : refs.items.slice(0, 1)).slice(0, 2)
+    const bad = /坏补丁|对不上|失败|before/i.test(prompt)
+    if (targets.length === 0) {
+      text = '画布上还没有可改的卡片：先让上游产出内容（或去「高级」里的旧页补）。'
+    } else {
+      const patches = targets.map((item) => ({
+        id: item.id,
+        before: bad ? `【旧文本】${item.text}` : item.text,
+        after: mockChatRewrite(item.text, stage),
+        why:
+          stage === 'script'
+            ? '按开哥意见改得更口语，意思不变（只动这一句）'
+            : '画面描述改具体一点，方便生成预览（只动这一镜的 picture）',
+      }))
+      text = [
+        `只改你引用的 ${tags}，其它对象不动。`,
+        '',
+        '下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+        '校验通过后点「采用」才真正落盘并生成新版本；失败会原样列出 problems。',
+        '',
+        '```vwb-patch',
+        JSON.stringify({ patches }, null, 2),
+        '```',
+        '',
+        '采用后下游站会标成需要重跑（黄条里能看到）。',
+      ].join('\n')
+    }
+  } else {
+    text = [
+      `收到，${stageLabel}阶段，引用：${tags}。`,
+      '',
+      prompt ? `你的要求：「${prompt}」` : '你还没写要求，可以直接说想改哪里。',
+      '我只会改被 @ 到的对象；关卡按钮都在你手上，AI 不能点通过。',
+    ].join('\n')
+  }
+
+  return {
+    ok: true,
+    action,
+    stage,
+    text,
+    usage: { promptTokens: 680, completionTokens: Math.max(48, text.length), totalTokens: 680 + text.length },
+    model: status.model,
+    saved: false,
+  }
+}
+
+// ── UI v2 · P1 导出的 API（与 host/routes.js 一一对应）──────────────────────
+
+/** GET /projects/<slug>/chat?stage= → { stage, refs, selection, gates, stages } */
+export async function getChat(slug, stage = 'script') {
+  if (isMockMode()) return offline(() => mockGetChat(slug, stage))
+  const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/chat${query}`)
+}
+
+/** POST /projects/<slug>/chat/state → { state } */
+export async function saveChatState(slug, patch = {}) {
+  if (isMockMode()) return offline(() => mockSaveChatState(slug, patch))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/state`, {
+    method: 'POST',
+    body: patch,
+  })
+}
+
+/** POST /projects/<slug>/chat/preview → { ok, results }（服务端校验，不落盘） */
+export async function previewChatPatches(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockPreviewChatPatches(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/** POST /projects/<slug>/chat/apply → { version, downstream, applied } */
+export async function applyChatPatches(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockApplyChatPatches(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/apply`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/**
+ * POST /projects/<slug>/model → { ok, action, text, usage }
+ * UI v2 的对话坞：把「阶段 + 选中 @id + 用户要求」一起带过去；
+ * `comment` 兼容 Host 现有 write-copy 的改动意见字段，其余阶段忽略即可。
+ */
+export async function runChatModel(slug, input = {}) {
+  if (isMockMode()) return offline(() => mockChatModel(slug, input))
+  return request(`/projects/${encodeURIComponent(slug)}/model`, {
+    method: 'POST',
+    body: input,
+  })
+}

@@ -2363,6 +2363,64 @@ function pipelineSummaryOf(scene) {
   return { counts, updatedAt: scene.updatedAtLabel }
 }
 
+// ── W9 / UI v2 P1 mock 数据（对话坞：阶段选题字段 + 选题卡）─────────────────
+//
+// 形状对齐 core/chat.js 的 topicRefs（brief.json 的字段）与 UI-V2 §8 的 ```vwb-card：
+//  - chatData.topics[slug]：选题阶段画布上的字段文本（api.js 的 mockGetChat 直接读）
+//  - chatData.cards[slug]：AI 回的选题卡（title/audience/hook/claim/structure/app/assets/questions）
+
+const CHAT_TOPICS = {
+  [ep05.slug]: {
+    title: '手腕训练：三个动作练稳支撑',
+    audience: '练 1–2 年、开始练 powermove 的 bboy；手腕撑地会响、但还没伤到不能练的人',
+    hook: '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」，先别自己吓自己',
+    claim: '响不等于坏：多数时候是支撑角度不对、前臂没锁住，压力全压在手腕上',
+    structure: '钩子 → 常见误区 → 三个动作（内旋 / 外旋 / 前压抬起）→ 进度对比 → 收尾',
+    app: '片尾挂「手腕训练助手」跟练版',
+    style: '口语、短句；示范动作用 ^ 标记，只保留 3 个动作',
+  },
+  [ep06.slug]: {
+    title: '俯卧撑+：顶端多推一下',
+    audience: '练了半年、俯卧撑能连做 10 个、但顶端总塌腰的初学者',
+    hook: '俯卧撑最后那 3 厘米，才是胸肌和肩稳定的分水岭',
+    claim: '多推一下不是靠手臂硬撑，是靠肩胛前伸 + 核心收紧；塌腰的人缺的是这一段',
+    structure: '钩子 → 常见误区（耸肩 / 塌腰）→ 三个修正 → 应用动作 → 收尾',
+    app: '片尾挂「俯卧撑跟练助手」',
+    style: '口语、短句；动作名用标准名，方向只当提示',
+  },
+}
+
+const CHAT_CARDS = {
+  [ep05.slug]: {
+    title: '手腕一撑地就响？三个动作练稳支撑',
+    audience: '练 1–2 年、开始练 powermove 的 bboy',
+    hook: '手腕一撑地就咔咔响，先别自己吓自己',
+    claim: '响不等于坏：多数是支撑角度不对，压力全压在手腕上',
+    structure: '钩子 → 常见误区 → 内旋 / 外旋 / 前压抬起 → 进度对比 → 收尾',
+    app: '手腕训练助手（片尾跟练版）',
+    assets: [
+      { id: 'scene-hook', status: '库内命中' },
+      { id: 'clip-pronation', status: '库内命中' },
+      { id: 'clip-progress', status: '需新做' },
+    ],
+    questions: ['要不要提「每天 5 分钟」这个数字？需要出处。'],
+  },
+  [ep06.slug]: {
+    title: '俯卧撑+：顶端多推一下',
+    audience: '练了半年、俯卧撑能连做 10 个、但顶端总塌腰的初学者',
+    hook: '俯卧撑最后那 3 厘米，才是胸肌和肩稳定的分水岭',
+    claim: '多推一下不是靠手臂硬撑，是肩胛前伸 + 核心收紧',
+    structure: '钩子 → 常见误区 → 三个修正（肩胛 / 核心 / 呼吸）→ 应用动作 → 收尾',
+    app: '俯卧撑跟练助手（片尾挂跟练版）',
+    assets: [
+      { id: 'pushup-plus', status: '库内命中' },
+      { id: 'scene-scap', status: '需新做' },
+      { id: 'card-reps-1', status: '库内命中' },
+    ],
+    questions: ['要不要写「一组几个直到力竭」？容易和「姿势优先」打架，建议不写。'],
+  },
+}
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -2443,6 +2501,12 @@ export const mock = {
     markdown: pipelineStationMarkdown,
     example: pipelineStationExample,
     task: pipelineStationTask,
+  },
+  // ── W9 / UI v2 P1 ───────────────────────────────────────────────────────
+  // 对话坞的选题字段与选题卡（api.js mock 层直接读；改这里就能换演示文案）。
+  chatData: {
+    topics: CHAT_TOPICS,
+    cards: CHAT_CARDS,
   },
 }
 

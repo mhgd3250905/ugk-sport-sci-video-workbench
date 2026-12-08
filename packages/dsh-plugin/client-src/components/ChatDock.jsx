@@ -1,0 +1,712 @@
+/**
+ * UI v2 · 底部对话坞（P1）。
+ *
+ * 形态（docs/UI-V2.md §2 / §3 / §6）：
+ *   [@L1] [@L3]  [清空]            ← 选中对象 = 引用标签
+ *   [阶段/动作小条] 输入框  [发送]
+ *
+ *  - 发送时把「阶段 + 选中 @id + 用户要求」拼成 prompt 调 `POST /projects/<slug>/model`；
+ *  - AI 回复：普通文本原样渲染；```vwb-card 渲染选题卡（「定题」按钮 = 人点 approve）；
+ *    ```vwb-patch 渲染 PatchDiffCard，并**先走 chat/preview 服务端校验**再给按钮；
+ *  - 页面兜底：无论 AI 是「调了工具」还是只在正文里贴代码块，这里都从文本里抽 ```vwb-patch
+ *    再送服务端预览——客户端不自己判定补丁对不对；
+ *  - AI 回复里的关卡动作一律忽略，关卡按钮只有画布/阶段条上的人点按钮。
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import * as api from '../api.js'
+import Icon from './Icons.jsx'
+import PatchDiffCard from './PatchDiffCard.jsx'
+
+const ACTIONS = [
+  { id: 'write-copy', label: '写口播', hint: '按选题/引用写或改一版口播（草稿）' },
+  { id: 'review-copy', label: '审文案', hint: '逐句挑问题，不重写整篇' },
+  { id: 'storyboard', label: '写分镜', hint: '把口播拆成分镜素材表' },
+  { id: 'asset-spec', label: '素材单', hint: '把需新做的素材写成派单' },
+]
+
+const DEFAULT_ACTION = {
+  topic: 'write-copy',
+  script: 'write-copy',
+  storyboard: 'storyboard',
+  preview: 'storyboard',
+  produce: 'review-copy',
+}
+
+const STAGE_SHORT = {
+  topic: '选题',
+  script: '口播稿',
+  storyboard: '分镜',
+  preview: '分镜预览',
+  produce: '出片',
+}
+
+const STAGE_SKILL = {
+  topic: 'skills/topic.md · 只聊选题，最后出选题卡',
+  script: 'skills/script.md · 只改被 @ 到的句子',
+  storyboard: 'skills/storyboard.md · 只改被 @ 到的镜',
+  preview: 'skills/preview.md · 只改被 @ 到的镜，改完回待审',
+  produce: 'skills/produce.md · 出片问题定位，不改上游',
+}
+
+const SUGGESTIONS = {
+  topic: ['给我一张选题卡', '先聊聊这个选题的受众和钩子'],
+  script: ['把选中的句子改口语一点', '审一下现在的口播稿'],
+  storyboard: ['把选中的镜画面描述改紧凑', '把定稿口播拆成分镜'],
+  preview: ['这几镜的检查结果怎么样', '把选中的镜画面改清楚'],
+  produce: ['这次出片失败的原因是什么', '帮我看下 QC 摘要'],
+}
+
+const BAD_PATCH_CHIP = '演示：给一条 before 对不上的坏补丁'
+
+const FENCE_RE = /```(vwb-card|vwb-patch)\s*\r?\n([\s\S]*?)```/g
+
+function messageOf(cause) {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+/**
+ * 把 AI 正文切成「文本 / vwb-card / vwb-patch」块。
+ * 解析失败只标红，不阻塞其它块。
+ */
+function parseBlocks(raw) {
+  const text = String(raw ?? '')
+  const blocks = []
+  let cursor = 0
+  let match = FENCE_RE.exec(text)
+  while (match) {
+    const before = text.slice(cursor, match.index).trim()
+    if (before) blocks.push({ type: 'text', text: before })
+    const kind = match[1]
+    const body = match[2].trim()
+    let value = null
+    let error = ''
+    try {
+      value = JSON.parse(body)
+    } catch (cause) {
+      error = `JSON 解析失败：${messageOf(cause)}`
+    }
+    if (kind === 'vwb-card') {
+      blocks.push({ type: 'card', raw: body, value, error })
+    } else {
+      const patches = Array.isArray(value) ? value : value?.patches
+      blocks.push({
+        type: 'patch',
+        raw: body,
+        value,
+        error,
+        patches: Array.isArray(patches) ? patches : [],
+        preview: { status: 'loading' },
+        applying: false,
+        ignored: false,
+        result: null,
+        applyError: '',
+      })
+    }
+    cursor = match.index + match[0].length
+    match = FENCE_RE.exec(text)
+  }
+  const tail = text.slice(cursor).trim()
+  if (tail) blocks.push({ type: 'text', text: tail })
+  if (blocks.length === 0) blocks.push({ type: 'text', text })
+  return blocks
+}
+
+function buildPrompt(stage, stageLabel, selected, text) {
+  return [
+    `阶段：${stageLabel}（${stage}）`,
+    selected.length > 0
+      ? `引用（只改这些，不要动别的）：${selected.map((id) => `@${id}`).join('、')}`
+      : '引用：（没有选中对象；可以整体给建议，但修改仍要用补丁返回）',
+    `开哥要求：${text}`,
+  ].join('\n')
+}
+
+/** 普通文本只做最小格式：**加粗** + 保留换行（不引第三方 markdown）。 */
+function Inline({ text }) {
+  const parts = String(text ?? '').split(/(\*\*[^*]+\*\*)/g)
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+          <strong key={index}>{part.slice(2, -2)}</strong>
+        ) : (
+          <React.Fragment key={index}>{part}</React.Fragment>
+        ),
+      )}
+    </>
+  )
+}
+
+/** 选题卡（```vwb-card）：字段 + 「定题」按钮（人点才调 approve）。 */
+function TopicCard({ block, busy, onApprove }) {
+  const card = block.value && typeof block.value === 'object' ? block.value : {}
+  const fields = [
+    ['title', '标题'],
+    ['audience', '受众'],
+    ['hook', '钩子'],
+    ['claim', '论点'],
+    ['structure', '结构'],
+    ['app', '片尾 App'],
+  ]
+  const assets = Array.isArray(card.assets) ? card.assets : []
+  const questions = Array.isArray(card.questions) ? card.questions : []
+  return (
+    <section className="vwb-topic-card" aria-label="选题卡">
+      <header className="vwb-topic-card-head">
+        <span className="vwb-topic-card-title">
+          <Icon name="spark" size={12} />
+          选题卡
+        </span>
+        <span className="vwb-topic-card-kind">vwb-card</span>
+      </header>
+
+      {block.error ? (
+        <p className="vwb-topic-card-error" role="alert">
+          <Icon name="alert" size={12} />
+          {block.error}
+        </p>
+      ) : (
+        <dl className="vwb-topic-card-fields">
+          {fields.map(([key, label]) => (
+            <div className="vwb-topic-card-field" key={key}>
+              <dt>{label}</dt>
+              <dd>{String(card[key] ?? '') || <span className="vwb-muted">（空）</span>}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {assets.length > 0 ? (
+        <div className="vwb-topic-card-assets">
+          <span className="vwb-topic-card-sub">动作库素材</span>
+          {assets.map((asset, index) => (
+            <span className="vwb-chip" key={`${asset?.id ?? index}`}>
+              <span className="vwb-mono">{asset?.id ?? '?'}</span>
+              <span className="vwb-muted">{asset?.status ?? ''}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {questions.length > 0 ? (
+        <ul className="vwb-topic-card-questions">
+          {questions.map((question, index) => (
+            <li key={index}>{String(question)}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {block.approvedVersion ? (
+        <p className="vwb-topic-card-ok">
+          <Icon name="check" size={13} />
+          已定题{block.approvedVersion ? ` · ${block.approvedVersion}` : ''}，可以进入「口播稿」。
+        </p>
+      ) : (
+        <div className="vwb-topic-card-actions">
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--primary vwb-btn--sm"
+            onClick={() => onApprove?.(block)}
+            disabled={busy || block.approving}
+            title="点这个按钮才会调 POST /projects/<slug>/approve（stage=brief）"
+          >
+            <Icon name="check" size={12} />
+            {block.approving ? '提交中…' : '定题'}
+          </button>
+          <span className="vwb-topic-card-note">只有你点「定题」才过关卡；AI 不能替你点。</span>
+        </div>
+      )}
+
+      {block.approveError ? (
+        <p className="vwb-topic-card-error" role="alert">
+          <Icon name="alert" size={12} />
+          定题失败：{block.approveError}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+function AiBlocks({ message, stage, busy, handlers }) {
+  return (
+    <div className="vwb-dock-blocks">
+      {(message.blocks ?? []).map((block, index) => {
+        if (block.type === 'text') {
+          return (
+            <p className="vwb-dock-text" key={`t-${index}`}>
+              <Inline text={block.text} />
+            </p>
+          )
+        }
+        if (block.type === 'card') {
+          return (
+            <TopicCard
+              key={`c-${index}`}
+              block={block}
+              busy={busy}
+              onApprove={() => handlers.approveCard(stage, message.id, index, block)}
+            />
+          )
+        }
+        if (block.type === 'patch') {
+          return (
+            <PatchDiffCard
+              key={`p-${index}`}
+              block={block}
+              busy={busy}
+              onAdopt={(target) => handlers.adopt(stage, message.id, index, target)}
+              onDiscard={(flag) => handlers.discard(stage, message.id, index, flag)}
+              onRevise={(patch) => handlers.revise(patch)}
+            />
+          )
+        }
+        return null
+      })}
+    </div>
+  )
+}
+
+export default function ChatDock({
+  slug,
+  stage = 'script',
+  stageLabel = '',
+  selected = [],
+  onRemoveSelected,
+  onClearSelected,
+  pushToast,
+  onApplied,
+  onGateChanged,
+  onAdvanceStage,
+  focusToken = 0,
+}) {
+  const [messagesByStage, setMessagesByStage] = useState({})
+  const [input, setInput] = useState('')
+  const [action, setAction] = useState(DEFAULT_ACTION[stage] ?? 'write-copy')
+  const [busy, setBusy] = useState(false)
+  const textareaRef = useRef(null)
+  const logEndRef = useRef(null)
+  const seq = useRef(0)
+  const messages = messagesByStage[stage] ?? []
+  const mock = api.isMockMode()
+  const stageShort = stageLabel || STAGE_SHORT[stage] || stage
+
+  useEffect(() => {
+    setAction(DEFAULT_ACTION[stage] ?? 'write-copy')
+  }, [stage])
+
+  useEffect(() => {
+    if (focusToken > 0) textareaRef.current?.focus()
+  }, [focusToken])
+
+  // 新消息 / 补丁状态变化后滚到最新：vwb-card 的「定题」、补丁按钮要能直接看到。
+  useEffect(() => {
+    const node = logEndRef.current
+    if (node && typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ block: 'nearest' })
+    }
+  }, [messages, busy])
+
+  const nextId = () => {
+    seq.current += 1
+    return `m-${seq.current}`
+  }
+
+  const patchMessage = useCallback((stageKey, id, patch) => {
+    setMessagesByStage((previous) => {
+      const list = previous[stageKey] ?? []
+      return {
+        ...previous,
+        [stageKey]: list.map((message) =>
+          message.id === id
+            ? typeof patch === 'function'
+              ? patch(message)
+              : { ...message, ...patch }
+            : message,
+        ),
+      }
+    })
+  }, [])
+
+  const patchBlock = useCallback((stageKey, messageId, index, updater) => {
+    patchMessage(stageKey, messageId, (message) => ({
+      ...message,
+      blocks: (message.blocks ?? []).map((block, blockIndex) =>
+        blockIndex === index ? updater(block) : block,
+      ),
+    }))
+  }, [patchMessage])
+
+  const previewPatch = useCallback(
+    async (stageKey, messageId, index, block, snapshot) => {
+      try {
+        const data = await api.previewChatPatches(slug, {
+          stage: stageKey,
+          patches: block.patches,
+          selected: snapshot,
+        })
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          preview: { status: 'done', data },
+        }))
+      } catch (cause) {
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          preview: { status: 'error', message: messageOf(cause) },
+        }))
+      }
+    },
+    [patchBlock, slug],
+  )
+
+  const send = useCallback(async () => {
+    const text = input.trim()
+    if (text === '' || busy || !slug) return
+    const stageKey = stage
+    const snapshot = selected.slice()
+    const actionId = action
+    const prompt = buildPrompt(stageKey, stageShort, snapshot, text)
+    setInput('')
+    setBusy(true)
+
+    const userMessage = {
+      id: nextId(),
+      role: 'user',
+      text,
+      tags: snapshot,
+      action: actionId,
+      state: 'done',
+    }
+    const aiId = nextId()
+    setMessagesByStage((previous) => ({
+      ...previous,
+      [stageKey]: [
+        ...(previous[stageKey] ?? []),
+        userMessage,
+        {
+          id: aiId,
+          role: 'ai',
+          stage: stageKey,
+          action: actionId,
+          state: 'streaming',
+          blocks: [],
+          raw: '',
+        },
+      ],
+    }))
+
+    try {
+      const result = await api.runChatModel(slug, {
+        stage: stageKey,
+        action: actionId,
+        prompt,
+        selected: snapshot,
+        text,
+        comment: prompt,
+      })
+      const raw = String(result?.text ?? '')
+      // 补丁块记住发送时的选中快照：采用时原样带给 /chat/apply（服务端再校验一次）。
+      const blocks = parseBlocks(raw).map((block) =>
+        block.type === 'patch' ? { ...block, selected: snapshot } : block,
+      )
+      patchMessage(stageKey, aiId, {
+        state: 'done',
+        raw,
+        blocks,
+        usage: result?.usage ?? null,
+        model: result?.model ?? '',
+      })
+      blocks.forEach((block, index) => {
+        // 页面兜底：AI 只在正文里贴 ```vwb-patch 时，这里抽出来先送服务端 preview。
+        if (block.type === 'patch') previewPatch(stageKey, aiId, index, block, snapshot)
+      })
+    } catch (cause) {
+      const reason = messageOf(cause)
+      patchMessage(stageKey, aiId, { state: 'error', error: reason })
+      pushToast?.(`AI 调用失败：${reason}`, 'bad')
+    } finally {
+      setBusy(false)
+    }
+  }, [action, busy, input, patchMessage, previewPatch, pushToast, selected, slug, stage, stageShort])
+
+  const adopt = useCallback(
+    async (stageKey, messageId, index, block) => {
+      if (!block || block.applying || block.result) return
+      patchBlock(stageKey, messageId, index, (current) => ({
+        ...current,
+        applying: true,
+        applyError: '',
+      }))
+      try {
+        const data = await api.applyChatPatches(slug, {
+          stage: stageKey,
+          patches: block.patches,
+          selected: block.selected ?? [],
+        })
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          applying: false,
+          result: data,
+        }))
+        pushToast?.(
+          `补丁已应用${data?.version ? `：新版本 ${data.version}` : ''}${
+            Array.isArray(data?.downstream) && data.downstream.length > 0
+              ? `；受影响下游 ${data.downstream.length} 站`
+              : ''
+          }`,
+          'ok',
+        )
+        onApplied?.(data)
+      } catch (cause) {
+        const reason = messageOf(cause)
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          applying: false,
+          applyError: reason,
+        }))
+        pushToast?.(`采用失败：${reason}`, 'bad')
+      }
+    },
+    [onApplied, patchBlock, pushToast, slug],
+  )
+
+  const discard = useCallback(
+    (stageKey, messageId, index, flag) => {
+      patchBlock(stageKey, messageId, index, (current) => ({ ...current, ignored: Boolean(flag) }))
+    },
+    [patchBlock],
+  )
+
+  const revise = useCallback((patch) => {
+    const id = String(patch?.id ?? '')
+    setInput(`按 @${id} 再改：${String(patch?.after ?? patch?.before ?? '')} 要求：`)
+    textareaRef.current?.focus()
+  }, [])
+
+  const approveCard = useCallback(
+    async (stageKey, messageId, index, block) => {
+      if (block.approving || block.approvedVersion) return
+      patchBlock(stageKey, messageId, index, (current) => ({
+        ...current,
+        approving: true,
+        approveError: '',
+      }))
+      try {
+        const data = await api.approveStage(slug, 'brief', '选题卡上定题（仅人点）')
+        const version =
+          (data?.project?.stages ?? []).find((item) => item.id === 'brief')?.version ?? ''
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          approving: false,
+          approvedVersion: version,
+        }))
+        pushToast?.(
+          `已定题${version ? `（${version}）` : ''}：进入口播稿阶段。这步只认人点，AI 不能代点。`,
+          'ok',
+        )
+        onGateChanged?.(data?.project, data?.history)
+        onAdvanceStage?.('script')
+      } catch (cause) {
+        const reason = messageOf(cause)
+        patchBlock(stageKey, messageId, index, (current) => ({
+          ...current,
+          approving: false,
+          approveError: reason,
+        }))
+        pushToast?.(`定题失败：${reason}`, 'bad')
+      }
+    },
+    [onAdvanceStage, onGateChanged, patchBlock, pushToast, slug],
+  )
+
+  const handlers = { adopt, discard, revise, approveCard }
+  const suggestions = SUGGESTIONS[stage] ?? []
+  const canPatch = stage === 'script' || stage === 'storyboard' || stage === 'preview'
+  const actionMeta = ACTIONS.find((item) => item.id === action) ?? ACTIONS[0]
+
+  return (
+    <section className="vwb-dock" aria-label="对话坞">
+      <div className="vwb-dock-refs" aria-label="引用标签">
+        <span className="vwb-dock-refs-label">引用</span>
+        {selected.length > 0 ? (
+          <>
+            {selected.map((id) => (
+              <span className="vwb-dock-tag" key={id}>
+                <span className="vwb-dock-tag-id">@{id}</span>
+                <button
+                  type="button"
+                  className="vwb-dock-tag-x"
+                  onClick={() => onRemoveSelected?.(id)}
+                  aria-label={`移除引用 @${id}`}
+                  title="从引用里移除"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <button type="button" className="vwb-dock-refs-clear" onClick={() => onClearSelected?.()}>
+              清空
+            </button>
+          </>
+        ) : (
+          <span className="vwb-dock-refs-hint">
+            在画布上点卡片（Ctrl/⌘ 多选 · Shift 连选 · 拖拽框选），选中的对象会挂成 @ 标签
+          </span>
+        )}
+      </div>
+
+      <div className="vwb-dock-log" role="log" aria-live="polite">
+        {messages.length === 0 ? (
+          <div className="vwb-dock-intro">
+            <p className="vwb-dock-intro-title">
+              <Icon name="spark" size={13} />
+              {stageShort} · 对话坞
+            </p>
+            <p>
+              {STAGE_SKILL[stage] ?? '按当前阶段和 AI 对话'}。说要求就行；选中哪里 @ 哪里，
+              AI 只改引用到的对象（以补丁形式返回，先服务端校验再给你采用）。
+            </p>
+            <p className="vwb-dock-intro-rule">
+              <Icon name="shield" size={12} />
+              关卡按钮只有人点才生效，AI 不能替你过关卡。
+            </p>
+          </div>
+        ) : (
+          messages.map((message) => {
+            if (message.role === 'user') {
+              return (
+                <article className="vwb-dock-msg" data-role="user" key={message.id}>
+                  <div className="vwb-dock-bubble" data-role="user">
+                    {message.tags?.length > 0 ? (
+                      <div className="vwb-dock-msg-tags">
+                        {message.tags.map((id) => (
+                          <code key={id}>@{id}</code>
+                        ))}
+                      </div>
+                    ) : null}
+                    <p className="vwb-dock-text">{message.text}</p>
+                  </div>
+                </article>
+              )
+            }
+            const streaming = message.state === 'streaming'
+            return (
+              <article className="vwb-dock-msg" data-role="ai" key={message.id}>
+                <div className="vwb-dock-bubble" data-role="ai">
+                  <header className="vwb-dock-msg-head">
+                    <span className="vwb-dock-avatar" aria-hidden="true">
+                      <Icon name="spark" size={11} />
+                    </span>
+                    <span className="vwb-dock-msg-name">
+                      AI · {ACTIONS.find((item) => item.id === message.action)?.label ?? '回复'}
+                    </span>
+                    {streaming ? <span className="vwb-dock-live">正在写…</span> : null}
+                    {message.state === 'error' ? <span className="vwb-dock-live">失败</span> : null}
+                  </header>
+                  {streaming ? (
+                    <p className="vwb-dock-text vwb-muted">AI 正在按阶段技能处理…</p>
+                  ) : message.state === 'error' ? (
+                    <p className="vwb-dock-error">
+                      <Icon name="alert" size={12} />
+                      {message.error || 'AI 调用失败（接口没给原因）'}
+                    </p>
+                  ) : (
+                    <AiBlocks message={message} stage={stage} busy={busy} handlers={handlers} />
+                  )}
+                </div>
+              </article>
+            )
+          })
+        )}
+        <div ref={logEndRef} />
+      </div>
+
+      <div className="vwb-dock-suggestions">
+        <span>试一句：</span>
+        {suggestions.map((suggestion) => (
+          <button
+            type="button"
+            key={suggestion}
+            disabled={busy}
+            onClick={() => {
+              setInput(suggestion)
+              textareaRef.current?.focus()
+            }}
+            title="点一下填进输入框，可再改"
+          >
+            {suggestion}
+          </button>
+        ))}
+        {mock && canPatch ? (
+          <button
+            type="button"
+            className="vwb-dock-suggestion-bad"
+            disabled={busy}
+            onClick={() => {
+              setInput(BAD_PATCH_CHIP)
+              textareaRef.current?.focus()
+            }}
+            title="演示用：AI 会回一条 before 对不上的补丁，用来看服务端 problems 红字与采用失败"
+          >
+            {BAD_PATCH_CHIP}
+          </button>
+        ) : null}
+      </div>
+
+      <form
+        className="vwb-dock-composer"
+        onSubmit={(event) => {
+          event.preventDefault()
+          send()
+        }}
+      >
+        <div className="vwb-dock-actions" role="group" aria-label="选择要调的动作">
+          {ACTIONS.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className="vwb-dock-action"
+              aria-pressed={action === item.id}
+              title={item.hint}
+              onClick={() => setAction(item.id)}
+              disabled={busy}
+            >
+              {item.label}
+            </button>
+          ))}
+          <span className="vwb-dock-action-hint">
+            动作：{actionMeta.label} · {actionMeta.hint}
+          </span>
+        </div>
+        <div className="vwb-dock-input-row">
+          <textarea
+            ref={textareaRef}
+            className="vwb-textarea vwb-dock-ta"
+            rows={2}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
+                event.preventDefault()
+                send()
+              }
+            }}
+            placeholder={`在「${stageShort}」阶段说要求；Enter 发送，Shift+Enter 换行`}
+            aria-label="对话坞输入"
+            disabled={busy}
+          />
+          <div className="vwb-dock-send">
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--primary"
+              onClick={send}
+              disabled={busy || input.trim() === ''}
+            >
+              {busy ? 'AI 在写…' : '发送'}
+            </button>
+            <span className="vwb-dock-send-hint">Enter 发送 · Shift+Enter 换行</span>
+          </div>
+        </div>
+      </form>
+    </section>
+  )
+}

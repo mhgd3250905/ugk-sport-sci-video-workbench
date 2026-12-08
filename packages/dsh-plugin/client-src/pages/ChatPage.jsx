@@ -9,11 +9,11 @@
  */
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import * as api from '../api.js'
-import Icon from './Icons.jsx'
-import ConfirmGates from './ConfirmGates.jsx'
-import { ErrorPanel } from './EmptyState.jsx'
-import { PageLoading } from './Skeleton.jsx'
-import { copyText } from './Utils.jsx'
+import Icon from '../components/Icons.jsx'
+import ConfirmGates from '../components/ConfirmGates.jsx'
+import { ErrorPanel } from '../components/EmptyState.jsx'
+import { PageLoading } from '../components/Skeleton.jsx'
+import { copyText } from '../components/Utils.jsx'
 
 const ACTIONS = [
   { id: 'write-copy', label: '写口播', hint: '按题目 / 要求写一版口播草稿（不自动保存）' },

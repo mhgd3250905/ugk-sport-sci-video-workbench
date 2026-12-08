@@ -71,7 +71,7 @@ function failReasonOf(step, stage, job) {
   return ''
 }
 
-export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpdated }) {
+export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpdated, embedded = false }) {
   const [project, setProject] = useState(null)
   const [jobs, setJobs] = useState([])
   const [final, setFinal] = useState(null)
@@ -280,7 +280,7 @@ export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpd
 
   if (loading) {
     return (
-      <div className="vwb-page">
+      <div className={embedded ? 'vwb-rear-embed' : 'vwb-page'}>
         <PageLoading label={`正在读取 ${slug} 的后段进度…`} />
       </div>
     )
@@ -288,7 +288,7 @@ export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpd
 
   if (error || !project) {
     return (
-      <div className="vwb-page">
+      <div className={embedded ? 'vwb-rear-embed' : 'vwb-page'}>
         <ErrorPanel
           title="后段进度没加载出来"
           message={error || '没有拿到这一期的数据。'}
@@ -303,32 +303,34 @@ export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpd
   }
 
   return (
-    <div className="vwb-page">
-      <div className="vwb-page-head">
-        <div>
-          <h2 className="vwb-page-title">出片</h2>
-          <p className="vwb-page-sub">
-            后段一条线：配音 → 时间线 → 编排 → 自查 → 渲染 → 混音 → QC → 归档。哪步失败只在红条里说，
-            成功只留 ✓；全部跑完，成片路径单独给你。
-          </p>
+    <div className={embedded ? 'vwb-rear-embed' : 'vwb-page'}>
+      {embedded ? null : (
+        <div className="vwb-page-head">
+          <div>
+            <h2 className="vwb-page-title">出片</h2>
+            <p className="vwb-page-sub">
+              后段一条线：配音 → 时间线 → 编排 → 自查 → 渲染 → 混音 → QC → 归档。哪步失败只在红条里说，
+              成功只留 ✓；全部跑完，成片路径单独给你。
+            </p>
+          </div>
+          <div className="vwb-page-actions">
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--sm"
+              onClick={() => {
+                loadProject({ silent: true })
+                loadQueue()
+                loadFinal()
+              }}
+              disabled={anyActive}
+              aria-label="刷新后段进度"
+            >
+              <Icon name="refresh" size={13} className={anyActive ? 'vwb-spin' : ''} />
+              {anyActive ? '有任务在跑…' : '刷新'}
+            </button>
+          </div>
         </div>
-        <div className="vwb-page-actions">
-          <button
-            type="button"
-            className="vwb-btn vwb-btn--sm"
-            onClick={() => {
-              loadProject({ silent: true })
-              loadQueue()
-              loadFinal()
-            }}
-            disabled={anyActive}
-            aria-label="刷新后段进度"
-          >
-            <Icon name="refresh" size={13} className={anyActive ? 'vwb-spin' : ''} />
-            {anyActive ? '有任务在跑…' : '刷新'}
-          </button>
-        </div>
-      </div>
+      )}
 
       <section className="vwb-rear" aria-label="出片后段进度">
         <div className="vwb-rear-head">
@@ -339,6 +341,22 @@ export default function RearProgress({ slug, pushToast, onNavigate, onProjectUpd
           <span className="vwb-rear-count">
             已完成 {doneCount}/{REAR_STEPS.length}
           </span>
+          {embedded ? (
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--sm"
+              onClick={() => {
+                loadProject({ silent: true })
+                loadQueue()
+                loadFinal()
+              }}
+              disabled={anyActive}
+              aria-label="刷新后段进度"
+            >
+              <Icon name="refresh" size={12} className={anyActive ? 'vwb-spin' : ''} />
+              {anyActive ? '有任务在跑…' : '刷新'}
+            </button>
+          ) : null}
         </div>
 
         <ol className="vwb-rear-track">
