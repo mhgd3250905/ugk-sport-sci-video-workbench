@@ -29,6 +29,7 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
+export { APP_ASSETS, importAppClips, keyFrameAlpha } from './app-assets.js'
 export { POSEHUB, POSEHUB_CHANNELS, downloadVerified, findAction, importPoseHubAction, loadCatalog, parseActionRef, readChannel, searchCatalog } from './posehub.js'
 export { computeHands, handsOfFrame } from './import-assets.js'
 export { ASSET_IMPORT, computeAlphaBox, convertKeypoints, dirSizeBytes, gitShowToFile, importDeliveryClips, importRgbAlphaClip, importWebpSequence, linkPoseAliases, linkSlots, poseFrameFile, renderImportReport, sha256OfFile, updatePoseManifest, verifyAgainstIndex } from './import-assets.js'

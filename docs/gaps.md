@@ -84,3 +84,12 @@
 | H5 | 🔴 app flex/ext | 还没做（要从 ugk-wrist 1c67233 的 `assets/videos/wrist_flexion.mp4`/`wrist_extension.mp4` 取 + `wrist_clips()` 绿幕抠像）；现在 compose 只写空 `app.json` 占位 | 下一步实现 |
 | H6 | 🔴 thomas | 模板 hook 场景要用 `thomas`（hookC），但库中没有这段，需按 `prep_thomas.mjs` + `prep_assets.py --thomas` 手渲一次再走「已抠好序列」导入 | 下一步手跑 |
 | H7 | 🟡 审核记录测试数据 | ep99-smoke 的 sample-review.json（v003）与 w8-verify2 的记录，是**测试时我代点的「开哥」**，不是本人审核；界面默认已改为空、必填 | 测试项目可忽略；真实项目必须由本人填 |
+
+## H2. app 手部动画（flex/ext）与 thomas 的对照结果（2026-12-08 傍晚）
+
+| # | 项 | 结论 |
+|---|---|---|
+| H8 | ✅ box 容差 | handstand/sidehold/frog 与 EP.05 原片差 ≤0.011（约 7px），判定为 WebP 有损后再扫外框，**容差 ≤0.012** 内合格 |
+| H9 | 🔴 app 帧数对不上 | ugk-wrist `1c67233` 的 `assets/videos/wrist_flexion.mp4` / `wrist_extension.mp4` 实测是 **960×720 / 30fps / 204 帧 / 6.8s**；按 `prep_assets.py` 的 `step=2` 得到 **102 帧 @15fps（6.8s）**，而 Hark 给的对照是 **51 帧 15fps（3.4s）**。a89c601 版的视频也是 204 帧/6.8s（两版内容不同、帧数相同）。→ 已报 Hark 定：是 (a) 保持 102 帧、还是 (b) step=4 到 51 帧、还是 (c) 只取前 102 帧再 step=2 |
+| H10 | 🟡 app 输出目录 | 模板 `index.html` 读 `assets/app.json` + `assets/app/<k>/NNN.webp`；`prep_assets.py::wrist_clips()` 写的是 `assets/<k>/`（无 app 子目录）。工作台按模板（app 子目录）输出，已与模板对齐 |
+| H11 | 🟡 绿箭头保留 | 抠像保留了画面里的绿色运动箭头（这是动画内容的一部分，不是背景） |

@@ -19,6 +19,7 @@ import { buildEn, checkEnLines, saveEnCopy } from './en.js'
 import { buildContactSheet, buildContactSheetFromVideo } from './contact-sheet.js'
 import { importDeliveryClips, renderImportReport } from './import-assets.js'
 import { POSEHUB_CHANNELS, importPoseHubAction, loadCatalog, readChannel, searchCatalog } from './posehub.js'
+import { importAppClips } from './app-assets.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -75,6 +76,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   posehub channels       看 PoseHub 通道（dev/beta/stable）                 
   posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
   posehub import <id@rev> 从 PoseHub 导入一个动作：--pack <历史 pack> [--start N --count N --step N] [--target <assets>]
+  import-app             app 手部动画（flex/ext）：--repo <ugk-wrist> --ref <commit> [--target <assets>]
   import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
       [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
   en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
@@ -198,6 +200,8 @@ export async function main(argv, io = {}) {
         return await cmdImportAssets(positionals, flags, { out, json })
       case 'posehub':
         return await cmdPoseHub(positionals, flags, { out, json })
+      case 'import-app':
+        return await cmdImportApp(positionals, flags, { out, json })
       case 'archive':
         return await cmdArchive(positionals, flags, roots, { out, json })
       case 'en-check':
@@ -840,6 +844,36 @@ async function cmdCompose(positionals, flags, roots, { out, json }) {
   out(`  时间线：${result.manifest.durationSeconds}s · ${result.manifest.scenes} 场景 · ${result.manifest.subs} 条字幕`)
   out(`  pose 资产：${result.manifest.hasPoseAssets ? '有' : '无（模板会缺画面，先按素材单导素材）'}`)
   out('  下一步：`vwb contact-sheet` 抽关键帧自查，或直接 `vwb render --engine template`。')
+  return 0
+}
+
+async function cmdImportApp(positionals, flags, { out, json }) {
+  if (!flags.repo || !flags.ref) {
+    throw new Error('用法：vwb import-app --repo <ugk-wrist 仓库> --ref <commit> [--target <assets>] [--dir assets/videos]')
+  }
+  const assetsDir = flags.target
+    ? String(flags.target)
+    : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+  out(`app 手部动画：${flags.repo} @ ${flags.ref} → ${assetsDir}`)
+  const result = await importAppClips({
+    repo: String(flags.repo),
+    ref: String(flags.ref),
+    dir: flags.dir ? String(flags.dir) : undefined,
+    assetsDir,
+    stagingDir: flags.staging ? String(flags.staging) : undefined,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out('')
+  out('✓ app.json 已写')
+  for (const [name, meta] of Object.entries(result.appJson)) {
+    out(`  ${name.padEnd(5)} ${String(meta.frames).padStart(3)} 帧 · ${meta.width}×${meta.height} · ${meta.fps} fps`)
+  }
   return 0
 }
 
