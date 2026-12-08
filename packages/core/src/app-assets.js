@@ -39,6 +39,8 @@ export const APP_ASSETS = Object.freeze({
 export async function importAppClips(options) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
   const dir = options.dir ?? 'assets/videos'
+  const step = Number(options.step) || APP_ASSETS.step
+  const fps = Number(options.fps) || APP_ASSETS.fps
   const staging = options.stagingDir ?? join(options.assetsDir, '.app-staging')
   mkdirSync(staging, { recursive: true })
   const clips = options.clips ?? { flex: 'wrist_flexion.mp4', ext: 'wrist_extension.mp4' }
@@ -49,17 +51,17 @@ export async function importAppClips(options) {
     const video = join(staging, `${name}.mp4`)
     await gitShowToFile(options.repo, options.ref, `${dir}/${fileName}`, video)
     if (!existsSync(video) || readFileSync(video).length === 0) throw new Error(`取不到视频：${dir}/${fileName}`)
-    options.onLog?.(`[app/${name}] 抽帧（每 ${APP_ASSETS.step} 帧取 1）→ 绿幕抠像 → WebP q${APP_ASSETS.quality}`)
-    const result = await keyAppClip({ video, name, assetsDir: options.assetsDir, staging, ffmpeg, roots: options.roots })
+    options.onLog?.(`[app/${name}] 抽帧（每 ${step} 帧取 1，播放 ${fps} fps）→ 绿幕抠像 → WebP q${APP_ASSETS.quality}`)
+    const result = await keyAppClip({ video, name, assetsDir: options.assetsDir, staging, ffmpeg, roots: options.roots, step })
     appJson[name] = {
       frames: result.frames,
-      fps: APP_ASSETS.fps,
+      fps,
       width: result.width,
       height: result.height,
-      revision: `${options.repoName ?? 'ugk-wrist'} ${options.ref} ${dir}/${fileName}`,
+      revision: `${options.repoName ?? 'ugk-wrist'} ${options.ref} ${dir}/${fileName}（源 30fps 204 帧，step ${step}，${fps} fps 播放${step === 4 ? '（2 倍速，与 EP.05 一致）' : ''}）`,
       alpha: true,
     }
-    options.onLog?.(`[app/${name}] ✓ ${result.frames} 帧 · ${result.width}×${result.height} · ${APP_ASSETS.fps} fps`)
+    options.onLog?.(`[app/${name}] ✓ ${result.frames} 帧 · ${result.width}×${result.height} · ${fps} fps`)
     rmSync(video, { force: true })
   }
 
@@ -74,6 +76,7 @@ export async function importAppClips(options) {
  */
 async function keyAppClip(options) {
   const { video, name, assetsDir, staging, ffmpeg } = options
+  const step = Number(options.step) || APP_ASSETS.step
   const probe = await runProcess({
     file: ffmpeg,
     args: ['-hide_banner', '-i', video],
@@ -92,7 +95,7 @@ async function keyAppClip(options) {
     args: [
       '-y', '-loglevel', 'error',
       '-i', video,
-      '-vf', `select=not(mod(n\\,${APP_ASSETS.step}))`,
+      '-vf', `select=not(mod(n\\,${step}))`,
       '-vsync', '0',
       '-f', 'rawvideo',
       '-pix_fmt', 'rgb24',
@@ -128,7 +131,7 @@ async function keyAppClip(options) {
     file: ffmpeg,
     args: [
       '-y', '-loglevel', 'error',
-      '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-r', String(APP_ASSETS.fps),
+      '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-r', String(options.fps ?? APP_ASSETS.fps),
       '-i', rgbaFile,
       '-c:v', 'libwebp',
       '-quality', String(APP_ASSETS.quality),

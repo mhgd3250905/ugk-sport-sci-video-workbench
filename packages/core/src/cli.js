@@ -76,7 +76,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   posehub channels       看 PoseHub 通道（dev/beta/stable）                 
   posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
   posehub import <id@rev> 从 PoseHub 导入一个动作：--pack <历史 pack> [--start N --count N --step N] [--target <assets>]
-  import-app             app 手部动画（flex/ext）：--repo <ugk-wrist> --ref <commit> [--target <assets>]
+  import-app             app 手部动画（flex/ext）：--repo <ugk-wrist> --ref <commit> [--step 2] [--fps 15] [--target <assets>]
   import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
       [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
   en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
@@ -859,6 +859,8 @@ async function cmdImportApp(positionals, flags, { out, json }) {
     repo: String(flags.repo),
     ref: String(flags.ref),
     dir: flags.dir ? String(flags.dir) : undefined,
+    step: flags.step ? Number(flags.step) : undefined,
+    fps: flags.fps ? Number(flags.fps) : undefined,
     assetsDir,
     stagingDir: flags.staging ? String(flags.staging) : undefined,
     onLog: (line) => {
