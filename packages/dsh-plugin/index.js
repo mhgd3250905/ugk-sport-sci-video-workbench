@@ -13,6 +13,7 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
@@ -66,7 +67,8 @@ function installModelAdapter(ctx, logger) {
         typeof system === 'string'
           ? system
           : (Array.isArray(messages) ? messages.find((m) => m?.role === 'system') : null)?.content
-      const sessionId = typeof requestedSessionId === 'string' && requestedSessionId !== '' ? requestedSessionId : 'video-workbench'
+      // opencode-go 需要 x-opencode-session（DSH 会话 id 是 UUID）；项目/阶段派生的字符串不是合法会话 id，prepareCall 会校验失败
+      const sessionId = typeof requestedSessionId === 'string' && /^[0-9a-f-]{8,}$/i.test(requestedSessionId) ? requestedSessionId : randomUUID()
       const runOnce = async (budget) => {
         const started = Date.now()
         /** @type {Record<string, number>} */
