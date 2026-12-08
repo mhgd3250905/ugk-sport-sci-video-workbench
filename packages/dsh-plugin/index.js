@@ -133,6 +133,11 @@ function installModelAdapter(ctx, logger) {
           }
         } catch (error) {
           failure = error instanceof Error ? error.message : String(error)
+          try {
+            appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'prepare-or-stream-error', sessionId, message: failure, stack: error instanceof Error ? String(error.stack).slice(0, 900) : String(error) }) + '\n', 'utf8')
+          } catch {
+            /* ignore */
+          }
         }
         const text = parts.join('') !== '' ? parts.join('') : blockTexts.join('\n')
         return { text, finishRaw, usageRaw, failure, counts, ms: Date.now() - started, budget, effort: usedEffort }
