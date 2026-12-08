@@ -228,6 +228,11 @@ function copyDir(from, to) {
  */
 export async function submitStation(project, ref, options = {}) {
   const view = stationView(project, ref, options)
+  return exclusive(project, view.station.id, () => submitStationLocked(project, ref, options))
+}
+
+async function submitStationLocked(project, ref, options = {}) {
+  const view = stationView(project, ref, options)
   if (!view.ready) {
     const missing = view.blockedBy.map((dep) => `${dep.id}（${STATION_STATUS[dep.status] ?? dep.status}）`).join('、')
     throw new Error(`前置工位没通过（或已过期），不能交件：${missing}。先把上游重做通过。`)
@@ -257,8 +262,7 @@ export async function submitStation(project, ref, options = {}) {
     record.checks = Array.isArray(checkResult?.results) ? checkResult.results : []
   }
   const failed = applyCheckResult(view.station, record, checkResult)
-  if (!failed) expireDownstream(state, view.station.id, options)
-  writeStationsState(project, state)
+  commitRecord(project, view.station.id, record, Boolean(failed), options)
   project.recordHistory({
     action: failed ? 'station-reject' : 'station-submit',
     stage: view.station.id,
@@ -267,6 +271,31 @@ export async function submitStation(project, ref, options = {}) {
   })
   project.save()
   return { station: view.station, version, versionDir, files, status: record.status, checks: record.checks, reason: record.reason }
+}
+
+/**
+ * Hark 审：交件/检查要 await 检查器（S10–S12 跑 ffprobe/ebur128 几十秒），期间别的站可能被领/通过/退回。
+ * 原来 await 前读的 state 整份写回，会把这段时间别处的改动静默覆盖；同一站重复点交件/检查也会并发跑两份。
+ * 这里：同一项目同一站同时只允许一个交件/检查；await 之后重新读 state，只写回本站记录（再算下游过期）。
+ */
+const inflight = new Set()
+async function exclusive(project, stationId, fn) {
+  const key = `${project.dir}::${stationId}`
+  if (inflight.has(key)) throw new Error(`工位 ${stationId} 正在交件/检查，等这一轮跑完再操作。`)
+  inflight.add(key)
+  try {
+    return await fn()
+  } finally {
+    inflight.delete(key)
+  }
+}
+
+function commitRecord(project, stationId, record, failed, options) {
+  const fresh = readStationsState(project)
+  fresh.stations[stationId] = record
+  if (failed === false) expireDownstream(fresh, stationId, options)
+  writeStationsState(project, fresh)
+  return fresh
 }
 
 /** 上游出新版本 → 所有下游（含间接）置过期。 */
@@ -290,6 +319,11 @@ export function expireDownstream(state, stationId, options = {}) {
 /** 跑检查（返回逐条结果）。 */
 export async function checkStation(project, ref, options = {}) {
   const view = stationView(project, ref, options)
+  return exclusive(project, view.station.id, () => checkStationLocked(project, ref, options))
+}
+
+async function checkStationLocked(project, ref, options = {}) {
+  const view = stationView(project, ref, options)
   const state = readStationsState(project)
   const record = state.stations[view.station.id]
   const version = record.version ?? nextStationVersion(project, view.station.id)
@@ -302,7 +336,7 @@ export async function checkStation(project, ref, options = {}) {
   record.checks = result?.results ?? []
   record.updatedAt = nowIso()
   const failed = applyCheckResult(view.station, record, result)
-  writeStationsState(project, state)
+  commitRecord(project, view.station.id, record, null, options)
   project.recordHistory({
     action: failed ? 'station-reject' : 'station-check',
     stage: view.station.id,

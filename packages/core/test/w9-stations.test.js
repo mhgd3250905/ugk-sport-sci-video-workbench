@@ -188,3 +188,24 @@ test('条件确认点（S04 only-if-new）：检查器给 needsConfirm 才停', 
   assert.equal(needsConfirm(s04, { ok: true }), false)
   assert.equal(needsConfirm(s04, { ok: true, needsConfirm: true }), true)
 })
+
+test('Hark 审：交件检查期间别处改了 state 不被覆盖；同一站不能并发交件', async () => {
+  const project = makeProject()
+  writeOutput(project, 'brief.json', { audience: '练街舞的人', thesis: '手腕要专项练', hook: '全身重量压哪？', app: '手腕训练助手' })
+  let release
+  const gate = new Promise((resolve) => (release = resolve))
+  const slow = submitStation(project, 'S01-brief', { check: async () => (await gate, { ok: true, results: [] }) })
+  // 同一站第二次交件立即被拒
+  await assert.rejects(() => submitStation(project, 'S01-brief', { check: async () => ({ ok: true, results: [] }) }), /正在交件/)
+  // 检查期间别的站被改（模拟开哥在界面上操作别的站）
+  const { writeStationsState } = await import('../src/stations/state.js')
+  const mid = readStationsState(project)
+  mid.stations['S13-english'].reason = '期间写入'
+  writeStationsState(project, mid)
+  release()
+  const done = await slow
+  assert.equal(done.status, 'awaiting_confirm')
+  const after = readStationsState(project)
+  assert.equal(after.stations['S13-english'].reason, '期间写入', '检查期间别处的改动不能被整份写回覆盖')
+  assert.equal(after.stations['S01-brief'].version, 'v001')
+})
