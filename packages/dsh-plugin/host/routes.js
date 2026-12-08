@@ -269,6 +269,12 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
+          if (action === 'chat/history') {
+            return sendJson(res, 200, { ok: true, ...service.getChatHistory(slug, url.searchParams.get('stage') ?? 'script') })
+          }
+          if (action === 'chat/progress') {
+            return sendJson(res, 200, { ok: true, ...service.getPreview(slug) })
+          }
           if (action === 'chat') {
             return sendJson(res, 200, { ok: true, ...service.getChat(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams)) })
           }
@@ -319,6 +325,8 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'brief') {
           return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
         }
+        if (action === 'chat/message') return sendJson(res, 200, { ok: true, ...service.appendChat(slug, body) })
+        if (action === 'chat/preview-shot') return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
         if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
         if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })

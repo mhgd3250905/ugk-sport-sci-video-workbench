@@ -7,7 +7,7 @@
  *    只允许改「选中 id」、应用后生成新版本；
  *  - 关卡（通过/退回/切阶段）不在本模块，只认界面按钮与 /vwb 命令。
  */
-import { existsSync } from 'node:fs'
+import { appendFileSync as fsAppendFileSync, existsSync, mkdirSync as fsMkdirSync, readFileSync as fsReadFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { readCopy, saveCopy } from './copy.js'
@@ -65,12 +65,85 @@ export function stageStates(project) {
 /** 关卡（4 个确认点）状态。 */
 export function gates(project) {
   const states = stageStates(project)
+  const preview = previewProgress(project)
   return {
     topic: states.topic.status === 'passed',
     script: states.script.status === 'passed',
-    sample: states.storyboard.status === 'passed' && states.preview.status === 'passed',
+    storyboard: states.storyboard.status === 'passed',
+    preview: preview.allPassed,
     film: states.produce.status === 'passed',
   }
+}
+
+/** 口播改句 → 引用该 key 的镜；分镜改镜 → 该镜自身。 */
+export function affectedShotIds(project, stage, ids) {
+  const board = readStoryboard(project)
+  const rows = board?.rows ?? []
+  const wanted = new Set(ids)
+  if (stage === 'script') {
+    return rows.map((row) => row.scene ?? row.key).filter((key) => wanted.has(key))
+  }
+  return rows.map((row) => row.scene ?? row.key).filter((key) => wanted.has(key))
+}
+
+const PREVIEW_FILE = 'chat/preview-state.json'
+
+/** 预览逐镜状态（④ 的独立关卡：逐镜通过 + 全过才算预览通过）。 */
+export function readPreviewState(project) {
+  const loaded = readJson(join(project.dir, PREVIEW_FILE), null)
+  if (loaded && typeof loaded === 'object' && loaded.shots) return loaded
+  return { shots: {}, updatedAt: null }
+}
+
+export function writePreviewState(project, state) {
+  state.updatedAt = new Date().toISOString()
+  writeJson(join(project.dir, PREVIEW_FILE), state)
+  return state
+}
+
+/** ④ 需要过检的镜：storyboard 里的全部非空 scene（tag 不算）。 */
+export function previewShots(project) {
+  const board = readStoryboard(project)
+  return (board?.rows ?? [])
+    .map((row) => row.scene ?? row.key)
+    .filter((key) => key && key !== 'tag')
+}
+
+/** 逐镜通过/不过（开哥在④页面点；服务端记录）。 */
+export function markPreviewShot(project, shotKey, ok, note = '') {
+  const key = String(shotKey ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!previewShots(project).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const state = readPreviewState(project)
+  state.shots[key] = { ok: Boolean(ok), note: String(note ?? ''), at: new Date().toISOString() }
+  writePreviewState(project, state)
+  project.save()
+  return previewProgress(project)
+}
+
+/** 预览进度与是否全过。 */
+export function previewProgress(project) {
+  const shots = previewShots(project)
+  const state = readPreviewState(project)
+  const passed = shots.filter((key) => state.shots?.[key]?.ok === true)
+  return {
+    total: shots.length,
+    passed: passed.length,
+    allPassed: shots.length > 0 && passed.length === shots.length,
+    shots: state.shots ?? {},
+  }
+}
+
+/** ⑤出片前置：④没全过就拒绝（接口层用）。 */
+export function requirePreviewPassed(project) {
+  const progress = previewProgress(project)
+  if (progress.allPassed) return progress
+  throw new Error(`分镜预览未全部通过（${progress.passed}/${progress.total}）：先在④逐镜通过再出片`)
+}
+
+/** 是否是 UI v2 项目（有 chat-state.json）：老项目不受 ④ 关卡拦截。 */
+export function isChatProject(project) {
+  return existsSync(join(project.dir, STATE_FILE))
 }
 
 /** 选题卡（阶段 topic 的 refs）。 */
@@ -244,13 +317,51 @@ export async function applyPatches(project, input) {
     version = saved.version
   }
   const downstream = affectedDownstream(stage)
+  const affectedShots = affectedShotIds(project, stage, [...byId.keys()])
   const state = writeChatState(project, {
     selected: [],
-    lastPatch: { stage, at: new Date().toISOString(), version, count: byId.size, downstream },
+    lastPatch: { stage, at: new Date().toISOString(), version, count: byId.size, downstream, affectedShots },
+  })
+  appendChatMessage(project, stage, {
+    role: 'system',
+    kind: 'patch-adopted',
+    text: `已采用 ${byId.size} 处补丁（${version}）`,
+    meta: { version, ids: [...byId.keys()], downstream, affectedShots },
   })
   project.recordHistory({ action: 'chat-patch', stage: STAGE_STATION[stage], version, note: `对话坞应用 ${byId.size} 处补丁` })
   project.save()
-  return { stage, version, applied: preview.results, downstream, state }
+  return { stage, version, applied: preview.results, downstream, affectedShots, state }
+}
+
+const HISTORY_DIR = 'chat'
+
+/** 追加一条对话消息（项目+阶段，chat/<stage>.jsonl，刷新/重启后仍在）。 */
+export function appendChatMessage(project, stage, message) {
+  const value = assertStage(stage)
+  const dir = join(project.dir, HISTORY_DIR)
+  if (!existsSync(dir)) fsMkdirSync(dir, { recursive: true })
+  const line = JSON.stringify({ id: message.id ?? `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), ...message })
+  fsAppendFileSync(join(dir, `${value}.jsonl`), line + '\n', 'utf8')
+  return JSON.parse(line)
+}
+
+/** 读某阶段全部对话消息（按写入顺序）。 */
+export function readChatHistory(project, stage) {
+  const value = assertStage(stage)
+  const file = join(project.dir, HISTORY_DIR, `${value}.jsonl`)
+  if (!existsSync(file)) return []
+  return fsReadFileSync(file, 'utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      try {
+        return JSON.parse(line)
+      } catch {
+        return null
+      }
+    })
+    .filter(Boolean)
 }
 
 /** 关卡说明：只给人看/给 context 用，不在后端动作里提供「通过」。 */
@@ -260,7 +371,7 @@ export function describeGates(project) {
     stage,
     station: STAGE_STATION[stage],
     status: state[stage]?.status ?? 'open',
-    passed: stage === 'preview' ? state.preview.status === 'passed' : state[stage]?.status === 'passed',
+    passed: gates(project)[stage] === true,
   }))
 }
 

@@ -350,6 +350,42 @@ export function createService({ config = {}, logger = console } = {}) {
       return core.applyPatches(project, body)
     },
 
+    /** ⑤出片前置：UI v2 项目必须④预览全过（老项目不拦）。 */
+    ensureOutStage(slug) {
+      const project = resolveProject(slug)
+      if (core.isChatProject(project)) core.requirePreviewPassed(project)
+      return true
+    },
+
+    /** 对话历史（项目+阶段，落盘 jsonl）。 */
+    getChatHistory(slug, stage) {
+      const project = resolveProject(slug)
+      return { stage, messages: core.readChatHistory(project, stage) }
+    },
+
+    /** 追加一条对话消息（落盘）。 */
+    appendChat(slug, body = {}) {
+      const project = resolveProject(slug)
+      const message = core.appendChatMessage(project, body.stage, {
+        role: body.role ?? 'user',
+        text: String(body.text ?? ''),
+        kind: body.kind ?? 'text',
+        meta: body.meta ?? null,
+      })
+      return { message }
+    },
+
+    /** ④预览进度 + 逐镜通过（开哥点）。 */
+    getPreview(slug) {
+      const project = resolveProject(slug)
+      return core.previewProgress(project)
+    },
+
+    markPreviewShot(slug, body = {}) {
+      const project = resolveProject(slug)
+      return core.markPreviewShot(project, body.key, body.ok, body.note)
+    },
+
     /** buildStageRefs 直通（工具 vwb_refs 用）。 */
     chatRefs(slug, stage) {
       return this.getChat(slug, { stage })
@@ -675,6 +711,7 @@ export function createService({ config = {}, logger = console } = {}) {
      * @param {{force?: boolean, keys?: string[]}} [options]
      */
     startVoice(slug, options = {}) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const plan = core.planVoice(project)
       const keys = Array.isArray(options.keys)
@@ -779,6 +816,7 @@ export function createService({ config = {}, logger = console } = {}) {
 
     /** 画面合成：写 assets/tl-zh.json 与清单。 */
     async runCompose(slug, options = {}) {
+      this.ensureOutStage(slug)
       if (!options.src) throw new Error('缺少 TEMPLATE src 路径（src）。')
       const project = resolveProject(slug)
       const result = await core.composeProject(project, { src: String(options.src), lang: options.lang })
@@ -787,6 +825,7 @@ export function createService({ config = {}, logger = console } = {}) {
 
     /** 关键帧自查：模板渲染器抽帧，或从已渲好的视频抽帧。 */
     async runContactSheet(slug, options = {}) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const times = Array.isArray(options.times) ? options.times.map(Number).filter((value) => Number.isFinite(value)) : undefined
       if (options.video) {
@@ -892,6 +931,7 @@ export function createService({ config = {}, logger = console } = {}) {
      * 再把卡结构同步成 core 的时间线版本，界面时间线编辑器/老阶段继续能用。
      */
     async buildTimelineDoc(slug) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const srcDir = join(project.dir, 'src')
       const voiceDir = join(srcDir, 'voice', 'zh')
@@ -1055,6 +1095,7 @@ export function createService({ config = {}, logger = console } = {}) {
 
     /** 混音：入队跑 CLI（tighten + 拼音频 + 响度，几秒到几十秒）。 */
     startMix(slug) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const job = queueOf(roots).enqueue({
         label: `混音 ${project.slug}`,
@@ -1082,6 +1123,7 @@ export function createService({ config = {}, logger = console } = {}) {
      * 与 CLI `vwb render --picture template --src <src> --reuse-mix` 同一套 core。
      */
     startTemplateRender(slug, options = {}) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const src = String(options?.src ?? '').trim()
       if (!src) throw new Error('模板渲染需要 TEMPLATE src 路径（src）。')
@@ -1109,6 +1151,7 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     startRender(slug, options = {}) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const usePicture = options?.picture === 'run'
       if (usePicture && !core.readImportedRun(project).exists) {
@@ -1134,6 +1177,7 @@ export function createService({ config = {}, logger = console } = {}) {
 
     /** 质检：几秒内完成，直接在请求里跑（要拿完整报告）。 */
     async runQcNow(slug) {
+      this.ensureOutStage(slug)
       const project = resolveProject(slug)
       const report = await core.runQc(project, {})
       return { report }

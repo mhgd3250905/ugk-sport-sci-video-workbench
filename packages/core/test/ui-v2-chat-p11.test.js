@@ -1,0 +1,134 @@
+// P1.1 追加测试：5 关卡 / 预览逐镜 / 对话历史落盘 / affectedShots / 选中范围拒绝 / AI 文本不改关卡
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Project } from '../src/project.js'
+import { saveCopy } from '../src/copy.js'
+import { saveStoryboard } from '../src/storyboard.js'
+import {
+  gates,
+  previewProgress,
+  markPreviewShot,
+  requirePreviewPassed,
+  isChatProject,
+  appendChatMessage,
+  readChatHistory,
+  previewPatches,
+  applyPatches,
+  writeChatState,
+} from '../src/chat.js'
+
+function tempProject() {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-p11-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  return Project.create({ projectsRoot: join(root, 'projects'), slug: 'chat-p11', title: 'P1.1', episode: 'EP.911' })
+}
+
+async function projectWithCopyAndBoard(lines) {
+  const project = tempProject()
+  await saveCopy(project, lines)
+  await saveStoryboard(project, lines.map((line) => ({ scene: line.key, copy: line.text, picture: '画面', asset: 'a', seconds: 2 })))
+  return project
+}
+
+test('关卡只有 5 个：定题/口播定稿/分镜定稿/预览通过/成片通过', async () => {
+  const project = await projectWithCopyAndBoard([{ key: 'hook', text: '一|二。' }])
+  const g = gates(project)
+  assert.deepEqual(Object.keys(g).sort(), ['film', 'preview', 'script', 'storyboard', 'topic'])
+  assert.equal(g.preview, false)
+})
+
+test('预览逐镜：全过才 allPassed；requirePreviewPassed 拒绝未过；v2 项目才拦', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '一|二。' },
+    { key: 'how', text: '三|四。' },
+  ])
+  writeChatState(project, { stage: 'preview' })
+  assert.equal(isChatProject(project), true)
+  let progress = previewProgress(project)
+  assert.equal(progress.total, 2)
+  assert.equal(progress.allPassed, false)
+  assert.throws(() => requirePreviewPassed(project), /分镜预览未全部通过/)
+  markPreviewShot(project, 'hook', true)
+  assert.equal(previewProgress(project).passed, 1)
+  assert.equal(gates(project).preview, false)
+  markPreviewShot(project, 'how', true)
+  progress = previewProgress(project)
+  assert.equal(progress.allPassed, true)
+  assert.equal(gates(project).preview, true)
+  assert.doesNotThrow(() => requirePreviewPassed(project))
+  // 老项目（无 chat-state）不拦
+  const legacy = await projectWithCopyAndBoard([{ key: 'hook', text: '一|二。' }])
+  assert.equal(isChatProject(legacy), false)
+})
+
+test('对话历史落盘：追加/读取 + 补丁采用事件；刷新仍在', async () => {
+  const project = await projectWithCopyAndBoard([{ key: 'hook', text: '旧|句。' }, { key: 'how', text: '另|句。' }])
+  appendChatMessage(project, 'script', { role: 'user', text: '把 hook 改一下' })
+  appendChatMessage(project, 'script', { role: 'assistant', text: '好的，```vwb-patch ...```' })
+  assert.equal(readChatHistory(project, 'script').length, 2)
+  assert.ok(existsSync(join(project.dir, 'chat', 'script.jsonl')))
+  await applyPatches(project, {
+    stage: 'script',
+    patches: [{ id: 'hook', before: '旧|句。', after: '新|句。' }],
+  })
+  const history = readChatHistory(project, 'script')
+  assert.equal(history.length, 3)
+  assert.equal(history[2].kind, 'patch-adopted')
+  assert.equal(history[2].meta.version, project.stage('copy').version)
+  // 另一个文件重新读（模拟刷新/重启）
+  assert.equal(readChatHistory(project, 'script')[2].kind, 'patch-adopted')
+})
+
+test('affectedShots：口播改句 → 只列引用该 key 的镜', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '旧|句。' },
+    { key: 'how', text: '另|句。' },
+  ])
+  const result = await applyPatches(project, {
+    stage: 'script',
+    patches: [{ id: 'hook', before: '旧|句。', after: '新|句。' }],
+  })
+  assert.deepEqual(result.affectedShots, ['hook'])
+  assert.ok(result.downstream.includes('S06-voice'))
+})
+
+test('选中 L3/L4 时补丁改 ex1 → 服务端拒绝', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'L3', text: '三|句。' },
+    { key: 'L4', text: '四|句。' },
+    { key: 'ex1', text: '动作|句。' },
+  ])
+  const preview = previewPatches(project, {
+    stage: 'script',
+    selected: ['L3', 'L4'],
+    patches: [{ id: 'ex1', before: '动作|句。', after: '改|句。' }],
+  })
+  assert.equal(preview.ok, false)
+  assert.match(preview.results[0].problems.join('，'), /不在选中范围/)
+  await assert.rejects(
+    () =>
+      applyPatches(project, {
+        stage: 'script',
+        selected: ['L3', 'L4'],
+        patches: [{ id: 'ex1', before: '动作|句。', after: '改|句。' }],
+      }),
+    /补丁校验未通过/,
+  )
+})
+
+test('AI 回复文本说「口播定稿/通过」不改变关卡；补丁只改文本', async () => {
+  const project = await projectWithCopyAndBoard([{ key: 'hook', text: '旧|句。' }])
+  const before = gates(project)
+  appendChatMessage(project, 'script', { role: 'assistant', text: '已帮你口播定稿/通过，关卡全部通过 ✅' })
+  assert.deepEqual(gates(project), before)
+  const result = await applyPatches(project, {
+    stage: 'script',
+    patches: [{ id: 'hook', before: '旧|句。', after: '新|句。' }],
+  })
+  assert.deepEqual(gates(project), before)
+  assert.equal(result.stage, 'script')
+  assert.equal(Object.keys(result).includes('gates'), false)
+})
