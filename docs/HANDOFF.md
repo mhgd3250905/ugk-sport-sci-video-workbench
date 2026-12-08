@@ -177,3 +177,60 @@ vwb final <slug>                                               # 看成片
 - [ ] 打开工作台，项目列表能出数据（接口 200，不是 400）
 - [ ] 手上有一个样例项目（`projects/ep05` 就是，含真画面与成片）
 - [ ] 知道令牌在哪、知道不要外发
+
+---
+
+## 9. 两条硬规矩（W7 后补，都是踩过坑总结的）
+
+### 9.1 开分支前先 `git fetch`，确认基线是 `origin/main`
+
+```bash
+git fetch origin --prune
+git log --oneline -1 origin/main      # 记下这个 hash
+git checkout -B <branch> origin/main  # 用 origin/main，不要用本地 main
+```
+
+**坑**：本地 `main` 落后 `origin/main` 时，`git checkout -B <branch> main` 会把**旧代码**带进新分支；
+一旦 DSH 重启加载的就是旧代码，表现为「刚合入的修复又不见了」（W7 就因此在真机上又撞到 `startRender` 400）。
+
+### 9.2 重启 DSH 前，确认工作树就是主线代码
+
+插件是 `link:` 到 `workbench/packages/dsh-plugin`，**DSH 重启会直接加载当前工作树的代码**。
+所以重启前必须：
+
+```bash
+git rev-parse --short HEAD      # 记下来，告诉 Hark/Anti 这次重启加载的是哪个提交
+git status --porcelain          # 必须为空
+```
+
+**重启前工作树不在 main 上 = 把分支上的半成品/旧代码加载进生产**。反过来，改了 `packages/core` 之后也必须重启才生效
+（HMR 只重载插件包内模块）。
+
+## 10. 阶段实现现状（W8 后）
+
+| 阶段 | 状态 | 入口 |
+|---|---|---|
+| 选题三件套 brief | ✅ | `vwb brief` / `vwb approve brief` |
+| 文案 copy | ✅ | `vwb copy-save` / `vwb copy-check` / `vwb approve copy` |
+| 分镜素材表 storyboard | ✅ | `vwb storyboard-save` |
+| 3D 动作素材单 asset-spec | ✅（W8） | `vwb asset-spec` / `vwb approve asset-spec` |
+| 工程搭建 scaffold | ✅（W8） | `vwb scaffold --src` |
+| 配音 voice | ✅ | `vwb voice` |
+| 时间线 timeline | ✅ | `vwb timeline --build` |
+| 画面合成 compose | ✅（W8） | `vwb compose --src` |
+| 关键帧自查 contact-sheet | ✅（W8） | `vwb contact-sheet --src` |
+| 分段渲染 render | ✅ | `vwb render` / `vwb render --picture run` |
+| 编码 mux | ✅ | `vwb render`（一次做完） |
+| 成片质检 qc | ✅ | `vwb qc` |
+| 英文版 en | ❌ 未实现 | — |
+| 交付归档 archive | ❌ 未实现 | — |
+
+### 9.3 范围与设计先报 Hark，再开工
+
+开哥在会话里点的选项**只当"他想推进"的信号**，不是派单。工作台由 Hark 统一指挥：
+**新阶段/范围/设计变更先发到飞书话题报 Hark 定，再开工**（他可能会补验收标准，比如「素材单 approve 前必须有样帧记录」）。
+
+### 9.4 靠猜的判断写进 `docs/gaps.md`
+
+凡是"没有明确出处、只能按经验定"的判断（配音参数、段间停顿、字幕切分口径、抽帧时间点、标注坐标…），
+一律记到 `docs/gaps.md`，标注严重度与"需要谁给口径"。W9「同题对照」前必须交。

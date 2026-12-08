@@ -147,7 +147,35 @@ function visualLength(text) {
  * @param {boolean} [options.reuseMix] 复用现有混音（默认 false，会重建）
  * @param {(progress: {stage: string, percent: number, line?: string}) => void} [options.onProgress]
  */
+/**
+ * 整片渲染的前置条件（Hark 2026-12-08 定）：**必须先做过关键帧自查**，没有 sheet 就拦。
+ * 关键帧自查不是确认点（不需要开哥点头），但"有没有生成"是硬条件；紧急情况可 `force` 显式绕过并记进 history。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {{force?: boolean}} [options]
+ */
+export function assertRenderPrerequisites(project, options = {}) {
+  const stage = project.stage('contact-sheet')
+  if (options.force) {
+    project.recordHistory({
+      action: 'render',
+      stage: 'render',
+      version: null,
+      note: '⚠️ 跳过关键帧自查（--force）',
+    })
+    project.save()
+    return { forced: true, version: stage.version ?? null }
+  }
+  if (!stage.version) {
+    throw new Error(
+      '整片渲染前必须先做关键帧自查：`vwb contact-sheet <项目> --src <TEMPLATE/src>` 出 6 帧拼图看过；确需跳过请显式加 `--force`。',
+    )
+  }
+  return { forced: false, version: stage.version }
+}
+
 export async function renderFilm(project, options = {}) {
+  assertRenderPrerequisites(project, { force: options.force })
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
   const outDir = join(project.dir, 'out')
   const checkDir = join(outDir, 'check')

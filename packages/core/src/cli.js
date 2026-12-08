@@ -11,6 +11,9 @@ import { join, resolve } from 'node:path'
 import { nowIso, writeJson } from './atomic.js'
 import { parseBrief, writeBrief } from './brief.js'
 import { assetsReport } from './assets.js'
+import { listSampleFrames, readSampleReview, recordSampleReview, saveAssetSpec } from './asset-spec.js'
+import { composeProject, scaffoldProject } from './compose.js'
+import { buildContactSheet } from './contact-sheet.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -59,6 +62,11 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
       [--keys hook,load]  只重配这几句；--force 强制重配
   timeline [<项目>]       看时间线；--build 按配音重建并保存新版本
   assets [<项目>]         素材清单与「分镜要但还没到」的对账
+  asset-spec [<项目>]     生成素材单（从分镜逐行抽），保存新版本并进「待开哥确认」
+  review-samples [<项目>]  记录「样帧被看过」：--by <谁> [--note]（素材单 approve 前必须有）
+  scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
+  compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
+  contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> [--times 5,20,40] 出拼图
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
       --picture run       用已导入的 run 真画面（不叠我们的字幕）
@@ -160,6 +168,16 @@ export async function main(argv, io = {}) {
         return await cmdTimeline(positionals, flags, roots, { out, json })
       case 'assets':
         return cmdAssets(positionals, roots, { out, json })
+      case 'asset-spec':
+        return await cmdAssetSpec(positionals, flags, roots, { out, json })
+      case 'review-samples':
+        return cmdReviewSamples(positionals, flags, roots, { out, json })
+      case 'scaffold':
+        return await cmdScaffold(positionals, flags, roots, { out, json })
+      case 'compose':
+        return await cmdCompose(positionals, flags, roots, { out, json })
+      case 'contact-sheet':
+        return await cmdContactSheet(positionals, flags, roots, { out, json })
       case 'mix':
         return await cmdMix(positionals, flags, roots, { out, json })
       case 'render':
@@ -643,6 +661,102 @@ async function cmdTimeline(positionals, flags, roots, { out, json }) {
   return timeline.ok ? 0 : 1
 }
 
+function cmdReviewSamples(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const before = readSampleReview(project)
+  const review = recordSampleReview(project, {
+    by: flags.by ? String(flags.by) : '开哥',
+    note: flags.note ? String(flags.note) : '',
+  })
+  const frames = listSampleFrames(project)
+  if (json) {
+    out(JSON.stringify({ ok: true, review, frames, previous: before }, null, 2))
+    return 0
+  }
+  out(`✓ 已记录：${review.version} 的样帧被 ${review.by} 看过（${review.at}）`)
+  if (review.samples.length) out(`  看的图：${review.samples.join('、')}`)
+  else out('  注意：素材单版本目录 media/ 里没有样帧文件（记录已写，但"看过什么"是空的）')
+  if (before) out(`  （覆盖了之前的记录：${before.by} / ${before.at}）`)
+  out('  现在可以 `vwb approve asset-spec <项目>` 了。')
+  return 0
+}
+
+async function cmdAssetSpec(positionals, flags, roots, { out, json }) {
+  const project = resolveProject(positionals[0], roots)
+  const { version, spec } = await saveAssetSpec(project, { note: flags.note })
+  if (json) {
+    out(JSON.stringify({ ok: true, version, spec }, null, 2))
+    return 0
+  }
+  out(`✓ 素材单 ${version}：${spec.counts.total} 条（已就绪 ${spec.counts.ready} · 缺 ${spec.counts.missing}）`)
+  out('')
+  for (const entry of spec.entries) {
+    const mark = entry.status === 'ready' ? '✓' : '✗'
+    out(`  ${mark} ${String(entry.index).padStart(2)}. ${entry.scene.padEnd(10)} ${(entry.wanted || '—').padEnd(22)} ${entry.note}`)
+  }
+  out('')
+  out('已进「待开哥确认」：样帧给他看过之后，用 `vwb approve asset-spec <项目>` 通过。')
+  return 0
+}
+
+async function cmdScaffold(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb scaffold <项目> --src <TEMPLATE/src 目录>')
+  const project = resolveProject(positionals[0], roots)
+  const result = await scaffoldProject(project, { src: String(flags.src), note: flags.note })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ 工程搭建 ${result.version}：${result.manifest.episode ?? project.data.episode ?? ''} ${result.manifest.title ?? ''}`)
+  out(`  目标：${result.target}`)
+  out(`  资产：${result.manifest.hasAssets ? '有 assets/' : '缺 assets/（素材按素材单导入）'}`)
+  return 0
+}
+
+async function cmdCompose(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb compose <项目> --src <TEMPLATE/src 目录>')
+  const project = resolveProject(positionals[0], roots)
+  const result = await composeProject(project, { src: String(flags.src), lang: flags.lang, note: flags.note })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ 画面合成准备 ${result.version}`)
+  out(`  工作区：${result.workspace}`)
+  out(`  时间线：${result.manifest.durationSeconds}s · ${result.manifest.scenes} 场景 · ${result.manifest.subs} 条字幕`)
+  out(`  pose 资产：${result.manifest.hasPoseAssets ? '有' : '无（模板会缺画面，先按素材单导素材）'}`)
+  out('  下一步：`vwb contact-sheet` 抽关键帧自查，或直接 `vwb render --engine template`。')
+  return 0
+}
+
+async function cmdContactSheet(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb contact-sheet <项目> --src <TEMPLATE/src 目录> [--times 5,20,40]')
+  const project = resolveProject(positionals[0], roots)
+  const times = typeof flags.times === 'string' && flags.times.trim() !== ''
+    ? flags.times.split(',').map((item) => Number(item.trim())).filter((value) => Number.isFinite(value))
+    : undefined
+  out('抽关键帧（真渲染器出图）…')
+  const result = await buildContactSheet(project, {
+    src: String(flags.src),
+    times,
+    cols: flags.cols ? Number(flags.cols) : 3,
+    ffmpeg: flags.ffmpeg,
+    roots,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 关键帧自查 ${result.version}：${result.frames} 帧拼图`)
+  out(`  时间点：${result.times.join(', ')} s`)
+  out(`  拼图：${result.sheet}`)
+  return 0
+}
+
 function cmdAssets(positionals, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   const report = assetsReport(project)
@@ -689,6 +803,7 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
     lang: flags.lang ? String(flags.lang) : 'zh',
     which: flags.which ? String(flags.which) : 'all',
     reuseMix: Boolean(flags['reuse-mix']),
+    force: Boolean(flags.force),
     roots,
     onLog: (line) => {
       if (!json) out(`  ${line}`)
@@ -845,6 +960,7 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
     ffmpeg: flags.ffmpeg,
     roots,
     tighten: flags.tighten !== false,
+    force: Boolean(flags.force),
     picture,
     onProgress: (progress) => {
       if (!json) out(`  [${String(progress.percent).padStart(3)}%] ${progress.line ?? progress.stage}`)
