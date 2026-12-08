@@ -1188,6 +1188,60 @@ const ep05VoiceLines = makeVoiceLines(ep05.slug, VOICE_VERSION, EP05_VOICE_SOURC
 const ep05VoiceDoc = makeVoiceDoc(ep05VoiceLines, VOICE_VERSION, '2026-12-08 06:55')
 const ep05VoicePlan = makeVoicePlan(ep05VoiceDoc)
 
+/**
+ * W8：`preview.html?voice=stale` 复现真实用户遇到的矛盾态——
+ * 逐句全部 ready，但服务端 `pending` 还停在 2、`plan.todo` 也还留着 2 句。
+ * 界面必须以逐句状态为准：只显示「全部已配」，不能同时出现「待配 2 / 还差 2 句」。
+ */
+const wantsStaleVoice = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('voice') === 'stale'
+  } catch {
+    return false
+  }
+})()
+
+const ep05VoiceDocUsed = wantsStaleVoice
+  ? (() => {
+      const lines = ep05VoiceDoc.lines.map((line, index) =>
+        line.silent
+          ? { ...line, status: 'silent', needRender: false }
+          : {
+              ...line,
+              status: 'ready',
+              needRender: false,
+              fileExists: true,
+              durationSeconds: line.durationSeconds ?? 5,
+              url:
+                line.url ??
+                mockMedia(
+                  ep05.slug,
+                  `stages/voice/${VOICE_VERSION}/voice/zh/${pad2(index + 1)}-${line.key}.wav`,
+                ),
+            },
+      )
+      return {
+        ...ep05VoiceDoc,
+        lines,
+        // 故意留一个过期的 pending：界面要用逐句状态把它纠正成 0。
+        pending: 2,
+        complete: true,
+        updatedAtLabel: '2026-12-08 15:12',
+      }
+    })()
+  : ep05VoiceDoc
+
+const ep05VoicePlanUsed = wantsStaleVoice
+  ? {
+      ...makeVoicePlan(ep05VoiceDocUsed),
+      todo: [
+        { key: 'rev', index: 10 },
+        { key: 'cta', index: 13 },
+      ],
+    }
+  : ep05VoicePlan
+
 /** 按配音排时间线（与 core.buildTimeline 同口径：句间留 pause，静音句用它自己的秒数）。 */
 function buildTimelineScenes(source) {
   let cursor = 0
@@ -1646,9 +1700,92 @@ const QUEUE_RENDER_DONE = {
   exitSummary: { code: 0, durationMs: 61_500, stdoutTail: '成片已写入 out/，抽帧图 6 张' },
 }
 
+/**
+ * W8：失败任务（P0-1 要能看到原因 + 重试）。
+ * `error` 是队列自己写的原因，`exitSummary.stderrTail/stdoutTail` 是 CLI 最后几十行。
+ */
+const QUEUE_RENDER_FAILED = {
+  id: 'j-w5demo04',
+  seq: 47,
+  label: '渲染成片 ep06-pushup-plus',
+  stage: 'render',
+  kind: 'stage',
+  status: 'failed',
+  attempts: 2,
+  progress: { percent: 62, line: 'ffmpeg 编码中断：第 1043 帧渲染超时' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 00:07',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 00:09',
+  error: '分段渲染失败：第 1043 帧渲染超时（Chromium 卡住）；已保留帧目录，自动续跑 1 次仍失败。',
+  exitSummary: {
+    code: 1,
+    durationMs: 112_400,
+    stdoutTail: [
+      '[render] 段 2/9 起：帧 860–1290',
+      '[render] frame 1000/2315  ok',
+      '[render] frame 1043/2315  timeout after 20000ms',
+      '[render] 重试 1/1：frame 1043',
+      '[render] frame 1043/2315  timeout after 20000ms',
+    ].join('\n'),
+    stderrTail: [
+      'Error: page.screenshot: Timeout 20000ms exceeded.',
+      '    at PlaywrightRunner.capture (src/frames.mjs:118:22)',
+      '    at async FrameLoop.run (src/frames.mjs:74:11)',
+      '  --- Chromium stderr ---',
+      '[chromium] GPU process crashed (exit code 139)',
+      '[chromium] received signal 11, dumping stack…',
+    ].join('\n'),
+  },
+}
+
+/** W8：被取消的任务 → 黄色「已取消」，不跟失败混在一起。 */
+const QUEUE_MIX_CANCELLED = {
+  id: 'j-w5demo03',
+  seq: 46,
+  label: '混音 ep06-pushup-plus',
+  stage: 'mux',
+  kind: 'stage',
+  status: 'cancelled',
+  attempts: 1,
+  progress: { percent: 18, line: '当前 ffmpeg 已收尾，已产出的文件保留' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 00:05',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 00:06',
+  error: 'cancelled',
+  exitSummary: {
+    code: null,
+    durationMs: 21_300,
+    stdoutTail: '任务被取消：当前 ffmpeg 已收尾，已产出的文件保留',
+    stderrTail: '',
+  },
+}
+
 const queue = {
-  summary: { counts: { running: 1, completed: 2 }, total: 3 },
-  jobs: [QUEUE_RENDER_RUNNING, QUEUE_MIX_DONE, QUEUE_RENDER_DONE],
+  summary: { counts: { failed: 1, cancelled: 1, running: 1, completed: 2 }, total: 5 },
+  jobs: [QUEUE_RENDER_FAILED, QUEUE_RENDER_RUNNING, QUEUE_MIX_CANCELLED, QUEUE_MIX_DONE, QUEUE_RENDER_DONE],
+}
+
+// ── W8 mock 数据（素材单 / 样帧查看）───────────────────────────────────────
+//
+// 形状对齐 host/service.js 的 getAssetSpec → { version, spec, review }：
+//  - spec 由 api.js 的 mock 层按「分镜 + 素材对账」现算（同 core.buildAssetSpec 口径）；
+//  - review = core 的 sample-review.json：{ by, at, version, note, samples }；
+//  - ep05 样帧已看（approve 能过）；ep06 样帧没人看过（approve 会被 core 拦住，界面要禁用+提示）。
+const assetSpecDemo = {
+  [ep05.slug]: {
+    version: 'v003',
+    review: {
+      by: '开哥',
+      at: '2026-12-07 12:28:05 +08:00',
+      version: 'v003',
+      note: '内旋那帧手腕角度清楚，可以派单；外旋补一个顶视角',
+      samples: ['media/f000.png', 'media/f001.png', 'media/f002.png', 'media/f003.png'],
+    },
+  },
+  [ep06.slug]: { version: 'v003', review: null },
+  [ep07.slug]: { version: null, review: null },
 }
 
 // ── 导出 ───────────────────────────────────────────────────────────────────
@@ -1688,7 +1825,7 @@ export const mock = {
   // 配音 / 时间线 / 素材按 slug 分档；api.js 的 mock 层直接读写这里，
   // 「开始配音」会就地往 queue 里插任务、轮询时推进进度并改这一份 voice。
   voice: {
-    [ep05.slug]: { doc: ep05VoiceDoc, plan: ep05VoicePlan },
+    [ep05.slug]: { doc: ep05VoiceDocUsed, plan: ep05VoicePlanUsed },
   },
   timeline: {
     [ep05.slug]: { doc: ep05TimelineDoc },
@@ -1709,6 +1846,10 @@ export const mock = {
   // ── W6 ──────────────────────────────────────────────────────────────────
   // 已导入的 run 真画面（素材页 chip / 「已导入」判定）；POST import-run 会就地覆盖这一份。
   importedRuns,
+  // ── W8 ──────────────────────────────────────────────────────────────────
+  // 素材单版本 + 样帧查看记录（GET/POST asset-spec、review-samples 直接读写这里）。
+  // ep05 已看样帧、ep06 没看过（approve 会被拦）、ep07 还没有素材单。
+  assetSpec: assetSpecDemo,
 }
 
 export const STAGES = STAGE_DEFS

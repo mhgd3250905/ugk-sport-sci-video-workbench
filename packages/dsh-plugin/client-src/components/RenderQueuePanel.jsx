@@ -5,15 +5,19 @@
  *  - render / mix 是入队任务：拿到 `{ queued, job }` 后轮询 `GET /queue`
  *    （1.5 s 一次、最多 15 分钟），展示 status / progress.percent / 最后一行日志；
  *    顺带列出队列里最近 5 条任务（按 seq 倒序）。
- *  - 完成 → 通知父级刷新成片数据 + toast；失败 → 红字 + `exitSummary.stdoutTail`。
- *  - 取消（W6）：queued / running 的任务右侧给「取消」按钮，二次确认后
- *    POST /queue { action: 'cancel', id }。排队中立即取消；运行中会等当前 ffmpeg 收尾，
- *    轮询看到 cancelled 就停表并显示黄字「已取消」。
+ *  - 完成 → 通知父级刷新成片数据 + toast；失败 → 红字 + 「看日志」展开 error / stderr / stdout；
+ *    `canResume` 的任务给「重试」（POST /queue { action:'resume' }），成功后接管轮询。
+ *  - 取消：queued / running 的任务右侧给「取消」按钮，二次确认后 POST /queue { action:'cancel' }。
+ *    cancelled 显示黄色「已取消」，和 failed 分开（不进失败红字区）。
+ *  - W8 防连点：提交按钮走 `busy` 全禁用 + 同步 ref 锁；重复点击给「已在队列」提示，
+ *    不再重复入队（真实用户连点一次就进了两条渲染任务）。
+ *  - W8 闸门：`renderBlocked` 时禁用「渲染成片」，并在原地给「先做关键帧自查」一键入口（不是死路）。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from '../api.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import Icon from './Icons.jsx'
+import JobLog from './JobLog.jsx'
 import ProgressTrack from './ProgressTrack.jsx'
 
 const POLL_INTERVAL_MS = 1500
@@ -23,6 +27,7 @@ const RECENT_LIMIT = 5
 /** 真正的失败态（cancelled 单独处理：黄字「已取消」，不算失败）。 */
 const FAILED_STATUS = new Set(['failed', 'interrupted'])
 const CANCELLABLE_STATUS = new Set(['queued', 'running'])
+const RESUMABLE_STATUS = new Set(['failed', 'interrupted', 'cancelled'])
 
 const JOB_STATUS_LABEL = {
   queued: '排队中',
@@ -63,7 +68,16 @@ function JobStatus({ status }) {
   )
 }
 
-export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = true }) {
+export default function RenderQueuePanel({
+  slug,
+  pushToast,
+  onJobDone,
+  canQc = true,
+  renderBlocked = false,
+  renderBlockedHint = '',
+  onFixRender,
+  fixingRender = false,
+}) {
   const [jobs, setJobs] = useState([])
   const [summary, setSummary] = useState(null)
   const [jobsLoading, setJobsLoading] = useState(true)
@@ -77,6 +91,8 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
   const [pollToken, setPollToken] = useState(0)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelling, setCancelling] = useState(false)
+  /** 正在重试的任务 id（POST /queue {action:'resume'} 进行中）。 */
+  const [retryingId, setRetryingId] = useState('')
   /** 项目里是否导入了 run 真画面（决定要不要显示「用真画面渲染」勾选）。 */
   const [runImported, setRunImported] = useState(false)
   /** 本次渲染是否要用导入的真画面。 */
@@ -88,6 +104,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
   const startedAtRef = useRef(0)
   /** 轮询链的急停阀：取消/完成/失败后置 true，已排上的下一次 tick 直接退出（避免重复 toast）。 */
   const pollStoppedRef = useRef(false)
+  /**
+   * 同步提交锁：`setSubmitting` 要等下一次渲染才生效，连点两下可能一起挤进来。
+   * 这个 ref 在发请求前同步写、finally 里清，配合按钮 disabled 双保险。
+   */
+  const submitLockRef = useRef('')
 
   const applyQueue = useCallback((data) => {
     const list = Array.isArray(data?.jobs) ? data.jobs : []
@@ -136,9 +157,36 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
     }
   }, [slug])
 
+  /** 把一条刚拿到的任务接管成「当前任务」并起轮询。 */
+  const takeOver = useCallback((job, kind) => {
+    activeJobIdRef.current = job.id
+    activeKindRef.current = kind
+    startedAtRef.current = Date.now()
+    pollStoppedRef.current = false
+    setActive({ job, kind })
+    setPolling(true)
+    setTimedOut(false)
+    setPollError('')
+    setPollToken((value) => value + 1)
+  }, [])
+
   const startJob = useCallback(
     async (kind) => {
-      if (!slug || submitting || polling) return
+      if (!slug) return
+      // 连点去重：提交中 / 已有任务在轮询 / 正在重试，都别再入队。
+      if (submitLockRef.current) {
+        pushToast?.('已在提交中：等这一下返回，不要重复点（重复点不会多入队）。', 'info')
+        return
+      }
+      if (polling) {
+        pushToast?.('已经在队列里了：等当前任务跑完再点，避免重复渲染。', 'info')
+        return
+      }
+      if (retryingId) {
+        pushToast?.('正在重试另一条任务：等它进队列再操作。', 'info')
+        return
+      }
+      submitLockRef.current = kind
       setSubmitting(kind)
       setRunError('')
       try {
@@ -151,15 +199,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           setRunError('服务端没有返回任务号：稍后点「刷新队列」看看有没有排进去。')
           return
         }
-        activeJobIdRef.current = job.id
-        activeKindRef.current = kind
-        startedAtRef.current = Date.now()
-        pollStoppedRef.current = false
-        setActive({ job, kind })
-        setPolling(true)
-        setTimedOut(false)
-        setPollError('')
-        setPollToken((value) => value + 1)
+        takeOver(job, kind)
         await loadQueue({ silent: true })
         pushToast?.(
           `已入队：${job.label ?? (kind === 'mix' ? '混音任务' : '渲染任务')}。每 1.5 秒查一次队列，完成会自动刷新成片。`,
@@ -169,10 +209,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
         setRunError(messageOf(cause))
         pushToast?.(`入队失败：${messageOf(cause)}`, 'bad')
       } finally {
+        submitLockRef.current = ''
         setSubmitting('')
       }
     },
-    [loadQueue, polling, pushToast, slug, submitting],
+    [loadQueue, polling, pushToast, retryingId, slug, takeOver],
   )
 
   // ── 轮询队列：每个 pollToken 起一条链，1.5 s 一次，读到终态就停 ─────────
@@ -220,7 +261,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           pollStoppedRef.current = true
           setPolling(false)
           const detail =
-            job.exitSummary?.stdoutTail || job.progress?.line || `任务状态：${job.status}`
+            job.error ||
+            job.exitSummary?.stderrTail ||
+            job.exitSummary?.stdoutTail ||
+            job.progress?.line ||
+            `任务状态：${job.status}`
           setRunError(`${kindLabel}失败：${detail}`)
           pushToast?.(`${kindLabel}失败：${detail}`, 'bad')
           return
@@ -261,7 +306,12 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
   }, [polling, pushToast])
 
   const runQcNow = useCallback(async () => {
-    if (!slug || submitting || polling) return
+    if (!slug) return
+    if (submitLockRef.current) {
+      pushToast?.('已有一个操作在提交中，稍等再跑质检。', 'info')
+      return
+    }
+    submitLockRef.current = 'qc'
     setSubmitting('qc')
     setRunError('')
     try {
@@ -283,9 +333,40 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
       setRunError(`跑质检失败：${message}`)
       pushToast?.(`跑质检失败：${message}`, 'bad')
     } finally {
+      submitLockRef.current = ''
       setSubmitting('')
     }
-  }, [onJobDone, polling, pushToast, slug, submitting])
+  }, [onJobDone, pushToast, slug])
+
+  // ── 重试（W8）：失败 / 被中断 / 已取消的任务重新入队，成功后刷新队列并接管轮询 ──
+  const retryJob = useCallback(
+    async (job) => {
+      if (!job?.id || retryingId || submitLockRef.current) return
+      if (polling) {
+        pushToast?.('已经在跑一条任务：等它结束再重试，避免两条渲染抢同一份中间产物。', 'info')
+        return
+      }
+      setRetryingId(job.id)
+      setRunError('')
+      try {
+        const data = await api.resumeQueueJob(job.id)
+        const fresh = data?.job ?? null
+        await loadQueue({ silent: true })
+        if (fresh?.id) takeOver(fresh, fresh.stage === 'mux' ? 'mix' : 'render')
+        pushToast?.(
+          `已重新入队：${job.label ?? job.id}${fresh?.attempts ? `（第 ${fresh.attempts} 次尝试）` : ''}。`,
+          'ok',
+        )
+      } catch (cause) {
+        const message = messageOf(cause)
+        setRunError(`重试失败：${message}`)
+        pushToast?.(`重试失败：${message}`, 'bad')
+      } finally {
+        setRetryingId('')
+      }
+    },
+    [loadQueue, polling, pushToast, retryingId, takeOver],
+  )
 
   // ── 取消任务（W6）：二次确认后才发 POST /queue { action:'cancel' } ──────
   const openCancel = useCallback((job) => {
@@ -348,7 +429,8 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
   const activePercent = percentOf(activeJob)
   const activeCancelled = activeJob?.status === 'cancelled'
   const activeFailed = Boolean(activeJob && FAILED_STATUS.has(activeJob.status))
-  const busy = polling || Boolean(submitting) || cancelling
+  const busy = polling || Boolean(submitting) || cancelling || Boolean(retryingId)
+  const renderDisabled = busy || renderBlocked
   const recent = [...jobs]
     .sort((a, b) => (Number(b?.seq) || 0) - (Number(a?.seq) || 0))
     .slice(0, RECENT_LIMIT)
@@ -371,7 +453,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
             {jobsLoading && jobs.length === 0
               ? '读取中…'
               : summary?.total
-                ? `共 ${summary.total} 条 · ${summary.counts?.running ?? 0} 个在跑`
+                ? `共 ${summary.total} 条 · ${(summary.counts?.running ?? 0) + (summary.counts?.queued ?? 0)} 个在跑`
                 : '队列空'}
           </span>
         </h3>
@@ -387,6 +469,28 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           刷新队列
         </button>
       </div>
+
+      {renderBlocked ? (
+        <div className="vwb-queue-gate" role="status">
+          <span className="vwb-queue-gate-icon" aria-hidden="true">
+            <Icon name="alert" size={13} />
+          </span>
+          <span className="vwb-queue-gate-text">
+            渲染被前置挡住：{renderBlockedHint || '09 关键帧自查还没跑过'}。先做关键帧自查，再渲染。
+          </span>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm vwb-btn--primary"
+            onClick={onFixRender}
+            disabled={fixingRender || typeof onFixRender !== 'function'}
+            aria-label="先做关键帧自查（用 TEMPLATE src 抽 6 帧）"
+            title="用上面的 TEMPLATE src 抽 6 帧拼图，跑完这里会自动放开渲染"
+          >
+            {fixingRender ? <Icon name="refresh" size={12} className="vwb-spin" /> : null}
+            {fixingRender ? '正在抽帧…' : '先做关键帧自查'}
+          </button>
+        </div>
+      ) : null}
 
       <div className="vwb-queue-actions">
         {runImported ? (
@@ -404,9 +508,15 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           type="button"
           className="vwb-btn vwb-btn--primary"
           onClick={() => startJob('render')}
-          disabled={busy}
+          disabled={renderDisabled}
           aria-label="渲染成片（入队跑 CLI render）"
-          title="入队跑 CLI render：混音 + 字幕 + 编码 + 抽帧，通常 15–60 s"
+          title={
+            renderBlocked
+              ? '前置阶段没走完：先做关键帧自查（09）再渲染'
+              : polling
+                ? '已有任务在队列里，跑完再点（重复点不会多入队）'
+                : '入队跑 CLI render：混音 + 字幕 + 编码 + 抽帧，通常 15–60 s'
+          }
         >
           <Icon name="film" size={13} />
           {submitting === 'render' ? '入队中…' : '渲染成片'}
@@ -437,7 +547,11 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
           <Icon name="shield" size={13} />
           {submitting === 'qc' ? '质检中…' : '跑质检'}
         </button>
-        <span className="vwb-queue-note">渲染可以取消：排队中立即取消，运行中会等当前 ffmpeg 收尾</span>
+        <span className="vwb-queue-note">
+          {polling
+            ? '已在队列：跑完自动刷新，重复点不会多入队'
+            : '渲染可以取消：排队中立即取消，运行中会等当前 ffmpeg 收尾'}
+        </span>
       </div>
 
       {runError ? (
@@ -465,32 +579,48 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
             label={`${active?.kind === 'mix' ? '混音' : '渲染'}任务 · ${
               JOB_STATUS_LABEL[activeJob.status] ?? activeJob.status
             }`}
-            detail={activeJob.progress?.line || '等待服务端回报进度…'}
+            detail={
+              activeJob.progress?.line ||
+              (FAILED_STATUS.has(activeJob.status)
+                ? '任务失败：看下面的日志尾部'
+                : '等待服务端回报进度…')
+            }
             tone={activeTone === 'bad' ? 'bad' : activeTone === 'ok' ? 'ok' : 'brand'}
           />
 
           <div className="vwb-queue-live-meta">
             {activeJob.startedAtLabel ? <span>开始 {activeJob.startedAtLabel}</span> : null}
             {activeJob.finishedAtLabel ? <span>结束 {activeJob.finishedAtLabel}</span> : null}
-            {activeJob.exitSummary?.stdoutTail ? (
-              <span className="vwb-queue-tail vwb-mono">
-                最后日志：{activeJob.exitSummary.stdoutTail}
-              </span>
-            ) : null}
+            {polling ? <span>进度每 1.5 s 刷一次</span> : null}
           </div>
 
-          {activeFailed ? (
-            <p className="vwb-queue-error" role="alert">
-              {active?.kind === 'mix' ? '混音' : '渲染'}失败：
-              {activeJob.exitSummary?.stdoutTail ||
-                activeJob.progress?.line ||
-                `任务状态 ${activeJob.status}`}
-            </p>
+          {activeJob.status === 'failed' || activeJob.status === 'interrupted' ? (
+            <JobLog
+              job={activeJob}
+              variant="live"
+              retrying={retryingId === activeJob.id}
+              onRetry={retryJob}
+            />
           ) : null}
           {activeCancelled ? (
-            <p className="vwb-queue-warn" role="status">
-              已取消：{activeJob.progress?.line || '任务已取消，已产出的文件保留。'}
-            </p>
+            <div className="vwb-joblog vwb-joblog--live" data-open="false">
+              <div className="vwb-joblog-head">
+                <span className="vwb-queue-warn" role="status">
+                  已取消：{activeJob.progress?.line || '任务已取消，已产出的文件保留。'}
+                </span>
+                {activeJob.canResume ? (
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-joblog-retry"
+                    onClick={() => retryJob(activeJob)}
+                    disabled={Boolean(retryingId)}
+                    aria-label="重试这个已取消的任务"
+                  >
+                    {retryingId === activeJob.id ? '重试中…' : '重试'}
+                  </button>
+                ) : null}
+              </div>
+            </div>
           ) : null}
           {timedOut ? (
             <p className="vwb-queue-warn" role="alert">
@@ -525,6 +655,7 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
             {recent.map((job) => {
               const isActive = job.id === activeJob?.id
               const percent = percentOf(job)
+              const resumable = RESUMABLE_STATUS.has(job.status) && job.canResume !== false
               return (
                 <li
                   className="vwb-queue-item"
@@ -564,6 +695,14 @@ export default function RenderQueuePanel({ slug, pushToast, onJobDone, canQc = t
                       </button>
                     ) : null}
                   </span>
+                  {resumable ? (
+                    <JobLog
+                      job={job}
+                      variant="row"
+                      retrying={retryingId === job.id}
+                      onRetry={retryJob}
+                    />
+                  ) : null}
                 </li>
               )
             })}

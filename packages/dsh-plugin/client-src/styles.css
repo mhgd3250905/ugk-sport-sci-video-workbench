@@ -4855,3 +4855,421 @@
   height: 14px;
   accent-color: var(--vwb-brand);
 }
+
+/* ── W8：素材单状态条（素材页 04）───────────────────────────────────────── */
+
+.vwb-spec-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--vwb-hairline);
+  border-left: 3px solid var(--vwb-brand);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+
+.vwb-spec-bar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.vwb-spec-version {
+  font-weight: 650;
+  font-family: var(--vwb-mono);
+}
+
+.vwb-spec-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.vwb-spec-review[data-state='seen'] {
+  color: var(--vwb-ok);
+}
+
+.vwb-spec-review[data-state='missing'] {
+  color: var(--vwb-warn);
+}
+
+.vwb-spec-review[data-state='empty'] {
+  color: var(--vwb-text-dim);
+}
+
+.vwb-spec-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--vwb-text-dim);
+}
+
+.vwb-spec-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--vwb-text-dim);
+  font-size: 11.5px;
+}
+
+.vwb-spec-counts [data-over='true'] {
+  color: var(--vwb-bad);
+  font-weight: 620;
+}
+
+.vwb-spec-counts .vwb-btn {
+  margin-left: auto;
+}
+
+.vwb-spec-missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vwb-spec-missing li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: 999px;
+  background: var(--vwb-surface);
+  font-size: 11px;
+}
+
+.vwb-spec-missing-tag {
+  color: var(--vwb-warn);
+  font-size: 10.5px;
+}
+
+/* ── W8：任务日志折叠块 + 重试（队列 P0-1）─────────────────────────────── */
+
+.vwb-joblog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+
+.vwb-joblog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 11.5px;
+}
+
+.vwb-joblog-reason {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--vwb-bad);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vwb-joblog-reason svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.vwb-joblog-reason--dim {
+  color: var(--vwb-text-dim);
+}
+
+/* 取消：黄色「已取消」，不跟失败的红字混在一起 */
+.vwb-joblog[data-tone='warn'] .vwb-joblog-reason {
+  color: var(--vwb-warn);
+}
+
+.vwb-joblog[data-tone='warn'] .vwb-joblog-toggle {
+  border-color: color-mix(in srgb, var(--vwb-warn) 45%, var(--vwb-hairline));
+  color: var(--vwb-warn);
+}
+
+.vwb-joblog-toggle,
+.vwb-joblog-retry {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.vwb-joblog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: 8px;
+  background: var(--vwb-surface);
+}
+
+.vwb-joblog-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vwb-joblog-label {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  font-weight: 620;
+}
+
+.vwb-joblog-pre {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vwb-text-dim) 10%, transparent);
+  color: var(--vwb-text);
+  font-family: var(--vwb-mono);
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vwb-joblog--live {
+  padding-top: 2px;
+}
+
+/* 失败/取消条目在 recent 列表里不再共用同一片红 */
+.vwb-queue-item[data-status='cancelled'] .vwb-queue-item-line,
+.vwb-queue-item[data-status='cancelled'] .vwb-queue-pct {
+  color: var(--vwb-warn);
+}
+
+.vwb-queue-item[data-status='failed'] .vwb-queue-item-line,
+.vwb-queue-item[data-status='failed'] .vwb-queue-pct {
+  color: var(--vwb-bad);
+}
+
+/* 取消态的进度条：黄色，不用红色（取消不是失败） */
+.vwb-progress-track[data-tone='warn'] .vwb-progress-fill {
+  background: var(--vwb-warn);
+}
+
+/* ── W8：渲染前置三步流程条（成片页 P0-2）───────────────────────────────── */
+
+.vwb-render-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 3px solid var(--vwb-brand);
+}
+
+.vwb-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vwb-flow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.vwb-flow-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.vwb-flow-sub {
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+}
+
+.vwb-flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vwb-flow-step {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+
+.vwb-flow-step[data-done='true'] {
+  border-color: color-mix(in srgb, var(--vwb-ok) 40%, var(--vwb-hairline));
+}
+
+.vwb-flow-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--vwb-brand-soft);
+  color: var(--vwb-brand);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.vwb-flow-step[data-done='true'] .vwb-flow-index {
+  background: var(--vwb-ok-soft);
+  color: var(--vwb-ok);
+}
+
+.vwb-flow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vwb-flow-step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.vwb-flow-step-hint {
+  color: var(--vwb-text-dim);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.vwb-flow-note {
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* 从已导入视频抽帧那一排 */
+.vwb-flowsheet-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--vwb-hairline);
+}
+
+.vwb-flowsheet-label {
+  color: var(--vwb-text-dim);
+  font-size: 11.5px;
+}
+
+.vwb-flowsheet-video {
+  flex: 1 1 260px;
+  min-width: 180px;
+}
+
+.vwb-flowsheet-times {
+  flex: 0 1 180px;
+  min-width: 120px;
+}
+
+.vwb-flowsheet-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+
+.vwb-flowsheet-img {
+  width: 240px;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--vwb-hairline);
+  background: #000;
+}
+
+.vwb-flowsheet-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 240px;
+  min-height: 96px;
+  border: 1px dashed var(--vwb-hairline);
+  border-radius: 6px;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+}
+
+.vwb-flowsheet-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+  color: var(--vwb-text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.vwb-flowsheet-title {
+  color: var(--vwb-text);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+/* 渲染被闸门挡住时的黄条 + 一键补前置 */
+.vwb-queue-gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--vwb-warn) 45%, var(--vwb-hairline));
+  border-left: 3px solid var(--vwb-warn);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-warn-soft);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.vwb-queue-gate-icon {
+  display: inline-flex;
+  color: var(--vwb-warn);
+}
+
+.vwb-queue-gate-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+

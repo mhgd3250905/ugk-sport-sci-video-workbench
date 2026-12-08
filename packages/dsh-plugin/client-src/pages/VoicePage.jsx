@@ -1,5 +1,5 @@
 /**
- * 一期 · 配音（契约 §7.1，路由 `#/p/<slug>/voice`）
+ * 一期 · 配音（契约 §7.1 + §13，路由 `#/p/<slug>/voice`）
  *
  *  - 顶部：音色 voice / rate / pitch、总时长、待配合数、版本与更新时间（只用接口给的 *Label）。
  *  - 每句一行：序号 / key / 朗读文本 / 时长（或「静音 Ns」）/ 状态（已配·待配·静音）/
@@ -7,6 +7,10 @@
  *  - 底部「开始配音」= POST /voice 入队（不在请求里跑 TTS）→ 轮询 GET /queue（1.5 s，最多 5 分钟）
  *    展示任务状态 + 百分比 + 最后一行日志；完成后自动刷新本页数据。
  *  - 服务端只认 `force`、不认 `keys`：所以「只重配这句」实际会整批重配，界面上直说，不装。
+ *  - **W8 状态统一（P1-5）**：待配句数一律按 `voice.lines` 的逐句状态现算（`pending`），
+ *    顶部指标 / 状态徽章 / 底部文案 / 主按钮全用同一个数：不会再出现「已配 2」却「还差 2 句」；
+ *    pending === 0 时只留一个「全部已配」（禁用强制重配），不再摆「开始配音（N 句）」。
+ *  - 取消 ≠ 失败：cancelled 显示黄色「已取消」，不写「配音失败」。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
@@ -20,7 +24,8 @@ import { InlineSkeleton } from '../components/Skeleton.jsx'
 const POLL_INTERVAL_MS = 1500
 const POLL_TIMEOUT_MS = 5 * 60 * 1000
 
-const FAILED_STATUS = new Set(['failed', 'cancelled', 'interrupted'])
+/** 真正的失败态（cancelled 不算失败：黄字「已取消」）。 */
+const FAILED_STATUS = new Set(['failed', 'interrupted'])
 
 const STATUS_META = {
   ready: { label: '已配', tone: 'ok' },
@@ -194,10 +199,20 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
           pushToast?.(`配音完成：${detail}。`, 'ok')
           return
         }
+        // 取消：黄色「已取消」，不写成失败。
+        if (job.status === 'cancelled') {
+          setQueueState((current) => ({ ...current, job, polling: false }))
+          pushToast?.(`配音已取消：${job.label ?? jobId}。已配好的句子保留。`, 'warn')
+          return
+        }
         if (FAILED_STATUS.has(job.status)) {
           setQueueState((current) => ({ ...current, job, polling: false }))
           const detail =
-            job.exitSummary?.stdoutTail || job.progress?.line || `任务状态：${job.status}`
+            job.error ||
+            job.exitSummary?.stderrTail ||
+            job.exitSummary?.stdoutTail ||
+            job.progress?.line ||
+            `任务状态：${job.status}`
           pushToast?.(`配音失败：${detail}`, 'bad')
           return
         }
@@ -232,12 +247,29 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
   }, [pushToast, queueState.polling, queueState.startedAt])
 
   const lines = Array.isArray(voice?.lines) ? voice.lines : []
-  const pending = Number.isFinite(Number(voice?.pending))
-    ? Number(voice.pending)
-    : lines.filter((line) => line.needRender).length
   const spoken = useMemo(() => lines.filter((line) => !line.silent), [lines])
-  const readyCount = spoken.filter((line) => line.status === 'ready').length
+  const readyCount = useMemo(
+    () => spoken.filter((line) => line.status === 'ready').length,
+    [spoken],
+  )
+  /**
+   * 待配句数的唯一真相源：逐句状态（`voice.lines`）。
+   * 服务端 `voice.pending` / `plan.todo` 可能落后一轮（真实用户就撞上过「已配 2 / 还差 2」），
+   * 所以这里只把它们当参考：优先用逐句算出来的数，不并列展示两个口径。
+   */
+  const pending = spoken.length === 0 ? 0 : spoken.length - readyCount
+  const lineTodoKeys = useMemo(
+    () => spoken.filter((line) => line.status !== 'ready').map((line) => line.key),
+    [spoken],
+  )
+  // plan.todo 如果和逐句结果对不上（旧计划），仍以逐句为准；只有口径一致时才用 plan 的 key 顺序。
+  const planTodoKeys = useMemo(
+    () => (Array.isArray(plan?.todo) ? plan.todo.map((item) => item.key) : []),
+    [plan],
+  )
+  const todoKeys = planTodoKeys.length === pending ? planTodoKeys : lineTodoKeys
   const job = queueState.job
+  const jobCancelled = job?.status === 'cancelled'
   const jobPercent =
     job?.progress && Number.isFinite(Number(job.progress.percent))
       ? Number(job.progress.percent)
@@ -263,7 +295,9 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             {loading
               ? `正在读取 ${slug} 的配音计划…`
               : voice?.version
-                ? `当前版本 ${voice.version} · 更新 ${voice.updatedAtLabel || '—'} · 每句一个 wav，拼起来就是整条音轨`
+                ? `当前版本 ${voice.version} · 更新 ${voice.updatedAtLabel || '—'} · 口播 ${spoken.length} 句，已配 ${readyCount} 句${
+                    pending > 0 ? `，还差 ${pending} 句` : '，全部已配'
+                  }`
                 : '还没有配音版本：先在「文案」页定稿，再来这里配音。'}
           </p>
         </div>
@@ -351,7 +385,13 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             <section
               className="vwb-voice-progress"
               data-tone={
-                job.status === 'completed' ? 'ok' : FAILED_STATUS.has(job.status) ? 'bad' : 'run'
+                job.status === 'completed'
+                  ? 'ok'
+                  : FAILED_STATUS.has(job.status)
+                    ? 'bad'
+                    : jobCancelled
+                      ? 'warn'
+                      : 'run'
               }
               aria-label="配音任务进度"
             >
@@ -359,7 +399,9 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
                 percent={jobPercent}
                 label={`配音队列 · ${JOB_STATUS_LABEL[job.status] ?? job.status}`}
                 detail={job.progress?.line || job.label}
-                tone={job.status === 'completed' ? 'ok' : 'brand'}
+                tone={
+                  job.status === 'completed' ? 'ok' : jobCancelled ? 'warn' : 'brand'
+                }
               />
               <div className="vwb-voice-progress-meta">
                 <span className="vwb-chip vwb-mono">{job.id}</span>
@@ -380,7 +422,17 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
               ) : null}
               {FAILED_STATUS.has(job.status) ? (
                 <p className="vwb-voice-progress-warn" role="alert">
-                  配音失败：{job.exitSummary?.stdoutTail || job.progress?.line || '任务没有跑完'}
+                  配音失败：
+                  {job.error ||
+                    job.exitSummary?.stderrTail ||
+                    job.exitSummary?.stdoutTail ||
+                    job.progress?.line ||
+                    '任务没有跑完'}
+                </p>
+              ) : null}
+              {jobCancelled ? (
+                <p className="vwb-voice-progress-warn" role="status">
+                  已取消：{job.progress?.line || '任务被取消，已配好的句子保留。'}
                 </p>
               ) : null}
               {queueState.error ? (
@@ -489,10 +541,9 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             })}
           </ul>
 
-          {plan?.todo?.length ? (
+          {pending > 0 ? (
             <p className="vwb-note-box">
-              计划里还有 {plan.todo.length} 句要配：
-              {plan.todo.map((item) => item.key).join('、')}。改过文案的句子会自动出现在这里。
+              还有 {pending} 句待配：{todoKeys.join('、')}。改过文案的句子会自动出现在这里。
             </p>
           ) : null}
         </>
@@ -505,29 +556,34 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             : pending > 0
               ? `${pending} 句待配：点「开始配音」入队，跑完自动刷新。`
               : lines.length > 0
-                ? '全部句子都已配好；「只重配这句」会触发整批重配。'
+                ? `全部已配（口播 ${spoken.length} 句）；要重配就点某句的「只重配这句」，会整批重配。`
                 : '还没有配音版本。'}
         </span>
         <div className="vwb-actionbar-right">
-          <button
-            type="button"
-            className="vwb-btn vwb-btn--primary"
-            onClick={() => startVoice({ force: pending === 0 })}
-            disabled={loading || submitting || queueState.polling || lines.length === 0}
-            aria-label={pending > 0 ? `开始配音（${pending} 句待配）` : '全部已配，强制重配'}
-            title={
-              pending > 0
-                ? '把待配的句子丢进队列，界面每 1.5 秒查一次进度'
-                : '全部已配时点它 = 强制重配全部句子'
-            }
-          >
-            <Icon name="spark" size={13} />
-            {queueState.polling
-              ? '配音中…'
-              : pending > 0
-                ? `开始配音（${pending} 句）`
-                : '全部已配（改过文案的句子会被重配）'}
-          </button>
+          {/* 主按钮只有一个：没有配音版本时用空态里的那个，这里不再重复摆一个「开始配音」。 */}
+          {lines.length > 0 ? (
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--primary"
+              onClick={() => startVoice({ force: pending === 0 })}
+              disabled={loading || submitting || queueState.polling || pending === 0}
+              aria-label={
+                pending > 0 ? `开始配音（${pending} 句待配）` : '全部已配（要重配请点单句的「只重配这句」）'
+              }
+              title={
+                pending > 0
+                  ? '把待配的句子丢进队列，界面每 1.5 秒查一次进度'
+                  : '没有待配的句子。要整批重配，点任意句子的「只重配这句」（服务端只认 force）'
+              }
+            >
+              <Icon name={pending > 0 ? 'spark' : 'check'} size={13} />
+              {queueState.polling
+                ? '配音中…'
+                : pending > 0
+                  ? `开始配音（${pending} 句）`
+                  : '全部已配'}
+            </button>
+          ) : null}
         </div>
       </div>
 

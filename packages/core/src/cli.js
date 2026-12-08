@@ -8,6 +8,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { nowIso, writeJson } from './atomic.js'
 import { parseBrief, writeBrief } from './brief.js'
 import { assetsReport } from './assets.js'
@@ -16,6 +17,7 @@ import { composeProject, scaffoldProject } from './compose.js'
 import { buildArchive, verifyArchive } from './archive.js'
 import { buildEn, checkEnLines, saveEnCopy } from './en.js'
 import { buildContactSheet, buildContactSheetFromVideo } from './contact-sheet.js'
+import { importDeliveryClips, renderImportReport } from './import-assets.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -69,6 +71,8 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
   contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> 或 --video <成片/素材视频> [--times 5,20,40]
+  import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
+      [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
   en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
   en-apply [<项目>]       过闸门并保存英文稿：--file <en-lines.json>
   en-build [<项目>]       英文版端到端：--src <TEMPLATE/src> [--which all]
@@ -185,6 +189,8 @@ export async function main(argv, io = {}) {
         return await cmdCompose(positionals, flags, roots, { out, json })
       case 'contact-sheet':
         return await cmdContactSheet(positionals, flags, roots, { out, json })
+      case 'import-assets':
+        return await cmdImportAssets(positionals, flags, { out, json })
       case 'archive':
         return await cmdArchive(positionals, flags, roots, { out, json })
       case 'en-check':
@@ -827,6 +833,56 @@ async function cmdCompose(positionals, flags, roots, { out, json }) {
   out(`  时间线：${result.manifest.durationSeconds}s · ${result.manifest.scenes} 场景 · ${result.manifest.subs} 条字幕`)
   out(`  pose 资产：${result.manifest.hasPoseAssets ? '有' : '无（模板会缺画面，先按素材单导素材）'}`)
   out('  下一步：`vwb contact-sheet` 抽关键帧自查，或直接 `vwb render --engine template`。')
+  return 0
+}
+
+async function cmdImportAssets(positionals, flags, { out, json }) {
+  if (!flags.repo || !flags.ref || !flags.dir) {
+    throw new Error('用法：vwb import-assets --repo <仓库> --ref <commit> --dir <交付目录> [--target <assets 目录>] [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]')
+  }
+  const assetsDir = flags.target
+    ? String(flags.target)
+    : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+  const ids = typeof flags.ids === 'string' && flags.ids.trim() !== ''
+    ? flags.ids.split(',').map((item) => item.trim()).filter(Boolean)
+    : undefined
+  /** @type {Record<string,string>} */
+  const slotAliases = {}
+  if (typeof flags.slots === 'string' && flags.slots.trim() !== '') {
+    for (const pair of flags.slots.split(',')) {
+      const [slot, id] = pair.split('=').map((item) => item.trim())
+      if (slot && id) slotAliases[slot] = id
+    }
+  }
+  out(`素材导入：${flags.repo} @ ${flags.ref} · ${flags.dir}`)
+  out(`目标：${assetsDir}`)
+  const result = await importDeliveryClips({
+    repo: String(flags.repo),
+    ref: String(flags.ref),
+    repoName: flags['repo-name'] ? String(flags['repo-name']) : '3D-Pose-Hub',
+    dir: String(flags.dir),
+    assetsDir,
+    ids,
+    slotAliases: Object.keys(slotAliases).length ? slotAliases : undefined,
+    withKp: flags['no-kp'] !== true,
+    step: flags.step ? Number(flags.step) : undefined,
+    ffmpeg: flags.ffmpeg,
+    stagingDir: flags.staging ? String(flags.staging) : undefined,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result.report }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 导入 ${result.results.length} 个 clip，写入 ${assetsDir}（${(result.report.bytes / 1024 / 1024).toFixed(1)} MB）`)
+  for (const item of result.report.clips) {
+    out(`  ${item.id.padEnd(34)} ${String(item.frames).padStart(4)} 帧  box ${item.box.map((v) => v.toFixed(3)).join(', ')}${item.kp ? `  kp ${item.kp.frames}×${item.kp.joints}` : ''}`)
+  }
+  out('')
+  out(renderImportReport(result.results, { source: result.report.source, assetsDir }))
   return 0
 }
 

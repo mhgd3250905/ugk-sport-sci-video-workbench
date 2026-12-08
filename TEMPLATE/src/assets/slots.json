@@ -1,0 +1,32 @@
+{
+  "hook-handstand": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-handstand-A"
+  },
+  "hook-freeze": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-sanjiaocheng-A"
+  },
+  "hook-flare": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-thomas-A"
+  },
+  "handstand": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-handstand-A"
+  },
+  "thomas": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-thomas-A"
+  },
+  "sidehold": {
+    "frames": 45,
+    "step": 2,
+    "slotOf": "intro-sanjiaocheng-A"
+  }
+}

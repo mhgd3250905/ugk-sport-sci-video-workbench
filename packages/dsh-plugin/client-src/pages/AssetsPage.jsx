@@ -1,5 +1,5 @@
 /**
- * 一期 · 素材（契约 §7.3，路由 `#/p/<slug>/assets`）
+ * 一期 · 素材（契约 §7.3 + §13，路由 `#/p/<slug>/assets`）
  *
  *  - 顶部：素材总数与分类计数、版本对账；「缺 M 个素材」红条列 `missing`（可折叠）。
  *  - 网格：每个 `AssetItem` 一张卡——video 用 `<video preload="metadata" muted>`、image 用 `<img>`、
@@ -9,6 +9,9 @@
  *    「预览不可用」占位（不把浏览器的坏图标留在版面上）。
  *  - W6「导入 run 素材…」：把渲染机 run 里的真画面（video-only.mp4 + 参考成片）**复制**进
  *    项目 assets/run-<lang>/，不动原 run；已导入时页头显示「已导入真画面：宽×高 · fps · 时长 · 帧数」。
+ *  - **W8 素材单（P0-2）**：页头三个入口「生成素材单 / 记录样帧已看 / 通过素材单」。
+ *    素材单状态条显示版本 + 样帧谁在什么时候看过（没看过就写明 approve 会被 core 拦住）；
+ *    生成后展示 `spec.counts`（要 N 条 / 缺 M 条）与缺失清单（可折叠）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
@@ -24,6 +27,9 @@ const KIND_LABEL = { video: '视频', image: '图片', audio: '音频' }
 /** run 目录的示例占位值（渲染机上 EP.05 那次 run 的真实路径格式）。 */
 const DEFAULT_RUN_DIR = 'F:\\PoseHub-v3\\runs\\20261206_ep05-revisions-c5e396e5'
 
+/** 样帧查看记录里默认的「谁看的」（Hark 定的是开哥）。 */
+const DEFAULT_REVIEWER = '开哥'
+
 const RUN_LANGS = [
   { id: 'zh', label: '中文版（zh）' },
   { id: 'en', label: '英文版（en）' },
@@ -31,6 +37,13 @@ const RUN_LANGS = [
 
 function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+/** 样帧查看时间：接口给 `2026-12-08 14:20:05 +08:00`，状态条只显示到分钟。 */
+function shortStamp(value) {
+  const text = String(value ?? '')
+  const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(text)
+  return match ? match[1] : text || '—'
 }
 
 function formatKb(bytes) {
@@ -169,6 +182,149 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
     load()
   }, [load])
 
+  // ── W8 素材单（04）：版本 / 样帧查看记录 / spec 计数 ─────────────────────
+  const [specDoc, setSpecDoc] = useState(null)
+  const [specLoading, setSpecLoading] = useState(true)
+  const [specError, setSpecError] = useState('')
+  const [specBusy, setSpecBusy] = useState('')
+  const [specMissingOpen, setSpecMissingOpen] = useState(false)
+  const [assetStage, setAssetStage] = useState(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewBy, setReviewBy] = useState(DEFAULT_REVIEWER)
+  const [reviewNote, setReviewNote] = useState('')
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewError, setReviewError] = useState('')
+
+  const loadSpec = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!slug) return
+      if (!silent) setSpecLoading(true)
+      try {
+        const data = await api.getAssetSpec(slug)
+        setSpecDoc({
+          version: data?.version ?? null,
+          review: data?.review && typeof data.review === 'object' ? data.review : null,
+          spec: data?.spec && typeof data.spec === 'object' ? data.spec : null,
+        })
+        setSpecError('')
+      } catch (cause) {
+        if (silent) pushToast?.(`刷新素材单失败：${messageOf(cause)}`, 'bad')
+        else setSpecError(messageOf(cause))
+      } finally {
+        if (!silent) setSpecLoading(false)
+      }
+    },
+    [pushToast, slug],
+  )
+
+  /** 素材单阶段状态（approve 要 state !== todo；已 done 就不再给「通过」）。 */
+  const loadAssetStage = useCallback(async () => {
+    if (!slug) return
+    try {
+      const data = await api.getProject(slug)
+      const stages = Array.isArray(data?.project?.stages) ? data.project.stages : []
+      setAssetStage(stages.find((stage) => stage.id === 'asset-spec') ?? null)
+    } catch {
+      setAssetStage(null)
+    }
+  }, [slug])
+
+  useEffect(() => {
+    loadSpec()
+    loadAssetStage()
+  }, [loadAssetStage, loadSpec])
+
+  const specVersion = specDoc?.version ?? null
+  const specReview = specDoc?.review ?? null
+  const specCounts = specDoc?.spec?.counts ?? null
+  const specMissing = Array.isArray(specDoc?.spec?.missing) ? specDoc.spec.missing : []
+  const specApproved = assetStage?.state === 'done'
+
+  const generateSpec = useCallback(async () => {
+    if (!slug || specBusy) return
+    setSpecBusy('generate')
+    setSpecError('')
+    try {
+      const data = await api.generateAssetSpec(slug)
+      setSpecDoc({
+        version: data?.version ?? null,
+        review: data?.review && typeof data.review === 'object' ? data.review : null,
+        spec: data?.spec && typeof data.spec === 'object' ? data.spec : null,
+      })
+      setSpecMissingOpen(false)
+      pushToast?.(
+        `素材单已生成：${data?.version ?? '新版本'}（要 ${
+          data?.spec?.counts?.total ?? 0
+        } 条 / 缺 ${data?.spec?.counts?.missing ?? 0} 条），已进「待开哥确认」。`,
+        'ok',
+      )
+      await Promise.all([loadAssetStage(), load({ silent: true })])
+    } catch (cause) {
+      const message = messageOf(cause)
+      setSpecError(`生成素材单失败：${message}`)
+      pushToast?.(`生成素材单失败：${message}`, 'bad')
+    } finally {
+      setSpecBusy('')
+    }
+  }, [load, loadAssetStage, pushToast, slug, specBusy])
+
+  const openReview = useCallback(() => {
+    setReviewOpen(true)
+    setReviewBy(DEFAULT_REVIEWER)
+    setReviewNote('')
+    setReviewError('')
+  }, [])
+
+  const closeReview = useCallback(() => {
+    if (reviewBusy) return
+    setReviewOpen(false)
+    setReviewError('')
+  }, [reviewBusy])
+
+  const submitReview = useCallback(async () => {
+    if (!slug || reviewBusy) return
+    const by = reviewBy.trim()
+    if (by === '') {
+      setReviewError('写清是谁看的样帧（默认「开哥」）。')
+      return
+    }
+    setReviewBusy(true)
+    setReviewError('')
+    try {
+      const data = await api.recordSampleReview(slug, { by, note: reviewNote })
+      const review = data?.review && typeof data.review === 'object' ? data.review : null
+      setSpecDoc((current) => (current ? { ...current, review } : current))
+      setReviewOpen(false)
+      pushToast?.(`已记录：样帧看过（${review?.by ?? by}）。现在可以「通过素材单」了。`, 'ok')
+      await loadAssetStage()
+    } catch (cause) {
+      setReviewError(messageOf(cause))
+    } finally {
+      setReviewBusy(false)
+    }
+  }, [loadAssetStage, pushToast, reviewBusy, reviewBy, reviewNote, slug])
+
+  const approveSpec = useCallback(async () => {
+    if (!slug || specBusy) return
+    if (!specReview) {
+      pushToast?.('样帧还没人看过：先点「记录样帧已看」，approve 会被 core 拦住。', 'warn')
+      return
+    }
+    setSpecBusy('approve')
+    setSpecError('')
+    try {
+      await api.approveStage(slug, 'asset-spec')
+      pushToast?.(`通过素材单 ${specVersion ?? ''}：阶段进入「已定」。`, 'ok')
+      await Promise.all([loadAssetStage(), loadSpec({ silent: true }), load({ silent: true })])
+    } catch (cause) {
+      const message = messageOf(cause)
+      setSpecError(`通过素材单失败：${message}`)
+      pushToast?.(`通过素材单失败：${message}`, 'bad')
+    } finally {
+      setSpecBusy('')
+    }
+  }, [load, loadAssetStage, loadSpec, pushToast, slug, specBusy, specReview, specVersion])
+
   // ── W6 run 素材导入 ─────────────────────────────────────────────────────
   const [run, setRun] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -288,6 +444,61 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
         <div className="vwb-page-actions">
           <button
             type="button"
+            className="vwb-btn vwb-btn--sm vwb-btn--primary"
+            onClick={generateSpec}
+            disabled={specLoading || Boolean(specBusy)}
+            aria-label="生成素材单（POST asset-spec，进「待开哥确认」）"
+            title="按分镜 + 素材对账生成素材单，写进 stages/asset-spec/<版本>/，状态变「待开哥确认」"
+          >
+            {specBusy === 'generate' ? (
+              <Icon name="refresh" size={13} className="vwb-spin" />
+            ) : (
+              <Icon name="spark" size={13} />
+            )}
+            {specBusy === 'generate' ? '生成中…' : '生成素材单'}
+          </button>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={openReview}
+            disabled={!specVersion || Boolean(specBusy) || specReview !== null}
+            aria-label="记录样帧已看（POST review-samples）"
+            title={
+              !specVersion
+                ? '还没有素材单版本：先生成素材单，样帧才有东西可看'
+                : specReview
+                  ? `已经记录过：${specReview.by} / ${shortStamp(specReview.at)}`
+                  : '记录「谁看过样帧」——approve 之前必须有这条记录'
+            }
+          >
+            <Icon name="check" size={13} />
+            {specReview ? '样帧已记录' : '记录样帧已看'}
+          </button>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--sm"
+            onClick={approveSpec}
+            disabled={specLoading || Boolean(specBusy) || !specReview || !specVersion || specApproved}
+            aria-label="通过素材单（approve asset-spec）"
+            title={
+              specApproved
+                ? '素材单已经通过了（阶段已定）'
+                : !specVersion
+                  ? '还没有素材单：先点「生成素材单」'
+                  : !specReview
+                    ? '样帧还没人看过：先点「记录样帧已看」，否则 approve 会被 core 拦住'
+                    : 'approve 素材单：阶段进「已定」，后面的 05 / 08 / 09 才能继续'
+            }
+          >
+            {specBusy === 'approve' ? (
+              <Icon name="refresh" size={13} className="vwb-spin" />
+            ) : (
+              <Icon name="shield" size={13} />
+            )}
+            {specApproved ? '素材单已通过' : '通过素材单'}
+          </button>
+          <button
+            type="button"
             className="vwb-btn vwb-btn--sm"
             onClick={openImport}
             disabled={loading}
@@ -309,6 +520,89 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
           </button>
         </div>
       </div>
+
+      <section className="vwb-spec-bar" aria-label="素材单状态">
+        <div className="vwb-spec-bar-main">
+          {specLoading ? (
+            <span className="vwb-spec-loading">
+              <Icon name="refresh" size={12} className="vwb-spin" />
+              正在读素材单…
+            </span>
+          ) : (
+            <>
+              <span className="vwb-spec-version">
+                {specVersion ? `素材单 ${specVersion}` : '还没有素材单'}
+              </span>
+              {specReview ? (
+                <span className="vwb-spec-review" data-state="seen">
+                  <Icon name="check" size={12} />
+                  样帧看过：{specReview.by || '—'} / {shortStamp(specReview.at)}
+                  {String(specReview.note ?? '').trim() !== ''
+                    ? ` / ${specReview.note}`
+                    : ''}
+                </span>
+              ) : specVersion ? (
+                <span className="vwb-spec-review" data-state="missing">
+                  <Icon name="alert" size={12} />
+                  样帧还没人看过，approve 会被拦（先点「记录样帧已看」）
+                </span>
+              ) : (
+                <span className="vwb-spec-review" data-state="empty">
+                  点「生成素材单」把分镜里的素材需求派出去，再记录样帧、通过。
+                </span>
+              )}
+              {assetStage ? (
+                <span
+                  className={`vwb-badge ${
+                    assetStage.state === 'done' ? 'vwb-badge--ok' : 'vwb-badge--warn'
+                  }`}
+                  title={assetStage.note || ''}
+                >
+                  {assetStage.stateLabel ?? assetStage.state}
+                </span>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        {specCounts ? (
+          <div className="vwb-spec-counts" aria-label="素材单计数">
+            <span>要 {specCounts.total ?? 0} 条</span>
+            <span>已就绪 {specCounts.ready ?? 0} 条</span>
+            <span data-over={(specCounts.missing ?? 0) > 0 ? 'true' : 'false'}>
+              {(specCounts.missing ?? 0) > 0 ? `缺 ${specCounts.missing} 条` : '✓ 齐了'}
+            </span>
+            {specMissing.length > 0 ? (
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={() => setSpecMissingOpen((value) => !value)}
+                aria-expanded={specMissingOpen}
+                aria-label={specMissingOpen ? '收起素材单缺失清单' : '展开素材单缺失清单'}
+              >
+                {specMissingOpen ? '收起清单' : `缺的 ${specMissing.length} 条`}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {specMissingOpen && specMissing.length > 0 ? (
+          <ul className="vwb-spec-missing" aria-label="素材单缺失清单">
+            {specMissing.map((wanted) => (
+              <li key={wanted}>
+                <span className="vwb-mono">{wanted}</span>
+                <span className="vwb-spec-missing-tag">待 Pose-Hub 出片</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {specError ? (
+          <p className="vwb-queue-error" role="alert">
+            {specError}
+          </p>
+        ) : null}
+      </section>
 
       {error ? (
         <ErrorPanel
@@ -460,6 +754,84 @@ function AssetsPageInner({ slug, pushToast, openMedia }) {
           ) : null}
         </>
       )}
+
+      {reviewOpen ? (
+        <Modal
+          title="记录「样帧已看」"
+          description="素材单 approve 之前，core 要求有一条「谁在什么时候看过样帧」的记录；写进当前素材单版本的 sample-review.json。"
+          onClose={closeReview}
+          busy={reviewBusy}
+          footer={
+            <>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={closeReview}
+                disabled={reviewBusy}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm vwb-btn--primary"
+                onClick={submitReview}
+                disabled={reviewBusy || reviewBy.trim() === ''}
+                aria-label="保存样帧查看记录"
+              >
+                {reviewBusy ? <Icon name="refresh" size={13} className="vwb-spin" /> : null}
+                {reviewBusy ? '记录中…' : '记录'}
+              </button>
+            </>
+          }
+        >
+          <Field
+            id="vwb-review-by"
+            label="谁看的"
+            required
+            hint="默认「开哥」；写清是谁，approve 时 core 才认这条记录。"
+          >
+            <input
+              id="vwb-review-by"
+              className="vwb-input"
+              type="text"
+              value={reviewBy}
+              onChange={(event) => setReviewBy(event.target.value)}
+              placeholder={DEFAULT_REVIEWER}
+              autoComplete="off"
+              disabled={reviewBusy}
+              data-autofocus
+            />
+          </Field>
+
+          <Field
+            id="vwb-review-note"
+            label="备注（可选）"
+            hint="例如「内旋那帧手腕角度清楚，外旋补一个顶视角」。"
+          >
+            <input
+              id="vwb-review-note"
+              className="vwb-input"
+              type="text"
+              value={reviewNote}
+              onChange={(event) => setReviewNote(event.target.value)}
+              placeholder="样帧看下来的结论/要改的点"
+              autoComplete="off"
+              disabled={reviewBusy}
+            />
+          </Field>
+
+          <p className="vwb-note-box">
+            记录写进 <span className="vwb-mono">{`stages/asset-spec/${specVersion ?? '…'}/sample-review.json`}</span>
+            ；之后「通过素材单」才会被 core 放行。
+          </p>
+
+          {reviewError ? (
+            <p className="vwb-dialog-error" role="alert">
+              {reviewError}
+            </p>
+          ) : null}
+        </Modal>
+      ) : null}
 
       {importOpen ? (
         <Modal

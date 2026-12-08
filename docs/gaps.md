@@ -60,3 +60,15 @@
 | F4 | 🟡 「前两段」的理解 | 理解为 hook + load + 第一个示范 ex1，凑到 18.8s | 只说"hook + 第一个示范动作，约 15–20 s"；hook+ex1 只有 10.4s | 确认片段边界（hook+load？还是 hook+setup+ex1？） |
 | F5 | 🟡 素材与时间轴的对齐 | 画面从 0s 起播、音轨按我们的 LEAD/TAIL；没有逐句对齐（画面是整段 raw） | run 只给了整段 `video-only.mp4` 与帧序列，没有逐句 clip | 要逐句对齐需要按句子切 run 的画面 |
 | F6 | 🟢 QC 21 项里「时间线无遗留问题」红 | 片段项目没写分镜行/素材 id，所以报 6 个"缺素材/未对齐分镜" | 片段只验规格/响度，不为素材单服务 | 片段项目是否该跳过这条检查 |
+
+## G. 素材导入（P0-3，2026-12-08）里靠猜 / 无出处的点
+
+| # | 项 | 我做了什么 | 依据 | 待定 |
+|---|---|---|---|---|
+| G1 | 🟡 slot 别名 | `hook-handstand→intro-handstand-A`、`hook-freeze→intro-sanjiaocheng-A`、`hook-flare→intro-thomas-A` | 交付目录里只有 intro-* 三个，按名字最接近的猜 | 需 Hark 确认三条别名的正确对应 |
+| G2 | 🟡 handstand / sidehold / thomas | 分别别名到 `intro-handstand-A` / `intro-sanjiaocheng-A` / `intro-thomas-A` | 同上 | 同名 clip 是否就是这三组，需确认 |
+| G3 | 🔴 frog（gapA 用） | **没有来源**，暂时留空 | ugk-wrist 的 `src/assets/*` 被 gitignore，pose.json 里是远程 URL | 允许从 media.uuugk.win 下载，或给 git 路径 |
+| G4 | 🔴 app 手部动画（flex/ext） | **没有来源**，`app.json` 还没生成 | 同上 | 同上 |
+| G5 | 🟢 B 机位 box 越界 | `pronation-B` 等 box 是 `0,0,...`（顶到画边） | alpha 外框真实越界 | 模板摆放时是否需要额外 offset，等 EP.05 模板渲一帧再核 |
+| G6 | 🟢 kp 帧数 vs 抽帧帧数 | kp 保留原始 30fps 帧（165），pose 是 15fps（83） | 模板 `kpJ(id,f,..)` 用的是源帧索引 | 若模板按 15fps 索引取 kp，需要再降采样；等真渲验证 |
+| G7 | 🟢 af-q34 的 step | 也用 STEP=2（62 帧） | 与 slot 同规则 | 若 af 需要 30fps 播放可改 step=1 |

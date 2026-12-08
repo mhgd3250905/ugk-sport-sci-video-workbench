@@ -1,5 +1,5 @@
 /**
- * 一期 · 成片（契约 §10.1 + §10.2，路由 `#/p/<slug>/final`）
+ * 一期 · 成片（契约 §10.1 + §10.2 + §13，路由 `#/p/<slug>/final`）
  *
  *  - 顶部四块指标：时长 / 帧数·fps / 响度 LUFS·真峰 / QC 通过数。
  *  - 主区：`<video controls src={final.url}>`；没有成片时是空态 + 「去渲染」（滚到渲染队列）。
@@ -7,7 +7,9 @@
  *      placeholder-subtitles → 占位画面提示（深色底 + 逐句字幕，素材到位后换真画面）；
  *      imported-run-video    → 中性信息条（画面来自渲染机 run，音轨是工作台自己的混音），不出现「占位」。
  *  - QC 面板用 QcTable；6 帧抽图用 contactSheetUrl，点开走右栏 openMedia（rel 从 url 的 query 里解）。
- *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、取消任务、跑质检。
+ *  - **W8 渲染前置三步条**（P0-2）：05 工程搭建 → 08 画面合成 → 09 关键帧自查，每步一个按钮，
+ *    走完显示 ✓；09 没做过时禁用「渲染成片」并在队列面板里给「先做关键帧自查」一键入口。
+ *  - 底部是 RenderQueuePanel：入队渲染 / 混音、轮询队列、取消任务、失败看日志+重试、跑质检。
  *
  * 关于「用导入的真画面渲染」勾选（W6）：Host 的 startRender 只接收 slug，不透传 body.picture，
  * 所以界面上不摆这个勾选（避免点了没效果的假开关）；真画面目前走 CLI `vwb render --picture run`。
@@ -21,15 +23,43 @@ import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
 import Icon from '../components/Icons.jsx'
 import QcTable from '../components/QcTable.jsx'
 import RenderQueuePanel from '../components/RenderQueuePanel.jsx'
+import StageFlowBar from '../components/StageFlowBar.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
+import { Field } from '../components/FormField.jsx'
 
 const PLACEHOLDER_MODE = 'placeholder-subtitles'
 const IMPORTED_MODE = 'imported-run-video'
+
+/** 渲染前置三步（04 素材单在素材页，这里从 05 开始）。 */
+const FLOW_STEPS = [
+  {
+    id: 'scaffold',
+    title: '05 工程搭建',
+    hint: '复制 TEMPLATE src 到项目 src/template，填 episode.json 与品牌资源',
+  },
+  {
+    id: 'compose',
+    title: '08 画面合成',
+    hint: '写 assets/tl-zh.json：把时间线、场景、字幕块合成可渲的工程',
+  },
+  {
+    id: 'sheet',
+    title: '09 关键帧自查',
+    hint: '抽 6 帧拼成一张图先看画面；没过这一步渲染会被闸门挡住',
+  },
+]
+
+/** 默认 TEMPLATE src：EP.05 资产到位前先用模板；到位后改成本期自己的 src。 */
+const DEFAULT_TEMPLATE_SRC =
+  'E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\workbench\\TEMPLATE\\src'
+/** 从已导入的 run 视频抽帧时的默认相对路径（素材页导入后就在这个位置）。 */
+const DEFAULT_RUN_VIDEO = 'assets/run-zh/video-only.mp4'
 
 const MODE_LABEL = {
   'placeholder-subtitles': '占位画面（字幕）',
   'imported-run-video': '导入画面（渲染机 run）',
   'rendered-frames': '真实渲帧',
+  'template-frames': '模板渲帧',
 }
 
 function messageOf(cause) {
@@ -93,6 +123,17 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   const [sheetBroken, setSheetBroken] = useState(false)
   const queueRef = useRef(null)
 
+  // ── W8：渲染前置三步（05 / 08 / 09）─────────────────────────────────────
+  const [project, setProject] = useState(null)
+  const [srcPath, setSrcPath] = useState(DEFAULT_TEMPLATE_SRC)
+  const [videoRel, setVideoRel] = useState(DEFAULT_RUN_VIDEO)
+  const [timesText, setTimesText] = useState('')
+  const [flowBusy, setFlowBusy] = useState('')
+  const [flowError, setFlowError] = useState('')
+  const [sheetResult, setSheetResult] = useState(null)
+  const [sheetResultBroken, setSheetResultBroken] = useState(false)
+  const flowLockRef = useRef('')
+
   const load = useCallback(
     async ({ silent = false } = {}) => {
       if (!slug) return
@@ -118,9 +159,130 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
     [pushToast, slug],
   )
 
+  /** 读项目阶段状态：三步条的 ✓ / 「渲染被闸门挡住」都按它判断。 */
+  const loadProject = useCallback(async () => {
+    if (!slug) return
+    try {
+      const data = await api.getProject(slug)
+      setProject(data?.project && typeof data.project === 'object' ? data.project : null)
+    } catch {
+      // 读不到阶段状态不该挡成片页主流程：三步条退化成「全部未做」，不拦渲染。
+      setProject(null)
+    }
+  }, [slug])
+
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    loadProject()
+  }, [loadProject])
+
+  const stageOf = useCallback(
+    (stageId) => {
+      const stages = Array.isArray(project?.stages) ? project.stages : []
+      return stages.find((stage) => stage.id === stageId) ?? null
+    },
+    [project],
+  )
+
+  const stageDone = useCallback(
+    (stageId) => stageOf(stageId)?.state === 'done',
+    [stageOf],
+  )
+
+  const sheetStage = stageOf('contact-sheet')
+  // 阶段状态读不到（接口失败）时不拦渲染，避免把按钮焊死成死路。
+  const contactSheetKnown = Boolean(project)
+  const contactSheetDone = contactSheetKnown ? sheetStage?.state === 'done' : true
+  const renderBlocked = contactSheetKnown && !contactSheetDone
+
+  /**
+   * 跑一步机器阶段：scaffold / compose 用 TEMPLATE src，sheet 默认也用 src；
+   * `mode === 'video'` 时从已导入的 run 视频抽帧（`{ video, times }`）。
+   */
+  const runFlowStep = useCallback(
+    async (stepId, options = {}) => {
+      if (!slug) return
+      if (flowLockRef.current) {
+        pushToast?.('上一步还在执行：等它跑完再点，别重复提交。', 'info')
+        return
+      }
+      const mode = options.mode === 'video' ? 'video' : 'template'
+      const src = String(options.src ?? srcPath).trim()
+      if (stepId !== 'sheet' || mode === 'template') {
+        if (src === '') {
+          setFlowError('先填 TEMPLATE src 路径（默认是 workbench\\TEMPLATE\\src）。')
+          return
+        }
+      }
+      const video = String(options.video ?? videoRel).trim()
+      if (stepId === 'sheet' && mode === 'video' && video === '') {
+        setFlowError('从视频抽帧要填视频相对路径（默认 assets/run-zh/video-only.mp4）。')
+        return
+      }
+      const times =
+        mode === 'video'
+          ? String(timesText)
+              .split(/[\s,，]+/)
+              .map((item) => Number(item))
+              .filter((value) => Number.isFinite(value) && value >= 0)
+          : []
+
+      flowLockRef.current = stepId
+      setFlowBusy(stepId)
+      setFlowError('')
+      try {
+        if (stepId === 'scaffold') {
+          const data = await api.runScaffold(slug, { src })
+          pushToast?.(`工程搭建完成：${data?.version ?? '新版本'}（从 ${src} 复制）。`, 'ok')
+        } else if (stepId === 'compose') {
+          const data = await api.runCompose(slug, { src })
+          pushToast?.(
+            `画面合成完成：${data?.version ?? '新版本'}，写了 ${
+              Array.isArray(data?.manifest?.wrote) ? data.manifest.wrote.join('、') : 'assets/tl-zh.json'
+            }。`,
+            'ok',
+          )
+        } else {
+          const data =
+            mode === 'video'
+              ? await api.runContactSheet(slug, { video, times })
+              : await api.runContactSheet(slug, { src, times })
+          setSheetResult({ ...data, mode: data?.mode ?? mode, times: data?.times ?? times })
+          setSheetResultBroken(false)
+          pushToast?.(
+            `关键帧自查完成：${(data?.times ?? times).length} 帧拼图已出，可以直接看画面了。`,
+            'ok',
+          )
+        }
+        await Promise.all([load({ silent: true }), loadProject()])
+      } catch (cause) {
+        const message = messageOf(cause)
+        setFlowError(`${FLOW_STEPS.find((step) => step.id === stepId)?.title ?? stepId}失败：${message}`)
+        pushToast?.(`执行失败：${message}`, 'bad')
+      } finally {
+        flowLockRef.current = ''
+        setFlowBusy('')
+      }
+    },
+    [load, loadProject, pushToast, slug, srcPath, timesText, videoRel],
+  )
+
+  const flowSteps = useMemo(
+    () =>
+      FLOW_STEPS.map((step) => ({
+        id: step.id,
+        title: step.title,
+        hint: step.hint,
+        state: stageOf(step.id === 'sheet' ? 'contact-sheet' : step.id)?.state ?? 'todo',
+        done: stageDone(step.id === 'sheet' ? 'contact-sheet' : step.id),
+        busy: flowBusy === step.id,
+        onClick: () => runFlowStep(step.id),
+      })),
+    [flowBusy, runFlowStep, stageOf, stageDone],
+  )
 
   // 渲染 / 混音 / 质检结束后统一刷新成片数据（不弹重复 toast，面板自己会报结果）。
   const handleJobDone = useCallback(async () => {
@@ -174,6 +336,15 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   }, [final.contactSheetUrl, openMedia, sheetRel, slug])
 
   const canOpenSheet = Boolean(sheetRel) && typeof openMedia === 'function'
+
+  /** 关键帧自查结果的缩略图地址：mock 直接给 sheetUrl（data URI），正式环境按 rel 走 /media。 */
+  const sheetImageUrl = useMemo(() => {
+    if (!sheetResult) return ''
+    if (sheetResult.sheetUrl) return String(sheetResult.sheetUrl)
+    return sheetResult.sheet ? api.mediaUrl(slug, sheetResult.sheet) : ''
+  }, [sheetResult, slug])
+
+  const sheetTimes = Array.isArray(sheetResult?.times) ? sheetResult.times : []
 
   return (
     <div className="vwb-page vwb-final-page">
@@ -422,12 +593,133 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
             </p>
           </section>
 
+          <section className="vwb-panel vwb-render-flow" aria-label="渲染前置">
+            <div className="vwb-panel-head">
+              <h3 className="vwb-panel-title">
+                渲染前置
+                <span className="vwb-panel-count">05 工程搭建 → 08 画面合成 → 09 关键帧自查</span>
+              </h3>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={loadProject}
+                disabled={Boolean(flowBusy)}
+                aria-label="重新读取三步的阶段状态"
+                title="重新读 GET /projects/<slug>，按阶段状态刷新 ✓"
+              >
+                <Icon name="refresh" size={12} className={flowBusy ? 'vwb-spin' : ''} />
+                刷新阶段
+              </button>
+            </div>
+
+            <Field
+              id="vwb-template-src"
+              label="TEMPLATE src"
+              hint="默认用 workbench 的模板 src；EP.05 的 3D 资产到位后，改成本期自己的 src 再跑 08 / 09。"
+            >
+              <input
+                id="vwb-template-src"
+                className="vwb-input vwb-input--mono"
+                type="text"
+                value={srcPath}
+                onChange={(event) => setSrcPath(event.target.value)}
+                placeholder={DEFAULT_TEMPLATE_SRC}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={Boolean(flowBusy)}
+              />
+            </Field>
+
+            <StageFlowBar steps={flowSteps} busyId={flowBusy} />
+
+            <div className="vwb-flowsheet-extra">
+              <span className="vwb-flowsheet-label">或从已导入的 run 视频抽帧：</span>
+              <input
+                className="vwb-input vwb-input--mono vwb-flowsheet-video"
+                type="text"
+                value={videoRel}
+                onChange={(event) => setVideoRel(event.target.value)}
+                placeholder={DEFAULT_RUN_VIDEO}
+                aria-label="已导入视频的相对路径"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={Boolean(flowBusy)}
+              />
+              <input
+                className="vwb-input vwb-input--mono vwb-flowsheet-times"
+                type="text"
+                value={timesText}
+                onChange={(event) => setTimesText(event.target.value)}
+                placeholder="时间点秒，留空=自动 6 帧"
+                aria-label="抽帧时间点（秒，逗号分隔，留空自动）"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={Boolean(flowBusy)}
+              />
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={() => runFlowStep('sheet', { mode: 'video' })}
+                disabled={Boolean(flowBusy)}
+                aria-label="从已导入的 run 视频抽 6 帧做关键帧自查"
+                title="传 { video, times } 抽帧：不用等模板工程，直接看已导入画面"
+              >
+                {flowBusy === 'sheet' ? <Icon name="refresh" size={12} className="vwb-spin" /> : null}
+                从视频抽帧
+              </button>
+            </div>
+
+            {flowError ? (
+              <p className="vwb-queue-error" role="alert">
+                {flowError}
+              </p>
+            ) : null}
+
+            {sheetResult ? (
+              <div className="vwb-flowsheet-result" role="status">
+                {sheetImageUrl !== '' && !sheetResultBroken ? (
+                  <img
+                    className="vwb-flowsheet-img"
+                    src={sheetImageUrl}
+                    alt="关键帧自查拼图"
+                    loading="lazy"
+                    onError={() => setSheetResultBroken(true)}
+                  />
+                ) : (
+                  <div className="vwb-flowsheet-missing" role="img" aria-label="关键帧拼图预览不可用">
+                    <Icon name="film" size={18} />
+                    <span>{sheetImageUrl === '' ? '拼图地址为空' : '预览不可用'}</span>
+                  </div>
+                )}
+                <div className="vwb-flowsheet-meta">
+                  <span className="vwb-flowsheet-title">
+                    关键帧自查 · {sheetResult.version ?? '新版本'} ·{' '}
+                    {sheetResult.mode === 'from-video' ? '从视频抽帧' : '模板抽帧'}
+                  </span>
+                  <span>
+                    时间点（{sheetTimes.length} 帧）：
+                    {sheetTimes.length > 0 ? sheetTimes.map((time) => `${time}s`).join(' / ') : '—'}
+                  </span>
+                  <span className="vwb-mono">{sheetResult.sheet || '—'}</span>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
           <div ref={queueRef}>
             <RenderQueuePanel
               slug={slug}
               pushToast={pushToast}
               onJobDone={handleJobDone}
               canQc={hasFinal}
+              renderBlocked={renderBlocked}
+              renderBlockedHint={
+                contactSheetKnown
+                  ? `09 关键帧自查 ${sheetStage?.stateLabel ?? '待定'}`
+                  : ''
+              }
+              onFixRender={() => runFlowStep('sheet')}
+              fixingRender={flowBusy === 'sheet'}
             />
           </div>
         </>

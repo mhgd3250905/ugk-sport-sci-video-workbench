@@ -895,6 +895,9 @@ function mockJobView(job) {
     startedAtLabel: job.startedAtLabel ?? '',
     finishedAtLabel: job.finishedAtLabel ?? '',
     exitSummary: job.exitSummary ?? null,
+    // W8：队列自己写的原因（失败/被中断/取消）+ 能不能重试，界面要能直接看到。
+    error: job.error ?? null,
+    canResume: ['failed', 'interrupted', 'cancelled'].includes(job.status),
   }
 }
 
@@ -964,6 +967,7 @@ function mockTickQueue(queue) {
     if (job.status === 'queued') {
       job.status = 'running'
       job.startedAtMs = now
+      job.error = null
       job.startedAt = new Date(now).toISOString()
       job.startedAtLabel = shanghaiLabel(new Date(now))
       job.attempts = 1
@@ -1593,6 +1597,267 @@ function mockCancelJob(id) {
   }
 }
 
+// ── W8 mock 实现（素材单 / 样帧记录 / 工程搭建 / 画面合成 / 关键帧自查 / 重试）──
+
+/** mock 里的阶段对象（mock 的 stages 是数组，不是 host 的 map）。 */
+function mockStageOf(slug, stageId) {
+  const entry = findInternalDetail(slug)
+  return entry.project.stages.find((item) => item.id === stageId) ?? null
+}
+
+/** mock 里把某个阶段标成「跑过一版」：版本号 +1、state 按 host 的 completionState 走。 */
+function mockMarkStageRan(slug, stageId, { note = '', state = 'done' } = {}) {
+  const entry = findInternalDetail(slug)
+  const stage = entry.project.stages.find((item) => item.id === stageId)
+  if (!stage) throw new Error(`项目里没有阶段「${stageId}」。`)
+  const version = bumpVersion(stage.version)
+  const stamp = nowStamp()
+  stage.version = version
+  stage.state = state
+  stage.stateLabel = STATE_LABEL[state] ?? STATE_LABEL.done
+  stage.note = note
+  stage.updatedAtLabel = stamp.atLabel
+  refreshProject(entry.project, stamp)
+  entry.history.unshift({
+    at: stamp.at,
+    atLabel: stamp.atLabel,
+    action: 'run',
+    stage: stageId,
+    version,
+    note: note || `跑了一版 ${stageId}`,
+    by: '工作台',
+  })
+  syncBriefList(mockState(), entry.project)
+  return { version, stamp }
+}
+
+/**
+ * 按 mock 的分镜 + 素材对账现造一份素材单（口径同 core.buildAssetSpec：
+ * 有素材对账就用对账，没有就按分镜 wanted 全当缺）。
+ */
+function mockBuildAssetSpec(slug) {
+  const state = mockState()
+  const project = findInternalDetail(slug).project
+  const storyboardDoc = state.storyboard?.[slug]?.doc ?? null
+  const rows = Array.isArray(storyboardDoc?.rows) ? storyboardDoc.rows : []
+  const checks = Array.isArray(state.assets?.[slug]?.checks) ? state.assets[slug].checks : []
+  const entries =
+    checks.length > 0
+      ? checks.map((check, index) => ({
+          index: index + 1,
+          scene: rows[index]?.scene ?? check.key ?? '',
+          copy: rows[index]?.copy ?? '',
+          picture: rows[index]?.picture ?? '',
+          wanted: check.wanted,
+          seconds: rows[index]?.seconds ?? null,
+          status: check.found ? 'ready' : 'missing',
+          foundFile: check.found ? `assets/${check.wanted}` : null,
+          note: check.found ? '' : '待 Pose-Hub 出片',
+        }))
+      : rows
+          .map((row, index) => ({ row, index: index + 1 }))
+          .filter((item) => String(item.row.asset ?? '').trim() !== '')
+          .map(({ row, index }) => ({
+            index,
+            scene: String(row.scene ?? ''),
+            copy: String(row.copy ?? ''),
+            picture: String(row.picture ?? ''),
+            wanted: String(row.asset).trim(),
+            seconds: Number(row.seconds) || null,
+            status: 'missing',
+            foundFile: null,
+            note: '待 Pose-Hub 出片',
+          }))
+  const missing = entries.filter((entry) => entry.status === 'missing')
+  const ready = entries.filter((entry) => entry.status === 'ready')
+  return {
+    createdAt: shanghaiLabel() + ':00',
+    title: project.title,
+    episode: project.episode,
+    spec: clone(project.spec),
+    counts: { total: entries.length, ready: ready.length, missing: missing.length },
+    entries,
+    missing: missing.map((entry) => entry.wanted),
+    assetsOnDisk: Array.isArray(state.assets?.[slug]?.items) ? state.assets[slug].items.length : 0,
+    storyboardVersion: storyboardDoc?.version ?? null,
+    markdown: '',
+  }
+}
+
+function mockGetAssetSpec(slug) {
+  const state = mockState()
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const doc = state.assetSpec[slug] ?? null
+  const stage = mockStageOf(slug, 'asset-spec')
+  return {
+    version: doc?.version ?? stage?.version ?? null,
+    review: doc?.review ? clone(doc.review) : null,
+    spec: mockBuildAssetSpec(slug),
+  }
+}
+
+function mockGenerateAssetSpec(slug) {
+  const state = mockState()
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const spec = mockBuildAssetSpec(slug)
+  const { version } = mockMarkStageRan(slug, 'asset-spec', {
+    note: `素材单：要 ${spec.counts.total} 条 / 缺 ${spec.counts.missing}`,
+    state: 'needs_review',
+  })
+  // 新版本目录里还没有 sample-review.json：review 必须重新记录（true 机也是如此）。
+  state.assetSpec[slug] = { version, review: null }
+  return { version, spec, review: null }
+}
+
+function mockRecordSampleReview(slug, options = {}) {
+  const state = mockState()
+  const by = String(options.by ?? '').trim()
+  if (by === '') throw new Error('必须写清是谁看的样帧（默认「开哥」）。')
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const doc = state.assetSpec[slug] ?? null
+  const version = doc?.version ?? mockStageOf(slug, 'asset-spec')?.version ?? null
+  if (!version) throw new Error('还没有素材单版本：先点「生成素材单」。')
+  const stamp = nowStamp()
+  const review = {
+    by,
+    at: stamp.atLabel + ':05 +08:00',
+    version,
+    note: String(options.note ?? '').trim(),
+    samples: ['media/f000.png', 'media/f001.png', 'media/f002.png', 'media/f003.png'],
+  }
+  state.assetSpec[slug] = { ...(doc ?? {}), version, review }
+  const entry = findInternalDetail(slug)
+  entry.history.unshift({
+    at: stamp.at,
+    atLabel: stamp.atLabel,
+    action: 'review-samples',
+    stage: 'asset-spec',
+    version,
+    note: `样帧已看（${by}）${review.note ? `：${review.note}` : ''}`,
+    by,
+  })
+  return { review: clone(review) }
+}
+
+function mockRunScaffold(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const { version } = mockMarkStageRan(slug, 'scaffold', { note: `从 ${src} 复制工程骨架` })
+  return {
+    version,
+    manifest: {
+      src,
+      target: `stages/scaffold/${version}/src`,
+      files: 42,
+      copiedAt: shanghaiLabel(),
+      note: '复制 TEMPLATE 的 src 与品牌资源，episode.json 按本期填',
+    },
+  }
+}
+
+function mockRunCompose(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const state = mockState()
+  const lang = String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh'
+  const scenes = Array.isArray(state.timeline?.[slug]?.doc?.scenes)
+    ? state.timeline[slug].doc.scenes.length
+    : 0
+  const { version } = mockMarkStageRan(slug, 'compose', {
+    note: `写 assets/tl-${lang}.json（${scenes} 段）`,
+  })
+  return {
+    version,
+    manifest: {
+      src,
+      lang,
+      timeline: state.timeline?.[slug]?.doc?.version ?? null,
+      scenes,
+      assets: Array.isArray(state.assets?.[slug]?.items) ? state.assets[slug].items.length : 0,
+      wrote: [`assets/tl-${lang}.json`, `stages/compose/${version}/manifest.json`],
+    },
+  }
+}
+
+/** mock 拼图替身：用 SVG 画几格「关键帧」（真实环境是 out/check 下的 jpg 拼图）。 */
+function mockContactSheetSvg(times) {
+  const list = Array.isArray(times) && times.length > 0 ? times : [0.5, 12.4, 26.8, 41.2, 55.6, 70.1]
+  const cols = Math.min(3, list.length)
+  const rows = Math.ceil(list.length / cols)
+  const cell = 160
+  const boxes = list
+    .map((time, index) => {
+      const x = (index % cols) * cell
+      const y = Math.floor(index / cols) * cell
+      return (
+        `<rect x="${x + 5}" y="${y + 5}" width="${cell - 10}" height="${cell - 10}" rx="8" fill="#2b3040"/>` +
+        `<circle cx="${x + cell / 2}" cy="${y + cell / 2 - 14}" r="18" fill="#3b4254"/>` +
+        `<text x="${x + cell / 2}" y="${y + cell / 2 + 34}" fill="#9aa1aa" font-size="15"` +
+        ` font-family="monospace" text-anchor="middle">${time}s</text>`
+      )
+    })
+    .join('')
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${cols * cell}" height="${rows * cell}"` +
+    ` viewBox="0 0 ${cols * cell} ${rows * cell}">` +
+    `<rect width="100%" height="100%" fill="#12151b"/>${boxes}</svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+/** mock 关键帧自查：模板抽帧 / 从已导入视频抽帧都支持；图用 SVG 替身（真实环境是 jpg）。 */
+function mockRunContactSheet(slug, options = {}) {
+  const video = String(options.video ?? '').trim()
+  const src = String(options.src ?? '').trim()
+  if (video === '' && src === '') {
+    throw new Error('关键帧自查需要 TEMPLATE src（src）或已渲好的视频（video）。')
+  }
+  const times =
+    Array.isArray(options.times) && options.times.length > 0
+      ? options.times
+      : [0.5, 12.4, 26.8, 41.2, 55.6, 70.1]
+  const mode = video === '' ? 'template' : 'from-video'
+  const label = mode === 'from-video' ? '从已导入视频抽帧' : '模板抽帧'
+  const { version } = mockMarkStageRan(slug, 'contact-sheet', {
+    note: `关键帧 ${times.length} 张（${label}）：${times.join('/')}s`,
+  })
+  return {
+    version,
+    mode,
+    times,
+    frames: times.length,
+    sheet: `out/check/contact-sheet-${String(version)}.jpg`,
+    // 演示环境没有真实 jpg：给一张 SVG 拼图替身，页面照常用 sheetUrl 渲染缩略图。
+    sheetUrl: mockContactSheetSvg(times),
+  }
+}
+
+/** mock 重试：失败 / 被中断 / 已取消的任务重新入队（同 host 的 queue.resume）。 */
+function mockResumeJob(id) {
+  const queue = mockQueueState()
+  const job = queue.jobs.find((item) => item.id === id) ?? null
+  if (!job) throw new Error(`任务不存在：${id}`)
+  if (!['failed', 'interrupted', 'cancelled'].includes(job.status)) {
+    throw new Error(`只有失败/被中断/已取消的任务能重试（当前：${job.status}）。`)
+  }
+  const kind = job._w5Kind ?? (job.stage === 'mux' ? 'mix' : 'render')
+  if (!job._voiceSlug && !job._w5Kind) {
+    job._w5Kind = kind
+    job._w5Slug = String(job.label ?? '').split(/\s+/).pop() || 'ep05-wrist'
+    job._steps = MOCK_W5_STEPS[kind]
+    job._durationMs = kind === 'mix' ? 7000 : 11000
+  }
+  job.status = 'queued'
+  job.attempts = (Number(job.attempts) || 0) + 1
+  job.finishedAt = null
+  job.finishedAtLabel = ''
+  job.startedAtMs = 0
+  job.error = null
+  job.exitSummary = null
+  job.progress = { percent: 0, line: '已重新入队，等待执行…' }
+  queue.summary = mockQueueSummary(queue)
+  return { job: clone(mockJobView(job)), summary: clone(queue.summary) }
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -1896,4 +2161,82 @@ export async function importRunFrom(slug, options = {}) {
 export async function cancelQueueJob(id) {
   if (isMockMode()) return offline(() => mockCancelJob(id))
   return request('/queue', { method: 'POST', body: { action: 'cancel', id } })
+}
+
+// ── W8：素材单 / 样帧记录 / 工程搭建 / 画面合成 / 关键帧自查 / 队列重试 ────────
+
+/** GET /projects/<slug>/asset-spec → { version, spec, review }（review 可能为 null） */
+export async function getAssetSpec(slug) {
+  if (isMockMode()) return offline(() => mockGetAssetSpec(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/asset-spec`)
+}
+
+/** POST /projects/<slug>/asset-spec → { version, spec, review }（生成素材单并进「待开哥确认」） */
+export async function generateAssetSpec(slug) {
+  if (isMockMode()) return offline(() => mockGenerateAssetSpec(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/asset-spec`, { method: 'POST', body: {} })
+}
+
+/** POST /projects/<slug>/review-samples { by, note? } → { review }（记录样帧谁看过） */
+export async function recordSampleReview(slug, options = {}) {
+  const by = String(options.by ?? '').trim()
+  if (by === '') throw new Error('必须写清是谁看的样帧（默认「开哥」）。')
+  const note = String(options.note ?? '').trim()
+  if (isMockMode()) return offline(() => mockRecordSampleReview(slug, { by, note }))
+  const body = { by }
+  if (note !== '') body.note = note
+  return request(`/projects/${encodeURIComponent(slug)}/review-samples`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/** POST /projects/<slug>/scaffold { src } → { version, manifest }（工程搭建） */
+export async function runScaffold(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  if (isMockMode()) return offline(() => mockRunScaffold(slug, { src }))
+  return request(`/projects/${encodeURIComponent(slug)}/scaffold`, {
+    method: 'POST',
+    body: { src },
+  })
+}
+
+/** POST /projects/<slug>/compose { src, lang? } → { version, manifest }（画面合成） */
+export async function runCompose(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const lang = String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh'
+  if (isMockMode()) return offline(() => mockRunCompose(slug, { src, lang }))
+  return request(`/projects/${encodeURIComponent(slug)}/compose`, {
+    method: 'POST',
+    body: { src, lang },
+  })
+}
+
+/**
+ * POST /projects/<slug>/contact-sheet → { version, mode, times, sheet }
+ * 有 TEMPLATE src 用 `{ src }`；已经导入 run 视频就传 `{ video, times? }` 从视频抽帧。
+ */
+export async function runContactSheet(slug, options = {}) {
+  const video = String(options.video ?? '').trim()
+  const src = String(options.src ?? '').trim()
+  if (video === '' && src === '') {
+    throw new Error('关键帧自查需要 TEMPLATE src（src）或已渲好的视频（video）。')
+  }
+  const body = {}
+  if (video !== '') body.video = video
+  else body.src = src
+  const times = Array.isArray(options.times)
+    ? options.times.map(Number).filter((value) => Number.isFinite(value))
+    : []
+  if (times.length > 0) body.times = times
+  if (isMockMode()) return offline(() => mockRunContactSheet(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/contact-sheet`, { method: 'POST', body })
+}
+
+/** POST /queue { action: 'resume', id } → { job, summary }（失败/中断/取消后重试） */
+export async function resumeQueueJob(id) {
+  if (isMockMode()) return offline(() => mockResumeJob(id))
+  return request('/queue', { method: 'POST', body: { action: 'resume', id } })
 }

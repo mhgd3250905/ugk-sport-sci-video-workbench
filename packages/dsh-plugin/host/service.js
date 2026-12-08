@@ -493,6 +493,103 @@ export function createService({ config = {}, logger = console } = {}) {
       return { ...result, summary: queue.summary() }
     },
 
+    /** 重试：失败/被中断/被取消的任务重新入队（P0-1 的「重试」按钮）。 */
+    resumeJob(id) {
+      const queue = queueOf(roots)
+      const job = queue.resume(String(id ?? ''))
+      return { job: jobView(job), summary: queue.summary() }
+    },
+
+    // ── W8 四个机器阶段的界面入口（与 CLI 同一套 core 逻辑，不另写）──────────
+
+    /** 素材单：生成并进「待开哥确认」；顺带返回样帧查看记录（谁、何时）。 */
+    async runAssetSpec(slug) {
+      const project = resolveProject(slug)
+      const result = await core.saveAssetSpec(project)
+      const fresh = core.Project.load(project.dir)
+      return { version: result.version, spec: result.spec, review: core.readSampleReview(fresh) ?? null }
+    },
+
+    /** 素材单当前状态（含样帧谁看过、何时）。 */
+    getAssetSpec(slug) {
+      const project = resolveProject(slug)
+      const review = core.readSampleReview(project) ?? null
+      return { version: project.stage('asset-spec').version ?? null, review, spec: core.buildAssetSpec(project) }
+    },
+
+    /** 记录「样帧被看过」。 */
+    recordSampleReview(slug, options = {}) {
+      const project = resolveProject(slug)
+      const review = core.recordSampleReview(project, { by: options.by, note: options.note })
+      return { review }
+    },
+
+    /** 工程搭建：复制 TEMPLATE src 到项目 src/template。 */
+    async runScaffold(slug, options = {}) {
+      if (!options.src) throw new Error('缺少 TEMPLATE src 路径（src）。')
+      const project = resolveProject(slug)
+      const result = await core.scaffoldProject(project, { src: String(options.src) })
+      return { version: result.version, manifest: result.manifest }
+    },
+
+    /** 画面合成：写 assets/tl-zh.json 与清单。 */
+    async runCompose(slug, options = {}) {
+      if (!options.src) throw new Error('缺少 TEMPLATE src 路径（src）。')
+      const project = resolveProject(slug)
+      const result = await core.composeProject(project, { src: String(options.src), lang: options.lang })
+      return { version: result.version, manifest: result.manifest }
+    },
+
+    /** 关键帧自查：模板渲染器抽帧，或从已渲好的视频抽帧。 */
+    async runContactSheet(slug, options = {}) {
+      const project = resolveProject(slug)
+      const times = Array.isArray(options.times) ? options.times.map(Number).filter((value) => Number.isFinite(value)) : undefined
+      if (options.video) {
+        const result = await core.buildContactSheetFromVideo(project, { video: String(options.video), times })
+        return { version: result.version, mode: result.mode, times: result.times, sheet: result.sheet }
+      }
+      if (!options.src) throw new Error('关键帧自查需要 TEMPLATE src（src）或已渲好的视频（video）。')
+      const result = await core.buildContactSheet(project, { src: String(options.src), times })
+      return { version: result.version, mode: 'template', times: result.times, sheet: result.sheet }
+    },
+
+    /**
+     * 素材导入：从渲染机标准交付（git 仓库 + RGB-alpha mp4 + index.json）生成 assets/。
+     * 与 CLI `vwb import-assets` 同一个 core 实现（P0-3）。
+     */
+    async importAssets(slug, options = {}) {
+      if (!options.repo || !options.ref || !options.dir) {
+        throw new Error('素材导入需要 repo / ref / dir 三个参数。')
+      }
+      const project = resolveProject(slug)
+      const assetsDir = options.target ? String(options.target) : join(project.dir, 'src', 'template', 'assets')
+      const ids = Array.isArray(options.ids) ? options.ids.map(String) : undefined
+      const slotAliases = options.slotAliases && typeof options.slotAliases === 'object' ? options.slotAliases : undefined
+      const result = await core.importDeliveryClips({
+        repo: String(options.repo),
+        ref: String(options.ref),
+        dir: String(options.dir),
+        assetsDir,
+        ids: ids?.length ? ids : undefined,
+        slotAliases,
+        stagingDir: join(project.dir, 'out', '.asset-staging'),
+      })
+      return { report: result.report, assetsDir }
+    },
+
+    /** 素材导入报告（frames/box 清单给界面显示）。 */
+    getImportedAssets(slug) {
+      const project = resolveProject(slug)
+      const assetsDir = join(project.dir, 'src', 'template', 'assets')
+      const pose = core.readJson(join(assetsDir, 'pose.json'), null)
+      return {
+        assetsDir,
+        exists: Boolean(pose),
+        actions: pose?.actions ?? {},
+        ids: Object.keys(pose?.actions ?? {}),
+      }
+    },
+
     /** 时间线 + 每段波形峰值。 */
     getTimeline(slug, options = {}) {
       const project = resolveProject(slug)
@@ -863,8 +960,17 @@ function jobView(job) {
     startedAtLabel: job.startedAt ? core.formatShanghaiShort(job.startedAt) : '',
     finishedAtLabel: job.finishedAt ? core.formatShanghaiShort(job.finishedAt) : '',
     exitSummary: job.exitSummary
-      ? { code: job.exitSummary.code, durationMs: job.exitSummary.durationMs, stdoutTail: job.exitSummary.stdoutTail }
+      ? {
+          code: job.exitSummary.code,
+          durationMs: job.exitSummary.durationMs,
+          // 失败原因要能看到：stdout/stderr 尾部都给前端（P0-1）
+          stdoutTail: job.exitSummary.stdoutTail ?? '',
+          stderrTail: job.exitSummary.stderrTail ?? '',
+        }
       : null,
+    // 队列自己在 error 里写的原因（超时/被中止/心跳中断/取消）
+    error: job.error ?? null,
+    canResume: [core.JOB_STATUS.FAILED, core.JOB_STATUS.INTERRUPTED, core.JOB_STATUS.CANCELLED].includes(job.status),
   }
 }
 
