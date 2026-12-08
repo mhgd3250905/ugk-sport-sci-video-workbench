@@ -1762,11 +1762,9 @@
     "unchanged-md5": "SKIP",
     "changed-md5": "SKIP",
     "backup": "SKIP",
-    "tag": "FAIL"
+    "tag": "PASS"
    },
-   "fails": [
-    "tag"
-   ],
+   "fails": [],
    "warns": []
   },
   {

@@ -133,8 +133,8 @@ for mp3 in sorted(glob(src/*.mp3)): ...         # raw 顶层每个 mp3 都压一
 | id | 判定规则 | 阈值 | fix |
 |---|---|---|---|
 | `upstream-final` | S02 状态 = 已定（开哥确认过） | — | 「口播没定稿，不许配音」 |
-| `complete` | lines/zh.json 每个非 silent 句都有 `voice/zh/NN-key.wav` 和 `.words.json`；silent 句没有文件；NN 与序号一致；voice/zh 里没有多余文件 | 一一对应 | 「缺/多 <NN-key>」 |
-| `raw-complete` | voice/zh-raw 顶层每个非 silent 句恰好一个 `NN-key.mp3` + `.words.json`，没有别的 mp3 | 一一对应 | 「raw 里有多余文件（备份放错位置）」 |
+| `complete` | lines/zh.json 每个非 silent 句都有 `voice/zh/NN-key.wav` 和 `.words.json`；silent 句没有文件；NN 与序号一致；voice/zh 里没有多余文件 | 一一对应 | 「缺/多 <NN-key>」（备份目录命名 `zh-vN`；EP.03 的 `zh-r6` 为历史命名，新工程不用） |
+| `raw-complete` | voice/zh-raw 顶层每个非 silent 句恰好一个 `NN-key.mp3` + `.words.json`，没有别的 mp3 | 一一对应 | 「raw 顶层有多余 mp3（备份放错位置）」；旧版遗留的 .wav 只提示不判挂 |
 | `voice-fixed` | voice.py `DEF['zh']` = (`zh-CN-YunjianNeural`, `+6%`, `-2Hz`) | 全等 | 「声线/语速/音调不许改」 |
 | `rate-rule` | 有 `rate` 的句：key 为 tag 且值 `+22%`；或 brief 风格为甩卖腔且值 ∈ {`+12%`, `+22%`}。其他情况出现 rate → 失败 | — | 「去掉逐句 rate」 |
 | `words-match` | words.json 的 text 依次拼接 = spoken 去掉标点空白（不区分大小写） | 全等（EP.05 12/12） | 「逐字时间对不上，S07 会退回按字数平分」（警告，不拦） |
@@ -144,7 +144,7 @@ for mp3 in sorted(glob(src/*.mp3)): ...         # raw 顶层每个 mp3 都压一
 | `unchanged-md5` | 有上一版时：`changed:false` 的 key，wav md5 = 上一版同 key 的 md5 | 0 个不一致 | 「误重配了 <key>，从 voice/zh-raw-vN 恢复该句 mp3 后重跑 tighten」 |
 | `changed-md5` | `changed:true` 的 key，md5 ≠ 上一版 | — | 「改动句没重配」 |
 | `backup` | 有上一版时：`voice/zh-vN/`、`voice/zh-raw-vN/`、`lines/zh-vN.json` 都存在，且不在 voice/zh、voice/zh-raw 里面 | — | 「先备份到同级目录」 |
-| `tag` | tag 有口播时，该句 wav 时长 + LEAD + TAIL ≤ 3.0 s | ≤ 3.0 | 「tag 太长：用 silent 或 +22%」 |
+| `tag` | tag 有口播时，该句语音段（words.json 首字起点到末字终点，与 timeline.py 同口径）+ LEAD + TAIL ≤ 3.0 s；LEAD/TAIL 取 timing，缺省 0.08/0.15 | ≤ 3.0 | 「tag 太长：用 silent 或 +22%」 |
 
 ### 7.2 自审清单（自动站运行后，领工位的模型写进 handoff.notes）
 - [ ] 改动句我听过一遍，字与定稿一致、没有吞字。

@@ -5,7 +5,7 @@
   lines/zh.json、voice.py（DEF['zh']）、voice/zh/、voice/zh-raw/、voice-report.json（可无）、
   留档 voice/zh-vN/、voice/zh-raw-vN/、lines/zh-vN.json（N = voice-report.prevVersion）；backup 的「不在 voice/zh、voice/zh-raw 里面」= 这两个目录里不许有子目录（放错的单个文件归 complete/raw-complete）。
 upstream.json = {"S02-script": {"status": "passed"}}（= 工作台 state.stations；passed = 开哥已定稿）。
-brief.json 取 style（含「甩卖」= 甩卖腔）。timing.json 取 LEAD/TAIL（tag 用；缺省同 timeline.py DLEAD 0.08 / DTAIL 0.15）。
+brief.json 取 style（含「甩卖」= 甩卖腔）。timing.json 取 LEAD/TAIL（tag 用，tag 按 words 首字到末字的语音段算；缺省同 timeline.py DLEAD 0.08 / DTAIL 0.15）。
 
 口径（卡没写死、这里定下的）：
 - complete/raw-complete 按「NN-key」逐一对：NN = lines 里序号（两位、从 00），silent 句占号无文件。
@@ -223,8 +223,11 @@ def check(src, upstream=None, brief=None, timing=None):
     else:
         lead = float(((timing or {}).get("LEAD") or {}).get("tag", 0.08))
         tail = float(((timing or {}).get("TAIL") or {}).get("tag", 0.15))
-        tot = durs[tag[0]]["dur"] + lead + tail
-        out.append(R("tag", "PASS" if tot <= 3.0 + 1e-9 else "FAIL", f"{durs[tag[0]]['dur']:.3f}+{lead}+{tail}={tot:.3f} s"))
+        wp = os.path.join(vz, tag[0] + ".words.json")
+        ws = load(wp) if os.path.exists(wp) else []
+        span = (ws[-1]["t1"] - ws[0]["t0"]) if ws else durs[tag[0]]["dur"]  # 与 timeline.py 同口径：首字到末字
+        tot = span + lead + tail
+        out.append(R("tag", "PASS" if tot <= 3.0 + 1e-9 else "FAIL", f"语音段 {span:.3f}+{lead}+{tail}={tot:.3f} s"))
     return apply_levels("S06-voice", out)
 
 
