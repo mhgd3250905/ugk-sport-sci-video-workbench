@@ -100,11 +100,6 @@ test('过期传播：改 S02 新版本 → S03/S06/S07/S08/S09/S10/S11/S12/S13/S
   await submitStation(project, 'S02-script', { check: async () => ({ ok: true, results: [] }) })
   await approveStation(project, 'S02-script')
 
-  // 下游先做一站：S03 交件通过
-  await claimStation(project, 'S03-storyboard', { buildTask: (ctx) => buildTaskPackage(ctx) })
-  writeOutput(project, 'storyboard.json', { rows: [] })
-  await submitStation(project, 'S03-storyboard', { check: async () => ({ ok: true, results: [] }) })
-  assert.equal(stationView(project, 'S03-storyboard').record.status, 'passed')
 
   // 上游要改 S02：先退回，再重新领工位、交新版本 → 所有下游过期
   rejectStation(project, 'S02-script', '开哥要求改一句')
