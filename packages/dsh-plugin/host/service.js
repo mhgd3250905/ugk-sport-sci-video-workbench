@@ -472,6 +472,27 @@ export function createService({ config = {}, logger = console } = {}) {
       }
     },
 
+    /**
+     * 队列执行器：插件进程里每 2 秒试跑一个任务。
+     *
+     * 为什么需要它：界面只负责**入队**（配音/混音/渲染都是 CLI 子进程），必须有人来消费队列。
+     * 队列本身用 `runner.lock` 保证全局串行，所以多开/重复调用是安全的——抢不到锁就直接跳过。
+     * @returns {Promise<{ran: boolean, job?: any}>}
+     */
+    async runQueueOnce() {
+      const queue = queueOf(roots)
+      const outcome = await queue.runOnce()
+      if (outcome.skipped) return { ran: false, reason: outcome.reason }
+      return { ran: true, job: jobView(outcome.job) }
+    },
+
+    /** 取消一个排队中/运行中的任务（运行中的会发取消信号，由 runner 收尾）。 */
+    cancelJob(id) {
+      const queue = queueOf(roots)
+      const result = queue.cancel(String(id ?? ''))
+      return { ...result, summary: queue.summary() }
+    },
+
     /** 时间线 + 每段波形峰值。 */
     getTimeline(slug, options = {}) {
       const project = resolveProject(slug)
@@ -659,6 +680,39 @@ export function createService({ config = {}, logger = console } = {}) {
       core.setCurrent(project, stageId, versionId)
       const fresh = core.Project.load(project.dir)
       return { stage: stageId, current: fresh.stage(stageId).version }
+    },
+
+    /**
+     * 清理旧版本（W6）：默认只预览；`confirm: true` 才真删。
+     * 规则：永远保留 current + 最近 keep 个。
+     */
+    pruneVersions(slug, options = {}) {
+      const project = resolveProject(slug)
+      const keep = options.keep ? Number(options.keep) : 3
+      const dryRun = options.confirm !== true
+      const plan = options.project
+        ? core.pruneProject(project, { keep, dryRun })
+        : core.pruneVersions(project, String(options.stage ?? ''), { keep, dryRun })
+      const fresh = core.Project.load(project.dir)
+      return { plan, versions: this.getVersions(fresh.slug) }
+    },
+
+    /** 已导入的 run 素材（W6）。 */
+    getImportedRun(slug) {
+      const project = resolveProject(slug)
+      return { run: core.readImportedRun(project) }
+    },
+
+    /** 从渲染机 run 目录导入真画面（只读源，复制进项目）。 */
+    async importRunFrom(slug, options = {}) {
+      const project = resolveProject(slug)
+      if (!options.from) throw new Error('缺少 run 目录路径（from）。')
+      const imported = await core.importRun(project, {
+        from: String(options.from),
+        lang: options.lang ? String(options.lang) : 'zh',
+      })
+      const fresh = core.Project.load(project.dir)
+      return { imported, run: core.readImportedRun(fresh) }
     },
 
     getSettings() {

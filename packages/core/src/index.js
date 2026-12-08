@@ -22,10 +22,13 @@ export {
   importVersion,
   listVersionIds,
   nextVersionId,
+  pruneProject,
+  pruneVersions,
   setCurrent,
   versionReport,
   writeVersionNote,
 } from './versions.js'
+export { importRun, inspectRun, readImportedRun } from './import-run.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {

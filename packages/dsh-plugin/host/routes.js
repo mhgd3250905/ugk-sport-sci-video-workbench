@@ -178,7 +178,18 @@ function registerOn(ctx, webServer, { service, logger }) {
 
   register('exact', ROUTES.model, endpoint({ GET: () => service.modelStatus() }), 'GET model')
 
-  register('exact', ROUTES.queue, endpoint({ GET: () => service.getQueue() }), 'GET queue')
+  register(
+    'exact',
+    ROUTES.queue,
+    endpoint({
+      GET: () => service.getQueue(),
+      POST: async (body) => {
+        if (body.action === 'cancel') return service.cancelJob(body.id)
+        throw new Error(`未知的队列操作：${body.action ?? '（空）'}`)
+      },
+    }),
+    'GET/POST queue',
+  )
 
   // 媒体字节流：<audio>/<video> 直接当 src 用，所以要原样吐字节而不是 JSON。
   register(
@@ -259,6 +270,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
           if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
+          if (action === 'import-run') return sendJson(res, 200, { ok: true, ...service.getImportedRun(slug) })
           if (action === 'storyboard') {
             return sendJson(res, 200, { ok: true, ...service.getStoryboard(slug) })
           }
@@ -319,6 +331,12 @@ function registerOn(ctx, webServer, { service, logger }) {
             ok: true,
             ...service.setCurrentVersion(slug, body.stage, body.version),
           })
+        }
+        if (action === 'versions/prune') {
+          return sendJson(res, 200, { ok: true, ...service.pruneVersions(slug, body) })
+        }
+        if (action === 'import-run') {
+          return sendJson(res, 200, { ok: true, ...(await service.importRunFrom(slug, body)) })
         }
         return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知操作：${action}` })
       } catch (error) {
