@@ -28,3 +28,4 @@ export {
   writeStationsState,
 } from './state.js'
 export { buildTaskPackage, GENERAL_RULES, readStyleBlock } from './taskpack.js'
+export { runChecksFor, CHECKER_IDS } from './checks/index.js'

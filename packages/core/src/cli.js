@@ -42,7 +42,7 @@ import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.j
 import { createVersion, currentVersionDir, listVersionIds, pruneProject, pruneVersions, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
 import { readTemplateScenes } from './template-scenes.js'
-import { buildTaskPackage, claimStation, checkStation, listStationViews, rejectStation, approveStation, stationSummary, stationView, submitStation } from './stations/index.js'
+import { buildTaskPackage, claimStation, checkStation, listStationViews, rejectStation, approveStation, runChecksFor, stationSummary, stationView, submitStation } from './stations/index.js'
 
 export const VERSION = '0.1.0'
 
@@ -1708,16 +1708,11 @@ function printChecks(checks, out) {
 }
 
 async function runStationChecks(ctx) {
-  // 检查器在第 2 步实现：stations/checks/<站>.js；没有检查器的站先按「输出已生成」处理。
-  const checkerFile = ctx.station.checker
-  if (!checkerFile) return { ok: true, results: [] }
+  // 检查器实现集中在 core/src/stations/checks（第 2 步）：按工位 id 分发
   try {
-    const rel = checkerFile.split('\\').join('/').replace(/^packages\/core\/src\//, '')
-    const mod = await import(`../${rel}`)
-    if (typeof mod.runChecks !== 'function') return { ok: true, results: [] }
-    return await mod.runChecks(ctx)
+    return await runChecksFor(ctx.station.id, ctx)
   } catch (error) {
-    return { ok: false, results: [], message: `检查器加载失败：${error?.message ?? error}` }
+    return { ok: false, results: [], message: `检查器运行失败：${error?.message ?? error}` }
   }
 }
 
