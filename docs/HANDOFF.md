@@ -234,3 +234,11 @@ git status --porcelain          # 必须为空
 
 凡是"没有明确出处、只能按经验定"的判断（配音参数、段间停顿、字幕切分口径、抽帧时间点、标注坐标…），
 一律记到 `docs/gaps.md`，标注严重度与"需要谁给口径"。W9「同题对照」前必须交。
+
+### 9.5 改 core 之后必须重启 DSH
+
+host 通过 `@ugk/vwb-core` 引用 core；Node **ESM 缓存**会让 host 进程里的 core 停在旧版本。
+插件 `disable`/`enable` 只重载 client 与 host 入口，**不会重载 core**。
+所以：**只要改了 `packages/core/**` 并要在真机界面/接口验证，就必须重启一次 DSH**
+（通过飞书话题请 Anti 重启，报新 PID 与 `dsh-launch.log` 的令牌行号）。
+症状：CLI 里跑得通、真机接口仍报错 → 先怀疑这条。
