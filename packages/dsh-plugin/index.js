@@ -13,11 +13,22 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appendFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
 import { installDshChat } from './host/chat-bridge.js'
+
+/** 把任意名字（如 vwb-<slug>-<stage>）算成确定性 UUIDv5：同项目同阶段固定、不同则分开。 */
+function uuidV5(name) {
+  const namespace = '6ba7b810-9dad-11d1-80b4-00c04fd430c8' // RFC 4122 DNS namespace
+  const hash = createHash('sha1').update(namespace + ':' + name).digest()
+  const bytes = [...hash.subarray(0, 16)]
+  bytes[6] = (bytes[6] & 0x0f) | 0x50
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('')
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20)
+}
 
 export const name = 'video-workbench'
 
@@ -68,7 +79,9 @@ function installModelAdapter(ctx, logger) {
           ? system
           : (Array.isArray(messages) ? messages.find((m) => m?.role === 'system') : null)?.content
       // opencode-go 需要 x-opencode-session（DSH 会话 id 是 UUID）；项目/阶段派生的字符串不是合法会话 id，prepareCall 会校验失败
-      const sessionId = typeof requestedSessionId === 'string' && /^[0-9a-f-]{8,}$/i.test(requestedSessionId) ? requestedSessionId : randomUUID()
+      const sessionId = typeof requestedSessionId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedSessionId)
+        ? requestedSessionId
+        : uuidV5(typeof requestedSessionId === 'string' && requestedSessionId !== '' ? requestedSessionId : randomUUID())
       const runOnce = async (budget) => {
         const started = Date.now()
         /** @type {Record<string, number>} */
