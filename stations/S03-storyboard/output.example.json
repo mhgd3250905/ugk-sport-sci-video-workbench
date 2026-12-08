@@ -473,7 +473,7 @@
      "kind": "body",
      "camera": "q34",
      "shot": "A",
-     "state": "同 ex1 起始，铃头往右倒",
+     "state": "setup 姿势起（重的一头朝上），单头哑铃外旋一次，铃头往人的右侧倒",
      "geometry": {
       "side": "前臂水平贴凳",
       "front": "铃头往人的右侧（画面右）倒"
@@ -481,7 +481,7 @@
      "mode": "主动",
      "timing": "首静 0.5 / 下 2 / 停 0.5 / 回 2 / 尾静 0.5，共 5.5 s 165 帧",
      "loop": true,
-     "onlyMoves": "同 ex1",
+     "onlyMoves": "只有手腕和哑铃动，前臂、肘、肩、躯干不动",
      "keypoints": [
       "rightWrist",
       "dumbbellHeadCenter",

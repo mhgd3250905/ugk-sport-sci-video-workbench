@@ -30,3 +30,13 @@ def load(path):
 def verdict(results):
     lv = [r["level"] for r in results]
     return "FAIL" if "FAIL" in lv else ("WARN" if "WARN" in lv else "PASS")
+
+
+import os
+_LV = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "LEVELS.json"), encoding="utf-8"))
+
+
+def apply_levels(station, results):
+    """soft 里的检查：FAIL 降为 WARN（开哥 2026-12-08：主观的不挡流程）。"""
+    soft = set(_LV.get(station, {}).get("soft", []))
+    return [dict(r, level="WARN") if r["id"] in soft and r["level"] == "FAIL" else r for r in results]

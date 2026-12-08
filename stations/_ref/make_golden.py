@@ -6,6 +6,7 @@ import json, os, sys, copy
 sys.path.insert(0, os.path.dirname(__file__))
 import ref_check_brief as B
 import ref_check_script as S
+import ref_check_storyboard as SB
 from ref_check_script import est
 
 H = os.path.dirname(os.path.abspath(__file__))
@@ -106,12 +107,38 @@ for c in cases:
             json.dump(prev, f, ensure_ascii=False, indent=1)
         c["files"]["prev"] = f"cases/{c['name']}.prev.json"
 
+# ---------- S03：EP.05 v2.1 分镜 + 单点反例 ----------
+sb = json.load(open(f"{ST}/S03-storyboard/output.example.json", encoding="utf-8"))
+catalog = sorted({a["id"] for k in sb["keys"] for a in k["assets"] if a.get("new") is not True and a.get("id")})
+put("S03-ep05-v2.1", "S03-storyboard", {"storyboard": sb, "script": ex, "catalog": catalog}, "EP.05 v2.1 分镜（开哥过，正例）")
+
+
+def mut3(name, why, fn):
+    s3 = copy.deepcopy(sb)
+    fn(s3)
+    put("S03-neg-" + name, "S03-storyboard", {"storyboard": s3, "script": ex, "catalog": catalog}, why)
+
+
+def asset(s3, aid):
+    return next(a for k in s3["keys"] for a in k["assets"] if a.get("id") == aid and not a.get("see"))
+
+mut3("coverage", "漏了 broom 段（硬）", lambda s3: s3["keys"].pop(9))
+mut3("beat-range", "事件指向不存在的拍 b9（硬）", lambda s3: s3["keys"][5]["events"].append({"beat": "b9", "what": "x"}))
+mut3("fake-id", "编了个 catalog 里没有的 id（硬）", lambda s3: s3["keys"][2]["assets"][0].update(id="t-frog-stand-v9"))
+mut3("new-spec", "新素材缺 timing（硬）", lambda s3: asset(s3, "setup-A").pop("timing"))
+mut3("ab-pair", "A/B timing 不一致（硬）", lambda s3: asset(s3, "t-supported-db-pronation-B").update(timing="首静 0.5 / 下 1.5 / 回 1.5，共 3.5 s 105 帧"))
+mut3("new-count", "newAssets 数错（硬）", lambda s3: s3.update(newAssets=12))
+mut3("hand-drawn", "picture 写「手绘示意图」（软：只提示）", lambda s3: s3["keys"][1].update(picture=s3["keys"][1]["picture"] + "；配手绘示意图"))
+mut3("no-literal", "删掉 ex1 的 literal（软）", lambda s3: s3["keys"][5].update(literal=[]))
+
 # ---------- 跑参考检查器 ----------
 gold = []
 for c in cases:
     ld = lambda r: json.load(open(f"{H}/{c['files'][r]}", encoding="utf-8")) if r in c["files"] else None
     if c["station"] == "S01-brief":
         res = B.check(ld("brief"))
+    elif c["station"] == "S03-storyboard":
+        res = SB.check(ld("storyboard"), ld("script"), ld("catalog"))
     else:
         res = S.check(ld("script"), ld("brief"), ld("prev"))
     lv = {r["id"]: r["level"] for r in res}

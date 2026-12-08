@@ -63,7 +63,7 @@
     "fields": "FAIL",
     "slug": "FAIL",
     "audience-len": "PASS",
-    "audience-generic": "FAIL",
+    "audience-generic": "WARN",
     "claim-len": "PASS",
     "hook-len": "PASS",
     "absolute": "PASS",
@@ -75,11 +75,12 @@
     "questions-max": "PASS"
    },
    "fails": [
-    "audience-generic",
     "fields",
     "slug"
    ],
-   "warns": []
+   "warns": [
+    "audience-generic"
+   ]
   },
   {
    "name": "S01-ep02-active-hip.good",
@@ -117,7 +118,7 @@
     "fields": "FAIL",
     "slug": "FAIL",
     "audience-len": "PASS",
-    "audience-generic": "FAIL",
+    "audience-generic": "WARN",
     "claim-len": "PASS",
     "hook-len": "PASS",
     "absolute": "PASS",
@@ -125,16 +126,17 @@
     "app": "PASS",
     "facts-source": "PASS",
     "banned": "PASS",
-    "bboy-words": "FAIL",
+    "bboy-words": "WARN",
     "questions-max": "PASS"
    },
    "fails": [
-    "audience-generic",
-    "bboy-words",
     "fields",
     "slug"
    ],
-   "warns": []
+   "warns": [
+    "audience-generic",
+    "bboy-words"
+   ]
   },
   {
    "name": "S01-ep03-sit-fig4.good",
@@ -175,7 +177,7 @@
     "audience-generic": "PASS",
     "claim-len": "PASS",
     "hook-len": "PASS",
-    "absolute": "FAIL",
+    "absolute": "WARN",
     "style": "PASS",
     "app": "PASS",
     "facts-source": "PASS",
@@ -184,11 +186,12 @@
     "questions-max": "PASS"
    },
    "fails": [
-    "absolute",
     "fields",
     "slug"
    ],
-   "warns": []
+   "warns": [
+    "absolute"
+   ]
   },
   {
    "name": "S01-ep05-wrist.good",
@@ -233,6 +236,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -268,6 +272,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -304,7 +309,8 @@
     "sentence-len": "PASS",
     "caption-len": "PASS",
     "line-len": "PASS",
-    "beats-min": "FAIL",
+    "beats-min": "PASS",
+    "beats-demo": "WARN",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -319,10 +325,9 @@
     "rate": "PASS",
     "title": "PASS"
    },
-   "fails": [
-    "beats-min"
-   ],
+   "fails": [],
    "warns": [
+    "beats-demo",
     "vague"
    ]
   },
@@ -344,6 +349,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -379,12 +385,13 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
     "dash": "PASS",
     "exclaim": "PASS",
-    "direction-name": "FAIL",
+    "direction-name": "WARN",
     "arabic-digit": "PASS",
     "vague": "PASS",
     "research-src": "PASS",
@@ -393,10 +400,10 @@
     "rate": "PASS",
     "title": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "direction-name"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-ep05-zh-v11",
@@ -416,6 +423,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -454,6 +462,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -493,6 +502,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "FAIL",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -534,6 +544,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -575,10 +586,11 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
-    "dash": "FAIL",
+    "dash": "WARN",
     "exclaim": "PASS",
     "direction-name": "PASS",
     "arabic-digit": "PASS",
@@ -590,10 +602,10 @@
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "dash"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-neg-banned",
@@ -616,6 +628,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "FAIL",
     "bboy-words": "PASS",
@@ -657,6 +670,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -698,6 +712,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -738,7 +753,8 @@
     "sentence-len": "PASS",
     "caption-len": "PASS",
     "line-len": "PASS",
-    "beats-min": "FAIL",
+    "beats-min": "PASS",
+    "beats-demo": "WARN",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -754,10 +770,10 @@
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
-    "beats-min"
-   ],
-   "warns": []
+   "fails": [],
+   "warns": [
+    "beats-demo"
+   ]
   },
   {
    "name": "S02-neg-exclaim",
@@ -780,11 +796,12 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
     "dash": "PASS",
-    "exclaim": "FAIL",
+    "exclaim": "WARN",
     "direction-name": "PASS",
     "arabic-digit": "PASS",
     "vague": "PASS",
@@ -795,10 +812,10 @@
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "exclaim"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-neg-rate",
@@ -821,6 +838,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -862,6 +880,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -903,6 +922,7 @@
     "caption-len": "FAIL",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -944,6 +964,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -952,17 +973,17 @@
     "direction-name": "PASS",
     "arabic-digit": "PASS",
     "vague": "PASS",
-    "research-src": "FAIL",
+    "research-src": "WARN",
     "self-praise": "PASS",
     "app-line": "PASS",
     "rate": "PASS",
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "research-src"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-neg-part-order",
@@ -985,6 +1006,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -1027,6 +1049,7 @@
     "caption-len": "PASS",
     "line-len": "PASS",
     "beats-min": "PASS",
+    "beats-demo": "PASS",
     "marker-adjacent": "PASS",
     "banned": "PASS",
     "bboy-words": "PASS",
@@ -1046,6 +1069,284 @@
     "changes"
    ],
    "warns": []
+  },
+  {
+   "name": "S03-ep05-v2.1",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-ep05-v2.1.storyboard.json",
+    "script": "cases/S03-ep05-v2.1.script.json",
+    "catalog": "cases/S03-ep05-v2.1.catalog.json"
+   },
+   "why": "EP.05 v2.1 分镜（开哥过，正例）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-coverage",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-coverage.storyboard.json",
+    "script": "cases/S03-neg-coverage.script.json",
+    "catalog": "cases/S03-neg-coverage.catalog.json"
+   },
+   "why": "漏了 broom 段（硬）",
+   "expect": {
+    "coverage": "FAIL",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "FAIL",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "coverage",
+    "new-count"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-beat-range",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-beat-range.storyboard.json",
+    "script": "cases/S03-neg-beat-range.script.json",
+    "catalog": "cases/S03-neg-beat-range.catalog.json"
+   },
+   "why": "事件指向不存在的拍 b9（硬）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "FAIL",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "beat-range"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-fake-id",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-fake-id.storyboard.json",
+    "script": "cases/S03-neg-fake-id.script.json",
+    "catalog": "cases/S03-neg-fake-id.catalog.json"
+   },
+   "why": "编了个 catalog 里没有的 id（硬）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "FAIL",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "asset-exists"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-new-spec",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-new-spec.storyboard.json",
+    "script": "cases/S03-neg-new-spec.script.json",
+    "catalog": "cases/S03-neg-new-spec.catalog.json"
+   },
+   "why": "新素材缺 timing（硬）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "FAIL",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "new-spec"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-ab-pair",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-ab-pair.storyboard.json",
+    "script": "cases/S03-neg-ab-pair.script.json",
+    "catalog": "cases/S03-neg-ab-pair.catalog.json"
+   },
+   "why": "A/B timing 不一致（硬）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "FAIL",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "ab-pair"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-new-count",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-new-count.storyboard.json",
+    "script": "cases/S03-neg-new-count.script.json",
+    "catalog": "cases/S03-neg-new-count.catalog.json"
+   },
+   "why": "newAssets 数错（硬）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "FAIL",
+    "banned-words": "PASS"
+   },
+   "fails": [
+    "new-count"
+   ],
+   "warns": []
+  },
+  {
+   "name": "S03-neg-hand-drawn",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-hand-drawn.storyboard.json",
+    "script": "cases/S03-neg-hand-drawn.script.json",
+    "catalog": "cases/S03-neg-hand-drawn.catalog.json"
+   },
+   "why": "picture 写「手绘示意图」（软：只提示）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "WARN",
+    "hold-limit": "PASS",
+    "literal": "PASS",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [],
+   "warns": [
+    "banned-pictures"
+   ]
+  },
+  {
+   "name": "S03-neg-no-literal",
+   "station": "S03-storyboard",
+   "files": {
+    "storyboard": "cases/S03-neg-no-literal.storyboard.json",
+    "script": "cases/S03-neg-no-literal.script.json",
+    "catalog": "cases/S03-neg-no-literal.catalog.json"
+   },
+   "why": "删掉 ex1 的 literal（软）",
+   "expect": {
+    "coverage": "PASS",
+    "beat-text": "PASS",
+    "beat-range": "PASS",
+    "events-min": "PASS",
+    "asset-exists": "PASS",
+    "asset-see": "PASS",
+    "new-spec": "PASS",
+    "ab-pair": "PASS",
+    "banned-pictures": "PASS",
+    "hold-limit": "PASS",
+    "literal": "WARN",
+    "literal-say": "PASS",
+    "compare": "PASS",
+    "new-count": "PASS",
+    "banned-words": "PASS"
+   },
+   "fails": [],
+   "warns": [
+    "literal"
+   ]
   }
  ]
 }

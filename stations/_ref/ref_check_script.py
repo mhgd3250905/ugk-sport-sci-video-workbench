@@ -3,7 +3,7 @@
 没给 brief 时跳过 part/hook/app-line/research-src 里依赖 brief 的部分（记 SKIP）。
 """
 import re, json, argparse
-from common import BANNED, BBOY, count, strip, R, load, verdict
+from common import BANNED, BBOY, count, strip, R, load, verdict, apply_levels
 
 VAGUE = "叫醒 吃饱 进化成 往天上送 值得注意的是 综上 众所周知 研究表明 据统计 秒懂 拉满".split()
 RESEARCH = ["研究", "实验", "调查", "数据", "%", "倍"]
@@ -78,7 +78,8 @@ def check(s, brief=None, prev=None):
     out.append(R("line-len", "FAIL" if ll else "PASS", str(ll) if ll else ""))
     nb = [l["key"] for l in body if "|" not in str(l.get("text", ""))]
     nd = [l["key"] for l in body if l.get("demo") is True and len(beats(l.get("text", ""))) < 3]
-    out.append(R("beats-min", "FAIL" if nb or nd else "PASS", f"无| {nb} 演示拍<3 {nd}" if nb or nd else ""))
+    out.append(R("beats-min", "FAIL" if nb else "PASS", f"无| {nb}" if nb else ""))
+    out.append(R("beats-demo", "FAIL" if nd else "PASS", f"演示段拍<3 {nd}" if nd else ""))
     adj = [l["key"] for l in body if re.search(r"\|\^|\^\||\|\||\^\^", str(l.get("text", ""))) or re.match(r"^\s*[|^]|[|^]\s*$", str(l.get("text", "")))]
     out.append(R("marker-adjacent", "FAIL" if adj else "PASS", str(adj) if adj else ""))
     for cid, words in (("banned", BANNED), ("bboy-words", BBOY)):
@@ -134,7 +135,7 @@ def check(s, brief=None, prev=None):
             if k in pv and k not in ck and l.get("text") != pv[k]:
                 errs.append(f"{k} 改了但没列")
         out.append(R("changes", "FAIL" if errs else "PASS", "；".join(errs)))
-    return out
+    return apply_levels("S02-script", out)
 
 
 if __name__ == "__main__":
