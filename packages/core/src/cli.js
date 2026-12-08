@@ -22,6 +22,7 @@ import { STAGES, checkById, stageGroups } from './stages/index.js'
 import { checkCopy, countChars, renderCopyReport } from './stages/copy-check.js'
 import { IMPLEMENTATIONS, runTarget } from './stages/runner.js'
 import { importRun, inspectRun, readImportedRun } from './import-run.js'
+import { encodeFramesToVideo, inspectTemplate, prepareTemplateWorkspace, renderFilmWithTemplate, renderTemplateFrames } from './template.js'
 import { listStoryboardVersions, readStoryboard, saveStoryboard } from './storyboard.js'
 import { buildMix, readMix } from './mix.js'
 import { readFinal, renderFilm } from './render.js'
@@ -173,6 +174,10 @@ export async function main(argv, io = {}) {
         return cmdRunInspect(positionals, { out, json })
       case 'versions-prune':
         return cmdVersionsPrune(positionals, flags, roots, { out, json })
+      case 'template-inspect':
+        return cmdTemplateInspect(positionals, { out, json })
+      case 'template-render':
+        return await cmdTemplateRender(positionals, flags, roots, { out, json })
       case 'diff':
         return cmdDiff(positionals, flags, roots, { out, json })
       case 'model':
@@ -658,6 +663,49 @@ function cmdAssets(positionals, roots, { out, json }) {
   return report.ok ? 0 : 1
 }
 
+function cmdTemplateInspect(positionals, { out, json }) {
+  const src = positionals[0]
+  if (!src) throw new Error('用法：vwb template-inspect <TEMPLATE/src 目录>')
+  const info = inspectTemplate(src)
+  if (json) {
+    out(JSON.stringify({ ok: true, ...info }, null, 2))
+    return 0
+  }
+  out(`TEMPLATE：${info.dir}`)
+  out(`  期号：${info.episode || '—'} · 标题：${info.title || '—'}`)
+  out(`  语言：${info.languages.join('、') || '未发现 tl-*.json'}`)
+  out(`  pose 资源：${info.hasPosAssets ? `${info.poseGroups} 组` : '无（模板会画占位）'}`)
+  out(`  字体：${info.fonts.join('、') || '无（回退系统字体）'}`)
+  out(`  图标：${info.hasIcon ? '有' : '无'}`)
+  return 0
+}
+
+async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb template-render <项目> --src <TEMPLATE/src 目录> [--lang zh] [--which range:0:60]')
+  const project = resolveProject(positionals[0], roots)
+  out('TEMPLATE 逐帧重渲：复制工作区 → 混音 → Chromium 出帧 → 编码…')
+  const result = await renderFilmWithTemplate(project, {
+    src: String(flags.src),
+    lang: flags.lang ? String(flags.lang) : 'zh',
+    which: flags.which ? String(flags.which) : 'all',
+    reuseMix: Boolean(flags['reuse-mix']),
+    roots,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, final: result }, null, 2))
+    return 0
+  }
+  out('')
+  out('✓ 逐帧重渲完成')
+  out(`  ${result.file}`)
+  out(`  ${result.frames} 帧 · ${result.durationSeconds}s · 渲染耗时 ${(result.renderCostMs / 1000).toFixed(1)}s`)
+  out(`  画面来源：${result.picture.source}（TEMPLATE index.html）`)
+  return 0
+}
+
 async function cmdImportRun(positionals, flags, roots, { out, json }) {
   if (!flags.from) throw new Error('用法：vwb import-run <项目> --from <runDir> [--lang zh]')
   const project = resolveProject(positionals[0], roots)
@@ -1087,8 +1135,10 @@ async function cmdQueue(positionals, flags, roots, { out, err, json }) {
       return 0
     }
     case 'run': {
-      const recovered = queue.recover()
-      if (recovered.length) err(`恢复：${recovered.length} 个任务心跳丢失 → interrupted`)
+      const { recovered, resumed } = queue.recover()
+      if (recovered.length) {
+        err(`恢复：${recovered.length} 个任务心跳丢失 → interrupted${resumed.length ? `（${resumed.length} 个已自动续跑）` : ''}`)
+      }
       const max = flags.max ? Number(flags.max) : Number.POSITIVE_INFINITY
       const done = await queue.drain({
         max,
@@ -1118,9 +1168,12 @@ async function cmdQueue(positionals, flags, roots, { out, err, json }) {
       return 0
     }
     case 'recover': {
-      const recovered = queue.recover()
-      if (json) out(JSON.stringify({ ok: true, recovered }, null, 2))
-      else out(recovered.length ? `✓ 标记 ${recovered.length} 个中断任务：${recovered.join('、')}` : '没有需要恢复的任务。')
+      const { recovered, resumed } = queue.recover()
+      if (json) out(JSON.stringify({ ok: true, recovered, resumed }, null, 2))
+      else {
+        out(recovered.length ? `✓ 标记 ${recovered.length} 个中断任务：${recovered.join('、')}` : '没有需要恢复的任务。')
+        if (resumed.length) out(`  其中 ${resumed.length} 个已自动续跑：${resumed.join('、')}`)
+      }
       return 0
     }
     default:

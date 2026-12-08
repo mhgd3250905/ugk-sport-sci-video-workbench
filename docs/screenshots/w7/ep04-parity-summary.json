@@ -1,0 +1,28 @@
+{
+  "ref": {
+    "duration": 70.47,
+    "frames": 2114,
+    "audio": "ep04 audio/zh.m4a（他们的混音）",
+    "lufs": -14.1,
+    "truePeak": -0.6
+  },
+  "ours": {
+    "duration": 79.36,
+    "frames": 2380,
+    "audio": "工作台 out/mix-zh.wav（我们的混音）",
+    "lufs": -14.5,
+    "truePeak": -4.2
+  },
+  "marks": [
+    4.23,
+    19.73,
+    35.23,
+    50.74,
+    66.24
+  ],
+  "outputs": {
+    "refMux": "E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\_scratch\\w7-ep04\\ref.mp4",
+    "ourMux": "E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\_scratch\\w7-ep04\\ours.mp4",
+    "sideBySide": "E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\_scratch\\w7-ep04\\compare\\side-by-side.png"
+  }
+}

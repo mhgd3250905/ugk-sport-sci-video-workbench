@@ -128,19 +128,89 @@ test('心跳过期 → recover 标成 interrupted，resume 后可再跑', async 
       attempts: 1,
     })
 
-    const recovered = queue.recover()
-    assert.deepEqual(recovered, [job.id])
-    const interrupted = queue.get(job.id)
-    assert.equal(interrupted.status, JOB_STATUS.INTERRUPTED)
-    assert.match(interrupted.error, /中断/)
-
-    queue.resume(job.id)
-    assert.equal(queue.get(job.id).status, JOB_STATUS.QUEUED)
-    assert.equal(queue.get(job.id).attempts, 1, 'resume 不该自己加尝试次数')
+    const outcome = queue.recover()
+    assert.deepEqual(outcome.recovered, [job.id])
+    assert.deepEqual(outcome.resumed, [job.id], '默认应自动续跑')
+    // 自动续跑后状态直接回到 queued（中间经历过 interrupted，resume 会清掉 error）
+    const recoveredJob = queue.get(job.id)
+    assert.equal(recoveredJob.status, JOB_STATUS.QUEUED)
+    assert.equal(recoveredJob.attempts, 1, 'resume 不该自己加尝试次数')
 
     await queue.runOnce()
     assert.equal(queue.get(job.id).status, JOB_STATUS.COMPLETED)
     assert.equal(queue.get(job.id).attempts, 2)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('recover(autoResume:false)：只标 interrupted，等人工续跑', () => {
+  const root = makeTempDir('queue-noresume')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({ label: '只标记', command: { file: NODE, args: ['-e', '0'] } })
+    queue.update(job.id, {
+      status: JOB_STATUS.RUNNING,
+      startedAt: new Date(Date.now() - 30_000).toISOString(),
+      heartbeatAt: new Date(Date.now() - 30_000).toISOString(),
+      attempts: 1,
+    })
+    const outcome = queue.recover({ autoResume: false })
+    assert.deepEqual(outcome.recovered, [job.id])
+    assert.deepEqual(outcome.resumed, [])
+    assert.equal(queue.get(job.id).status, JOB_STATUS.INTERRUPTED)
+    assert.match(queue.get(job.id).error, /中断/)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('runOnce 自带自愈：崩溃留下的 running 任务不需要手动 recover 也能续跑', async () => {
+  const root = makeTempDir('queue-selfheal')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '崩溃残留',
+      command: { file: NODE, args: ['-e', "console.log('healed')"] },
+    })
+    queue.update(job.id, {
+      status: JOB_STATUS.RUNNING,
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      heartbeatAt: new Date(Date.now() - 60_000).toISOString(),
+      attempts: 1,
+    })
+
+    // 不手动调用 recover，直接跑一个任务 —— 内部应该先自愈再把它跑掉
+    const outcome = await queue.runOnce()
+    assert.equal(outcome.skipped, false)
+    assert.equal(outcome.job.id, job.id)
+    assert.equal(queue.get(job.id).status, JOB_STATUS.COMPLETED)
+    assert.equal(queue.get(job.id).attempts, 2)
+  } finally {
+    cleanTempDir(root)
+  }
+})
+
+test('重试次数用尽的中断任务：只标 interrupted，不再自动续跑', async () => {
+  const root = makeTempDir('queue-maxattempts')
+  try {
+    const queue = newQueue(root)
+    const job = queue.enqueue({
+      label: '反复崩',
+      command: { file: NODE, args: ['-e', '0'] },
+      maxAttempts: 2,
+    })
+    queue.update(job.id, {
+      status: JOB_STATUS.RUNNING,
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      heartbeatAt: new Date(Date.now() - 60_000).toISOString(),
+      attempts: 2,
+    })
+
+    const outcome = queue.recover()
+    assert.deepEqual(outcome.recovered, [job.id])
+    assert.deepEqual(outcome.resumed, [], '达到上限不能再自动续跑')
+    assert.equal(queue.get(job.id).status, JOB_STATUS.INTERRUPTED)
   } finally {
     cleanTempDir(root)
   }
@@ -152,7 +222,7 @@ test('心跳新鲜的任务不会被误判为中断', () => {
     const queue = newQueue(root)
     const job = queue.enqueue({ label: '还在跑', command: { file: NODE, args: ['-e', '0'] } })
     queue.update(job.id, { status: JOB_STATUS.RUNNING, heartbeatAt: nowIso() })
-    assert.deepEqual(queue.recover(), [])
+    assert.deepEqual(queue.recover().recovered, [])
   } finally {
     cleanTempDir(root)
   }
