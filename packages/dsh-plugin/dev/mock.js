@@ -21,6 +21,32 @@ const STATE_LABEL = {
 const PROJECTS_ROOT = 'E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\projects'
 const SPEC = { width: 1080, height: 1920, fps: 30, maxSec: 90 }
 
+/**
+ * 模板段落元数据（同 GET /template 的返回，顺序与中文段名照 core.template-scenes 的兜底表）。
+ * 演示环境不读 TEMPLATE/src/index.html，直接写死这 13 段（与真模板 renderAt() 的调用顺序一致）。
+ */
+const TEMPLATE_SRC = 'E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\workbench\\TEMPLATE\\src'
+const TEMPLATE_SCENES = Object.freeze([
+  { key: 'hook', name: '开头钩子', fn: 'sceneHook' },
+  { key: 'load', name: '为什么重要', fn: 'sceneLoad' },
+  { key: 'gap', name: '问题缺口', fn: 'sceneGap' },
+  { key: 'kit', name: '场地与器械', fn: 'sceneKit' },
+  { key: 'setup', name: '准备姿势', fn: 'sceneSetup' },
+  { key: 'ex1', name: '动作一', fn: 'sceneEx' },
+  { key: 'ex2', name: '动作二', fn: 'sceneEx' },
+  { key: 'ex3', name: '动作三', fn: 'sceneEx' },
+  { key: 'dose', name: '节奏与剂量', fn: 'sceneDose' },
+  { key: 'broom', name: '替代器械', fn: 'sceneBroom' },
+  { key: 'app', name: 'App 演示', fn: 'sceneApp' },
+  { key: 'outro', name: '收尾', fn: 'sceneOutro' },
+  { key: 'tag', name: '片尾', fn: 'sceneTag' },
+])
+const TEMPLATE_INFO = Object.freeze({
+  src: TEMPLATE_SRC,
+  keys: TEMPLATE_SCENES.map((scene) => scene.key),
+  scenes: TEMPLATE_SCENES,
+})
+
 /** 与 packages/core/src/stages/index.js 的 14 阶段完全一致。 */
 const STAGE_DEFS = [
   {
@@ -168,6 +194,8 @@ function makeStages(overrides = {}) {
       version: null,
       note: '',
       updatedAtLabel: '',
+      // 同 Host detail：每个阶段都带 stale（默认没过期）；过期演示态在文件末尾统一打补丁。
+      stale: { stale: false },
       ...override,
     }
     stage.stateLabel = STATE_LABEL[stage.state] ?? STATE_LABEL.todo
@@ -203,6 +231,8 @@ function makeProject({ slug, title, episode, createdAt, createdAtLabel, updatedA
     dir: `${PROJECTS_ROOT}\\${slug}`,
     spec: { ...SPEC },
     stages,
+    // 全部过期阶段（Host 的 project.stale 同形）：没演示开关时为空对象。
+    stale: {},
   }
 }
 
@@ -1513,7 +1543,13 @@ const wantsRecomposed = (() => {
 
 const ep05FinalDocUsed = {
   ...(wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc),
-  ...(wantsRecomposed ? { recomposed: true } : {}),
+  // 自动重排演示：时间线被自动写成新版本（v011 → v012），成片 meta 里的混音时间线版本跟着变。
+  ...(wantsRecomposed
+    ? {
+        recomposed: true,
+        mix: { ...ep05FinalDoc.mix, timelineVersion: 'v012' },
+      }
+    : {}),
 }
 
 const finalDemo = {
@@ -1847,6 +1883,98 @@ const assetSpecDemo = {
   [ep07.slug]: { version: null, review: null },
 }
 
+// ── W8 第二轮演示开关（dev 预览专用；真实 Host 不会带这些 query）────────────
+
+const previewParams = (() => {
+  if (typeof window === 'undefined' || !window.location) return new URLSearchParams()
+  try {
+    return new URLSearchParams(window.location.search)
+  } catch {
+    return new URLSearchParams()
+  }
+})()
+
+/**
+ * `preview.html?stale=1`：EP.05 处于真实用户撞过的矛盾演示态——
+ * 文案改过 → voice/timeline/compose/contact-sheet/render/qc 全部过期；
+ * 配音里 hook / load 两句文件还在（status=ready）但文案改过（needRender=true），
+ * 界面必须只显示一个「需重配」，不能同时显示「已配」（#9）。
+ */
+const wantsStaleDemo = previewParams.get('stale') === '1'
+if (wantsStaleDemo) {
+  const reason = '文案已改（v005），需要重新通过并重配'
+  const at = '2026-12-08T09:12:00.000Z'
+  for (const stageId of ['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'qc']) {
+    const stage = ep05.stages.find((item) => item.id === stageId)
+    if (!stage) continue
+    stage.stale = { stale: true, reason, since: 'v005', at }
+    ep05.stale[stageId] = { reason, since: 'v005', at }
+  }
+  const voiceDoc = ep05VoiceDocUsed
+  const lines = voiceDoc.lines.map((line) =>
+    line.key === 'hook' || line.key === 'load' ? { ...line, needRender: true } : line,
+  )
+  const stalePlan = makeVoicePlan({ ...voiceDoc, lines })
+  voiceDoc.lines = lines
+  voiceDoc.pending = lines.filter((line) => line.needRender).length
+  voiceDoc.complete = false
+  ep05VoicePlanUsed.lines = stalePlan.lines
+  ep05VoicePlanUsed.todo = stalePlan.todo
+  ep05VoicePlanUsed.totalSeconds = stalePlan.totalSeconds
+}
+
+/**
+ * `preview.html?badkeys=1`：EP.07 手动新建了 3 句，键还是 L1/L2/L3（模板不认），
+ * 05/08/09 已做过 → 成片页「模板渲染成片」能点，点下去 Host 返回 400，界面必须原样显示
+ * 「模板需要这些段落键… / 你现在的文案键…」的多行红条；文案页同时显示未知键黄条 + 键下拉。
+ */
+const wantsBadKeysDemo = previewParams.get('badkeys') === '1'
+if (wantsBadKeysDemo) {
+  copy[ep07.slug] = makeCopyEntry({
+    history: {
+      v001: [
+        { key: 'L1', text: '手腕一撑地就响，你是不是也以为自己废了。' },
+        { key: 'L2', text: '多数时候不是关节坏了，是支撑角度不对。' },
+        { key: 'L3', text: '今天三个动作，把支撑练稳。' },
+      ],
+    },
+    labels: { v001: '2026-12-08 09:20' },
+    notes: { v001: '手动新建：3 句，段落键仍是 L1/L2/L3' },
+  })
+  const patchStage = (stageId, extra) => {
+    const stage = ep07.stages.find((item) => item.id === stageId)
+    if (stage) Object.assign(stage, extra)
+  }
+  patchStage('copy', {
+    state: 'running',
+    stateLabel: STATE_LABEL.running,
+    version: 'v001',
+    updatedAtLabel: '2026-12-08 09:20',
+  })
+  patchStage('scaffold', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '从 TEMPLATE 复制工程骨架',
+    updatedAtLabel: '2026-12-08 09:22',
+  })
+  patchStage('compose', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '写 assets/tl-zh.json',
+    updatedAtLabel: '2026-12-08 09:24',
+  })
+  patchStage('contact-sheet', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '模板抽帧 6 张',
+    updatedAtLabel: '2026-12-08 09:26',
+  })
+  ep07.updatedAtLabel = '2026-12-08 09:26'
+}
+
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
@@ -1912,6 +2040,8 @@ export const mock = {
   // 从渲染机导入的 RGB-alpha 素材（GET/POST import-assets 直接读写这里）。
   importedAssets,
   importPoseClips,
+  // W8 第二轮：GET /template 的段落元数据（按模板新建 / 文案页骨架 / 模板渲染校验用）。
+  template: TEMPLATE_INFO,
 }
 
 export const STAGES = STAGE_DEFS

@@ -102,9 +102,12 @@ export default function RenderQueuePanel({
   canQc = true,
   renderBlocked = false,
   renderBlockedHint = '',
+  /** 过期阶段 id 列表（W8 第二轮）：render / qc 过期时对应按钮高亮「需重跑」。 */
+  staleStages = [],
   onFixRender,
   fixingRender = false,
 }) {
+  const staleSet = new Set(Array.isArray(staleStages) ? staleStages : [])
   const [jobs, setJobs] = useState([])
   const [summary, setSummary] = useState(null)
   const [jobsLoading, setJobsLoading] = useState(true)
@@ -548,14 +551,17 @@ export default function RenderQueuePanel({
         ) : null}
         <button
           type="button"
-          className="vwb-btn vwb-btn--primary"
+          className={`vwb-btn vwb-btn--primary${staleSet.has('render') ? ' vwb-btn--stale' : ''}`}
+          data-stale={staleSet.has('render') ? 'true' : 'false'}
           onClick={() => startJob('render')}
           disabled={renderDisabled}
           aria-label="渲染成片（入队跑 CLI render）"
           title={
-            renderBlocked
-              ? '前置阶段没走完：先做关键帧自查（09）再渲染'
-              : polling
+            staleSet.has('render')
+              ? 'render 阶段过期（上游改过）：点它会按最新上游重跑，跑完过期标记自动清掉'
+              : renderBlocked
+                ? '前置阶段没走完：先做关键帧自查（09）再渲染'
+                : polling
                 ? '已有任务在队列里，跑完再点（重复点不会多入队）'
                 : '入队跑 CLI render：混音 + 字幕 + 编码 + 抽帧，通常 15–60 s'
           }
@@ -576,14 +582,17 @@ export default function RenderQueuePanel({
         </button>
         <button
           type="button"
-          className="vwb-btn"
+          className={`vwb-btn${staleSet.has('qc') ? ' vwb-btn--stale' : ''}`}
+          data-stale={staleSet.has('qc') ? 'true' : 'false'}
           onClick={runQcNow}
           disabled={busy || !canQc}
           aria-label="跑质检（同步执行 21 项检查）"
           title={
-            canQc
-              ? '同步跑 CLI qc：规格 / 响度 / 时长 / 抽帧 / 时间线，几秒出报告'
-              : '还没有成片：先点「渲染成片」，渲完再跑质检'
+            staleSet.has('qc')
+              ? 'qc 阶段过期（上游改过）：重跑质检才会按最新成片重新判'
+              : canQc
+                ? '同步跑 CLI qc：规格 / 响度 / 时长 / 抽帧 / 时间线，几秒出报告'
+                : '还没有成片：先点「渲染成片」，渲完再跑质检'
           }
         >
           <Icon name="shield" size={13} />

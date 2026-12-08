@@ -2,12 +2,17 @@
  * 一期 · 配音（契约 §7.1 + §13，路由 `#/p/<slug>/voice`）
  *
  *  - 顶部：音色 voice / rate / pitch、总时长、待配合数、版本与更新时间（只用接口给的 *Label）。
- *  - 每句一行：序号 / key / 朗读文本 / 时长（或「静音 Ns」）/ 状态（已配·待配·静音）/
- *    播放（`<audio src={line.url}>`）/ 右栏预览 /「重配整批」入口。
+ *  - 每句一行：序号 / key / 朗读文本 / 时长（或「静音 Ns」）/ 状态（已配·待配·需重配·静音）/
+ *    播放（`<audio src={line.url}>`）/ 右栏预览 /「重配这句」。
  *  - 底部主按钮 = POST /voice 入队（不在请求里跑 TTS）→ 轮询 GET /queue（1.5 s，最多 5 分钟）
  *    展示任务状态 + 百分比 + 最后一行日志；完成后自动刷新本页数据。
- *  - 服务端只认 `force`、不认 `keys`：所以「重配整批」是真的整批重配，界面上说清楚（EP.103 #5：
- *    以前按钮写「只重配这句」、页脚写「会整批重配」，自相矛盾）。
+ *  - **W8 第二轮 keys/label（EP.109 #4）**：Host 现在认 `keys`，队列 label 按传的内容区分
+ *    「配音 …（N 句）」/「重配整批 …（N 句）」/「重配 N 句 …」。所以整批重配传全部口播 key
+ *    （或首次配音不传 keys），只有点某一行的「重配这句」才传 `[该行 key]`。
+ *  - **W8 第二轮状态统一（EP.109 #9）**：一行只显示一个状态，`needRender` 优先于旧
+ *    `status=ready`（文件还在但文案改过 → 只显示「需重配」，不同时出现「已配」）。
+ *  - **W8 第二轮过期（文案改过）**：`voice` 阶段 stale → 黄条「文案已更新，需要重新配音（原因）」
+ *    + 主按钮「重配整批」高亮；跑完重读阶段状态，过期标记消失。
  *  - **EP.103 #3**：页头/空态是否提示「先去文案页定稿」按 `copy` 阶段状态判断——
  *    文案已定（state=done）时只说「可以开始配音」，不再把用户往文案页赶。
  *  - **EP.103 #4（刷新丢状态）**：进页面时读一次 GET /queue，若有 stage=voice 的 queued/running
@@ -36,7 +41,18 @@ const ACTIVE_STATUS = new Set(['queued', 'running'])
 const STATUS_META = {
   ready: { label: '已配', tone: 'ok' },
   pending: { label: '待配', tone: 'warn' },
+  needRender: { label: '需重配', tone: 'warn' },
   silent: { label: '静音', tone: 'todo' },
+}
+
+/**
+ * 一行只显示**一个**状态（EP.109 #9：同一行不能同时出现「需重配」和「已配」）。
+ * 以最新口径为准：`needRender`（服务端说这句要重配）优先于旧的 `status=ready`（文件还在）。
+ */
+function displayStatusOf(line) {
+  if (line.silent) return 'silent'
+  if (line.needRender) return 'needRender'
+  return line.status === 'ready' ? 'ready' : 'pending'
 }
 
 const JOB_STATUS_LABEL = {
@@ -115,6 +131,8 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
    * null = 还读不到（接口失败）：这时给中性提示，不把用户往文案页赶。
    */
   const [copyStage, setCopyStage] = useState(null)
+  /** `voice` 阶段状态 + stale（文案改过要重配）：W8 第二轮 B。 */
+  const [voiceStage, setVoiceStage] = useState(null)
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -139,7 +157,7 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
     load()
   }, [load])
 
-  /** 读 `copy` 阶段状态：决定「先去文案页定稿」这句提示要不要出现（EP.103 #3）。 */
+  /** 读 `copy` / `voice` 阶段状态：决定文案提示与「文案已更新，需要重新配音」黄条。 */
   const loadCopyStage = useCallback(async () => {
     if (!slug) return
     try {
@@ -155,9 +173,21 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             }
           : null,
       )
+      const voice = stages.find((item) => item?.id === 'voice') ?? null
+      setVoiceStage(
+        voice
+          ? {
+              state: voice.state,
+              stateLabel: voice.stateLabel ?? '',
+              version: voice.version ?? '',
+              stale: voice.stale && typeof voice.stale === 'object' ? voice.stale : { stale: false },
+            }
+          : null,
+      )
     } catch {
-      // 读不到阶段状态不挡配音主流程：提示退回中性文案，不认定「文案没定稿」。
+      // 读不到阶段状态不挡配音主流程：提示退回中性文案，不认定「文案没定稿 / 需要重配」。
       setCopyStage(null)
+      setVoiceStage(null)
     }
   }, [slug])
 
@@ -224,10 +254,13 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
         })
         setPollToken((value) => value + 1)
         if (data.plan) setPlan(data.plan)
+        const keyCount = Array.isArray(options.keys) ? options.keys.length : 0
         pushToast?.(
-          Array.isArray(options.keys) && options.keys.length > 0
-            ? `已入队：服务端只认 force、不认单句 keys，这次会整批重配（${job?.label ?? '配音任务'}）。`
-            : `已入队：${job?.label ?? '配音任务'}。跑完会自动刷新这一页。`,
+          keyCount === 1
+            ? `已入队：只重配 ${options.keys[0]} 这一句（${job?.label ?? '配音任务'}）。`
+            : keyCount > 0
+              ? `已入队：重配 ${keyCount} 句（${job?.label ?? '配音任务'}），跑完自动刷新。`
+              : `已入队：${job?.label ?? '配音任务'}。跑完会自动刷新这一页。`,
           'ok',
         )
       } catch (cause) {
@@ -265,6 +298,8 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
         if (job.status === 'completed') {
           setQueueState((current) => ({ ...current, job, polling: false }))
           await load({ silent: true })
+          // 配完这步的「过期」标记由服务端清掉：重读阶段状态，黄条才能跟着消失。
+          await loadCopyStage()
           if (cancelled) return
           const detail =
             String(job.progress?.line ?? '')
@@ -323,17 +358,17 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
   const lines = Array.isArray(voice?.lines) ? voice.lines : []
   const spoken = useMemo(() => lines.filter((line) => !line.silent), [lines])
   const readyCount = useMemo(
-    () => spoken.filter((line) => line.status === 'ready').length,
+    () => spoken.filter((line) => displayStatusOf(line) === 'ready').length,
     [spoken],
   )
   /**
-   * 待配句数的唯一真相源：逐句状态（`voice.lines`）。
+   * 待配句数的唯一真相源：逐句最新状态（`needRender` 优先于旧 `status=ready`）。
    * 服务端 `voice.pending` / `plan.todo` 可能落后一轮（真实用户就撞上过「已配 2 / 还差 2」），
    * 所以这里只把它们当参考：优先用逐句算出来的数，不并列展示两个口径。
    */
-  const pending = spoken.length === 0 ? 0 : spoken.length - readyCount
+  const pending = spoken.length === 0 ? 0 : spoken.filter((line) => displayStatusOf(line) !== 'ready').length
   const lineTodoKeys = useMemo(
-    () => spoken.filter((line) => line.status !== 'ready').map((line) => line.key),
+    () => spoken.filter((line) => displayStatusOf(line) !== 'ready').map((line) => line.key),
     [spoken],
   )
   // plan.todo 如果和逐句结果对不上（旧计划），仍以逐句为准；只有口径一致时才用 plan 的 key 顺序。
@@ -342,6 +377,22 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
     [plan],
   )
   const todoKeys = planTodoKeys.length === pending ? planTodoKeys : lineTodoKeys
+  /** 全部口播句的 key：整批重配时传它，Host 的队列 label 才会写「重配整批」。 */
+  const spokenKeys = useMemo(() => spoken.map((line) => line.key), [spoken])
+  /** `voice` 阶段过期（文案改过要重配）：W8 第二轮 B。 */
+  const voiceStale = Boolean(voiceStage?.stale?.stale)
+  const staleReason = String(voiceStage?.stale?.reason ?? '')
+  /**
+   * 整批重配要传的 keys（EP.109 #4 根因：以前只传第一句）：
+   *  - 有配音版本时传 keys：整批传全部口播 key / 部分传 todoKeys，队列 label 才对得上；
+   *  - 还没配过（voice.version 为空）：不传 keys，Host 的 label 是「配音 …（N 句）」。
+   */
+  const batchKeys = !voice?.version ? [] : voiceStale || pending === 0 ? spokenKeys : todoKeys
+  const runBatch = () =>
+    startVoice({
+      force: voiceStale || pending === 0,
+      ...(batchKeys.length > 0 ? { keys: batchKeys } : {}),
+    })
   const job = queueState.job
   const jobCancelled = job?.status === 'cancelled'
   const jobRunning = Boolean(job && ACTIVE_STATUS.has(job.status))
@@ -473,6 +524,32 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
         </div>
       ) : null}
 
+      {/* W8 第二轮 B：voice 阶段过期（文案改过）→ 黄条 + 主按钮「重配整批」高亮。 */}
+      {voiceStale ? (
+        <div className="vwb-banner vwb-voice-stale" role="status">
+          <span className="vwb-banner-icon" aria-hidden="true">
+            <Icon name="alert" size={13} />
+          </span>
+          <span className="vwb-banner-text">
+            文案已更新，需要重新配音
+            {staleReason ? `（${staleReason}）` : ''}：现在 {pending} 句待配，
+            整批重配会把所有口播句按最新文案重新合成，跑完这里的过期标记自动清掉。
+          </span>
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--primary vwb-btn--stale"
+            data-stale="true"
+            onClick={runBatch}
+            disabled={submitting || queueState.polling}
+            aria-label={`重配整批（${spoken.length} 句，文案已更新）`}
+            title="整批重配：提交全部口播句的 key，队列 label 会写「重配整批」"
+          >
+            <Icon name="refresh" size={13} className={submitting ? 'vwb-spin' : ''} />
+            重配整批（{spoken.length} 句）
+          </button>
+        </div>
+      ) : null}
+
       {error ? (
         <ErrorPanel
           title="配音数据没加载出来"
@@ -499,7 +576,7 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
               <button
                 type="button"
                 className="vwb-btn vwb-btn--primary"
-                onClick={() => startVoice({ force: true })}
+                onClick={runBatch}
                 disabled={submitting || queueState.polling}
                 aria-label="开始配音（还没有配音版本，点它会先入队一次配音）"
               >
@@ -552,7 +629,9 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
 
           <ul className="vwb-voice-list" aria-label="逐句配音">
             {lines.map((line) => {
-              const meta = STATUS_META[line.status] ?? STATUS_META.pending
+              // 一行只显示一个状态（#9）：needRender 优先，不再另挂「需重配」badge。
+              const status = displayStatusOf(line)
+              const meta = STATUS_META[status] ?? STATUS_META.pending
               const hasAudio = Boolean(line.url)
               const rel = lineRel(voice, line)
               return (
@@ -584,15 +663,20 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
                       <span className="vwb-voice-sep" aria-hidden="true">
                         ·
                       </span>
-                      <span>{line.fileExists ? 'wav 已生成' : 'wav 没生成'}</span>
-                      {line.needRender ? (
-                        <span className="vwb-badge vwb-badge--warn">需重配</span>
-                      ) : null}
+                      <span>
+                        {line.needRender
+                          ? line.fileExists
+                            ? 'wav 是旧版，等重配'
+                            : 'wav 没生成'
+                          : line.fileExists
+                            ? 'wav 已生成'
+                            : 'wav 没生成'}
+                      </span>
                     </div>
                   </div>
 
                   <div className="vwb-voice-side">
-                    <VoiceStatus status={line.status} />
+                    <VoiceStatus status={status} />
                     {hasAudio && !brokenAudio[`${line.index}-${line.key}`] ? (
                       <audio
                         className="vwb-voice-audio"
@@ -636,10 +720,10 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
                         className="vwb-btn vwb-btn--sm"
                         onClick={() => startVoice({ force: true, keys: [line.key] })}
                         disabled={submitting || queueState.polling}
-                        aria-label={`重配整批（入口在第 ${line.index} 句，服务端不认单句 keys）`}
-                        title="服务端只认 force、不认单句 keys：点任意一句的「重配整批」都是整批重配"
+                        aria-label={`只重配第 ${line.index} 句（${line.key}）`}
+                        title="只重配这一句：提交 keys:[本行 key]，队列 label 会写「重配 1 句」"
                       >
-                        重配整批
+                        重配这句
                       </button>
                     </div>
                   </div>
@@ -660,11 +744,13 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
         <span className="vwb-actionbar-state" role="status" aria-live="polite">
           {queueState.polling
             ? '正在配音：进度从队列里取，完成会自动刷新。'
-            : pending > 0
-              ? `${pending} 句待配：点「开始配音」入队，跑完自动刷新。`
-              : lines.length > 0
-                ? `全部已配（口播 ${spoken.length} 句）；要重配就点任意句的「重配整批」，会把整批重配（服务端只认 force）。`
-                : '还没有配音版本。'}
+            : voiceStale
+              ? `文案已更新：${pending} 句待配。点「重配整批」按最新文案重配；只想改一句就点那一行的「重配这句」（队列 label 会区分整批 / N 句）。`
+              : pending > 0
+                ? `${pending} 句待配：点「开始配音」入队，跑完自动刷新。只改了一句就点那一行的「重配这句」。`
+                : lines.length > 0
+                  ? `全部已配（口播 ${spoken.length} 句）；要重配就点「重配整批」，只想改一句点那一行的「重配这句」。`
+                  : '还没有配音版本。'}
         </span>
         <div className="vwb-actionbar-right">
           {/* 主按钮只有一个：没有配音版本时用空态里的那个，这里不再重复摆一个「开始配音」。 */}
@@ -672,25 +758,32 @@ function VoicePageInner({ slug, pushToast, openMedia }) {
             <button
               type="button"
               className="vwb-btn vwb-btn--primary"
-              onClick={() => startVoice({ force: pending === 0 })}
-              disabled={loading || submitting || queueState.polling || pending === 0}
+              data-stale={voiceStale ? 'true' : 'false'}
+              onClick={runBatch}
+              disabled={loading || submitting || queueState.polling}
               aria-label={
-                pending > 0
-                  ? `开始配音（${pending} 句待配）`
-                  : '全部已配（要重配请点任意句的「重配整批」）'
+                voiceStale
+                  ? `重配整批（文案已更新，${spoken.length} 句）`
+                  : pending > 0
+                    ? `开始配音（${pending} 句待配）`
+                    : `重配整批（全部已配，${spoken.length} 句）`
               }
               title={
-                pending > 0
-                  ? '把待配的句子丢进队列，界面每 1.5 秒查一次进度'
-                  : '没有待配的句子。要整批重配，点任意句子的「重配整批」（服务端只认 force）'
+                voiceStale
+                  ? '文案改过：点它按最新文案整批重配（提交全部口播句 key）'
+                  : pending > 0
+                    ? '把待配的句子丢进队列，界面每 1.5 秒查一次进度'
+                    : '全部已配。要整批重配就点这个（提交全部口播句 key）；只想改一句点那一行的「重配这句」。'
               }
             >
-              <Icon name={pending > 0 ? 'spark' : 'check'} size={13} />
+              <Icon name={pending > 0 || voiceStale ? 'spark' : 'refresh'} size={13} />
               {queueState.polling
                 ? '配音中…'
-                : pending > 0
-                  ? `开始配音（${pending} 句）`
-                  : '全部已配'}
+                : voiceStale
+                  ? `重配整批（${spoken.length} 句）`
+                  : pending > 0
+                    ? `开始配音（${pending} 句）`
+                    : '重配整批'}
             </button>
           ) : null}
         </div>

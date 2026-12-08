@@ -71,6 +71,35 @@ function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
+/**
+ * 与 core.template-scenes.validateCopyScenes 同口径（同一份中文提示）。
+ * Host 的 template-render 在段落键对不上时返回 400，`message` 就是这段文字；
+ * 界面先本地校验一遍，能在入队前就把完整原因显示出来（不用等几分钟的渲染失败）。
+ */
+function validateCopyScenesLocally(copyLines, scenes) {
+  const templateKeys = new Set(scenes.map((scene) => scene.key))
+  const nameOf = new Map(scenes.map((scene) => [scene.key, scene.name]))
+  const copyKeys = (Array.isArray(copyLines) ? copyLines : [])
+    .map((line) => String(line?.key ?? ''))
+    .filter(Boolean)
+  const unknown = copyKeys.filter((key) => !templateKeys.has(key))
+  const used = copyKeys.filter((key) => templateKeys.has(key))
+  const ok = unknown.length === 0 && used.length > 0
+  if (ok) return { ok, message: '' }
+  const describe = (key) => `${key}${nameOf.get(key) ? `（${nameOf.get(key)}）` : ''}`
+  const parts = []
+  parts.push('文案段落和模板对不上，模板渲染会出不了 3D 画面。')
+  parts.push(`模板需要这些段落键：${scenes.map((scene) => describe(scene.key)).join('、')}`)
+  if (copyKeys.length) parts.push(`你现在的文案键：${copyKeys.join('、')}`)
+  if (unknown.length) {
+    parts.push(
+      `模板不认识的键：${unknown.join('、')}（请到「文案」页把它们改成模板段落键，或按模板新建项目）`,
+    )
+  }
+  if (used.length === 0) parts.push('至少要有 1 个段落键与模板一致才能渲 3D。')
+  return { ok, message: parts.join('\n') }
+}
+
 /** 时长统一 1 位小数：77.2s。 */
 function formatDuration(value) {
   const number = Number(value)
@@ -177,11 +206,14 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
 
   // ── W8：模板渲染（TEMPLATE 自己渲画面 + 烧我们自己的字幕）──────────────────
   const [templateBusy, setTemplateBusy] = useState(false)
-  const [templateError, setTemplateError] = useState('')
+  /** 模板渲染错误：`{ title, message, status }`；message 原样展示（可能是多行 Host 提示）。 */
+  const [templateError, setTemplateError] = useState(null)
   const [templateJob, setTemplateJob] = useState(null)
   /** 队列面板的重挂载计数：加一 = 复用面板自己的 GET /queue 读取，把新任务刷出来。 */
   const [queueNonce, setQueueNonce] = useState(0)
   const templateLockRef = useRef(false)
+  /** 上一次读到的成片时间线版本：变了也能判断「刚才自动重排过」（#8）。 */
+  const prevTimelineVersionRef = useRef('')
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -200,11 +232,25 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
         })
         setVideoBroken(false)
         setSheetBroken(false)
-        // #7：这次模板渲染如果按最新配音重排过画面，给一条黄条说明；同一条 final 只提示一次。
-        if (finalDoc.exists === true && finalDoc.recomposed === true) {
+        // #7 / #8：这次模板渲染如果按最新配音重排过画面（recomposed，或成片的时间线版本和刚才
+        // 读到的不一样），给一条黄条说明；同一条 final 只提示一次。
+        const timelineVersion = String(finalDoc.mix?.timelineVersion ?? finalDoc.timelineVersion ?? '')
+        const previousTimelineVersion = prevTimelineVersionRef.current
+        prevTimelineVersionRef.current = timelineVersion
+        const versionChanged =
+          previousTimelineVersion !== '' &&
+          timelineVersion !== '' &&
+          previousTimelineVersion !== timelineVersion
+        const reflowed = finalDoc.exists === true && (finalDoc.recomposed === true || versionChanged)
+        if (reflowed) {
           const key = recomposedKeyOf(slug, finalDoc)
           if (!recomposedDismissed(key)) {
-            setRecomposedNote({ key, name: finalDoc.name || finalDoc.file || '' })
+            setRecomposedNote({
+              key,
+              name: finalDoc.name || finalDoc.file || '',
+              timelineVersion,
+              versionChanged,
+            })
           }
         } else {
           setRecomposedNote(null)
@@ -257,6 +303,29 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
   const contactSheetKnown = Boolean(project)
   const contactSheetDone = contactSheetKnown ? sheetStage?.state === 'done' : true
   const renderBlocked = contactSheetKnown && !contactSheetDone
+
+  /**
+   * 过期阶段（Host 的 `stages[].stale` / `project.stale`）：上游改过，这步需要重跑。
+   * 文案改过之后 core 会把 voice / timeline / compose / contact-sheet / render / qc 一起标过期。
+   */
+  const staleStages = useMemo(() => {
+    const stages = Array.isArray(project?.stages) ? project.stages : []
+    return stages
+      .filter((stage) => stage?.stale?.stale)
+      .map((stage) => ({
+        id: stage.id,
+        title: stage.title ?? stage.id,
+        reason: String(stage.stale.reason ?? ''),
+      }))
+  }, [project])
+  const staleById = useMemo(
+    () => new Map(staleStages.map((item) => [item.id, item])),
+    [staleStages],
+  )
+  const staleReason = staleStages.find((item) => item.reason)?.reason ?? ''
+  const goTimeline = useCallback(() => {
+    window.location.hash = `#/p/${encodeURIComponent(slug)}/timeline`
+  }, [slug])
 
   /**
    * 跑一步机器阶段：scaffold / compose 用 TEMPLATE src，sheet 默认也用 src；
@@ -334,6 +403,11 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
    * 模板渲染：TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕（= CLI `render --picture template`），
    * 产物是 template-frames 成片。这里只负责入队 + 让队列面板重读一次；
    * 进度由队列面板自己的轮询/刷新显示，不在成片页另起一条轮询。
+   *
+   * W8 第二轮 C：
+   *  - 入队前先按 core 同口径校验「文案键 vs 模板段落」：对不上就把完整提示原样显示成红条
+   *    （Host 会 400，且 CLI 渲染要跑几分钟，不值得等它失败）；接口真返回 400 时同样原样展示 message。
+   *  - Host 连点去重返回 `{deduped:true, job}` → toast「已在渲染中，已合并本次点击」，不重复入队。
    */
   const runTemplateRender = useCallback(async () => {
     if (!slug) return
@@ -342,20 +416,45 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
       return
     }
     if (renderBlocked) {
-      setTemplateError('09 关键帧自查还没跑过：先做关键帧自查，再模板渲染。')
+      setTemplateError({ title: '模板渲染没开始', message: '09 关键帧自查还没跑过：先做关键帧自查，再模板渲染。', status: null })
       pushToast?.('先做 09 关键帧自查，再模板渲染。', 'info')
       return
     }
     templateLockRef.current = true
     setTemplateBusy(true)
-    setTemplateError('')
+    setTemplateError(null)
     try {
+      // 段落键校验（不落盘）：拿当前文案与所选模板 src 的段落比，对不上则先给完整提示。
+      const copyData = await api.getCopy(slug).catch(() => null)
+      const tplData = await api.getTemplate(srcPath).catch(() => null)
+      const scenes = Array.isArray(tplData?.scenes) ? tplData.scenes : []
+      if (scenes.length > 0) {
+        const check = validateCopyScenesLocally(copyData?.copy?.lines ?? [], scenes)
+        if (!check.ok) {
+          setTemplateError({
+            title: '模板渲染没开始：文案段落键和模板对不上',
+            message: check.message,
+            status: 400,
+          })
+          pushToast?.('模板渲染被拦下：文案段落键和模板对不上，红条里有完整原因。', 'bad')
+          return
+        }
+      }
       const data = await api.startTemplateRender(slug, { src: srcPath })
       const job = data?.job ?? null
       // 不管有没有任务号，都让队列面板重挂载读一次 GET /queue：真机这里已经把任务排进去了。
       setQueueNonce((value) => value + 1)
+      if (data?.deduped === true) {
+        setTemplateJob(job)
+        pushToast?.('已在渲染中，已合并本次点击（不会重复入队）。', 'info')
+        return
+      }
       if (!job?.id) {
-        setTemplateError('服务端没有返回任务号：看下面「渲染队列」里有没有排进去。')
+        setTemplateError({
+          title: '模板渲染没入队',
+          message: '服务端没有返回任务号：看下面「渲染队列」里有没有排进去。',
+          status: null,
+        })
         return
       }
       setTemplateJob(job)
@@ -363,8 +462,18 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
       pushToast?.(`模板渲染已入队：${job.label ?? `模板渲染 ${slug}`}。进度在下面「渲染队列」里看。`, 'ok')
     } catch (cause) {
       const message = messageOf(cause)
-      setTemplateError(`模板渲染失败：${message}`)
-      pushToast?.(`模板渲染失败：${message}`, 'bad')
+      const mismatch = cause?.status === 400
+      setTemplateError({
+        title: mismatch ? '模板渲染没开始：文案段落键和模板对不上' : '模板渲染失败',
+        message,
+        status: cause?.status ?? null,
+      })
+      pushToast?.(
+        mismatch
+          ? '模板渲染被拦下：文案段落键和模板对不上，红条里有完整原因。'
+          : `模板渲染失败：${message}`,
+        'bad',
+      )
     } finally {
       templateLockRef.current = false
       setTemplateBusy(false)
@@ -388,10 +497,12 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
         hint: step.hint,
         state: stageOf(step.id === 'sheet' ? 'contact-sheet' : step.id)?.state ?? 'todo',
         done: stageDone(step.id === 'sheet' ? 'contact-sheet' : step.id),
+        // 上游改过 → 这一步过期，按钮高亮（W8 第二轮 B）。
+        stale: staleById.has(step.id === 'sheet' ? 'contact-sheet' : step.id),
         busy: flowBusy === step.id,
         onClick: () => runFlowStep(step.id),
       })),
-    [flowBusy, runFlowStep, stageOf, stageDone],
+    [flowBusy, runFlowStep, stageOf, stageDone, staleById],
   )
 
   // 渲染 / 混音 / 质检结束后统一刷新成片数据（不弹重复 toast，面板自己会报结果）。
@@ -517,7 +628,13 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
                 <Icon name="alert" size={13} />
               </span>
               <span className="vwb-banner-text">
-                配音已更新，已按新配音重排画面（这次模板渲染用的是最新配音）。音轨与画面时长已经对齐，可以直接重跑质检。
+                配音已更新，已按新配音重排画面（这次模板渲染用的是最新配音）。
+                {/* #8 时长口径：自动重排会压掉句间停顿，所以成片比配音总时长略短，别以为配音丢了。 */}
+                自动重排会压缩句间停顿
+                {recomposedNote.timelineVersion
+                  ? `，时间线已写入新版本 ${recomposedNote.timelineVersion}`
+                  : ''}
+                ，所以成片时长会比配音总时长略短；音轨与画面时长已经对齐，可以直接重跑质检。
               </span>
               {recomposedNote.name ? (
                 <span className="vwb-final-banner-note vwb-mono">{recomposedNote.name}</span>
@@ -531,6 +648,66 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
               >
                 知道了
               </button>
+            </div>
+          ) : null}
+
+          {/* W8 第二轮 B：上游改过 → 这一步过期，黄条 + 对应按钮高亮。 */}
+          {staleStages.length > 0 ? (
+            <div className="vwb-banner vwb-final-banner vwb-final-stale" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="alert" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                上游改过，这步需要重跑：<strong>{staleStages.map((item) => item.title).join('、')}</strong>
+                {staleReason ? `（原因：${staleReason}）` : ''}。重跑成功后过期标记会自动清掉。
+              </span>
+              <span className="vwb-final-stale-actions">
+                {staleById.has('timeline') ? (
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-btn--stale"
+                    data-stale="true"
+                    onClick={goTimeline}
+                    aria-label="去时间线页按最新配音重建时间线"
+                    title="时间线过期：先回时间线页「按配音重建」，再回来渲染"
+                  >
+                    去时间线重建
+                  </button>
+                ) : null}
+                {staleById.has('compose') ? (
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-btn--stale"
+                    data-stale="true"
+                    onClick={() => runFlowStep('compose')}
+                    disabled={Boolean(flowBusy)}
+                  >
+                    重跑画面合成
+                  </button>
+                ) : null}
+                {staleById.has('contact-sheet') ? (
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-btn--stale"
+                    data-stale="true"
+                    onClick={() => runFlowStep('sheet')}
+                    disabled={Boolean(flowBusy)}
+                  >
+                    重跑关键帧自查
+                  </button>
+                ) : null}
+                {staleById.has('render') || staleById.has('qc') || staleById.has('mux') ? (
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-btn--primary vwb-btn--stale"
+                    data-stale="true"
+                    onClick={scrollToQueue}
+                    aria-label="滚到渲染队列，重跑渲染 / 质检"
+                  >
+                    去重跑渲染 / 质检
+                  </button>
+                ) : null}
+              </span>
             </div>
           ) : null}
 
@@ -880,10 +1057,15 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
               <button
                 type="button"
                 className="vwb-btn vwb-btn--sm vwb-btn--primary"
+                data-stale={staleById.has('render') ? 'true' : 'false'}
                 onClick={runTemplateRender}
                 disabled={templateRenderDisabled}
                 aria-label="模板渲染成片（用 TEMPLATE 逐帧渲画面 + 烧字幕，入队）"
-                title={templateRenderTitle}
+                title={
+                  staleById.has('render')
+                    ? 'render 阶段过期（上游改过）：这版模板渲染重跑后才会清掉过期标记'
+                    : templateRenderTitle
+                }
               >
                 {templateBusy ? (
                   <Icon name="refresh" size={12} className="vwb-spin" />
@@ -910,9 +1092,23 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
             ) : null}
 
             {templateError ? (
-              <p className="vwb-queue-error" role="alert">
-                {templateError}
-              </p>
+              <div className="vwb-template-error" role="alert">
+                <div className="vwb-template-error-head">
+                  <Icon name="alert" size={14} />
+                  <strong>{templateError.title}</strong>
+                  {templateError.status ? (
+                    <span className="vwb-chip vwb-mono">HTTP {templateError.status}</span>
+                  ) : null}
+                </div>
+                {/* Host 的 message 可能有多行（模板键 / 你现在键 / 怎么改）：原样展示，可展开收起。 */}
+                <details className="vwb-template-error-detail" open>
+                  <summary>
+                    完整原因（{templateError.message.split('\n').length} 行）
+                    <span className="vwb-muted"> · 点开/收起</span>
+                  </summary>
+                  <pre className="vwb-template-error-text">{templateError.message}</pre>
+                </details>
+              </div>
             ) : null}
           </section>
 
@@ -924,6 +1120,7 @@ function FinalPageInner({ slug, pushToast, openMedia }) {
               onJobDone={handleJobDone}
               canQc={hasFinal}
               renderBlocked={renderBlocked}
+              staleStages={staleStages.map((item) => item.id)}
               renderBlockedHint={
                 contactSheetKnown
                   ? `09 关键帧自查 ${sheetStage?.stateLabel ?? '待定'}`

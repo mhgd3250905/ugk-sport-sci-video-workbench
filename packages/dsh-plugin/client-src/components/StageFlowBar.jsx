@@ -17,6 +17,7 @@ import Icon from './Icons.jsx'
  *     hint?: string,
  *     state?: string,
  *     done: boolean,
+ *     stale?: boolean,   // 上游改过 → 这步需要重跑（W8 第二轮），按钮高亮
  *     actionLabel?: string,
  *     busy?: boolean,
  *     disabled?: boolean,
@@ -50,6 +51,7 @@ export default function StageFlowBar({ steps, busyId = '', title = '机器阶段
               key={step.id}
               data-done={step.done ? 'true' : 'false'}
               data-state={step.state ?? 'todo'}
+              data-stale={step.stale ? 'true' : 'false'}
             >
               <span
                 className="vwb-flow-index"
@@ -62,12 +64,16 @@ export default function StageFlowBar({ steps, busyId = '', title = '机器阶段
                 <span className="vwb-flow-step-title">
                   {step.title}
                   {step.done ? <span className="vwb-badge vwb-badge--ok">已做</span> : null}
+                  {step.stale ? <span className="vwb-badge vwb-badge--warn">过期，需重跑</span> : null}
                 </span>
                 {step.hint ? <span className="vwb-flow-step-hint">{step.hint}</span> : null}
               </div>
               <button
                 type="button"
-                className={`vwb-btn vwb-btn--sm${step.done ? '' : ' vwb-btn--primary'}`}
+                className={`vwb-btn vwb-btn--sm${step.done ? '' : ' vwb-btn--primary'}${
+                  step.stale ? ' vwb-btn--stale' : ''
+                }`}
+                data-stale={step.stale ? 'true' : 'false'}
                 onClick={step.onClick}
                 disabled={stepDisabled(step, busy)}
                 aria-label={step.disabledHint || `${step.title}：${actionLabel}`}

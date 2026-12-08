@@ -187,6 +187,8 @@ function emptyProject(state, slug, title, episode) {
     blockedReason: '',
     dependsOn: clone(def.dependsOn ?? []),
     updatedAtLabel: '',
+    // 同 Host detail：每个阶段都带 stale（默认没过期），界面统一读 stage.stale?.stale。
+    stale: { stale: false },
   }))
   return {
     slug,
@@ -247,6 +249,45 @@ function mockCreateProject(input = {}) {
   project.createdAt = stamp.at
   project.createdAtLabel = stamp.atLabel
 
+  // ── 按模板新建（Hark 2026-12-08）：文案生成「段落键 + 中文段名、正文为空」的骨架 ──
+  // 同 core.seedFromTemplate({skeleton:true})：版本 v001 落盘，但 copy 阶段 version 仍是 null
+  // （骨架不算定稿，读接口按当前稿返回空 lines；界面靠 listCopyVersions 的 lines>0/chars=0 识别骨架）。
+  const templateSrc = String(input.templateSrc ?? '').trim()
+  let skeleton = null
+  if (input.fromTemplate !== false && templateSrc !== '') {
+    const tpl = mockTemplateInfo(templateSrc)
+    const lines = tpl.scenes.map((scene) => ({
+      key: scene.key,
+      text: '',
+      silent: scene.key === 'tag' ? 2.6 : null,
+    }))
+    const empty = mockAnalyze([])
+    if (!state.copy || typeof state.copy !== 'object') state.copy = {}
+    state.copy[slug] = {
+      doc: {
+        version: null,
+        lines: [],
+        metrics: empty.metrics,
+        problems: empty.problems,
+        updatedAtLabel: '',
+      },
+      versions: [],
+      history: { v001: lines },
+      labels: { v001: stamp.atLabel },
+      notes: { v001: '按模板新建：段落骨架（正文待填）' },
+    }
+    mockRebuildCopyVersions(state.copy[slug])
+    const copyStage = project.stages.find((stage) => stage.id === 'copy')
+    if (copyStage) {
+      copyStage.state = 'todo'
+      copyStage.stateLabel = STATE_LABEL.todo
+      copyStage.version = null
+      copyStage.note = `按模板新建：${tpl.scenes.length} 段骨架（正文待填）`
+      copyStage.updatedAtLabel = stamp.atLabel
+    }
+    skeleton = { version: 'v001', scenes: clone(tpl.scenes) }
+  }
+
   const briefFields = input.brief && typeof input.brief === 'object' ? input.brief : {}
   const filled = Object.values(briefFields).some(
     (value) => typeof value === 'string' && value.trim() !== '',
@@ -280,6 +321,19 @@ function mockCreateProject(input = {}) {
         note: `从 TEMPLATE 创建 ${slug}`,
         by: '工作台',
       },
+      ...(skeleton
+        ? [
+            {
+              at: stamp.at,
+              atLabel: stamp.atLabel,
+              action: 'seed',
+              stage: 'copy',
+              version: skeleton.version,
+              note: `按模板新建骨架 ${skeleton.scenes.length} 段`,
+              by: '工作台',
+            },
+          ]
+        : []),
       ...(filled
         ? [
             {
@@ -295,7 +349,7 @@ function mockCreateProject(input = {}) {
         : []),
     ],
   }
-  return { project: clone(project), seeded: input.fromTemplate !== false }
+  return { project: clone(project), seeded: Boolean(skeleton) }
 }
 
 function mockApprove(slug, stageId, note) {
@@ -511,7 +565,70 @@ function mockSaveCopy(slug, lines, note) {
     updatedAtLabel: label,
   }
   mockRebuildCopyVersions(entry)
+  // 同 core.saveCopyVersion：已定稿后改稿 → 回到「待开哥确认」，下游阶段标过期。
+  mockAfterCopySaved(slug, version, normalized, label)
   return { copy: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+/** 保存文案后推进 copy 阶段 + 「过期」标记 + 把改过的句子在配音计划里标成需重配。 */
+function mockAfterCopySaved(slug, version, lines, label) {
+  const state = mockState()
+  const detail = findInternalDetail(slug)
+  const project = detail.project
+  const copyStage = project.stages.find((stage) => stage.id === 'copy')
+  const stamp = { at: new Date().toISOString(), atLabel: label }
+  if (copyStage) {
+    const wasDone = copyStage.state === 'done'
+    copyStage.state = 'needs_review'
+    copyStage.stateLabel = STATE_LABEL.needs_review
+    copyStage.version = version
+    copyStage.note = `保存文案 ${version}，等开哥重新通过`
+    copyStage.updatedAtLabel = label
+    if (wasDone) {
+      const reason = `文案已改（${version}），需要重新通过并重配`
+      if (!project.stale || typeof project.stale !== 'object') project.stale = {}
+      for (const id of ['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'qc']) {
+        const stage = project.stages.find((item) => item.id === id)
+        if (!stage) continue
+        project.stale[id] = { reason, since: version, at: stamp.at }
+        stage.stale = { stale: true, reason, since: version, at: stamp.at }
+      }
+      detail.history.unshift({
+        at: stamp.at,
+        atLabel: stamp.atLabel,
+        action: 'run',
+        stage: 'copy',
+        version,
+        note: '改稿：copy 退回「待开哥确认」，voice/timeline/compose/contact-sheet/render/qc 标过期',
+        by: '工作台',
+      })
+    }
+  }
+  refreshProject(project, stamp)
+  syncBriefList(state, project)
+
+  // 配音计划：文案变过的句子 needRender=true（文件还在，所以 status 仍是 ready）——
+  // 界面必须只显示一个「需重配」，不能同时显示「已配」（#9）。
+  const voiceEntry = state.voice?.[slug]
+  const doc = voiceEntry?.doc
+  if (!doc || !Array.isArray(doc.lines) || doc.lines.length === 0) return
+  const byKey = new Map((lines ?? []).map((line) => [line.key, String(line.text ?? '').trim()]))
+  const nextLines = doc.lines.map((line) => {
+    if (line.silent) return { ...line, needRender: false }
+    const text = byKey.get(line.key)
+    const changed = text === undefined || text !== String(line.text ?? '').trim()
+    return { ...line, needRender: changed }
+  })
+  const pending = nextLines.filter((line) => !line.silent && line.needRender).length
+  voiceEntry.doc = {
+    ...doc,
+    lines: nextLines,
+    pending,
+    complete: pending === 0,
+    updatedAtLabel: label,
+  }
+  voiceEntry.plan =
+    typeof state.makeVoicePlan === 'function' ? state.makeVoicePlan(voiceEntry.doc) : voiceEntry.plan
 }
 
 function mockRunCopyCheck(slug) {
@@ -939,6 +1056,26 @@ function mockFinishVoice(slug) {
   const state = mockState()
   entry.plan =
     typeof state.makeVoicePlan === 'function' ? state.makeVoicePlan(entry.doc) : entry.plan
+  // 同 Host：配音跑完 = voice 阶段完成，顺手清掉「文案改过」的过期标记。
+  try {
+    const detail = findInternalDetail(slug)
+    const stage = detail.project.stages.find((item) => item.id === 'voice')
+    if (stage) {
+      stage.state = 'done'
+      stage.stateLabel = STATE_LABEL.done
+      stage.version = version
+      stage.note = '配音完成'
+      stage.updatedAtLabel = shanghaiLabel()
+      stage.stale = { stale: false }
+      if (detail.project.stale && Object.prototype.hasOwnProperty.call(detail.project.stale, 'voice')) {
+        delete detail.project.stale.voice
+      }
+      refreshProject(detail.project)
+      syncBriefList(state, detail.project)
+    }
+  } catch {
+    // 项目详情读不到不影响配音结果落盘
+  }
 }
 
 /** 推进 mock 队列：queued → running → completed；返回时顺手刷新 summary。 */
@@ -1038,18 +1175,38 @@ function mockStartVoice(slug, options = {}) {
       plan: clone(plan),
     }
   }
-  const todo = lines.filter((line) => line.needRender)
-  if (todo.length === 0 && !options.force) {
+  const keys = Array.isArray(options.keys) ? options.keys.map(String).filter(Boolean) : []
+  const todo = lines.filter((line) => line.needRender && !line.silent)
+  if (todo.length === 0 && keys.length === 0 && !options.force) {
     return { queued: false, reason: '所有句子都已配好，无需重配。', plan: clone(plan) }
   }
-  // 服务端只认 force、不认 keys：传了 keys 也是整批重配（契约 §7.1），mock 照此办理。
-  const targets = todo.length > 0 ? todo : lines.filter((line) => !line.silent)
+  // keys 语义同 Host（第二轮）：传了 keys 就只重配这些句子，不传就是整批。
+  const targets =
+    keys.length > 0
+      ? lines.filter((line) => keys.includes(line.key) && !line.silent)
+      : todo.length > 0
+        ? todo
+        : lines.filter((line) => !line.silent)
+  if (targets.length === 0) {
+    return {
+      queued: false,
+      reason: `没有要重配的句子：文案里找不到这些 key（${keys.join('、') || '空'}）。`,
+      plan: clone(plan),
+    }
+  }
+  // 队列 label 口径同 Host：keys 覆盖整批 → 「重配整批」；只覆盖部分 → 「重配 N 句」。
+  const label =
+    keys.length > 0
+      ? keys.length >= todo.length
+        ? `重配整批 ${slug}（${keys.length} 句）`
+        : `重配 ${keys.length} 句 ${slug}`
+      : `配音 ${slug}（${plan.todo?.length ?? targets.length} 句）`
   const queue = mockQueueState()
   const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
   const job = {
     id: `j-mock-${seq}`,
     seq,
-    label: `配音 ${slug}（${targets.length} 句）`,
+    label,
     stage: 'voice',
     kind: 'stage',
     status: 'queued',
@@ -1312,6 +1469,12 @@ function mockGetFinal(slug) {
 const MOCK_W5_STEPS = {
   render: ['准备：读时间线与混音…', '生成中文字幕块（ASS）…', 'ffmpeg 逐段渲帧 + 编码…', '抽 6 张关键帧拼图…'],
   mix: ['tighten 压停顿…', '按时间线拼音频…', '响度归一（-14 LUFS）…'],
+  template: [
+    '读模板段落（index.html）与文案键…',
+    'Chromium 逐帧渲 3D 画面（1080×1920@30）…',
+    'ffmpeg 编码 + 烧中文字幕…',
+    '抽 6 张关键帧拼图…',
+  ],
 }
 
 /** 入队一个渲染 / 混音任务（和 host 的 startRender / startMix 同形）。 */
@@ -1374,16 +1537,30 @@ function mockFinishW5(slug, kind) {
   // 所以回到「还没有质检报告」，逼着再点一次「跑质检」（真机也是这个行为）。
   const stamp = label.replace(/[: ]/g, '-')
   const base = `breaking-sci-ep05-zh-1080x1920-${stamp}`
+  const templateMode = kind === 'template'
   bundle.final = {
     ...bundle.final,
     exists: true,
     createdAt: label,
     // 导入过 run 真画面的项目，重渲后模式保持不变（真机由 --picture run 决定）。
-    mode:
-      bundle.final?.mode === 'imported-run-video' ? 'imported-run-video' : 'placeholder-subtitles',
+    // 模板渲染固定写 template-frames：画面由 TEMPLATE 逐帧渲出。
+    mode: templateMode
+      ? 'template-frames'
+      : bundle.final?.mode === 'imported-run-video'
+        ? 'imported-run-video'
+        : 'placeholder-subtitles',
     file: `out/${base}.mp4`,
     name: `${base}.mp4`,
     contactSheet: `out/check/${base}-frames.jpg`,
+    ...(templateMode
+      ? {
+          mix: {
+            ...(bundle.final?.mix ?? {}),
+            timelineVersion: bundle.mix?.timelineVersion ?? bundle.final?.mix?.timelineVersion ?? null,
+          },
+          recomposed: false,
+        }
+      : {}),
   }
   bundle.qc = { exists: false }
 }
@@ -1617,6 +1794,11 @@ function mockMarkStageRan(slug, stageId, { note = '', state = 'done' } = {}) {
   stage.stateLabel = STATE_LABEL[state] ?? STATE_LABEL.done
   stage.note = note
   stage.updatedAtLabel = stamp.atLabel
+  // 同 core.completeStage：重跑一个阶段就清掉它的「过期」标记。
+  if (entry.project.stale && Object.prototype.hasOwnProperty.call(entry.project.stale, stageId)) {
+    delete entry.project.stale[stageId]
+  }
+  stage.stale = { stale: false }
   refreshProject(entry.project, stamp)
   entry.history.unshift({
     at: stamp.at,
@@ -1942,6 +2124,92 @@ function mockImportAssets(slug, options = {}) {
   })
 }
 
+// ── W8 第二轮：模板段落元数据 / 按模板新建 / 模板渲染前置校验与去重 ─────────
+
+/** GET /template 的 mock：段落元数据来自 dev/mock.js 的 `template`。 */
+function mockTemplateInfo(src) {
+  const state = mockState()
+  const tpl = state.template
+  if (!tpl || !Array.isArray(tpl.scenes)) {
+    throw new Error('演示数据缺少 template（dev/mock.js 版本不一致，重新构建预览页再试）。')
+  }
+  const wanted = String(src ?? '').trim()
+  const actual = String(tpl.src ?? '')
+  if (wanted !== '' && wanted.replace(/[\\/]+$/, '') !== actual.replace(/[\\/]+$/, '')) {
+    throw new Error(`模板缺少 index.html：${wanted}`)
+  }
+  return { src: actual, scenes: clone(tpl.scenes), keys: clone(tpl.keys ?? tpl.scenes.map((s) => s.key)) }
+}
+
+/** 同 core.validateCopyScenes：模板不认的 key / 一条都对不上 → 给出完整中文提示。 */
+function mockValidateTemplateCopy(lines, scenes) {
+  const templateKeys = new Set(scenes.map((scene) => scene.key))
+  const nameOf = new Map(scenes.map((scene) => [scene.key, scene.name]))
+  const copyKeys = (Array.isArray(lines) ? lines : []).map((line) => String(line?.key ?? '')).filter(Boolean)
+  const unknown = copyKeys.filter((key) => !templateKeys.has(key))
+  const used = copyKeys.filter((key) => templateKeys.has(key))
+  const ok = unknown.length === 0 && used.length > 0
+  if (ok) return { ok, unknown, used, message: '' }
+  const describe = (key) => `${key}${nameOf.get(key) ? `（${nameOf.get(key)}）` : ''}`
+  const parts = []
+  parts.push('文案段落和模板对不上，模板渲染会出不了 3D 画面。')
+  parts.push(`模板需要这些段落键：${scenes.map((scene) => describe(scene.key)).join('、')}`)
+  if (copyKeys.length) parts.push(`你现在的文案键：${copyKeys.join('、')}`)
+  if (unknown.length) {
+    parts.push(
+      `模板不认识的键：${unknown.join('、')}（请到「文案」页把它们改成模板段落键，或按模板新建项目）`,
+    )
+  }
+  if (used.length === 0) parts.push('至少要有 1 个段落键与模板一致才能渲 3D。')
+  return { ok, unknown, used, message: parts.join('\n') }
+}
+
+/** 模板渲染的 mock：先去重、再校验段落键，最后入队（同 Host 的 label 与去重口径）。 */
+function mockStartTemplateRender(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('模板渲染需要 TEMPLATE src 路径。')
+  const tpl = mockTemplateInfo(src)
+  const queue = mockQueueState()
+  // 连点去重：同项目已有排队/运行中的模板渲染任务 → 直接返回它（Hark 2026-12-08 #3）。
+  const existing = queue.jobs.find(
+    (job) =>
+      job?.label === `模板渲染成片 ${slug}` && ['queued', 'running'].includes(job.status),
+  )
+  if (existing) return { queued: true, deduped: true, job: clone(mockJobView(existing)) }
+
+  const entry = mockCopyEntry(slug)
+  const check = mockValidateTemplateCopy(entry.doc?.lines ?? [], tpl.scenes)
+  if (!check.ok) {
+    const error = new Error(check.message)
+    error.code = 'operation-failed'
+    error.status = 400
+    throw error
+  }
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-tpl-${seq}`,
+    seq,
+    label: `模板渲染成片 ${slug}`,
+    stage: 'render',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    startedAt: null,
+    startedAtLabel: '',
+    finishedAt: null,
+    finishedAtLabel: '',
+    exitSummary: null,
+    _w5Slug: slug,
+    _w5Kind: 'template',
+    _steps: MOCK_W5_STEPS.template,
+    _durationMs: 45_000,
+  }
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, job: clone(mockJobView(job)) }
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -2114,7 +2382,9 @@ export async function getVoice(slug) {
 
 /**
  * POST /projects/<slug>/voice → { queued, job?, reason?, plan }
- * 只入队、不在请求里跑 TTS；`{force:true}` 是强制重配。`keys` 服务端可能忽略（退化为整批）。
+ * 只入队、不在请求里跑 TTS；`{force:true}` 是强制重配。第二轮起 Host 认 `keys`：
+ * 传了只重配这些句子（写进 `--keys`），队列 label 按覆盖范围区分「重配整批 / 重配 N 句」；
+ * 不传 keys 就是整批（label「配音 <slug>（N 句）」）。
  */
 export async function startVoice(slug, options = {}) {
   if (isMockMode()) return offline(() => mockStartVoice(slug, options))
@@ -2436,27 +2706,46 @@ function mockPoseHubImport(slug, body) {
   }
 }
 
-// ── W8：模板渲染（TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕）────────────────
+// ── W8：模板段落元数据 + 模板渲染（TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕）──
+
+/**
+ * GET /template?src= → { src, keys, scenes }
+ * 不传 src 用默认模板（Host 的 `workbench/TEMPLATE/src`）。模板段落是自动从 index.html 抽的。
+ *
+ * 兼容两种 Host 路由：接口文档写的是 `GET /video-workbench/template[?src=]`，当前 Host 实现把
+ * 同一个 handler 挂在 `GET /video-workbench/projects/<slug>/template`（slug 只是占位、不解析项目）。
+ * 先按文档路由请求，失败再退回占位 slug 的那条，保证真机也能读到模板段落。
+ */
+export async function getTemplate(src, options = {}) {
+  const value = String(src ?? '').trim()
+  const query = value === '' ? '' : `?src=${encodeURIComponent(value)}`
+  if (isMockMode()) return offline(() => mockTemplateInfo(value))
+  try {
+    return await request(`/template${query}`)
+  } catch (error) {
+    const probe = encodeURIComponent(String(options.slug ?? '').trim() || 'template-probe')
+    try {
+      return await request(`/projects/${probe}/template${query}`)
+    } catch {
+      throw error
+    }
+  }
+}
 
 /**
  * POST /projects/<slug>/template-render { src, force? } → { job, summary }
  * 产物是 `template-frames` 成片：画面由 TEMPLATE src 逐帧渲，字幕仍烧工作台自己的，
  * 不需要导入 run 画面（等同 CLI `vwb render --picture template --reuse-mix`）。
+ *
+ * 段落键和模板对不上时 Host 返回 400（`error.status === 400`），`error.message` 是
+ * 「模板需要这些段落键… / 你现在的文案键… / 请到「文案」页改成模板段落键」的完整多行提示，
+ * 界面必须原样展示（不能统一改写成「工作台操作未完成」）。
+ * 同项目已有排队/运行中的模板渲染时返回 `{ queued:true, deduped:true, job }`。
  */
 export async function startTemplateRender(slug, options = {}) {
   const src = String(options.src ?? '').trim()
   if (src === '') throw new Error('模板渲染需要 TEMPLATE src 路径。')
-  if (isMockMode()) {
-    return offline(() => ({
-      job: {
-        id: 'j-mock-template',
-        label: `模板渲染 ${slug}`,
-        status: 'queued',
-        progress: null,
-      },
-      summary: {},
-    }))
-  }
+  if (isMockMode()) return offline(() => mockStartTemplateRender(slug, { src }))
   return request(`/projects/${encodeURIComponent(slug)}/template-render`, {
     method: 'POST',
     body: { src },
