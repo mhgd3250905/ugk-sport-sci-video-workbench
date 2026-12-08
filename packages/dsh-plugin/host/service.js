@@ -437,7 +437,7 @@ export function createService({ config = {}, logger = console } = {}) {
         throw error
       }
       const prompt = core.buildChatPrompt(project, body)
-      const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 2048 })
+      const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, sessionId: 'vwb-' + project.slug + '-' + prompt.stage })
       const text = ensureModelText(result, status.provider ?? '')
       return { stage: prompt.stage, selected: prompt.selected, text }
     },
@@ -707,7 +707,8 @@ export function createService({ config = {}, logger = console } = {}) {
 
       const result = await core.complete({
         messages: [{ role: 'user', content: request.prompt }],
-        maxTokens: request.maxTokens,
+        maxTokens: Math.max(Number(request.maxTokens) || 0, 4096),
+        sessionId: 'vwb-' + project.slug + '-' + action,
       })
       const modelText = ensureModelText(result, status.provider ?? '')
 

@@ -108,7 +108,7 @@ export async function complete(request) {
   const fullMessages = system ? [{ role: 'system', content: system }, ...messages] : messages
 
   if (adapter) {
-    return adapter.complete({ messages: fullMessages, maxTokens, temperature, signal })
+    return adapter.complete({ messages: fullMessages, maxTokens, temperature, signal, sessionId: request.sessionId, purpose: request.purpose })
   }
 
   const config = resolveModelConfig(env ?? process.env)

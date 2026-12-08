@@ -54,7 +54,7 @@ function installModelAdapter(ctx, logger) {
   return core.registerModelAdapter({
     name: 'dsh',
     model: selection.model,
-    async complete({ messages, system, maxTokens, signal }) {
+    async complete({ messages, system, maxTokens, signal, sessionId: requestedSessionId }) {
       // 完全照抄 DSH 会话标题（dsh-session-title-llm/lib/index.js:180-220）：
       //   prepareCall + reasoningEffort（取 model.reasoning.efforts[0]）+ purpose:'session-title' + 小预算
       const toBlocks = (content) =>
@@ -66,6 +66,7 @@ function installModelAdapter(ctx, logger) {
         typeof system === 'string'
           ? system
           : (Array.isArray(messages) ? messages.find((m) => m?.role === 'system') : null)?.content
+      const sessionId = typeof requestedSessionId === 'string' && requestedSessionId !== '' ? requestedSessionId : 'video-workbench'
       const runOnce = async (budget) => {
         const started = Date.now()
         /** @type {Record<string, number>} */
@@ -95,13 +96,13 @@ function installModelAdapter(ctx, logger) {
             messages: requestMessages,
             ...(typeof systemText === 'string' && systemText ? { system: systemText } : {}),
             purpose: 'session-title',
-            sessionId: 'video-workbench',
+            sessionId,
             signal,
           }
           try {
             appendFileSync(
               join(tmpdir(), 'vwb-model-diag.log'),
-              JSON.stringify({ at: new Date().toISOString(), kind: 'request', provider: selection.provider, model: selection.model, maxTokens: budget, purpose: options.purpose, reasoningEffort: usedEffort, systemLen: String(systemText ?? '').length, messageRoles: requestMessages.map((m) => m.role), sessionId: 'video-workbench', contentBlocks: requestMessages.map((m) => m.content.length) }) + '\n',
+              JSON.stringify({ at: new Date().toISOString(), kind: 'request', provider: selection.provider, model: selection.model, maxTokens: budget, purpose: options.purpose, reasoningEffort: usedEffort, systemLen: String(systemText ?? '').length, messageRoles: requestMessages.map((m) => m.role), sessionId, contentBlocks: requestMessages.map((m) => m.content.length) }) + '\n',
               'utf8',
             )
           } catch {
