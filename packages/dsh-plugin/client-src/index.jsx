@@ -90,15 +90,21 @@ export function apply(ctx) {
   )
 
   /**
-   * 打开右栏预览。
+   * 打开预览：优先右栏页签；工作台整页时没有会话表面，右栏会抛
+   * 「no session surface is mounted」→ 退回页内浮层（MediaOverlay）。
    * @param {{project?: string, rel?: string, kind?: string, title?: string}} payload
    */
   const openMedia = (payload) => {
-    setMedia(payload)
+    setMedia({ ...payload, inline: true })
     try {
       ctx.sidebarRight.openTab('vwb-media')
+      // 右栏接管了：撤掉页内浮层，避免两份同时显示
+      setMedia({ ...payload, inline: false })
     } catch (error) {
-      console.error('[video-workbench] 打开右栏预览失败', error)
+      console.warn(
+        '[video-workbench] 右栏预览不可用，改用页内浮层：',
+        error instanceof Error ? error.message : error,
+      )
     }
   }
 

@@ -1,11 +1,14 @@
 /**
  * 出片工作台 · App
  *
- * 视图由 hash 决定（契约 §4）：
+ * 视图由 hash 决定（契约 §4 / §6）：
  *   #/projects         项目列表
  *   #/p/<slug>         看板（= #/p/<slug>/board）
  *   #/p/<slug>/copy    文案编辑器
  *   #/p/<slug>/storyboard 分镜表
+ *   #/p/<slug>/voice   配音
+ *   #/p/<slug>/timeline 时间线
+ *   #/p/<slug>/assets  素材
  *   #/settings         设置
  *
  * 只监听 `hashchange`，切视图就改 `window.location.hash`；无效 hash 用 replaceState 回落
@@ -13,6 +16,8 @@
  * 新建向导不是契约里的独立路由，属于项目列表的子页面，用内部状态表示。
  *
  * 数据全部来自 /video-workbench/*（mock 模式下走 dev/mock.js）；每个页面各包 ErrorBoundary。
+ * `openMedia(payload)` 由宿主（index.jsx）注入右栏媒体预览；独立预览页没有右栏，
+ * 这里退化成一个只写 console + toast 的实现，保证页面按钮不因缺 prop 而报错。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as api from './api.js'
@@ -25,13 +30,27 @@ import WizardPage from './pages/WizardPage.jsx'
 import BoardPage from './pages/BoardPage.jsx'
 import CopyEditorPage from './pages/CopyEditorPage.jsx'
 import StoryboardPage from './pages/StoryboardPage.jsx'
+import VoicePage from './pages/VoicePage.jsx'
+import TimelinePage from './pages/TimelinePage.jsx'
+import AssetsPage from './pages/AssetsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
+import MediaOverlay from './MediaOverlay.jsx'
 
 const MOCK = api.isMockMode()
 
 const DEFAULT_ROUTE = { name: 'projects' }
 
-const TABS = new Set(['board', 'copy', 'storyboard'])
+const TABS = new Set(['board', 'copy', 'storyboard', 'voice', 'timeline', 'assets'])
+
+/** 二级页面 → 页面标题（ErrorBoundary 的 label 与 main 的 aria-label 用）。 */
+const TAB_LABEL = {
+  board: '阶段看板',
+  copy: '文案编辑器',
+  storyboard: '分镜表',
+  voice: '配音',
+  timeline: '时间线',
+  assets: '素材',
+}
 
 /** hash → 路由对象；不认识的返回 null（调用方回落到 #/projects）。 */
 function readRoute() {
@@ -83,7 +102,7 @@ function suggestEpisode(projects) {
   return `EP.${String(max + 1).padStart(2, '0')}`
 }
 
-export default function App() {
+export default function App({ openMedia }) {
   const [route, setRoute] = useState(() => readRoute() ?? { ...DEFAULT_ROUTE })
   const [wizardOpen, setWizardOpen] = useState(false)
   const [boot, setBoot] = useState({ status: 'loading', data: null, error: '' })
@@ -113,6 +132,25 @@ export default function App() {
     },
     [dismissToast],
   )
+
+  /**
+   * 右栏媒体预览：宿主（index.jsx）会传 openMedia 进来。
+   * 独立预览页（dev/preview.html）没有右侧栏，退化成一个只写 console + toast 的实现，
+   * 这样页面里的「预览」按钮不会因为缺 prop 而报错或点了没反应。
+   */
+  const fallbackOpenMedia = useCallback(
+    (payload) => {
+      if (payload && typeof payload === 'object') {
+        console.info('[video-workbench] openMedia（独立预览没有右侧栏）', payload)
+      }
+      pushToast?.(
+        '已请求右栏预览：独立预览页没有右侧栏，正式环境里会打开「媒体预览」页签。',
+        'info',
+      )
+    },
+    [pushToast],
+  )
+  const openMediaFn = typeof openMedia === 'function' ? openMedia : fallbackOpenMedia
 
   useEffect(
     () => () => {
@@ -224,11 +262,7 @@ export default function App() {
         : '项目列表'
       : route.name === 'settings'
         ? '设置'
-        : route.tab === 'copy'
-          ? '文案编辑器'
-          : route.tab === 'storyboard'
-            ? '分镜表'
-            : '阶段看板'
+        : TAB_LABEL[route.tab] ?? TAB_LABEL.board
   const pageKey = `${route.name}:${route.name === 'project' ? `${route.slug}:${route.tab}` : ''}:${
     wizardOpen ? 'new' : ''
   }:${boundaryRetry}`
@@ -275,6 +309,27 @@ export default function App() {
             <CopyEditorPage key={route.slug} slug={route.slug} pushToast={pushToast} />
           ) : route.tab === 'storyboard' ? (
             <StoryboardPage key={route.slug} slug={route.slug} pushToast={pushToast} />
+          ) : route.tab === 'voice' ? (
+            <VoicePage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              openMedia={openMediaFn}
+            />
+          ) : route.tab === 'timeline' ? (
+            <TimelinePage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              openMedia={openMediaFn}
+            />
+          ) : route.tab === 'assets' ? (
+            <AssetsPage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              openMedia={openMediaFn}
+            />
           ) : (
             <BoardPage
               key={route.slug}
@@ -370,6 +425,8 @@ export default function App() {
       </main>
 
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      {/* 右栏不可用（工作台整页时没有会话表面）时的页内预览兜底 */}
+      <MediaOverlay />
     </div>
   )
 }
