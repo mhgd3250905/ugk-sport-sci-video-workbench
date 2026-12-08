@@ -110,3 +110,9 @@
 ## 7. 不做
 - 主界面不放 14 站列表、不放日志、不放参数面板（全部在「高级」）。
 - 不做复杂编辑器（时间线只做选中、拖动、@，不做专业剪辑功能）。
+
+## 8. 约定补充（Hark 定，技能已按此写，b335e1c）
+- 选题卡：```vwb-card 代码块，JSON 字段 title、audience、hook、claim、structure、app、assets（[{id,status}]）、questions。插件渲染成卡片，卡上「定题」按钮。
+- 补丁：```vwb-patch，`{"patches":[{id,before,after,why}]}`。id 照抄 ref 的 id。句内选字（phrase）时 before/after 写整句（保留 | ^），只改选中几个字；镜字段、时间线参数用对象，只写改了的字段。
+- id：口播句沿用 S02 的 key（hook、ex1-2…），镜沿用 S03 的镜 id；界面显示序号只是展示，refs 里一律传原 key。UI-V2 §3 示例里的 L03/S07 只是示意。
+- 预览页给 AI 的数据：每镜的检查结果 + 关键帧路径；插件若能给图则附缩略图，不能就只给检查结果。
