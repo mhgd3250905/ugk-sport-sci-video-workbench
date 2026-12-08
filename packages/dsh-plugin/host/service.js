@@ -335,7 +335,8 @@ export function createService({ config = {}, logger = console } = {}) {
     getChat(slug, options = {}) {
       const project = resolveProject(slug)
       activeChatSlug = project.slug
-      const stage = String(options.stage ?? '').trim() || core.CHAT_STAGES[1]
+      const savedStage = core.readChatState(project).stage
+      const stage = String(options.stage ?? '').trim() || (core.CHAT_STAGES.includes(savedStage) ? savedStage : core.CHAT_STAGES[1])
       const refs = core.buildStageRefs(project, stage)
       const state = core.readChatState(project)
       return { stage, refs, selection: state.selection ?? [], gates: core.gates(project), stages: core.stageStates(project) }

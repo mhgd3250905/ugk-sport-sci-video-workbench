@@ -318,7 +318,9 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     setError('')
     try {
       const detail = await api.getProject(slug)
-      const initialUi = deriveUiStage(detail.project)
+      // 记住上次阶段：先读后端 chat-state，再退回按阶段进度推导
+      const saved = await api.getChat(slug).catch(() => null)
+      const initialUi = saved?.stage && STAGE_BY_KEY[saved.stage] ? saved.stage : deriveUiStage(detail.project)
       setUiStage(initialUi)
       await loadStageData(initialUi, { silent: true, detail })
     } catch (cause) {

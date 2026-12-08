@@ -5725,7 +5725,8 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
     setError("");
     try {
       const detail = await getProject(slug);
-      const initialUi = deriveUiStage(detail.project);
+      const saved = await getChat(slug).catch(() => null);
+      const initialUi = saved?.stage && STAGE_BY_KEY[saved.stage] ? saved.stage : deriveUiStage(detail.project);
       setUiStage(initialUi);
       await loadStageData(initialUi, { silent: true, detail });
     } catch (cause) {

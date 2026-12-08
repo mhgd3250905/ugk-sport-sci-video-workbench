@@ -9,6 +9,7 @@ import { saveCopy } from '../src/copy.js'
 import { saveStoryboard } from '../src/storyboard.js'
 import {
   gates,
+  affectedDownstream,
   previewProgress,
   markPreviewShot,
   requirePreviewPassed,
@@ -131,4 +132,17 @@ test('AI 回复文本说「口播定稿/通过」不改变关卡；补丁只改�
   assert.deepEqual(gates(project), before)
   assert.equal(result.stage, 'script')
   assert.equal(Object.keys(result).includes('gates'), false)
+})
+
+test('受影响下游：口播改字只列配音/时间线/渲染/混音/QC/归档，不列分镜/素材/预览', () => {
+  const script = affectedDownstream('script')
+  assert.deepEqual(script, ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'])
+  for (const absent of ['S03-storyboard', 'S04-assets', 'S05-import', 'S08-shots', 'S09-review', 'S13-english']) {
+    assert.equal(script.includes(absent), false, `口播改动不应列 ${absent}`)
+  }
+  const board = affectedDownstream('storyboard')
+  assert.ok(board.includes('S08-shots') && board.includes('S09-review'))
+  assert.equal(board.includes('S06-voice'), false, '分镜改动不重配音')
+  assert.deepEqual(affectedDownstream('preview'), ['S10-render', 'S11-mix', 'S12-qc', 'S14-archive'])
+  assert.deepEqual(affectedDownstream('topic'), [])
 })

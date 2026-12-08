@@ -311,21 +311,21 @@ export function previewPatches(project, input) {
   return { stage, selected, results, ok: results.every((item) => item.ok) }
 }
 
-/** 受影响下游（站级）：应用补丁后需要重做的站。 */
+/** 受影响下游（站级，精确表；Hark 2026-12-09：口播只改文字不重做分镜/素材/预览）。 */
+const STAGE_DOWNSTREAM = Object.freeze({
+  // 口播改字 → 重配音、重算时间线、重渲（字幕在渲染里）、重混、重 QC、归档
+  script: ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  // 分镜改画面 → 重出镜、重看预览、重渲、重混、重 QC、归档
+  storyboard: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  // 预览备注类改动 → 只重渲之后
+  preview: ['S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+})
+
+/** 受影响下游（站级）：只列真正要重做的，不整棵依赖树全列。 */
 export function affectedDownstream(stage) {
-  const stationId = STAGE_STATION[stage]
-  if (!stationId) return []
-  const tree = stationTree()
-  const direct = tree.closure.get(stationId) ?? []
-  return direct
+  return [...(STAGE_DOWNSTREAM[stage] ?? [])]
 }
 
-/**
- * 应用补丁（落盘，生成新版本）。
- *
- * @param {import('./project.js').Project} project
- * @param {{stage: string, patches: {id: string, before: string, after: string, why?: string}[], selected?: string[], note?: string}} input
- */
 export async function applyPatches(project, input) {
   const preview = previewPatches(project, input)
   if (!preview.ok) {
