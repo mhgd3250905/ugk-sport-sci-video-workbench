@@ -251,3 +251,5 @@ export {
   resolveDirectorShot,
   directorDir,
 } from './director.js'
+
+export { importFinalCut, readImportedFinal, listFinalVersions, detectBlackAndSilence, finalDir } from './final-import.js'

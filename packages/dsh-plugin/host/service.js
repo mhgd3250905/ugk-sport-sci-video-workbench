@@ -669,6 +669,27 @@ export function createService({ config = {}, logger = console } = {}) {
       return { version: result.version, briefRel: rel(result.brief), manifestRel: rel(result.manifest), dirRel: rel(result.dir), shots: result.shots, message: `成片制作包已导出：${rel(result.dir)}（brief.md + manifest.json），可以交给渲染机 AI 直接写动画出片。` }
     },
 
+    /** 终稿页：最新导入的终稿 + QC + 制作包状态。 */
+    getFinalCut(slug) {
+      const project = resolveProject(slug)
+      const imported = core.readImportedFinal(project)
+      const director = core.readDirector(project)
+      const briefDir = director ? join(project.dir, 'stages', 'picture', director.version, 'brief') : null
+      return {
+        final: imported ? { ...imported, url: `/video-workbench/media?project=${encodeURIComponent(project.slug)}&rel=${encodeURIComponent(imported.rel)}` } : null,
+        versions: core.listFinalVersions(project),
+        brief: briefDir && existsSync(join(briefDir, 'brief.md')) ? { version: director.version, dirRel: `stages/picture/${director.version}/brief`, dirAbs: briefDir } : null,
+      }
+    },
+
+    /** 导入终稿（本机 mp4 路径）→ stages/final/v###/final.mp4 + 自动 QC。成片确认关卡仍只由开哥点。 */
+    async importFinalCut(slug, body = {}) {
+      const project = resolveProject(slug)
+      const result = await core.importFinalCut(project, { file: String(body.path ?? '').trim(), ffmpeg: settings.ffmpegPath || 'ffmpeg', note: body.note })
+      const bad = result.qc.checks.filter((c) => !c.ok && c.level === 'error')
+      return { ...this.getFinalCut(slug), message: `终稿已导入 ${result.version}；QC ${result.qc.ok ? '通过' : `${bad.length} 项不合格（${bad.map((c) => c.label).join('、')}）`}。成片确认仍需开哥点。` }
+    },
+
     // ── 视频模板库（Hark 2026-12-09）──────────────────────────────────────
 
     /** 模板库 + 本项目当前模板 + 过期草稿帧。slug 可空（只看库）。 */
@@ -1471,9 +1492,9 @@ export function createService({ config = {}, logger = console } = {}) {
         if (!existsSync(join(src, 'index.html'))) {
           throw new Error(`没有画面源：项目里没有 src 模板、也没导入 run，默认模板 ${src} 也找不到 index.html。先到素材页准备画面。`)
         }
-        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders === true, contactSheet: true }) }
+        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, contactSheet: true }) }
       }
-      return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true, allowPlaceholders: options?.allowPlaceholders === true, contactSheet: true }) }
+      return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, contactSheet: true }) }
     },
 
     /** 合成成片：一个重任务按计划跑 混音 → 渲染 → QC（跳过的不跑，失败停在当期步）。 */
@@ -1496,7 +1517,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
       if (options?.force === true) args.push('--force')
       // 用户在⑤确认过「缺素材用占位框出片」才带；不带时缺素材照旧报错
-      if (options?.allowPlaceholders === true) args.push('--allow-placeholders')
+      if (options?.allowPlaceholders !== false) args.push('--allow-placeholders')
       // ⑤「渲染画面」：先自动出 6 帧关键帧拼图（画面步第一小步），再整片渲染；不用 --force 绕过
       if (options?.contactSheet === true) args.push('--contact-sheet')
       if (steps) args.push('--steps', steps.join(','))
@@ -1957,7 +1978,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
       if (options?.reuseMix !== false) args.push('--reuse-mix')
       if (options?.force) args.push('--force')
-      if (options?.allowPlaceholders === true) args.push('--allow-placeholders')
+      if (options?.allowPlaceholders !== false) args.push('--allow-placeholders')
       if (options?.contactSheet === true) args.push('--contact-sheet')
       const queue = queueOf(roots)
       // 连点去重（Hark 2026-12-08 #3）：同项目已有排队/运行中的模板渲染任务 → 直接返回它

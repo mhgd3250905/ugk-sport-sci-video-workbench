@@ -26,14 +26,15 @@ import { ErrorPanel } from '../components/EmptyState.jsx'
 import { PageLoading } from '../components/Skeleton.jsx'
 import Modal from '../components/Modal.jsx'
 import { TemplateChip } from '../components/TemplatePicker.jsx'
+import ShotNotes from '../components/ShotNotes.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
   { key: 'topic', chat: 'topic', label: '选题', hint: '标准对话流：AI 给选题卡，你点「定题」才往下走' },
   { key: 'script', chat: 'script', label: '口播稿', hint: '每句一张卡；选中 @ 给 AI，只改这几句' },
-  { key: 'storyboard', chat: 'storyboard', label: '分镜', hint: '每镜一张卡；画面 = picture，口播 = say，素材缺失标「新画面」' },
-  { key: 'preview', chat: 'preview', label: '分镜预览', hint: '逐镜卡：样帧 / 口播 / 字幕 / 时长' },
-  { key: 'produce', chat: 'produce', label: '出片', hint: '配音 → 时间线 → 画面 → 合成' },
+  { key: 'storyboard', chat: 'storyboard', label: '分镜', hint: '画面草稿·成片时 AI 再导演：每镜只定内容骨架（台词/画面要点/素材/意图），仅供参考，不约束成片；批注写给导演' },
+  { key: 'preview', chat: 'preview', label: '分镜预览', hint: '画面草稿·成片时 AI 再导演：逐镜卡（样帧 / 口播 / 字幕 / 时长），样帧是简单草稿画法，仅供参考' },
+  { key: 'produce', chat: 'produce', label: '出片', hint: '配音 → 时间线 → 样片 → 终稿；样片=草稿动起来看节奏，终稿=AI 按制作包重新制作' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
 ]
 
@@ -113,7 +114,7 @@ function messageOf(cause) {
  *  - 内联编辑：口播句「改字」、镜「改画面」，都保存 `onInlineSave` → POST /chat/apply（单条补丁），
  *    失败把服务端原文红字显示，成功由调用方刷新 refs 并给出新版本号。
  */
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
@@ -207,6 +208,9 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
             {item.version}
           </span>
         ) : null}
+        {kind === 'shot' && String(item.notes ?? '').trim() ? (
+          <span className="vwb-ref-card-memo" title={`批注：${item.notes}`} aria-label="有批注">✎</span>
+        ) : null}
         <code className="vwb-ref-card-id">@{item.id}</code>
       </header>
 
@@ -285,6 +289,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
               <span className="vwb-muted">（接口没给）</span>
             )}
           </p>
+          {slug ? <ShotNotes slug={slug} item={item} pushToast={pushToast} /> : null}
         </>
       ) : (
         <p className="vwb-ref-card-text">
@@ -577,6 +582,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                 {item.id === 'tag' ? <span className="vwb-chip">片尾 Tag</span> : null}
                 {frameEstimated[item.id] ? <span className="vwb-chip vwb-chip--warn">估算位置</span> : null}
                 {Number(item.seconds) > 0 ? <span className="vwb-muted">{Number(item.seconds).toFixed(1)} s</span> : null}
+                {String(item.notes ?? '').trim() ? <span className="vwb-ref-card-memo" title={`批注：${item.notes}`} aria-label="有批注">✎</span> : null}
               </header>
 
               {item.frameRel ? (
@@ -722,6 +728,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                   )}
                 </div>
               )}
+              <ShotNotes slug={slug} item={item} pushToast={pushToast} />
             </article>
           )
         })}
@@ -1566,7 +1573,21 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               </p>
             </div>
             <div className="vwb-v2-canvas-tools">
+              {uiStage === 'storyboard' || uiStage === 'preview' ? (
+                <span className="vwb-chip vwb-chip--draft" title="画面草稿：仅供参考，不约束成片；构图、动效、转场在成片时由 AI 再导演">草稿·成片时 AI 再导演</span>
+              ) : null}
               <TemplateChip slug={slug} pushToast={pushToast} onChanged={() => uiStage === 'preview' && refresh()} />
+              {uiStage === 'storyboard' && onNavigate ? (
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--xs"
+                  data-testid="edit-storyboard"
+                  title="进入可编辑分镜表；定稿后保存会撤回定稿、样帧标过期，需要重新点定稿"
+                  onClick={() => onNavigate({ name: 'project', slug, tab: 'storyboard' })}
+                >
+                  改分镜
+                </button>
+              ) : null}
               {isRefStage && currentVersion ? (
                 <span className="vwb-chip vwb-mono" title="当前阶段版本（来自 refs.source）">
                   当前 {currentVersion}
@@ -1768,6 +1789,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     selected={selected.includes(item.id)}
                     onSelect={handleSelect}
                     onInlineSave={uiStage === 'storyboard' || uiStage === 'topic' ? saveInline : undefined}
+                    slug={uiStage === 'storyboard' ? slug : undefined}
+                    pushToast={pushToast}
                   />
                 ),
               )}

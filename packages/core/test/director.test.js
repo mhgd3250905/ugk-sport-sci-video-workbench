@@ -169,3 +169,33 @@ test('批注：读写不改关卡、让导演过期；定稿后人工改分镜�
     cleanTempDir(root)
   }
 })
+
+test('导入终稿：存 stages/final/v001/final.mp4，跑 QC（不写 qc 关卡版本）+ 黑帧/静音检测', async () => {
+  const { importFinalCut, readImportedFinal } = await import('../src/final-import.js')
+  const { writeFileSync } = await import('node:fs')
+  const root = makeTempDir('finalcut')
+  try {
+    const project = Project.create({ projectsRoot: root, slug: 'wrist' })
+    const src = join(root, 'cut.mp4')
+    writeFileSync(src, 'fake')
+    await assert.rejects(() => importFinalCut(project, { file: join(root, 'nope.mp4') }), /找不到文件/)
+    let qcArgs = null
+    const r = await importFinalCut(project, {
+      file: src,
+      qc: async (_p, opts) => { qcArgs = opts; return { ok: true, checks: [{ id: 'duration-timeline', label: '时长对配音', ok: true, level: 'error' }] } },
+      detect: async () => ({ black: [[3, 4.5]], silence: [], ok: true }),
+    })
+    assert.equal(r.version, 'v001')
+    assert.ok(existsSync(join(project.dir, 'stages', 'final', 'v001', 'final.mp4')))
+    assert.equal(qcArgs.record, false)
+    assert.equal(qcArgs.final.file, 'stages/final/v001/final.mp4')
+    assert.equal(r.qc.ok, false)
+    assert.deepEqual(r.qc.errors, ['black-frames'])
+    const got = readImportedFinal(project)
+    assert.equal(got.version, 'v001')
+    assert.equal(got.qc.ok, false)
+    assert.notEqual(project.stage('qc')?.state, 'done') // 不动 QC 关卡
+  } finally {
+    cleanTempDir(root)
+  }
+})

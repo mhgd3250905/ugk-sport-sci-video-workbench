@@ -130,12 +130,12 @@ test('自动关键帧拼图：缺素材没确认时拼图这一步就报（带�
   }
 })
 
-test('picture-render：命令行带 --contact-sheet；确认占位框才带 --allow-placeholders', async () => {
+test('picture-render：命令行带 --contact-sheet；缺素材不阻塞（默认带 --allow-placeholders，Hark 2026-12-09 开哥：缺素材只是参考少）', async () => {
   const { slug, service } = await setup()
   const argsOf = (job) => JSON.parse(readFileSync(join(service.roots.projectsRoot, '.queue', 'jobs', `${job.id}.json`), 'utf8')).command.args
   const first = service.startPictureRender(slug, {})
   assert.ok(argsOf(first.job).includes('--contact-sheet'))
-  assert.ok(!argsOf(first.job).includes('--allow-placeholders'))
+  assert.ok(argsOf(first.job).includes('--allow-placeholders'))
   assert.ok(!argsOf(first.job).includes('--force'))
   service.cancelJob?.(first.job.id)
   const queue = service.getQueue()

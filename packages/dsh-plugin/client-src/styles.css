@@ -10026,3 +10026,32 @@
 .vwb-timeline-lane { display: block; }
 .vwb-timeline-lane .vwb-timeline-seg { position: absolute; top: 0; bottom: 0; padding: 0 6px; text-align: left; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vwb-timeline-cut[data-ab='true'] { background: var(--vwb-warn); opacity: .85; }
+
+/* ── 画面草稿批注 / 成片导演 / 样片·终稿（Hark 2026-12-09）──────────────── */
+.vwb-tpl-summary { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--vwb-text, inherit); letter-spacing: .02em; }
+.vwb-chip--draft { background: rgba(255, 196, 0, .12); border-color: rgba(255, 196, 0, .45); color: var(--vwb-warn-text); }
+.vwb-ref-card-memo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; background: rgba(255, 196, 0, .18); color: var(--vwb-warn-text); font-size: 12px; font-weight: 700; margin-left: auto; }
+.vwb-ref-card-memo + .vwb-ref-card-id { margin-left: 6px; }
+.vwb-shot-notes { margin-top: 8px; border-top: 1px dashed var(--vwb-border, rgba(128,128,128,.3)); padding-top: 6px; }
+.vwb-shot-notes-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.vwb-shot-notes-toggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 2px 0; cursor: pointer; color: var(--vwb-text-2, inherit); font-size: 12px; text-align: left; }
+.vwb-shot-notes[data-has='true'] .vwb-shot-notes-toggle { color: var(--vwb-warn-text); font-weight: 600; }
+.vwb-shot-notes-peek { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; opacity: .85; }
+.vwb-shot-notes-intent { flex: 0 0 auto; font-size: 11px; padding: 1px 4px; border-radius: 6px; border: 1px solid var(--vwb-border, rgba(128,128,128,.35)); background: transparent; color: inherit; }
+.vwb-shot-notes-state { font-size: 11px; }
+.vwb-shot-notes-text { width: 100%; margin-top: 6px; font-size: 12px; box-sizing: border-box; }
+.vwb-produce-head-note { display: block; font-size: 12px; color: var(--vwb-text-2, inherit); }
+.vwb-produce-start-note { color: var(--vwb-warn-text); }
+.vwb-director { margin: 8px 0 12px; }
+.vwb-director-stale { color: var(--vwb-warn-text); font-weight: 600; margin: 4px 0; }
+.vwb-director-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.vwb-director-row { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; font-size: 13px; }
+.vwb-director-memo, .vwb-director-handling { grid-column: 2 / 3; font-size: 12px; }
+.vwb-director-memo { color: var(--vwb-warn-text); }
+.vwb-finalcut { display: grid; gap: 10px; }
+.vwb-finalcut-actions, .vwb-finalcut-import { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vwb-finalcut-import .vwb-input { flex: 1 1 260px; min-width: 200px; }
+.vwb-finalcut-video { display: block; max-width: 240px; margin-top: 6px; border-radius: 8px; }
+.vwb-shot-notes-toggle > span[aria-hidden='true'], .vwb-shot-notes-state { white-space: nowrap; flex: 0 0 auto; }
+.vwb-shot-notes-toggle { white-space: nowrap; }
+.vwb-v2-canvas-tools .vwb-chip--draft { white-space: nowrap; }

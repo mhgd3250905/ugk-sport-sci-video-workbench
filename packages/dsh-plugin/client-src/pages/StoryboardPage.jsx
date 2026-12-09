@@ -30,6 +30,9 @@ function toApiRows(rows) {
     picture: String(row.picture ?? '').trim(),
     asset: String(row.asset ?? '').trim(),
     seconds: rowSeconds(row),
+    // 批注 / 意图提示随行带着（改分镜存新版不丢批注）
+    ...(String(row.notes ?? '').trim() ? { notes: String(row.notes) } : {}),
+    ...(String(row.intent ?? '').trim() ? { intent: String(row.intent) } : {}),
   }))
 }
 
@@ -42,6 +45,8 @@ function apiRowsFromDoc(docRows) {
     picture: String(row?.picture ?? '').trim(),
     asset: String(row?.asset ?? '').trim(),
     seconds: Number(row?.seconds) > 0 ? Math.round(Number(row.seconds) * 100) / 100 : 0,
+    ...(String(row?.notes ?? '').trim() ? { notes: String(row.notes) } : {}),
+    ...(String(row?.intent ?? '').trim() ? { intent: String(row.intent) } : {}),
   }))
 }
 
@@ -53,6 +58,8 @@ function fromDocRows(docRows, nextId) {
     picture: String(row?.picture ?? ''),
     asset: String(row?.asset ?? ''),
     secondsText: Number(row?.seconds) > 0 ? String(Number(row.seconds)) : '',
+    notes: String(row?.notes ?? ''),
+    intent: String(row?.intent ?? ''),
   }))
 }
 
@@ -182,7 +189,14 @@ export default function StoryboardPage({ slug, pushToast }) {
     if (!editable || saving || !dirty || invalidRows.length > 0) return
     setSaving(true)
     try {
-      const data = await api.saveStoryboard(slug, toApiRows(rows))
+      let data = await api.saveStoryboard(slug, toApiRows(rows))
+      if (data?.needsConfirm) {
+        // 定稿后改分镜：确认一次（会撤回分镜定稿、画面草稿样帧标过期，需要重新点定稿）
+        const ok = typeof window !== 'undefined' && window.confirm(data.message || '分镜已定稿，保存会撤回定稿，确定吗？')
+        if (!ok) return
+        data = await api.saveStoryboard(slug, toApiRows(rows), undefined, { confirm: true })
+        pushToast?.('已撤回分镜定稿：状态回到待确认，改完请重新点定稿。', 'warn')
+      }
       const storyboard = data.storyboard ?? null
       setDoc(storyboard)
       setVersions(Array.isArray(data.versions) ? data.versions : versions)

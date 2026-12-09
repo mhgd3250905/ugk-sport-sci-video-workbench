@@ -748,6 +748,7 @@ export async function exportFilmBrief(project, options = {}) {
       beats: tl.beats?.[scene.key] ?? [],
       draft: { picture: row.picture ?? '', intent: row.intent ?? '', asset: row.asset ?? '', notes: row.notes ?? '' },
       asset: assetPath ? { id: assetPath.split(/[\\/]/).pop(), path: assetPath, kind: 'pose-webp-sequence' } : null,
+      ...(assetPath ? {} : { assetNote: '无参考素材，请 AI 自行制作画面' }),
       director: d,
     }
   })
@@ -780,7 +781,7 @@ export async function exportFilmBrief(project, options = {}) {
   md.push('## 二、参考部分（仅供参考，不约束成片）', '')
   md.push('### 画面草稿（④）与批注', '')
   for (const shot of shots) {
-    md.push(`- **${shot.key}**：画面要点「${shot.draft.picture || '—'}」；意图 ${DIRECTOR_LABELS.intent[shot.draft.intent] ?? '未填'}；素材 ${shot.asset ? shot.asset.path : '缺（可用占位或自行设计画面）'}`)
+    md.push(`- **${shot.key}**：画面要点「${shot.draft.picture || '—'}」；意图 ${DIRECTOR_LABELS.intent[shot.draft.intent] ?? '未填'}；素材 ${shot.asset ? shot.asset.path : '**无参考素材，请 AI 自行制作画面**'}`)
     if (shot.draft.notes) md.push(`  - 开哥批注（原文）：${shot.draft.notes.replace(/\n/g, ' / ')}`)
     if (shot.director) md.push(`  - 内置导演：${shot.director.note ?? ''}${shot.director.notesHandling ? `；批注处理：${shot.director.notesHandling}` : ''}`)
   }

@@ -211,3 +211,31 @@ export function jobFailure(job) {
     (job?.status === 'cancelled' ? '任务被取消了' : job?.status === 'interrupted' ? '任务被中断了' : '任务失败（没给原因）')
   return { message, report: failure?.report ?? null }
 }
+
+// ── 样片 / 终稿（Hark 2026-12-09 开哥）─────────────────────────────────────
+// ⑤ 定位：配音 → 时间线 → 样片（内部仍是 画面 + 合成 两步）→ 终稿。
+// 样片 = 画面草稿配上配音动起来，看节奏/时长/字幕；终稿 = AI 按成片制作包重新制作（或内置导演快速出）。
+
+/** 子页签的界面名（PRODUCE_TABS 的 key 不变，旧测试与一键流程照旧）。 */
+export const PRODUCE_DISPLAY_LABEL = Object.freeze({ voice: '配音', timeline: '时间线', render: '样片·画面', mix: '样片·合成', final: '终稿' })
+export const FINAL_TAB = Object.freeze({ key: 'final', label: '终稿', stage: 'final' })
+export const PRODUCE_HEAD_NOTE = '样片=草稿动起来看节奏；终稿=AI 按制作包重新制作'
+
+/** 缺素材不阻塞：不再弹确认（一直返回 false），只给页内黄字。 */
+export function shouldConfirmMissing() {
+  return false
+}
+/** 页内黄字：「N 镜缺素材，用占位框」；不缺返回空串。 */
+export function missingMaterialNotice(stats) {
+  const n = Number(stats?.missing) || 0
+  return n > 0 ? `${n} 镜缺素材，用占位框` : ''
+}
+/** 一键跑样片前要先补样帧的镜（没有 frameRel 的）。 */
+export function framesToFill(rows) {
+  return (Array.isArray(rows) ? rows : []).filter((row) => row && row.id && !row.frameRel).map((row) => String(row.id))
+}
+/** 单镜重渲：缺样帧也能点（先自动补样帧再渲）；只有这一镜正在忙时不能点。 */
+export function shotRerenderGate(shot, busy = '') {
+  if (busy === `render:${shot?.id}`) return { ok: false, hint: '这一镜正在处理' }
+  return { ok: true, hint: shot?.frameRel ? '按导演稿重渲样片画面' : '样帧缺失：先自动补样帧，再重渲样片画面' }
+}

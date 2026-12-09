@@ -1,5 +1,7 @@
 /**
- * ⑤ 出片页（P4-A）：4 个子页签（配音 / 时间线 / 画面 / 合成）。
+ * ⑤ 出片页（P4-A → Hark 2026-12-09）：配音 → 时间线 → 样片（画面 + 合成两步）→ 终稿。
+ * 样片 = 画面草稿配上配音动起来看节奏；终稿 = AI 按成片制作包重新制作（或内置导演快速出）。
+ * 缺素材 / 缺样帧不阻塞：缺素材用占位框（只给黄字），缺样帧先自动补；只有配音/台词缺失才真正阻塞。
  * 门控：④「预览通过」未点 → 只显示提示，不进入任务。
  */
 /** @jsx h */
@@ -19,7 +21,14 @@ import {
   materialStats,
   jobFinished,
   jobFailure,
+  PRODUCE_DISPLAY_LABEL,
+  FINAL_TAB,
+  PRODUCE_HEAD_NOTE,
+  missingMaterialNotice,
+  framesToFill,
+  shotRerenderGate,
 } from '../lib/produce.js'
+import QcTable from '../components/QcTable.jsx'
 import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, segmentLeftPercent, cutLeftPercent } from '../lib/timeline.js'
 import { planMixSteps, qcProblemCard, MIX_STEPS } from '../lib/mix.js'
 
@@ -111,6 +120,12 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const [stepErrors, setStepErrors] = useState({})
   const [runningAll, setRunningAll] = useState(false)
   const [confirmMissing, setConfirmMissing] = useState(null)
+  const [finalCut, setFinalCut] = useState(null)
+  useEffect(() => {
+    let alive = true
+    api.getFinalCut(slug).then((doc) => { if (alive) setFinalCut(doc) }).catch(() => {})
+    return () => { alive = false }
+  }, [slug])
   // 用户在「还缺素材，继续出片吗？」点了继续 → 画面/合成请求带 allowPlaceholders（缺素材的镜用占位框）
   const allowPlaceholdersRef = useRef(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -155,6 +170,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     (line) => line.status !== 'empty',
   )
   const renderRows = preview?.refs?.items ?? []
+  const renderRowsRef = useRef(renderRows)
+  renderRowsRef.current = renderRows
   const voiceJobs = jobs.filter((job) => String(job.stage ?? '') === 'voice')
   const renderStage = tabStatus(project, 'render')
   const timelineView = useMemo(() => {
@@ -259,8 +276,17 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         await api.buildTimeline(slug)
         return null
       }
-      const allow = allowPlaceholdersRef.current ? { allowPlaceholders: true } : {}
-      if (key === 'render') return (await api.startPictureRender(slug, allow))?.job ?? null
+      // 缺素材不阻塞（开哥 2026-12-09）：一律带 allowPlaceholders，缺的镜用占位框
+      const allow = { allowPlaceholders: true }
+      if (key === 'render') {
+        // 缺样帧不阻塞：先把没样帧的镜自动补上（逐镜，失败不拦）
+        const missing = framesToFill(renderRowsRef.current)
+        for (let i = 0; i < missing.length; i += 1) {
+          setFlowRun({ key, percent: Math.round((i / Math.max(1, missing.length)) * 10), line: `先补样帧 @${missing[i]}（${i + 1}/${missing.length}）` })
+          await api.renderPreviewFrame(slug, missing[i]).catch(() => null)
+        }
+        return (await api.startPictureRender(slug, allow))?.job ?? null
+      }
       if (key === 'mix') return (await api.startProduce(slug, allow))?.job ?? null
       throw new Error(`未知步骤 ${key}`)
     },
@@ -365,16 +391,11 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     [heavyBusy, load, pushToast, runStep, slug],
   )
 
-  /** 一键出片入口：要渲画面且有缺素材 → 先弹一次普通确认。 */
+  /** 一键出片入口：缺素材不再弹确认（页内黄字提示），直接跑。 */
   const startOneClick = useCallback(() => {
-    const willRender = oneClickPlan.some((step) => step.key === 'render' && step.action === 'run')
-    if (willRender && matStats.missing > 0) {
-      setConfirmMissing({ count: matStats.missing, keys: null })
-      return
-    }
-    allowPlaceholdersRef.current = false
+    allowPlaceholdersRef.current = true
     runSteps(null)
-  }, [matStats.missing, oneClickPlan, runSteps])
+  }, [runSteps])
 
   /** 单步开始（页签里的按钮 / 重试这一步）。 */
   const startSingle = useCallback(
@@ -462,9 +483,9 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         if (item.key === 'mix' && mixRun?.running) {
           status = { state: 'running', label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: 'run' }
         }
-        return { ...item, status }
-      }),
-    [project, mixRun, flow, flowRun, stepErrors],
+        return { ...item, label: PRODUCE_DISPLAY_LABEL[item.key] ?? item.label, status }
+      }).concat([{ ...FINAL_TAB, status: finalCut?.final ? (finalCut.final.qc?.ok ? { label: 'QC 通过', tone: 'ok' } : { label: 'QC 没过', tone: 'error' }) : { label: '待导入', tone: 'idle' } }]),
+    [project, mixRun, flow, flowRun, stepErrors, finalCut],
   )
 
   if (!preview && !error) {
@@ -492,10 +513,11 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           <span className="vwb-muted">
             {runningAll && flowRun
               ? `正在跑：${stepLabel(flowRun.key)} ${Math.round(Number(flowRun.percent) || 0)}%${flowRun.line ? ` · ${flowRun.line}` : ''}`
-              : `配音 → 时间线 → 画面 → 合成+QC，跑完的会复用。${oneClick.reason}`}
+              : `配音 → 时间线 → 样片（画面+合成+QC）→ 终稿，跑完的会复用。${oneClick.reason}`}
           </span>
+          <span className="vwb-produce-head-note" data-testid="produce-head-note">{PRODUCE_HEAD_NOTE}</span>
           {!runningAll && matStats.missing > 0 ? (
-            <span className="vwb-produce-start-note">{matStats.missing} 镜还缺素材，会用占位框出片</span>
+            <span className="vwb-produce-start-note" data-testid="missing-notice">{missingMaterialNotice(matStats)}</span>
           ) : null}
         </div>
         <button
@@ -506,7 +528,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           title={!oneClick.ok ? oneClick.reason : heavyBusy ? '已有重任务在跑' : ''}
           onClick={startOneClick}
         >
-          {runningAll ? '出片中…' : '一键出片'}
+          {runningAll ? '样片出片中…' : '一键出样片'}
         </button>
       </header>
       {confirmMissing ? (
@@ -604,13 +626,10 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           running={flowRun?.key === 'render'}
           disabled={runningAll || heavyBusy}
           error={stepErrors.render}
-          extra={matStats.missing > 0 ? `${matStats.missing} 镜缺素材，会用占位框渲染` : ''}
+          extra={missingMaterialNotice(matStats)}
           onStart={() => {
-            if (matStats.missing > 0) setConfirmMissing({ count: matStats.missing, keys: ['render'] })
-            else {
-              allowPlaceholdersRef.current = false
-              startSingle('render')
-            }
+            allowPlaceholdersRef.current = true
+            startSingle('render')
           }}
         />
       ) : null}
@@ -674,6 +693,20 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         </div>
       ) : null}
 
+      {tab === 'render' ? <DirectorPanel slug={slug} pushToast={pushToast} /> : null}
+      {tab === 'final' ? (
+        <FinalCutPanel
+          slug={slug}
+          pushToast={pushToast}
+          finalCut={finalCut}
+          onChange={setFinalCut}
+          busy={runningAll || heavyBusy}
+          onQuick={() => {
+            allowPlaceholdersRef.current = true
+            runSteps(['render', 'mix'])
+          }}
+        />
+      ) : null}
       {tab === 'render' ? (
         <div className="vwb-produce-list" role="list">
           {renderRows.map((shot, index) => {
@@ -716,8 +749,14 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                 <button
                   type="button"
                   className="vwb-btn vwb-btn--xs"
-                  disabled
-                  title="待 core 支持按镜渲染（--shots）；已记 docs/gaps.md"
+                  data-testid={`shot-rerender-${displayId}`}
+                  disabled={!shotRerenderGate(shot, busy).ok || runningAll || heavyBusy}
+                  title={shotRerenderGate(shot, busy).hint}
+                  onClick={async () => {
+                    if (!shot.frameRel) await rerenderOne(shot)
+                    allowPlaceholdersRef.current = true
+                    startSingle('render')
+                  }}
                 >
                   单镜重渲
                 </button>
@@ -833,5 +872,119 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         </div>
       ) : null}
     </div>
+  )
+}
+
+
+/** ⑤样片·画面：成片导演说明（每镜一句 + 开哥批注）+ 重新导演整片/一镜。 */
+function DirectorPanel({ slug, pushToast }) {
+  const [doc, setDoc] = useState(null)
+  const [busy, setBusy] = useState('')
+  const load = useCallback(() => api.getDirector(slug).then(setDoc).catch(() => setDoc({ director: null })), [slug])
+  useEffect(() => { load() }, [load])
+  const redo = async (key = '') => {
+    setBusy(key || '*')
+    try {
+      const result = await api.redirectFilm(slug, key)
+      setDoc(result)
+      pushToast?.(result?.message ?? '已重新导演', 'ok')
+    } catch (cause) {
+      pushToast?.(`重新导演失败：${messageOf(cause)}`, 'bad')
+    } finally {
+      setBusy('')
+    }
+  }
+  const shots = doc?.director?.shots ?? []
+  return (
+    <section className="vwb-panel vwb-director" aria-label="成片导演" data-testid="director-panel">
+      <div className="vwb-panel-head">
+        <h3 className="vwb-panel-title">成片导演 {doc?.director ? <span className="vwb-muted vwb-mono">{doc.director.version} · {doc.director.model || 'rules'}</span> : null}</h3>
+        <button type="button" className="vwb-btn vwb-btn--xs" disabled={Boolean(busy)} onClick={() => redo('')}>{busy === '*' ? '导演中…' : '重新导演整片'}</button>
+      </div>
+      <p className="vwb-muted">画面草稿只是骨架；渲样片前会自动按草稿 + 模板视觉语言 + 配音时长导演每一镜（构图、镜头运动、字幕动效、强调、转场）。</p>
+      {doc?.staleMessage ? <p className="vwb-director-stale">{doc.staleMessage}</p> : null}
+      {shots.length === 0 ? <p className="vwb-muted">还没有导演稿：跑完配音 + 时间线后，渲样片时自动导演，或点「重新导演整片」。</p> : null}
+      <ul className="vwb-director-list">
+        {shots.map((shot) => (
+          <li key={shot.key} className="vwb-director-row">
+            <code className="vwb-mono">@{shot.key}</code>
+            <span className="vwb-director-note">{shot.note}</span>
+            {doc?.notes?.[shot.key] ? <span className="vwb-director-memo" title="开哥批注">✎ {doc.notes[shot.key]}</span> : null}
+            {shot.notesHandling ? <span className="vwb-muted vwb-director-handling">批注处理：{shot.notesHandling}</span> : null}
+            <button type="button" className="vwb-btn vwb-btn--xs" disabled={Boolean(busy)} onClick={() => redo(shot.key)}>{busy === shot.key ? '导演中…' : '重新导演这一镜'}</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** ⑤终稿：导出成片制作包（主）/ 导入终稿 + 自动 QC（次）/ 内置导演快速出（兜底）。成片确认关卡仍只由开哥点。 */
+function FinalCutPanel({ slug, pushToast, finalCut, onChange, busy, onQuick }) {
+  const [path, setPath] = useState('')
+  const [working, setWorking] = useState('')
+  const [brief, setBrief] = useState(null)
+  const exportBrief = async () => {
+    setWorking('brief')
+    try {
+      const result = await api.exportFilmBrief(slug)
+      setBrief(result)
+      pushToast?.(result?.message ?? '制作包已导出', 'ok')
+    } catch (cause) {
+      pushToast?.(`导出失败：${messageOf(cause)}`, 'bad')
+    } finally {
+      setWorking('')
+    }
+  }
+  const importCut = async () => {
+    if (!path.trim()) return
+    setWorking('import')
+    try {
+      const result = await api.importFinalCut(slug, path.trim())
+      onChange?.(result)
+      pushToast?.(result?.message ?? '终稿已导入', result?.final?.qc?.ok ? 'ok' : 'bad')
+    } catch (cause) {
+      pushToast?.(`导入失败：${messageOf(cause)}`, 'bad')
+    } finally {
+      setWorking('')
+    }
+  }
+  const final = finalCut?.final ?? null
+  const briefInfo = brief ?? finalCut?.brief ?? null
+  return (
+    <section className="vwb-panel vwb-finalcut" aria-label="终稿" data-testid="finalcut-panel">
+      <p className="vwb-muted">终稿 = AI 按制作包重新制作。定死的只有台词与配音时间轴；画面草稿、意图、批注、模板都是参考。</p>
+      <div className="vwb-finalcut-actions">
+        <button type="button" className="vwb-btn vwb-btn--primary" data-testid="export-brief" disabled={Boolean(working)} onClick={exportBrief}>{working === 'brief' ? '导出中…' : '导出成片制作包'}</button>
+        <button type="button" className="vwb-btn" data-testid="quick-final" disabled={busy || Boolean(working)} title="走 director.json + 逐镜引擎出片（兜底）" onClick={onQuick}>用内置导演快速出</button>
+      </div>
+      {briefInfo ? <p className="vwb-muted">制作包：<code className="vwb-mono">{briefInfo.dirRel}</code>（brief.md + manifest.json），交给渲染机 AI 直接写动画出片。</p> : null}
+      <div className="vwb-finalcut-import">
+        <label className="vwb-muted" htmlFor="vwb-final-path">导入终稿（本机 mp4 路径）</label>
+        <input id="vwb-final-path" className="vwb-input" value={path} placeholder="例如 E:\renders\EP.07-final.mp4" onChange={(event) => setPath(event.target.value)} />
+        <input
+          type="file"
+          accept="video/mp4"
+          aria-label="选本机 mp4"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            // DSH 桌面端 File 带本机绝对路径（.path）；浏览器拿不到时请手填路径
+            if (file && file.path) setPath(file.path)
+            else if (file) pushToast?.('拿不到这个文件的本机路径，请在上面手填路径', 'bad')
+          }}
+        />
+        <button type="button" className="vwb-btn" data-testid="import-final" disabled={!path.trim() || Boolean(working)} onClick={importCut}>{working === 'import' ? '导入并质检中…' : '导入终稿'}</button>
+      </div>
+      {final ? (
+        <div className="vwb-finalcut-result">
+          <p>
+            已导入 <code className="vwb-mono">{final.version}</code>：{final.rel}
+            {final.url ? <video className="vwb-finalcut-video" src={final.url} controls preload="metadata" /> : null}
+          </p>
+          <QcTable qc={{ ...(final.qc ?? {}), exists: true }} />
+          <p className="vwb-muted">「成片确认」关卡仍只由开哥点。</p>
+        </div>
+      ) : null}
+    </section>
   )
 }

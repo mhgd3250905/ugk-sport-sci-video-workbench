@@ -40,7 +40,8 @@ const nodeOsCache = { tmpdir: osTmpdir }
 export async function runQc(project, options = {}) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
   const ffprobe = options.ffprobe ?? ffmpeg.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1')
-  const final = readFinal(project)
+  // options.final：导入终稿时由调用方给（stages/final/<v>/final.mp4），不读 out/final.meta.json
+  const final = options.final ?? readFinal(project)
   if (!final.exists) throw new Error('还没有成片：先跑「渲染」。')
 
   const file = join(project.dir, final.file)
@@ -343,6 +344,7 @@ export async function runQc(project, options = {}) {
   writeJson(jsonFile, report)
   writeText(mdFile, renderQcMarkdown(report))
 
+  if (options.record === false) return { version: null, ...report, files: { json: jsonFile, md: mdFile } }
   const version = await createVersion(project, 'qc', (dir) => writeJson(join(dir, 'qc.json'), report), {
     note: report.ok ? '质检通过' : `质检 ${errors.length} 项不合格`,
   })

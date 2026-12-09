@@ -399,6 +399,8 @@ function storyboardRefs(project, stage) {
       sayChanged,
       asset: String(row.asset ?? ''),
       seconds: Number(row.seconds) || 0,
+      notes: String(row.notes ?? ''),
+      intent: String(row.intent ?? ''),
       kind: 'shot',
     }
   })

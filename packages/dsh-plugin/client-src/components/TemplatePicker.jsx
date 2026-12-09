@@ -156,7 +156,7 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
   return (
     <Modal
       title="视频模板"
-      description="模板是一套画面风格和经验，选了只管配色、字体、页头和字幕样式，口播和分镜照常写。"
+      description="模板 = 视觉语言（配色/字体/页头/字幕）+ 动效倾向（可用构图、字幕动效、镜头运动、转场、装饰）。每镜构图由成片导演按内容决定，模板只给倾向。"
       onClose={onClose}
       busy={Boolean(busy)}
       footer={
@@ -202,6 +202,7 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
                     </span>
                   </div>
                   <Swatches style={tpl.style} />
+                  {tpl.summary ? <p className="vwb-tpl-summary" data-testid="tpl-summary">{tpl.summary}</p> : null}
                   <p className="vwb-tpl-guide" title={tpl.guidance}>
                     {tpl.guidanceSummary || tpl.description}
                   </p>
@@ -332,6 +333,7 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
               <span className="vwb-muted">
                 {fontLabel(fonts, 'cn', style?.fonts?.cn)} · {fontLabel(fonts, 'en', style?.fonts?.en)}
               </span>
+              {draft.summary ? <span className="vwb-tpl-summary">{draft.summary}</span> : null}
             </div>
             <div className="vwb-tpl-trials">
               {trials.map((trial) => (

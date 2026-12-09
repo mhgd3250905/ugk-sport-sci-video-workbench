@@ -770,6 +770,8 @@ function mockNormalizeStoryboardRows(raw) {
       picture: String(row?.picture ?? '').trim(),
       asset: String(row?.asset ?? '').trim(),
       seconds: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) / 100 : 0,
+      ...(String(row?.notes ?? '').trim() ? { notes: String(row.notes).trim() } : {}),
+      ...(String(row?.intent ?? '').trim() ? { intent: String(row.intent).trim() } : {}),
     }
   })
 }
@@ -2565,9 +2567,9 @@ export async function getStoryboard(slug) {
 }
 
 /** POST /projects/<slug>/storyboard → { storyboard, versions }（新版本） */
-export async function saveStoryboard(slug, rows, note) {
+export async function saveStoryboard(slug, rows, note, options = {}) {
   if (isMockMode()) return offline(() => mockSaveStoryboard(slug, rows, note))
-  const body = { rows }
+  const body = { rows, ...(options.confirm ? { confirm: true } : {}) }
   if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
   return request(`/projects/${encodeURIComponent(slug)}/storyboard`, { method: 'POST', body })
 }
@@ -4459,4 +4461,67 @@ function mockFinishFlowJob(job) {
     flags.final = true
     flags.qcOk = true
   }
+}
+
+
+// ── 画面草稿批注 / 成片导演 / 制作包 / 终稿（Hark 2026-12-09）────────────────
+
+const MOCK_DIRECTOR = { version: 'v001', model: 'rules', templateId: 'breaking-science', fixes: [], shots: [
+  { key: 'hook', layout: 'poster', note: '开场抓眼：大字报，缓拉，淡入，静态字幕，「撑得住吗」放大；硬切到下一镜' },
+  { key: 'ex1', layout: 'full-bleed', note: '动作演示：满屏，缓推，淡入，静态字幕；缩放溶解到下一镜' },
+] }
+function mockHints() {
+  const state = mockState()
+  if (!state.shotHints) state.shotHints = {}
+  return state.shotHints
+}
+
+/** POST storyboard/hints { key, notes?, intent? } → 批注/意图提示（不出新版、不动关卡） */
+export async function updateShotHints(slug, { key, notes, intent }) {
+  if (isMockMode()) {
+    return offline(() => {
+      const hints = mockHints()
+      const cur = hints[`${slug}:${key}`] ?? { notes: '', intent: '' }
+      const next = { notes: notes !== undefined ? String(notes) : cur.notes, intent: intent !== undefined ? String(intent) : cur.intent }
+      hints[`${slug}:${key}`] = next
+      const entry = mockStoryboardEntry(slug)
+      for (const row of entry.doc?.rows ?? []) if (row.scene === key) Object.assign(row, next)
+      return { key, ...next, changed: true, message: '批注已存；成片导演会按新批注重新导演。' }
+    })
+  }
+  const body = { key }
+  if (notes !== undefined) body.notes = notes
+  if (intent !== undefined) body.intent = intent
+  return request(`/projects/${encodeURIComponent(slug)}/storyboard/hints`, { method: 'POST', body })
+}
+/** mock 里读批注（卡片显示 ✎ 用）。 */
+export function mockShotHint(slug, key) {
+  if (!isMockMode()) return null
+  return mockHints()[`${slug}:${key}`] ?? null
+}
+
+/** POST director { mode:'get' } → 当前导演稿 + 批注 + 是否过期 */
+export async function getDirector(slug) {
+  if (isMockMode()) return offline(() => ({ director: clone(MOCK_DIRECTOR), notes: {}, stale: null, staleMessage: '' }))
+  return request(`/projects/${encodeURIComponent(slug)}/director`, { method: 'POST', body: { mode: 'get' } })
+}
+/** POST director { key? } → 重新导演整片 / 一镜 */
+export async function redirectFilm(slug, key = '') {
+  if (isMockMode()) return offline(() => ({ director: clone(MOCK_DIRECTOR), notes: {}, stale: null, message: key ? `已重新导演 ${key}` : '已重新导演整片' }))
+  return request(`/projects/${encodeURIComponent(slug)}/director`, { method: 'POST', body: { mode: 'run', key } })
+}
+/** POST brief/export → stages/picture/<v>/brief/{brief.md, manifest.json} */
+export async function exportFilmBrief(slug) {
+  if (isMockMode()) return offline(() => ({ version: 'v001', dirRel: 'stages/picture/v001/brief', message: '成片制作包已导出：stages/picture/v001/brief（brief.md + manifest.json）' }))
+  return request(`/projects/${encodeURIComponent(slug)}/brief/export`, { method: 'POST', body: {} })
+}
+/** POST final-cut { mode:'get' } → 最新导入终稿 + QC */
+export async function getFinalCut(slug) {
+  if (isMockMode()) return offline(() => ({ final: null, versions: [], brief: null }))
+  return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'get' } })
+}
+/** POST final-cut { mode:'import', path } → 导入终稿 + 自动 QC */
+export async function importFinalCut(slug, path) {
+  if (isMockMode()) return offline(() => ({ final: { version: 'v001', rel: 'stages/final/v001/final.mp4', qc: { ok: true, exists: true, checks: [], passed: 0, total: 0 } }, message: '终稿已导入 v001（演示）' }))
+  return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'import', path } })
 }
