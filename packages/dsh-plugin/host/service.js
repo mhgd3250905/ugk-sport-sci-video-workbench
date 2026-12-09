@@ -141,6 +141,8 @@ export function createService({ config = {}, logger = console } = {}) {
     return sel && sel.provider && sel.model ? { provider: sel.provider, model: sel.model, effort: sel.effort ?? null } : null
   }
   let roots = rootsOf(settings)
+  /** 「派给负责 AI 做终稿」的会话接口：{ label, available(), start({title,prompt,cwd,project}) → {sessionId,url}, status?(id) → {state,lastText} }。 */
+  let finalAgent = null
 
   /** 诊断：最近 20 条（模型设置/对话起止），GET /stage-models 带回 diag；同时写到 <projectsRoot>/.workbench/vwb-model-diag.log（位置固定，不依赖 TEMP）。 */
   const diagRing = []
@@ -675,17 +677,89 @@ export function createService({ config = {}, logger = console } = {}) {
       return { version: result.version, briefRel: rel(result.brief), manifestRel: rel(result.manifest), dirRel: rel(result.dir), shots: result.shots, message: `成片制作包已导出：${rel(result.dir)}（brief.md + manifest.json），可以交给渲染机 AI 直接写动画出片。` }
     },
 
-    /** 终稿页：最新导入的终稿 + QC + 制作包状态。 */
+    /** 终稿页：最新导入的终稿 + QC + 制作包状态 + 交接包/收件箱/负责 AI 状态。 */
     getFinalCut(slug) {
       const project = resolveProject(slug)
       const imported = core.readImportedFinal(project)
       const director = core.readDirector(project)
       const briefDir = director ? join(project.dir, 'stages', 'picture', director.version, 'brief') : null
+      const handoff = core.readHandoff(project)
+      const check = core.handoffPreflight(project)
+      const relOf = (abs) => abs.slice(project.dir.length + 1).replace(/\\/g, '/')
       return {
         final: imported ? { ...imported, url: `/video-workbench/media?project=${encodeURIComponent(project.slug)}&rel=${encodeURIComponent(imported.rel)}` } : null,
         versions: core.listFinalVersions(project),
         brief: briefDir && existsSync(join(briefDir, 'brief.md')) ? { version: director.version, dirRel: `stages/picture/${director.version}/brief`, dirAbs: briefDir } : null,
+        handoff: handoff ? { id: handoff.id, target: handoff.target, status: handoff.status, createdAt: handoff.createdAt, dirAbs: handoff.dir, dirRel: relOf(handoff.dir), handoffAbs: join(handoff.dir, 'HANDOFF.md'), zipAbs: handoff.zip ?? null, expectedFile: handoff.expectedFile, inbox: handoff.inbox, agent: handoff.agent ?? null, imported: handoff.imported ?? null, assetsCopied: handoff.assetsCopied, fixed: handoff.fixed } : null,
+        inbox: { dirAbs: core.inboxDir(project), files: core.scanFinalInbox(project).map(({ name, bytes, ready }) => ({ name, bytes, ready })) },
+        preflight: { ok: check.ok, problems: check.problems },
+        agent: { available: Boolean(finalAgent?.available?.()), label: finalAgent?.label ?? null },
       }
+    },
+
+    /**
+     * 终稿交接包（Hark 2026-12-10 开哥）：target=external 导出给外部 AI（说明文件 + 材料 + 收件箱）；
+     * target=agent 同一个包，再派给工作台内负责的 AI（DSH 新会话）。
+     */
+    async createFinalHandoff(slug, body = {}) {
+      const project = resolveProject(slug)
+      const target = body.target === 'agent' ? 'agent' : 'external'
+      if (target === 'agent' && !finalAgent?.available?.()) throw new Error('这台 DSH 还接不上「派给 AI」（缺会话接口）：先用「导出交接包」发给外部 AI。')
+      const made = await core.createFinalHandoff(project, { target, template: templateOf(project) })
+      let zip = null
+      if (target === 'external' && process.platform === 'win32') {
+        // Windows 自带 bsdtar 能打 zip（-a 按扩展名）；失败不影响文件夹本身
+        const zipFile = made.dir + '.zip'
+        try {
+          const r = await core.runProcess({ file: 'tar', args: ['-a', '-c', '-f', zipFile, '-C', made.dir, '.'], timeoutMs: 10 * 60 * 1000 })
+          if (r.code === 0 && existsSync(zipFile)) { zip = zipFile; core.updateHandoff(project, made.id, { zip }) }
+        } catch { /* 不打 zip 也能用 */ }
+      }
+      if (target === 'agent') {
+        const prompt = finalAgentPrompt(project, made)
+        try {
+          const started = await finalAgent.start({ title: `终稿 ${project.data.episode ?? project.slug} ${made.id}`, prompt, cwd: project.dir, project: project.slug })
+          core.updateHandoff(project, made.id, { agent: { sessionId: started?.sessionId ?? null, url: started?.url ?? null, via: finalAgent.label ?? null, startedAt: new Date().toISOString(), state: 'running' } })
+        } catch (error) {
+          core.updateHandoff(project, made.id, { status: 'dispatch-failed', agent: { error: String(error?.message ?? error).slice(0, 300) } })
+          throw new Error(`交接包 ${made.id} 已生成，但派给 AI 失败：${error?.message ?? error}。可以改用「导出交接包」发给外部 AI。`)
+        }
+      }
+      project.recordHistory?.({ action: 'run', stage: 'final', version: made.id, note: target === 'agent' ? '派给 AI 做终稿' : '导出终稿交接包' })
+      return {
+        ...this.getFinalCut(slug),
+        message: target === 'agent'
+          ? `已派给 AI 做终稿（交接包 ${made.id}）。它做完把成片放进收件箱，工作台自动导入并质检。`
+          : `交接包 ${made.id} 已导出：把${zip ? ' zip 或' : ''}文件夹发给外部 AI，成片放回收件箱即可自动导入。`,
+      }
+    },
+
+    /** 收件箱巡检：写完的 mp4 自动导入 + QC；顺带刷新负责 AI 的会话状态。 */
+    async checkFinalInbox(slug) {
+      const project = resolveProject(slug)
+      const results = await core.importFinalInbox(project, { ffmpeg: settings.ffmpegPath || 'ffmpeg' })
+      const handoff = core.readHandoff(project)
+      if (handoff?.agent?.sessionId && handoff.status === 'waiting' && finalAgent?.status) {
+        try {
+          const st = await finalAgent.status(handoff.agent.sessionId)
+          if (st && (st.state !== handoff.agent.state || st.lastText !== handoff.agent.lastText)) core.updateHandoff(project, handoff.id, { agent: { ...handoff.agent, state: st.state ?? handoff.agent.state, lastText: st.lastText ? String(st.lastText).slice(-600) : handoff.agent.lastText ?? null } })
+        } catch { /* 查不到状态不影响收件箱 */ }
+      }
+      const bad = (r) => r.qc.checks.filter((c) => !c.ok && c.level === 'error')
+      return {
+        ...this.getFinalCut(slug),
+        importedNow: results.map((r) => ({ name: r.name, version: r.version, qcOk: r.qc.ok })),
+        message: results.length ? results.map((r) => `收到终稿 ${r.name} → ${r.version}，QC ${r.qc.ok ? '通过' : `${bad(r).length} 项不合格（${bad(r).map((c) => c.label).join('、')}）`}`).join('；') + '。成片确认仍需开哥点。' : '',
+      }
+    },
+
+    /** 宿主注入「派给负责 AI」的会话接口（index.js 按 DSH 能力装配）。 */
+    setFinalAgent(agent) {
+      finalAgent = agent ?? null
+    },
+    /** 终稿 AI 用哪个模型：⑤出片环节指定的模型，没指定跟 DSH 默认。 */
+    finalAgentRoute() {
+      return stageRoute('produce')
     },
 
     /** 导入终稿（本机 mp4 路径）→ stages/final/v###/final.mp4 + 自动 QC。成片确认关卡仍只由开哥点。 */
@@ -2240,6 +2314,18 @@ function storyboardDoc(project) {
     totalSeconds: doc.totalSeconds,
     updatedAtLabel: updatedAt ? core.formatShanghaiShort(updatedAt) : '',
   }
+}
+
+/** 派给负责 AI 的开场提示词：任务书是 HANDOFF.md，这里只交代位置与边界。 */
+function finalAgentPrompt(project, made) {
+  const r = made.record
+  return [
+    `你负责短视频《${r.project.episode} ${r.project.title}》的终稿制作。`,
+    `完整任务书：${made.handoffFile}（同目录有 brief.md、manifest.json、混音、字幕、样片、参考素材）。先完整读任务书，再开工。`,
+    `成片按任务书规格做，文件名 ${r.expectedFile}，做完放进 ${r.inbox}（先写临时名，写完再改成 .mp4）。工作台会自动导入并质检。`,
+    '边界：只在这一期项目目录和你自己的临时目录里写文件；不改台词、配音、时间线和工作台代码；不点任何关卡；重任务一次一个。',
+    '做完在本会话回一句：文件名、时长、用了哪些素材、哪些镜头是你自己做的画面、自查结果。',
+  ].join('\n')
 }
 
 /** 读当前 brief 的字段（模型提示词要填）。读不到就返回空对象，不编造。 */

@@ -1107,19 +1107,80 @@ function DirectorPanel({ slug, pushToast }) {
   )
 }
 
-/** ⑤终稿：导出成片制作包（主）/ 导入终稿 + 自动 QC（次）/ 内置导演快速出（兜底）。成片确认关卡仍只由开哥点。 */
+/**
+ * ⑤终稿（Hark 2026-12-10 开哥）：同一个交接包（完整设计稿 + 材料 + 任务书），两条路交给 AI：
+ *  ① 派给 AI：工作台在 DSH 里开一个新会话，让负责的 AI 去做；
+ *  ② 导出交接包：说明文件 + 材料（+zip），开哥发给外部 AI。
+ * 两条路的成片都放进收件箱，工作台自动导入 + 质检。内置导演快速出是兜底（就是样片同款引擎）。成片确认关卡仍只由开哥点。
+ */
+const HANDOFF_STATUS = { waiting: '等成片', imported: '已收到成片', 'dispatch-failed': '派单失败' }
+const AGENT_STATE = { running: '在做', idle: '空闲（可能做完或在等你）', unknown: '查不到' }
+
+function CopyPath({ label, value, pushToast }) {
+  if (!value) return null
+  return (
+    <div className="vwb-finalcut-path">
+      <span className="vwb-muted">{label}</span>
+      <code className="vwb-mono">{value}</code>
+      <button
+        type="button"
+        className="vwb-btn vwb-btn--ghost vwb-btn--sm"
+        onClick={() => {
+          navigator.clipboard?.writeText(value).then(() => pushToast?.('已复制', 'ok'), () => pushToast?.('复制失败，手动选中复制', 'bad'))
+        }}
+      >
+        复制
+      </button>
+    </div>
+  )
+}
+
 function FinalCutPanel({ slug, pushToast, finalCut, onChange, busy, onQuick }) {
   const [path, setPath] = useState('')
   const [working, setWorking] = useState('')
-  const [brief, setBrief] = useState(null)
-  const exportBrief = async () => {
-    setWorking('brief')
+  const final = finalCut?.final ?? null
+  const handoff = finalCut?.handoff ?? null
+  const preflight = finalCut?.preflight ?? { ok: true, problems: [] }
+  const agentOk = Boolean(finalCut?.agent?.available)
+  const waiting = handoff?.status === 'waiting'
+
+  // 等成片时每 10 秒查一次收件箱（写完的 mp4 自动导入 + 质检），顺带刷新 AI 会话状态
+  useEffect(() => {
+    if (!waiting) return undefined
+    let alive = true
+    const tick = async () => {
+      try {
+        const result = await api.checkFinalInbox(slug)
+        if (!alive) return
+        onChange?.(result)
+        if (result?.message) pushToast?.(result.message, result.importedNow?.every((r) => r.qcOk) ? 'ok' : 'bad')
+      } catch { /* 下次再查 */ }
+    }
+    const timer = setInterval(tick, 10000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [slug, waiting, onChange, pushToast])
+
+  const handOff = async (target) => {
+    setWorking(target)
     try {
-      const result = await api.exportFilmBrief(slug)
-      setBrief(result)
-      pushToast?.(result?.message ?? '制作包已导出', 'ok')
+      const result = await api.createFinalHandoff(slug, target)
+      onChange?.(result)
+      pushToast?.(result?.message ?? '交接包已生成', 'ok')
     } catch (cause) {
-      pushToast?.(`导出失败：${messageOf(cause)}`, 'bad')
+      pushToast?.(messageOf(cause), 'bad')
+      try { onChange?.(await api.getFinalCut(slug)) } catch { /* ignore */ }
+    } finally {
+      setWorking('')
+    }
+  }
+  const checkInbox = async () => {
+    setWorking('inbox')
+    try {
+      const result = await api.checkFinalInbox(slug)
+      onChange?.(result)
+      pushToast?.(result?.message || (result?.inbox?.files?.length ? '收件箱里的文件还在写入，15 秒没变化后自动导入' : '收件箱还是空的'), result?.importedNow?.length ? 'ok' : 'ok')
+    } catch (cause) {
+      pushToast?.(`查收件箱失败：${messageOf(cause)}`, 'bad')
     } finally {
       setWorking('')
     }
@@ -1137,36 +1198,85 @@ function FinalCutPanel({ slug, pushToast, finalCut, onChange, busy, onQuick }) {
       setWorking('')
     }
   }
-  const final = finalCut?.final ?? null
-  const briefInfo = brief ?? finalCut?.brief ?? null
+  const blocked = !preflight.ok
   return (
     <section className="vwb-panel vwb-finalcut" aria-label="终稿" data-testid="finalcut-panel">
-      <p className="vwb-muted">终稿 = AI 按制作包重新制作。定死的只有台词与配音时间轴；画面草稿、意图、批注、模板都是参考。</p>
-      <div className="vwb-finalcut-actions">
-        <button type="button" className="vwb-btn vwb-btn--primary" data-testid="export-brief" disabled={Boolean(working)} onClick={exportBrief}>{working === 'brief' ? '导出中…' : '导出成片制作包'}</button>
-        <button type="button" className="vwb-btn" data-testid="quick-final" disabled={busy || Boolean(working)} title="走 director.json + 逐镜引擎出片（兜底）" onClick={onQuick}>用内置导演快速出</button>
+      <p className="vwb-muted">终稿 = AI 拿完整设计稿和材料重新制作。定死的只有台词与配音时间轴（混音 + 字幕时间）；画面草稿、意图、批注、模板、样片都是参考。</p>
+
+      {blocked ? (
+        <div className="vwb-preflight vwb-preflight--block" data-testid="handoff-preflight">
+          <strong>交给 AI 前要先处理：</strong>
+          <ul>{preflight.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+        </div>
+      ) : null}
+
+      <div className="vwb-finalcut-routes">
+        <div className="vwb-finalcut-route">
+          <div className="vwb-finalcut-route-head"><strong>派给 AI 做</strong><span className="vwb-muted">工作台内</span></div>
+          <p className="vwb-muted">在 DSH 里开一个新会话，把设计稿、批注、混音、字幕、样片和参考素材交给负责的 AI。它做完把成片放进收件箱，这里自动导入并质检。</p>
+          <button type="button" className="vwb-btn vwb-btn--primary" data-testid="dispatch-final-agent" disabled={blocked || !agentOk || Boolean(working) || waiting} title={!agentOk ? '这台 DSH 缺会话接口' : waiting ? '上一份交接还在等成片' : ''} onClick={() => handOff('agent')}>
+            {working === 'agent' ? '派单中…' : '派给 AI 做终稿'}
+          </button>
+          {!agentOk ? <p className="vwb-muted vwb-small">这台 DSH 接不上会话接口，先用右边的交接包。</p> : null}
+        </div>
+        <div className="vwb-finalcut-route">
+          <div className="vwb-finalcut-route-head"><strong>导出交接包</strong><span className="vwb-muted">给外部 AI</span></div>
+          <p className="vwb-muted">生成一个文件夹（Windows 上另附 zip）：任务书 HANDOFF.md + 全部材料。发给外部 AI，做好的 mp4 放回收件箱即可。</p>
+          <button type="button" className="vwb-btn" data-testid="export-handoff" disabled={blocked || Boolean(working)} onClick={() => handOff('external')}>
+            {working === 'external' ? '导出中…' : '导出交接包'}
+          </button>
+        </div>
+        <div className="vwb-finalcut-route vwb-finalcut-route--quiet">
+          <div className="vwb-finalcut-route-head"><strong>内置导演快速出</strong><span className="vwb-muted">兜底</span></div>
+          <p className="vwb-muted">程序按模板直接出，和样片同一套引擎，几分钟出一版先看。</p>
+          <button type="button" className="vwb-btn vwb-btn--ghost" data-testid="quick-final" disabled={busy || Boolean(working)} title="走 director.json + 逐镜引擎出片（兜底）" onClick={onQuick}>用内置导演快速出</button>
+        </div>
       </div>
-      {briefInfo ? <p className="vwb-muted">制作包：<code className="vwb-mono">{briefInfo.dirRel}</code>（brief.md + manifest.json），交给渲染机 AI 直接写动画出片。</p> : null}
-      <div className="vwb-finalcut-import">
-        <label className="vwb-muted" htmlFor="vwb-final-path">导入终稿（本机 mp4 路径）</label>
-        <input id="vwb-final-path" className="vwb-input" value={path} placeholder="例如 E:\renders\EP.07-final.mp4" onChange={(event) => setPath(event.target.value)} />
-        <input
-          type="file"
-          accept="video/mp4"
-          aria-label="选本机 mp4"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            // DSH 桌面端 File 带本机绝对路径（.path）；浏览器拿不到时请手填路径
-            if (file && file.path) setPath(file.path)
-            else if (file) pushToast?.('拿不到这个文件的本机路径，请在上面手填路径', 'bad')
-          }}
-        />
-        <button type="button" className="vwb-btn" data-testid="import-final" disabled={!path.trim() || Boolean(working)} onClick={importCut}>{working === 'import' ? '导入并质检中…' : '导入终稿'}</button>
-      </div>
+
+      {handoff ? (
+        <div className="vwb-finalcut-handoff" data-testid="handoff-status">
+          <div className="vwb-finalcut-route-head">
+            <strong>交接包 {handoff.id}</strong>
+            <span className="vwb-muted">{handoff.target === 'agent' ? '派给工作台内 AI' : '外部 AI'} · {HANDOFF_STATUS[handoff.status] ?? handoff.status}</span>
+          </div>
+          {handoff.agent?.sessionId ? (
+            <p className="vwb-muted">AI 会话：{AGENT_STATE[handoff.agent.state] ?? handoff.agent.state ?? '—'}（在 DSH 左侧会话列表找「终稿 {handoff.id}」）{handoff.agent.lastText ? <><br />最近回复：{handoff.agent.lastText}</> : null}</p>
+          ) : null}
+          {handoff.agent?.error ? <p className="vwb-error-text">派单失败：{handoff.agent.error}</p> : null}
+          <CopyPath label="任务书" value={handoff.handoffAbs} pushToast={pushToast} />
+          {handoff.target === 'external' ? <CopyPath label={handoff.zipAbs ? 'zip' : '文件夹'} value={handoff.zipAbs ?? handoff.dirAbs} pushToast={pushToast} /> : null}
+          <CopyPath label="收件箱" value={handoff.inbox} pushToast={pushToast} />
+          <p className="vwb-muted vwb-small">成片文件名 <code className="vwb-mono">{handoff.expectedFile}</code>；放进收件箱 15 秒没再变化就自动导入。{handoff.assetsCopied === false ? '参考素材体积大没拷进包，任务书里列了本机路径。' : ''}</p>
+          {finalCut?.inbox?.files?.length ? <p className="vwb-muted vwb-small">收件箱里：{finalCut.inbox.files.map((f) => `${f.name}${f.ready ? '' : '（写入中）'}`).join('、')}</p> : null}
+          <div className="vwb-finalcut-actions">
+            <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--sm" data-testid="check-inbox" disabled={Boolean(working)} onClick={checkInbox}>{working === 'inbox' ? '查收件箱…' : '现在查收件箱'}</button>
+          </div>
+        </div>
+      ) : null}
+
+      <details className="vwb-finalcut-manual">
+        <summary>手动导入 mp4（文件不在收件箱时）</summary>
+        <div className="vwb-finalcut-import">
+          <input id="vwb-final-path" className="vwb-input" aria-label="终稿 mp4 本机路径" value={path} placeholder="例如 E:\renders\EP.07-final.mp4" onChange={(event) => setPath(event.target.value)} />
+          <input
+            type="file"
+            accept="video/mp4"
+            aria-label="选本机 mp4"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              // DSH 桌面端 File 带本机绝对路径（.path）；浏览器拿不到时请手填路径
+              if (file && file.path) setPath(file.path)
+              else if (file) pushToast?.('拿不到这个文件的本机路径，请在左边手填路径', 'bad')
+            }}
+          />
+          <button type="button" className="vwb-btn" data-testid="import-final" disabled={!path.trim() || Boolean(working)} onClick={importCut}>{working === 'import' ? '导入并质检中…' : '导入终稿'}</button>
+        </div>
+      </details>
+
       {final ? (
         <div className="vwb-finalcut-result">
           <p>
-            已导入 <code className="vwb-mono">{final.version}</code>：{final.rel}
+            终稿 <code className="vwb-mono">{final.version}</code>：{final.rel}
             {final.url ? <video className="vwb-finalcut-video" src={final.url} controls preload="metadata" /> : null}
           </p>
           <QcTable qc={{ ...(final.qc ?? {}), exists: true }} />

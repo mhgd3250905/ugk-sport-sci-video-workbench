@@ -255,3 +255,4 @@ export {
 } from './director.js'
 
 export { importFinalCut, readImportedFinal, listFinalVersions, detectBlackAndSilence, finalDir } from './final-import.js'
+export { createFinalHandoff, readHandoff, listHandoffs, updateHandoff, handoffPreflight, scanFinalInbox, importFinalInbox, inboxDir, handoffRoot, renderHandoffMd } from './final-handoff.js'

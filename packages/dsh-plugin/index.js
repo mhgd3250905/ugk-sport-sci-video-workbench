@@ -18,6 +18,7 @@ import { core } from './host/core.js'
 import { createService } from './host/service.js'
 import { registerRoutes } from './host/routes.js'
 import { installDshChat } from './host/chat-bridge.js'
+import { createFinalAgent } from './host/final-agent.js'
 
 /** 把任意名字（如 vwb-<slug>-<stage>）算成确定性 UUIDv5：同项目同阶段固定、不同则分开。 */
 function uuidV5(name) {
@@ -330,6 +331,9 @@ export function apply(ctx, config = {}) {
   // 再把返回的 disposer 交给 effect 管理生命周期。
   const disposeChatBridge = installDshChat(ctx, { service, logger })
   ctx.effect(() => disposeChatBridge, 'video-workbench: dsh chat bridge')
+
+  // 终稿：派给负责 AI（DSH 新会话）。服务调用时再取，缺 sessionController 时界面只给「导出交接包」。
+  service.setFinalAgent(createFinalAgent(ctx, { logger, route: () => service.finalAgentRoute?.() ?? null }))
 
   registerRoutes(ctx, { service, logger })
 
