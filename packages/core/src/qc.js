@@ -17,6 +17,7 @@ import { readTimeline } from './timeline.js'
 import { readFinal, SPEC } from './render.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiFull } from './time.js'
+import { findBannedZh, findBannedEn } from './stations/checks/_shared.js'
 const nodeFsCache = { mkdtempSync, readFileSync, rmSync }
 const nodeOsCache = { tmpdir: osTmpdir }
 
@@ -264,6 +265,31 @@ export async function runQc(project, options = {}) {
     `${issues.length} 个${issues.length ? `（${issues.map((item) => item.message).slice(0, 3).join('；')}）` : ''}`,
     'warn',
   )
+
+  // ── 字幕与禁词（⑥ 成片确认摘要固定列）──────────────────────────────
+  const spoken = (timeline.scenes ?? []).filter((scene) => !scene.silent && String(scene.text ?? '').trim())
+  const pictureSource = String(final.picture?.source ?? '')
+  const subsSelfBurned = Boolean(final.picture?.subtitlesBurned) || pictureSource === 'imported-run'
+  let assLines = 0
+  let assText = ''
+  const assFile = join(project.dir, final.subtitles ?? 'out/subs-zh.ass')
+  if (existsSync(assFile)) {
+    const dialogue = readFileSync(assFile, 'utf8').split(/\r?\n/).filter((line) => line.startsWith('Dialogue:'))
+    assLines = dialogue.length
+    assText = dialogue.map((line) => line.split(',').slice(9).join(',').replace(/\{[^}]*\}/g, '')).join('\n')
+  }
+  add(
+    'subtitles',
+    '字幕覆盖口播句',
+    'file',
+    subsSelfBurned || (spoken.length > 0 && assLines >= spoken.length),
+    spoken.length ? `≥ ${spoken.length} 句（时间线口播句）` : '有口播句',
+    subsSelfBurned ? `画面自带字幕（${pictureSource || 'burned'}）` : `ASS ${assLines} 句`,
+    'warn',
+  )
+  const copyText = [spoken.map((scene) => scene.text).join('\n'), assText].join('\n')
+  const banned = [...new Set([...findBannedZh(copyText), ...findBannedEn(copyText)])]
+  add('banned-words', '口播/字幕无禁词', 'file', banned.length === 0, '0 个禁词', banned.length ? banned.join('、') : '0 个')
 
   const errors = checks.filter((check) => !check.ok && check.level === 'error')
   const warnings = checks.filter((check) => !check.ok && check.level === 'warn')
