@@ -278,7 +278,10 @@ export function fieldText(value) {
 }
 
 /** 选题卡（```vwb-card）：字段 + 「定题」按钮（人点才调 approve）。 */
-function TopicCard({ block, busy, onApprove, onMention }) {
+function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }) {
+  // 手改一个字段（Hark 2026-12-09，开哥：改完 hook 只剩「定题」可点，一点就跳到下一阶段，回头再改很绕）
+  const [editing, setEditing] = useState('')
+  const [draft, setDraft] = useState('')
   const changed = new Set(Array.isArray(block.changed) ? block.changed : [])
   const card = block.value && typeof block.value === 'object' ? block.value : {}
   const fields = [
@@ -321,7 +324,61 @@ function TopicCard({ block, busy, onApprove, onMention }) {
                 </button>
                 {changed.has(key) ? <span className="vwb-topic-card-changed">已改</span> : null}
               </dt>
-              <dd>{fieldText(card[key]) || <span className="vwb-muted">（空）</span>}</dd>
+              <dd>
+                {editing === key ? (
+                  <span className="vwb-topic-card-edit">
+                    <textarea
+                      className="vwb-topic-card-edit-input"
+                      value={draft}
+                      rows={Math.min(6, Math.max(2, Math.ceil(draft.length / 18)))}
+                      autoFocus
+                      onChange={(event) => setDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setEditing('')
+                        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                          event.preventDefault()
+                          if (draft.trim()) onEditField?.(key, draft.trim())
+                          setEditing('')
+                        }
+                      }}
+                    />
+                    <span className="vwb-topic-card-edit-actions">
+                      <button
+                        type="button"
+                        className="vwb-btn vwb-btn--primary vwb-btn--sm"
+                        disabled={!draft.trim() || draft.trim() === fieldText(card[key])}
+                        onClick={() => {
+                          onEditField?.(key, draft.trim())
+                          setEditing('')
+                        }}
+                      >
+                        保存
+                      </button>
+                      <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--sm" onClick={() => setEditing('')}>
+                        取消
+                      </button>
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    {fieldText(card[key]) || <span className="vwb-muted">（空）</span>}
+                    {onEditField && !block.error ? (
+                      <button
+                        type="button"
+                        className="vwb-topic-card-pen"
+                        title={`自己动手改「${label}」（不经过 AI，其余字段不动）`}
+                        aria-label={`手改${label}`}
+                        onClick={() => {
+                          setDraft(fieldText(card[key]))
+                          setEditing(key)
+                        }}
+                      >
+                        ✎
+                      </button>
+                    ) : null}
+                  </>
+                )}
+              </dd>
             </div>
           ))}
         </dl>
@@ -348,10 +405,18 @@ function TopicCard({ block, busy, onApprove, onMention }) {
       ) : null}
 
       {block.approvedVersion ? (
-        <p className="vwb-topic-card-ok">
-          <Icon name="check" size={13} />
-          已定题{block.approvedVersion ? ` · ${block.approvedVersion}` : ''}，可以进入「口播稿」。
-        </p>
+        <div className="vwb-topic-card-actions">
+          <p className="vwb-topic-card-ok">
+            <Icon name="check" size={13} />
+            已定题{block.approvedVersion ? ` · ${block.approvedVersion}` : ''}
+          </p>
+          {onAdvance ? (
+            <button type="button" className="vwb-btn vwb-btn--primary vwb-btn--sm" onClick={() => onAdvance()}>
+              去写口播稿 →
+            </button>
+          ) : null}
+          <span className="vwb-topic-card-note">还想改：在这张卡上继续 ✎ 或 @，改完再点一次「定题」即可。</span>
+        </div>
       ) : (
         <div className="vwb-topic-card-actions">
           <button
@@ -364,7 +429,9 @@ function TopicCard({ block, busy, onApprove, onMention }) {
             <Icon name="check" size={12} />
             {block.approving ? '提交中…' : '定题'}
           </button>
-          <span className="vwb-topic-card-note">只有你点「定题」才过关卡；AI 不能替你点。</span>
+          <span className="vwb-topic-card-note">
+            还要改？点字段旁 ✎ 自己改，或点字段名 @ 它让 AI 改；想改几项改几项，满意了再定题。定题后不会自动跳走。
+          </span>
         </div>
       )}
 
@@ -397,6 +464,8 @@ function AiBlocks({ message, stage, busy, handlers }) {
               busy={busy}
               onApprove={() => handlers.approveCard(stage, message.id, index, block)}
               onMention={handlers.mentionField}
+              onEditField={(field, value) => handlers.editCardField(stage, block, field, value)}
+              onAdvance={handlers.advanceAfterTopic}
             />
           )
         }
@@ -795,7 +864,7 @@ export default function ChatDock({
           'ok',
         )
         onGateChanged?.(data?.project, data?.history)
-        onAdvanceStage?.('script')
+        // 定题后不自动跳走：留在选题，卡上给「去写口播稿 →」，开哥想再改还能接着改（Hark 2026-12-09）
       } catch (cause) {
         const reason = messageOf(cause)
         patchBlock(stageKey, messageId, index, (current) => ({
@@ -816,7 +885,36 @@ export default function ChatDock({
     textareaRef.current?.focus()
   }, [])
 
-  const handlers = { adopt, discard, revise, approveCard, mentionField }
+  // 手改选题卡一个字段：不调 AI，生成一张新卡（只这一项不同、标「已改」），落盘后成为「当前卡」
+  const editCardField = useCallback(
+    (stageKey, block, field, value) => {
+      const base = block?.value && typeof block.value === 'object' ? block.value : null
+      if (!base) return
+      const next = { ...base, [field]: value }
+      const card = makeCardBlock(JSON.stringify(next))
+      const label = TOPIC_FIELD_LABEL[field] ?? field
+      const blocks = [{ ...card, changed: [field] }, { type: 'text', text: `你手改了${label}，其余一字未动。` }]
+      const id = `manual-${Date.now()}`
+      setMessagesByStage((previous) => ({
+        ...previous,
+        [stageKey]: [
+          ...(previous[stageKey] ?? []),
+          { id, role: 'ai', stage: stageKey, action: 'manual-edit', state: 'done', blocks, raw: '' },
+        ],
+      }))
+      persistMessage(stageKey, {
+        role: 'assistant',
+        text: '```vwb-card\n' + card.raw + '\n```\n你手改了' + label + '，其余一字未动。',
+        kind: 'text',
+        meta: { action: 'manual-edit', stage: stageKey, selected: [], blocks: serializeBlocks(blocks) },
+      })
+    },
+    [persistMessage],
+  )
+
+  const advanceAfterTopic = useCallback(() => onAdvanceStage?.('script'), [onAdvanceStage])
+
+  const handlers = { adopt, discard, revise, approveCard, mentionField, editCardField, advanceAfterTopic }
   const suggestions = SUGGESTIONS[stage] ?? []
   const canPatch = stage === 'script' || stage === 'storyboard' || stage === 'preview'
   // 动作条只显示本阶段那几颗；当前 action 万一不在其中（历史消息/切阶段瞬间）也回落到第一颗。
@@ -919,7 +1017,7 @@ export default function ChatDock({
                       <Icon name="spark" size={11} />
                     </span>
                     <span className="vwb-dock-msg-name">
-                      AI · {ACTION_BY_ID[message.action]?.label ?? '回复'}
+                      {message.action === 'manual-edit' ? '你 · 手改' : `AI · ${ACTION_BY_ID[message.action]?.label ?? '回复'}`}
                       {message.restored ? <span className="vwb-dock-restored"> · 已恢复</span> : null}
                     </span>
                     {streaming ? <span className="vwb-dock-live">正在写…<ElapsedSeconds since={message.startedAt} /></span> : null}
