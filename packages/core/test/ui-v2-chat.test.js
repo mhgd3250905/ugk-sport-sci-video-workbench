@@ -129,3 +129,31 @@ test('分镜补丁：按 scene key 改 picture；topic/produce 不支持补丁',
   assert.ok(applied.version)
   assert.throws(() => previewPatches(project, { stage: 'topic', patches: [] }), /不支持 vwb-patch/)
 })
+
+test('第一版：空口播稿 + 改前全空 → 整版新建落画布；有稿后同样补丁仍被拒', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-draft', title: '第一版', episode: 'EP.911' })
+  const patches = [
+    { id: 'hook', before: '', after: '兄弟们，|先别急着压腿。' },
+    { id: 'outro', before: '', after: '练完再上地板。' },
+  ]
+  const preview = previewPatches(project, { stage: 'script', patches, selected: [] })
+  assert.equal(preview.ok, true)
+  assert.equal(preview.firstDraft, true)
+  const applied = await applyPatches(project, { stage: 'script', patches, selected: [] })
+  assert.ok(applied.version)
+  assert.deepEqual(buildStageRefs(project, 'script').items.map((item) => item.id), ['hook', 'outro'])
+  const again = previewPatches(project, { stage: 'script', patches: [{ id: 'new1', before: '', after: 'x' }], selected: [] })
+  assert.equal(again.ok, false)
+})
+
+test('第一版：空分镜 + 改前全空 → 整版新建', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-board', title: '第一版分镜', episode: 'EP.912' })
+  const patches = [{ id: 'S1', before: '', after: '站姿，正面中景' }, { id: 'S2', before: '', after: '侧面特写' }]
+  const applied = await applyPatches(project, { stage: 'storyboard', patches, selected: [] })
+  assert.ok(applied.version)
+  assert.deepEqual(buildStageRefs(project, 'storyboard').items.map((item) => item.id), ['S1', 'S2'])
+})

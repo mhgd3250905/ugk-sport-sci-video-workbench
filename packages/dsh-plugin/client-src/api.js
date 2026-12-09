@@ -3740,6 +3740,20 @@ function mockPreviewChatPatches(slug, input = {}) {
   const refs = mockChatRefs(slug, stage)
   const ids = new Set(refs.items.map((item) => item.id))
   const current = new Map(refs.items.map((item) => [item.id, String(item.text ?? '')]))
+  const firstDraft =
+    patches.every((patch) => String(patch?.before ?? '').trim() === '') &&
+    (stage === 'script'
+      ? !(mockGetCopy(slug).copy?.lines ?? []).some((line) => String(line.text ?? '').trim() !== '')
+      : stage === 'storyboard'
+        ? !(mockGetStoryboard(slug).storyboard?.rows ?? []).some((row) => String(row.picture ?? row.text ?? '').trim() !== '')
+        : false)
+  if (firstDraft) {
+    const results = patches.map((patch) => {
+      const id = String(patch?.id ?? '').trim()
+      return { id, ok: id !== '', problems: id ? [] : ['id 为空'], before: '', after: String(patch?.after ?? ''), why: patch?.why ?? '', create: true }
+    })
+    return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+  }
   const results = patches.map((patch) => {
     const id = String(patch?.id ?? '')
     const before = String(patch?.before ?? '')
@@ -3785,13 +3799,21 @@ async function mockApplyChatPatches(slug, input = {}) {
   const byId = new Map(preview.results.map((item) => [item.id, item]))
   const note = `对话坞补丁（${byId.size} 处）`
   let version = null
-  if (stage === 'script') {
+  if (stage === 'script' && preview.firstDraft) {
+    const lines = preview.results.map((item) => ({ key: item.id, text: item.after, silent: null }))
+    const saved = mockSaveCopy(slug, lines, `AI 第一版口播稿（${lines.length} 句）`)
+    version = saved?.copy?.version ?? null
+  } else if (stage === 'script') {
     const copy = mockGetCopy(slug).copy
     const lines = (copy?.lines ?? []).map((line) =>
       byId.has(line.key) ? { ...line, text: byId.get(line.key).after } : line,
     )
     const saved = mockSaveCopy(slug, lines, note)
     version = saved?.copy?.version ?? null
+  } else if (stage === 'storyboard' && preview.firstDraft) {
+    const rows = preview.results.map((item) => ({ scene: item.id, picture: item.after }))
+    const saved = mockSaveStoryboard(slug, rows, `AI 第一版分镜（${rows.length} 镜）`)
+    version = saved?.storyboard?.version ?? null
   } else {
     const board = mockGetStoryboard(slug).storyboard
     const rows = (board?.rows ?? []).map((row, index) => {

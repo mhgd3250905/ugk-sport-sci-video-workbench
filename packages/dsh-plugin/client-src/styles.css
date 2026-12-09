@@ -9865,3 +9865,21 @@
 .vwb-ai-stage-name { font-weight: 600; }
 .vwb-ai-stage-hint { color: var(--vwb-text-dim); font-size: var(--vwb-fs-12); }
 .vwb-ai-stage-row .vwb-model-picker { margin-left: 0; }
+
+/* 第一版口播稿：一行状态，不在对话里逐句摆 */
+.vwb-patch--draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.vwb-patch-draft-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--vwb-text, inherit);
+  min-width: 0;
+}

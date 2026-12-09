@@ -809,12 +809,14 @@ export default function ChatDock({
         // 页面兜底：AI 只在正文里贴 ```vwb-patch 时，这里抽出来先送服务端 preview。
         if (block.type === 'patch') previewPatch(stageKey, aiId, index, block, snapshot)
       })
-      // 空稿「生成第一版」：没有可对比的旧稿，写完直接落画布（之后再改仍走采用/不要）
-      if (ov?.autoAdopt) {
-        blocks.forEach((block, index) => {
-          if (block.type === 'patch') adoptRef.current?.(stageKey, aiId, index, block)
-        })
-      }
+      // 从无到有（Hark 2026-12-09 开哥）：第一次产出直接落画布，对话框只管局部改。
+      // 判据：按钮带 autoAdopt，或补丁「改前」全空（= 第一版）；服务端再判一次画布确实为空。
+      blocks.forEach((block, index) => {
+        if (block.type !== 'patch') return
+        const list = Array.isArray(block.patches) ? block.patches : []
+        const fresh = list.length > 0 && list.every((patch) => String(patch?.before ?? '').trim() === '')
+        if (ov?.autoAdopt || fresh) adoptRef.current?.(stageKey, aiId, index, block)
+      })
     } catch (cause) {
       const reason = messageOf(cause)
       patchMessage(stageKey, aiId, { state: 'error', error: reason })

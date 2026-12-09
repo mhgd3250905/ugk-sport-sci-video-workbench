@@ -66,6 +66,36 @@ export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, bus
     )
   }
 
+  // 第一版（改前全空）：不逐句摆「改前（空）→改后」，只留一行状态，句子直接看画布。
+  const firstDraft =
+    patches.length > 0 && patches.every((patch) => String(patch?.before ?? '').trim() === '')
+  if (firstDraft) {
+    return (
+      <div className="vwb-patch vwb-patch--draft" role="status" aria-label="第一版">
+        <span className="vwb-patch-draft-line">
+          <Icon name={applied ? 'check' : block.applyError ? 'alert' : 'spark'} size={12} />
+          {applied
+            ? `第一版已写到画布（${patches.length} 条），在画布上看，选中哪条就 @ 我改哪条`
+            : block.applying
+              ? `正在把第一版（${patches.length} 条）写到画布…`
+              : block.applyError
+                ? `写到画布失败：${block.applyError}`
+                : `第一版已写好（${patches.length} 条）`}
+        </span>
+        {!applied && !block.applying ? (
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--primary vwb-btn--xs"
+            onClick={() => onAdopt?.(block)}
+            disabled={busy}
+          >
+            {block.applyError ? '重试' : '放到画布'}
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <section className="vwb-patch" aria-label={`补丁对比，共 ${patches.length} 处`}>
       <header className="vwb-patch-head">

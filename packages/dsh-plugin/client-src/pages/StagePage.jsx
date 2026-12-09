@@ -1441,24 +1441,25 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                   ? '从右边 AI 助手开始：说说这期想讲什么，或点「给我一张选题卡」。'
                   : uiStage === 'script'
                     ? '按已定的选题，让 AI 先写出第一版，再逐句改。'
-                    : '在 AI 助手里让它先产出一版。'}
+                    : uiStage === 'storyboard'
+                      ? '按定稿口播，让 AI 先拆出第一版分镜，再逐镜改。'
+                      : '在 AI 助手里让它先产出一版。'}
               </p>
-              {uiStage === 'script' ? (
+              {uiStage === 'script' || uiStage === 'storyboard' ? (
                 <button
                   type="button"
                   className="vwb-btn vwb-btn--primary vwb-v2-empty-cta"
                   onClick={(event) => {
                     event.stopPropagation()
-                    setRunRequest({
-                      token: Date.now(),
-                      action: 'write-copy',
-                      text: '按已定的选题写第一版完整口播稿。',
-                      autoAdopt: true,
-                    })
+                    setRunRequest(
+                      uiStage === 'script'
+                        ? { token: Date.now(), action: 'write-copy', text: '按已定的选题写第一版完整口播稿。', autoAdopt: true }
+                        : { token: Date.now(), action: 'storyboard', text: '把定稿口播拆成第一版分镜（每镜写画面）。', autoAdopt: true },
+                    )
                   }}
                 >
                   <Icon name="spark" size={13} />
-                  生成第一版口播稿
+                  {uiStage === 'script' ? '生成第一版口播稿' : '生成第一版分镜'}
                 </button>
               ) : null}
             </div>

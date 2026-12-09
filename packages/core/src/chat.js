@@ -462,8 +462,18 @@ export function previewPatches(project, input) {
   const selected = Array.isArray(input.selected) ? input.selected.map(String) : readChatState(project).selected ?? []
   const items = buildStageRefs(project, stage).items
   const ids = new Set(items.map((item) => item.id))
+  // 空口播稿「生成第一版」：稿里还没有句子，补丁 before 全是空 → 整版新建（id 不必已存在）。
+  const firstDraft = isFirstDraft(project, stage, patches)
   const results = []
   for (const patch of patches) {
+    if (firstDraft) {
+      const id = String(patch?.id ?? '').trim()
+      const after = String(patch?.after ?? '')
+      const problems = []
+      if (id === '') problems.push('id 为空')
+      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', create: true })
+      continue
+    }
     const id = String(patch?.id ?? '')
     const before = String(patch?.before ?? '')
     const after = String(patch?.after ?? '')
@@ -476,7 +486,22 @@ export function previewPatches(project, input) {
     if (after.trim() === '' && stage !== 'script') problems.push('after 为空')
     results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
   }
-  return { stage, selected, results, ok: results.every((item) => item.ok) }
+  return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+}
+
+/** 口播稿/分镜为空且补丁 before 全空 → 第一版整版新建（Hark 2026-12-09：从无到有直接落画布）。 */
+export function isFirstDraft(project, stage, patches) {
+  if (!Array.isArray(patches) || patches.length === 0) return false
+  if (!patches.every((patch) => String(patch?.before ?? '').trim() === '')) return false
+  if (stage === 'script') {
+    const lines = readCopy(project)?.lines ?? []
+    return !lines.some((line) => String(line.text ?? '').trim() !== '')
+  }
+  if (stage === 'storyboard') {
+    const rows = readStoryboard(project)?.rows ?? []
+    return !rows.some((row) => String(row.picture ?? row.text ?? '').trim() !== '')
+  }
+  return false
 }
 
 /** 受影响下游（站级，精确表；Hark 2026-12-09：口播只改文字不重做分镜/素材/预览）。 */
@@ -503,13 +528,21 @@ export async function applyPatches(project, input) {
   const stage = preview.stage
   const byId = new Map(preview.results.map((item) => [item.id, item]))
   let version = null
-  if (stage === 'script') {
+  if (stage === 'script' && preview.firstDraft) {
+    const lines = preview.results.map((item) => ({ key: item.id, text: item.after, silent: null }))
+    const saved = await saveCopy(project, lines, { note: input.note ?? `AI 第一版口播稿（${lines.length} 句）` })
+    version = saved.version
+  } else if (stage === 'script') {
     const copy = readCopy(project)
     const lines = (copy?.lines ?? []).map((line) => {
       const patch = byId.get(line.key)
       return patch ? { ...line, text: patch.after } : line
     })
     const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）` })
+    version = saved.version
+  } else if (stage === 'storyboard' && preview.firstDraft) {
+    const rows = preview.results.map((item) => ({ scene: item.id, picture: item.after }))
+    const saved = await saveStoryboard(project, rows, { note: input.note ?? `AI 第一版分镜（${rows.length} 镜）` })
     version = saved.version
   } else {
     const board = readStoryboard(project)
