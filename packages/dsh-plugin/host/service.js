@@ -1716,14 +1716,11 @@ function frameIsBlank(file, ffmpegPath) {
   try {
     const result = spawnSync(
       ffmpegPath || 'ffmpeg',
-      ['-hide_banner', '-i', file, '-vf', 'format=gray,signalstats,metadata=print:file=-', '-frames:v', '1', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'],
+      ['-hide_banner', '-i', file, '-vf', 'format=gray,blackframe=amount=0:threshold=32', '-frames:v', '1', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'],
       { encoding: 'utf8', timeout: 30000 },
     )
     const text = String(result.stdout ?? '') + String(result.stderr ?? '')
-    const ymin = Number(/YMIN=(\d+)/.exec(text)?.[1])
-    const ymax = Number(/YMAX=(\d+)/.exec(text)?.[1])
-    if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return false
-    return ymax < 45 || ymax - ymin < 15
+    return isBlankFramePblack(parseFramePblack(text))
   } catch {
     return false
   }
