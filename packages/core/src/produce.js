@@ -4,7 +4,7 @@
  * 画面源必须与「画面」页一致：项目 src 模板 → renderFilmWithTemplate；导入 run → renderFilm(--picture run)；
  * 都没有 → 直接报错，绝不生成占位黑场成片。
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildMix, readMix } from './mix.js'
 import { renderFilm, readFinal } from './render.js'
@@ -27,11 +27,36 @@ const mtimeOf = (file) => {
   }
 }
 
+/** 目录内最新 mtime（递归，跳过 node_modules / 点目录）：模板任一文件改动都算画面版本变化。 */
+const treeMtime = (dir) => {
+  let latest = 0
+  const walk = (current) => {
+    let entries = []
+    try {
+      entries = readdirSync(current, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+      const full = join(current, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else {
+        try {
+          latest = Math.max(latest, statSync(full).mtimeMs)
+        } catch {}
+      }
+    }
+  }
+  walk(dir)
+  return String(Math.round(latest))
+}
+
 /** 画面源探测（与画面页同口径）：模板 src / 导入 run / 无。 */
 export function pickPictureSource(project) {
   const templateIndex = join(project.dir, 'src', 'index.html')
   if (existsSync(templateIndex)) {
-    return { kind: 'template', src: join(project.dir, 'src'), version: 'template:' + mtimeOf(templateIndex) }
+    return { kind: 'template', src: join(project.dir, 'src'), version: 'template:' + treeMtime(join(project.dir, 'src')) }
   }
   const run = readImportedRun(project)
   if (run?.exists && run.video?.rel) {
@@ -50,6 +75,7 @@ export async function renderProject(project, options = {}) {
         lang: input.lang ?? 'zh',
         which: 'all',
         reuseMix: true,
+        pictureVersion: input.version,
         force: input.force === true,
         roots: input.roots,
       }),
@@ -57,6 +83,7 @@ export async function renderProject(project, options = {}) {
       renderFilm(target, {
         picture: { mode: 'video', file: input.file },
         reuseMix: true,
+        pictureVersion: input.version,
         ffmpeg: input.ffmpeg,
         roots: input.roots,
       }),
@@ -77,11 +104,13 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
   const mixVersion = String(mix.version ?? '')
   const renderMixVersion = String(meta?.mix?.version ?? '')
   const storedPictureVersion = String(meta?.picture?.version ?? '')
+  const finalMissing = !meta || meta.exists === false
   const placeholder = /placeholder/i.test(String(meta?.picture?.source ?? '')) || source.kind === 'none'
   const mixSame = !force && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
   const renderSame =
     !force &&
     !placeholder &&
+    !finalMissing &&
     renderMixVersion !== '' &&
     renderMixVersion === mixVersion &&
     storedPictureVersion !== '' &&
@@ -101,6 +130,8 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
         ? '复用：混音与画面版本未变'
         : placeholder
           ? '画面源不是真画面（占位/缺失），必须重渲'
+          : finalMissing
+            ? '还没有成片文件，必须渲染'
           : '混音或画面版本有变，重跑',
     },
     { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },

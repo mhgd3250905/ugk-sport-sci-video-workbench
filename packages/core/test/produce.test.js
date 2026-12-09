@@ -116,3 +116,39 @@ test('QC ok=false：失败并把 report 挂到错误上（前端生成问题卡�
     },
   )
 })
+
+test('画面版本落盘闭环：renderProject 把 source.version 交给渲染器（写进 meta.picture.version）', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vwb-produce-pv-'))
+  mkdirSync(join(dir, 'src', 'assets'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'index.html'), '<html></html>')
+  writeFileSync(join(dir, 'src', 'assets', 'a.js'), '1')
+  const project = { dir }
+  const seen = []
+  await renderProject(project, { renderers: { template: async (_p, input) => { seen.push(input.version); return {} } } })
+  assert.equal(seen[0], pickPictureSource(project).version)
+  // 写回的 meta 用这个版本 → 下一次计划 render=skip
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v008' },
+    mix: { version: 'v003', timelineVersion: 'v008' },
+    meta: { exists: true, mix: { version: 'v003' }, picture: { source: 'template', version: seen[0] } },
+    source: pickPictureSource(project),
+  })
+  assert.equal(plan.find((step) => step.key === 'render').action, 'skip')
+})
+
+test('planSteps：成片 meta 无 picture.version（旧成片）或成片文件不存在 → render=run', () => {
+  const common = {
+    timeline: { timelineVersion: 'v008' },
+    mix: { version: 'v003', timelineVersion: 'v008' },
+    source: { kind: 'template', version: 'template:111' },
+  }
+  const legacy = planSteps({ ...common, meta: { exists: true, mix: { version: 'v003' }, picture: { source: 'template' } } })
+  assert.equal(legacy.find((step) => step.key === 'render').action, 'run')
+  const missing = planSteps({
+    ...common,
+    meta: { exists: false, mix: { version: 'v003' }, picture: { source: 'template', version: 'template:111' } },
+  })
+  const render = missing.find((step) => step.key === 'render')
+  assert.equal(render.action, 'run')
+  assert.match(render.reason, /还没有成片/)
+})

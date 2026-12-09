@@ -2052,6 +2052,19 @@ function readFileSyncUtf8(file) {
 }
 
 /** 合成成片：一个重任务内按 plan 顺序跑 混音 → 渲染 → QC（跳过的步不跑，失败即停）。 */
+/** 失败行只带未通过的检查项，保证整行落在 job stdoutTail（4000 字）里、前端能解析出问题卡。 */
+function slimQcReport(report) {
+  if (!report || typeof report !== 'object') return null
+  const failed = (Array.isArray(report.checks) ? report.checks : []).filter((check) => check && check.ok === false)
+  return {
+    ok: false,
+    message: report.message ?? null,
+    passed: report.passed ?? null,
+    total: report.total ?? null,
+    checks: failed.slice(0, 12).map(({ id, label, ok, expected, actual, level }) => ({ id, label, ok, expected, actual, level })),
+  }
+}
+
 async function cmdProduce(positionals, flags, roots, { out, json }) {
   const { planProduce, produceFilm } = await import('./produce.js')
   const project = resolveProject(positionals[0], roots)
@@ -2073,7 +2086,7 @@ async function cmdProduce(positionals, flags, roots, { out, json }) {
     out(JSON.stringify({ ok: true, result }, null, 0))
     return 0
   } catch (error) {
-    out(JSON.stringify({ step: error.step ?? 'produce', status: 'failed', percent: 100, error: error.message, report: error.report ?? null }))
+    out(JSON.stringify({ step: error.step ?? 'produce', status: 'failed', percent: 100, error: error.message, report: slimQcReport(error.report) }))
     return 1
   }
 }

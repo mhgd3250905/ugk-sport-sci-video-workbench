@@ -185,7 +185,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           job = latest
           const line = String(latest.progress?.line || latest.label || '')
           const stepKey = /^mix|\bmix\b/.test(line) ? 'mix' : /^render|\brender\b/.test(line) ? 'render' : /^qc|\bQC\b/i.test(line) ? 'qc' : 'mix'
-          setMixRun({ running: ['queued', 'running'].includes(latest.status), step: stepKey, stepLabel: line || '合成中', percent: Number(latest.progress?.percent) ?? 10 })
+          setMixRun({ running: ['queued', 'running'].includes(latest.status), step: stepKey, stepLabel: line || '合成中', percent: Number.isFinite(Number(latest.progress?.percent)) ? Number(latest.progress.percent) : 10 })
         }
         if (latest && ['completed', 'failed', 'cancelled', 'interrupted'].includes(latest.status)) {
           if (latest.status !== 'completed') {

@@ -370,7 +370,7 @@ export async function renderFilm(project, options = {}) {
       ? '画面来自渲染机已导出的 run（video-only.mp4，真画面已自带字幕）；音轨用工作台自己的混音'
       : '占位画面：深色底 + 逐句字幕 + 段落标记；3D 素材到位后替换为 index.html 渲帧',
     picture: useRealPicture
-      ? { source: 'imported-run', file: picture.file, subtitlesBurned: false }
+      ? { source: 'imported-run', file: picture.file, subtitlesBurned: false, version: options.pictureVersion ?? null }
       : { source: 'placeholder', subtitlesBurned: burnSubtitles },
     mix: {
       version: mix.version ?? null,

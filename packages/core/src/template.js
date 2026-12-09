@@ -361,7 +361,13 @@ export async function renderFilmWithTemplate(project, options) {
     durationSeconds: rendered.durationSeconds,
     mode: 'template-frames',
     note: '画面由工作台本机跑 TEMPLATE index.html 逐帧渲出（真渲染器）；音轨用工作台自己的混音',
-    picture: { source: 'template', src: options.src, workspace: 'render/template', framesDir: rendered.framesDir },
+    picture: {
+      source: 'template',
+      src: options.src,
+      workspace: 'render/template',
+      framesDir: rendered.framesDir,
+      version: options.pictureVersion ?? null,
+    },
     mix: {
       version: mix.version ?? null,
       timelineVersion: mix.timelineVersion ?? null,
