@@ -6,7 +6,7 @@
  */
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildMix, readMix } from './mix.js'
+import { buildMix, readMix, mixIdentity } from './mix.js'
 import { renderFilm, readFinal } from './render.js'
 import { runQc } from './qc.js'
 import { readTimeline } from './timeline.js'
@@ -84,6 +84,7 @@ export async function renderProject(project, options = {}) {
         picture: { mode: 'video', file: input.file },
         reuseMix: true,
         pictureVersion: input.version,
+        force: input.force === true,
         ffmpeg: input.ffmpeg,
         roots: input.roots,
       }),
@@ -101,16 +102,19 @@ export async function renderProject(project, options = {}) {
 export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kind: 'none', version: 'none' }, force = false } = {}) {
   const timelineVersion = String(timeline.timelineVersion ?? timeline.version ?? '')
   const mixTimelineVersion = String(mix.timelineVersion ?? '')
-  const mixVersion = String(mix.version ?? '')
+  const mixExists = mix.exists !== false && Object.keys(mix).length > 0
+  const mixVersion = mixIdentity(mix)
   const renderMixVersion = String(meta?.mix?.version ?? '')
   const storedPictureVersion = String(meta?.picture?.version ?? '')
   const finalMissing = !meta || meta.exists === false
   const noSource = source.kind === 'none'
   const oldPlaceholder = /placeholder/i.test(String(meta?.picture?.source ?? ''))
   const placeholder = oldPlaceholder || noSource
-  const mixSame = !force && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
+  const mixSame = !force && mixExists && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
+  // 混音要重跑 → 混音版本必变 → 渲染必须跟着重跑
   const renderSame =
     !force &&
+    mixSame &&
     !placeholder &&
     !finalMissing &&
     renderMixVersion !== '' &&
@@ -122,7 +126,11 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
       key: 'mix',
       label: '混音',
       action: mixSame ? 'skip' : 'run',
-      reason: mixSame ? `复用：timelineVersion ${timelineVersion} 未变` : `timelineVersion ${timelineVersion || '（无）'} 有变，重跑`,
+      reason: mixSame
+        ? `复用：timelineVersion ${timelineVersion} 未变`
+        : !mixExists && !force
+          ? '还没有混音文件，必须混音'
+          : `timelineVersion ${timelineVersion || '（无）'} 有变，重跑`,
     },
     {
       key: 'render',
@@ -136,7 +144,13 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
             ? `上一版成片是占位画面，改用${source.kind === 'template' ? '模板' : '导入 run'}真画面重渲`
           : finalMissing
             ? '还没有成片文件，必须渲染'
-          : '混音或画面版本有变，重跑',
+          : !mixSame
+            ? '混音要重跑，渲染跟着重跑'
+          : renderMixVersion === ''
+            ? '上一版成片没记混音版本，重渲一次补齐'
+          : renderMixVersion !== mixVersion
+            ? `混音版本有变（成片用 ${renderMixVersion}，当前 ${mixVersion}），重跑`
+          : '画面版本有变，重跑',
     },
     { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
   ]

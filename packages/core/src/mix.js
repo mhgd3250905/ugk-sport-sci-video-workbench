@@ -211,6 +211,8 @@ export async function buildMix(project, options = {}) {
     (dir) => writeJson(join(dir, 'mix.json'), meta),
     { note: `混音 ${round3(assembled.durationSeconds)}s` },
   )
+  // 混音版本号写回 meta：渲染器把它记进 final.meta.mix.version，合成计划才能判断「混音未变 → 渲染复用」
+  writeJson(join(outDir, 'mix-zh.meta.json'), { ...meta, version: version.id })
   project.recordHistory({ action: 'run', stage: 'mux', version: version.id, note: `混音 ${round3(assembled.durationSeconds)}s` })
   project.save()
 
@@ -248,6 +250,18 @@ export function readMix(project) {
     url: '/video-workbench/media?project=' + encodeURIComponent(project.slug) + '&rel=' + encodeURIComponent('out/mix-zh.wav'),
     stale: meta.timelineVersion !== timeline.version || meta.durationSeconds !== timeline.totalSeconds,
   }
+}
+
+/**
+ * 混音身份：有版本号用版本号；旧 meta 没写版本号时用 timelineVersion@createdAt 兜底（同一份混音文件身份稳定）。
+ * 渲染器写 final.meta.mix.version 与合成计划比较都用它，两边口径一致。
+ * @param {any} mix
+ */
+export function mixIdentity(mix) {
+  if (!mix || mix.exists === false) return ''
+  if (mix.version) return String(mix.version)
+  if (mix.createdAt || mix.timelineVersion) return `${mix.timelineVersion ?? ''}@${mix.createdAt ?? ''}`
+  return ''
 }
 
 function round3(value) {

@@ -2070,15 +2070,16 @@ async function cmdProduce(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   const plan = planProduce(project, { force: Boolean(flags.force) })
   out(JSON.stringify({ step: 'plan', status: 'planned', percent: 0, plan }))
-  let index = 0
-  const total = plan.length
+  const total = Math.max(1, plan.length)
   try {
     const result = await produceFilm(project, {
       plan,
       force: Boolean(flags.force),
       onStep: (event) => {
-        if (event.status === 'running') index = Math.min(total, index + 1)
-        const percent = event.status === 'done' ? Math.min(95, Math.round((index / total) * 100)) : Math.min(95, Math.round(((index - 1) / total) * 100))
+        // 进度 = 已结束步数 / 总步数（跳过也算结束）；running 显示开始前的值；结束前封顶 99，done 行才 100
+        const at = Math.max(0, plan.findIndex((step) => step.key === event.key))
+        const finished = event.status === 'running' ? at : at + 1
+        const percent = Math.min(99, Math.max(0, Math.round((finished / total) * 100)))
         out(JSON.stringify({ step: event.key, status: event.status, percent }))
       },
     })

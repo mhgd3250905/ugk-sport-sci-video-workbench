@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { assertRenderPrerequisites } from './render.js'
-import { buildMix, readMix } from './mix.js'
+import { buildMix, readMix, mixIdentity } from './mix.js'
 import { buildTimelineAsset } from './compose.js'
 import { readTemplateScenes, validateCopyScenes } from './template-scenes.js'
 import { checkTemplateAssets, describeMissing, ensureTemplateFixedAssets } from './template-assets.js'
@@ -369,7 +369,7 @@ export async function renderFilmWithTemplate(project, options) {
       version: options.pictureVersion ?? null,
     },
     mix: {
-      version: mix.version ?? null,
+      version: mixIdentity(mix) || null,
       timelineVersion: mix.timelineVersion ?? null,
       lufs: mix.lufs ?? null,
       truePeak: mix.truePeak ?? null,

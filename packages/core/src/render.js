@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
-import { buildMix, readMix } from './mix.js'
+import { buildMix, readMix, mixIdentity } from './mix.js'
 import { readTimeline } from './timeline.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiShort } from './time.js'
@@ -373,7 +373,7 @@ export async function renderFilm(project, options = {}) {
       ? { source: 'imported-run', file: picture.file, subtitlesBurned: false, version: options.pictureVersion ?? null }
       : { source: 'placeholder', subtitlesBurned: burnSubtitles },
     mix: {
-      version: mix.version ?? null,
+      version: mixIdentity(mix) || null,
       timelineVersion: freshTimeline.version,
       lufs: mix.lufs ?? null,
       truePeak: mix.truePeak ?? null,

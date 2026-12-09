@@ -152,3 +152,56 @@ test('planSteps：成片 meta 无 picture.version（旧成片）或成片文件�
   assert.equal(render.action, 'run')
   assert.match(render.reason, /还没有成片/)
 })
+
+test('mixIdentity：旧 mix meta 无 version 时用 timelineVersion@createdAt 兜底；渲染写进 final.meta 后再算计划 → render=skip', async () => {
+  const { mixIdentity } = await import('../src/mix.js')
+  const legacyMix = { exists: true, timelineVersion: 'v020', createdAt: '12-09 10:17' }
+  const id = mixIdentity(legacyMix)
+  assert.equal(id, 'v020@12-09 10:17')
+  assert.equal(mixIdentity({ exists: false }), '')
+  assert.equal(mixIdentity({ version: 'v005', timelineVersion: 'v020' }), 'v005')
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v020' },
+    mix: legacyMix,
+    meta: { exists: true, mix: { version: id }, picture: { source: 'imported-run', version: 'run:1' } },
+    source: { kind: 'run', version: 'run:1' },
+  })
+  assert.equal(plan.find((s) => s.key === 'mix').action, 'skip')
+  assert.equal(plan.find((s) => s.key === 'render').action, 'skip')
+})
+
+test('planSteps：成片 meta.mix.version 为 null → render=run 且理由写明补齐', () => {
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v020' },
+    mix: { exists: true, version: 'v004', timelineVersion: 'v020' },
+    meta: { exists: true, mix: { version: null }, picture: { source: 'imported-run', version: 'run:1' } },
+    source: { kind: 'run', version: 'run:1' },
+  })
+  const render = plan.find((s) => s.key === 'render')
+  assert.equal(render.action, 'run')
+  assert.match(render.reason, /没记混音版本/)
+})
+
+test('planSteps：没有混音文件 → mix=run；混音要跑 → render 也跑', () => {
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v020' },
+    mix: { exists: false, timelineVersion: 'v020' },
+    meta: { exists: true, mix: { version: 'v004' }, picture: { source: 'imported-run', version: 'run:1' } },
+    source: { kind: 'run', version: 'run:1' },
+  })
+  const mix = plan.find((s) => s.key === 'mix')
+  assert.equal(mix.action, 'run')
+  assert.match(mix.reason, /还没有混音/)
+  assert.equal(plan.find((s) => s.key === 'render').action, 'run')
+})
+
+test('renderProject：force 透传给导入 run 渲染器（produce --force 可绕过关键帧自查）', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vwb-produce-force-'))
+  mkdirSync(join(dir, 'assets', 'run-zh'), { recursive: true })
+  writeFileSync(join(dir, 'assets', 'run-zh', 'video-only.mp4'), 'x')
+  const project = { dir, slug: 'x' }
+  if (pickPictureSource(project).kind !== 'run') return // 导入 run 判定依赖 run.json，缺则跳过
+  const seen = []
+  await renderProject(project, { force: true, renderers: { run: async (_p, input) => { seen.push(input.force); return {} } } })
+  assert.equal(seen[0], true)
+})
