@@ -269,3 +269,9 @@ S01/S02/S03 已按卡 §6.1 逐条实现（`packages/core/src/stations/checks/S0
 - 全仓没有任何项目的 `shots.json`，`TEMPLATE/engine/render-shots.mjs` 的逐镜分支实际不可达；`POST /preview-frame` 保留该分支（未来有 shots.json 即启用）。
 - 现策略：已有帧（render/template/frames、out/frames、assets/frames、assets）→ 直接返回；否则从已渲成片用 ffmpeg 抽一帧；无成片则入现有渲染队列整片渲一帧。
 - 抽帧时间：优先该镜在 timeline 的区间中点；没有 timeline 时按 storyboard 估时累加取中点，并在卡片标「估算位置」。片尾 Tag 镜按第 13 镜参与预览，不特例排除。
+
+## 2026-12-09 · 样帧黑场判定：pblack 阈值余量小，暗主题新片需复核
+
+- P3 样帧抽帧后会判黑场（ffmpeg `blackframe amount=0 threshold=32`），规则 `pblack ≥ 95` 判黑场。
+- 实测：EP.05 2.43s 好帧 pblack=**91**（离阈值仅 4），坏帧（2.2MB 黑场成片）=99。暗主题画面整体偏暗，pblack 天然偏高，新主题/新片若更暗可能误判为黑场（被跳过换候选）。
+- 处置：一旦出现「成片抽帧全是黑场」的错误，先人工打开候选帧确认；必要时降低阈值或对该项目改用 final.meta 指定成片；不要静默放宽。
