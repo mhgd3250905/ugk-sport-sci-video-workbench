@@ -1303,6 +1303,7 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
       reuseMix: Boolean(flags['reuse-mix']),
       allowPlaceholders: Boolean(flags['allow-placeholders']),
       autoContactSheet: Boolean(flags['contact-sheet']),
+      shotKey: typeof flags.shot === 'string' && flags.shot ? flags.shot : undefined,
       roots,
       onLog: (line) => { if (!json) out('  ' + line) },
     })

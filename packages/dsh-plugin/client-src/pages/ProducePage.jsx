@@ -134,6 +134,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   }, [slug])
   // 用户在「还缺素材，继续出片吗？」点了继续 → 画面/合成请求带 allowPlaceholders（缺素材的镜用占位框）
   const allowPlaceholdersRef = useRef(false)
+  const shotOnlyRef = useRef('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const runningRef = useRef(false)
 
@@ -226,8 +227,10 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     ? (renderFrameMatch[3] !== undefined ? Number(renderFrameMatch[3]) : (Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2]))) * (timelineView.duration || 0))
     : null
   const renderOverall = renderRunning && renderFrameMatch ? Math.round((Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2]))) * 100) : null
+  const singleShotKey = /^单镜重渲 @([A-Za-z0-9_-]+)/.exec(String(activeRenderJob?.label ?? ''))?.[1] ?? ''
   const renderStateOf = (key) => {
     if (renderNow === null) return { state: '' }
+    if (singleShotKey && key !== singleShotKey) return { state: '' }
     const seg = shotSegs.find((item) => item.key === key)
     const activeByKey = renderFrameMatch?.[4]
     if (activeByKey ? key === activeByKey : seg && renderNow >= seg.start && renderNow < seg.start + seg.duration) {
@@ -325,6 +328,12 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       }
       // 缺素材不阻塞（开哥 2026-12-09）：一律带 allowPlaceholders，缺的镜用占位框
       const allow = { allowPlaceholders: true }
+      if (key === 'render' && shotOnlyRef.current) {
+        // 真单镜重渲（开哥 22:22）：只重渲这一镜的帧，其余复用；帧对不上时间线时后台自动退回整片
+        const shotKey = shotOnlyRef.current
+        shotOnlyRef.current = ''
+        return (await api.startPictureRender(slug, { ...allow, shotKey }))?.job ?? null
+      }
       if (key === 'render') {
         // 缺样帧不阻塞：先把没样帧的镜自动补上（逐镜，失败不拦）
         const missing = framesToFill(renderRowsRef.current)
@@ -820,6 +829,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                   onClick={async () => {
                     if (!shot.frameRel) await rerenderOne(shot)
                     allowPlaceholdersRef.current = true
+                    shotOnlyRef.current = String(displayId)
                     startSingle('render')
                   }}
                 >

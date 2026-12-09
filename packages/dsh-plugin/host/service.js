@@ -1499,7 +1499,7 @@ export function createService({ config = {}, logger = console } = {}) {
         if (!existsSync(join(src, 'index.html'))) {
           throw new Error(`没有画面源：项目里没有 src 模板、也没导入 run，默认模板 ${src} 也找不到 index.html。先到素材页准备画面。`)
         }
-        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, contactSheet: true }) }
+        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, contactSheet: !options?.shotKey, shotKey: options?.shotKey }) }
       }
       return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, contactSheet: true }) }
     },
@@ -1991,12 +1991,15 @@ export function createService({ config = {}, logger = console } = {}) {
       if (options?.force) args.push('--force')
       if (options?.allowPlaceholders !== false) args.push('--allow-placeholders')
       if (options?.contactSheet === true) args.push('--contact-sheet')
+      const shotKey = String(options?.shotKey ?? '').trim()
+      if (shotKey) args.push('--shot', shotKey)
       const queue = queueOf(roots)
       // 连点去重（Hark 2026-12-08 #3）：同项目已有排队/运行中的模板渲染任务 → 直接返回它
-      const existing = queue.list().find((item) => item.label === `模板渲染成片 ${project.slug}` && ['queued', 'running'].includes(item.status))
+      const label = shotKey ? `单镜重渲 @${shotKey} ${project.slug}` : `模板渲染成片 ${project.slug}`
+      const existing = queue.list().find((item) => item.label === label && ['queued', 'running'].includes(item.status))
       if (existing) return { queued: true, deduped: true, job: jobView(existing) }
       const job = queue.enqueue({
-        label: `模板渲染成片 ${project.slug}`,
+        label,
         kind: 'stage',
         stage: 'render',
         projectSlug: project.slug,

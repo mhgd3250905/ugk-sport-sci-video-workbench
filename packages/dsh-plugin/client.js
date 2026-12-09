@@ -7252,6 +7252,7 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     };
   }, [slug]);
   const allowPlaceholdersRef = (0, import_react20.useRef)(false);
+  const shotOnlyRef = (0, import_react20.useRef)("");
   const [sheetOpen, setSheetOpen] = (0, import_react20.useState)(false);
   const runningRef = (0, import_react20.useRef)(false);
   const load2 = (0, import_react20.useCallback)(async () => {
@@ -7333,8 +7334,10 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
   const shotSegs = (timelineView.tracks.find((track) => track.kind === "shot")?.segments ?? []).filter((seg) => seg.key);
   const renderNow = renderRunning && renderFrameMatch ? renderFrameMatch[3] !== void 0 ? Number(renderFrameMatch[3]) : Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2])) * (timelineView.duration || 0) : null;
   const renderOverall = renderRunning && renderFrameMatch ? Math.round(Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2])) * 100) : null;
+  const singleShotKey = /^单镜重渲 @([A-Za-z0-9_-]+)/.exec(String(activeRenderJob?.label ?? ""))?.[1] ?? "";
   const renderStateOf = (key) => {
     if (renderNow === null) return { state: "" };
+    if (singleShotKey && key !== singleShotKey) return { state: "" };
     const seg = shotSegs.find((item) => item.key === key);
     const activeByKey = renderFrameMatch?.[4];
     if (activeByKey ? key === activeByKey : seg && renderNow >= seg.start && renderNow < seg.start + seg.duration) {
@@ -7423,6 +7426,11 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
         return null;
       }
       const allow = { allowPlaceholders: true };
+      if (key === "render" && shotOnlyRef.current) {
+        const shotKey = shotOnlyRef.current;
+        shotOnlyRef.current = "";
+        return (await startPictureRender(slug, { ...allow, shotKey }))?.job ?? null;
+      }
       if (key === "render") {
         const missing = framesToFill(renderRowsRef.current);
         for (let i = 0; i < missing.length; i += 1) {
@@ -7816,6 +7824,7 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
           onClick: async () => {
             if (!shot.frameRel) await rerenderOne(shot);
             allowPlaceholdersRef.current = true;
+            shotOnlyRef.current = String(displayId);
             startSingle("render");
           }
         },

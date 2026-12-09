@@ -138,7 +138,7 @@ export async function renderTemplateFrames(options) {
   const startedAt = Date.now()
   const result = await runProcess({
     file: process.execPath,
-    args: [renderer, ...(options.rendererArgs ?? [lang]), framesDir, which],
+    args: [renderer, ...(options.rendererArgs ?? [lang]), framesDir, which, ...(options.key ? [String(options.key)] : [])],
     cwd: workspace,
     env,
     roots: options.roots,
@@ -246,7 +246,8 @@ export async function renderFilmWithTemplate(project, options) {
   const route = planFilmRoute(project, options)
   const { template, templateMeta } = route
   // 关键帧自查（Hark 2026-12-09，开哥 EP.947）：⑤「渲染画面」先自动出 6 帧拼图，再整片渲染；不用 --force 绕过
-  if (options.autoContactSheet) await runFilmContactSheet(project, options, route)
+  // 单镜重渲（开哥 22:22）不出 6 帧拼图
+  if (options.autoContactSheet && !options.shotKey) await runFilmContactSheet(project, options, route)
   assertRenderPrerequisites(project, { force: options?.force })
   if (route.engine) {
     options.onLog?.(`成片走逐镜引擎（${route.why}）`)
@@ -616,16 +617,31 @@ export async function renderFilmWithShotEngine(project, options = {}) {
 
   const { mix, audioFile } = await ensureFilmMix(project, options)
 
-  options.onLog?.('起 Chromium 逐帧渲染（逐镜引擎 render-shots.mjs）…')
+  // 真单镜重渲（开哥 2026-12-09 22:22）：上次整片的帧还在、且总帧数与当前时间线一致 → 只重渲这一镜的帧，其余帧原样复用，再整片编码
+  const framesDir = join(root.templateRoot, 'frames')
+  const shotKey = options.shotKey ? String(options.shotKey) : ''
+  let singleShot = false
+  if (shotKey) {
+    const prev = readJson(join(framesDir, 'meta.json'), null)
+    const fps = Number(prev?.fps) || 30
+    const want = Math.round(Number(root.totalSeconds) * fps)
+    const have = existsSync(framesDir) ? readdirSync(framesDir).filter((file) => /^f\d+\.(jpg|jpeg|png)$/i.test(file)).length : 0
+    if (!root.keys.includes(shotKey)) throw new Error(`没有这一镜：@${shotKey}`)
+    if (prev && Number(prev.total) === want && have === want) singleShot = true
+    else options.onLog?.(`上次整片的帧和当前时间线对不上（帧 ${have} / 应为 ${want}）：这次只能整片重渲`)
+  }
+  options.onLog?.(singleShot ? `只重渲 @${shotKey}（其余镜复用上次的帧）…` : '起 Chromium 逐帧渲染（逐镜引擎 render-shots.mjs）…')
   const rendered = await renderTemplateFrames({
     workspace: root.templateRoot,
     renderer: root.engine,
     rendererArgs: [root.shots],
     env: engineEnv(root),
     lang,
-    which: options.which,
+    which: singleShot ? 'all' : options.which,
+    key: singleShot ? shotKey : undefined,
+    keepFrames: singleShot,
     gpu: options.gpu,
-    framesDir: join(root.templateRoot, 'frames'),
+    framesDir,
     roots: options.roots,
     onLog: options.onLog,
   })
