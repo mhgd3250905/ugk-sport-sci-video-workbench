@@ -56,15 +56,17 @@ export function planMixSteps(input = {}) {
  */
 export function qcProblemCard(report) {
   const checks = Array.isArray(report?.checks) ? report.checks : []
-  const items = checks
-    .filter((check) => check && check.passed === false)
-    .map((check, index) => ({
-      kind: 'qc',
-      id: String(check.id ?? check.key ?? `check-${index + 1}`),
-      project: String(report?.project ?? report?.slug ?? ''),
-      measured: String(check.measured ?? check.value ?? ''),
-      threshold: String(check.threshold ?? check.expected ?? ''),
-      rawError: String(check.error ?? check.rawError ?? report?.error ?? ''),
-    }))
-  return { ok: items.length === 0, items }
+  const toItem = (check, index) => ({
+    kind: 'qc',
+    id: String(check.id ?? check.key ?? `check-${index + 1}`),
+    project: String(report?.project ?? report?.slug ?? ''),
+    label: String(check.label ?? check.id ?? ''),
+    measured: String(check.actual ?? ''),
+    threshold: String(check.expected ?? ''),
+    rawError: String(check.error ?? report?.error ?? check.message ?? ''),
+    level: String(check.level ?? (check.ok === false ? 'error' : 'info')),
+  })
+  const items = checks.filter((check) => check && check.ok === false && String(check.level ?? 'error') === 'error').map(toItem)
+  const warnings = checks.filter((check) => check && check.ok === false && String(check.level ?? '') === 'warn').map(toItem)
+  return { ok: items.length === 0, items, warnings }
 }

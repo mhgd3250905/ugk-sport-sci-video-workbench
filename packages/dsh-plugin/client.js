@@ -5527,15 +5527,19 @@ function planMixSteps(input = {}) {
 }
 function qcProblemCard(report) {
   const checks = Array.isArray(report?.checks) ? report.checks : [];
-  const items = checks.filter((check) => check && check.passed === false).map((check, index) => ({
+  const toItem = (check, index) => ({
     kind: "qc",
     id: String(check.id ?? check.key ?? `check-${index + 1}`),
     project: String(report?.project ?? report?.slug ?? ""),
-    measured: String(check.measured ?? check.value ?? ""),
-    threshold: String(check.threshold ?? check.expected ?? ""),
-    rawError: String(check.error ?? check.rawError ?? report?.error ?? "")
-  }));
-  return { ok: items.length === 0, items };
+    label: String(check.label ?? check.id ?? ""),
+    measured: String(check.actual ?? ""),
+    threshold: String(check.expected ?? ""),
+    rawError: String(check.error ?? report?.error ?? check.message ?? ""),
+    level: String(check.level ?? (check.ok === false ? "error" : "info"))
+  });
+  const items = checks.filter((check) => check && check.ok === false && String(check.level ?? "error") === "error").map(toItem);
+  const warnings = checks.filter((check) => check && check.ok === false && String(check.level ?? "") === "warn").map(toItem);
+  return { ok: items.length === 0, items, warnings };
 }
 
 // workbench/packages/dsh-plugin/client-src/pages/ProducePage.jsx
@@ -5705,13 +5709,23 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
         if (latest) {
           job = latest;
           const line = String(latest.progress?.line || latest.label || "");
-          const stepKey = /混音/.test(line) ? "mix" : /渲染/.test(line) ? "render" : /QC/i.test(line) ? "qc" : "mix";
-          setMixRun({ running: ["queued", "running"].includes(latest.status), step: stepKey, stepLabel: line || "合成中", percent: Number(latest.progress?.percent) || 10 });
+          const stepKey = /^mix|\bmix\b/.test(line) ? "mix" : /^render|\brender\b/.test(line) ? "render" : /^qc|\bQC\b/i.test(line) ? "qc" : "mix";
+          setMixRun({ running: ["queued", "running"].includes(latest.status), step: stepKey, stepLabel: line || "合成中", percent: Number(latest.progress?.percent) ?? 10 });
         }
         if (latest && ["completed", "failed", "cancelled", "interrupted"].includes(latest.status)) {
-          if (latest.status !== "completed") throw new Error(latest.error || latest.exitSummary?.stderrTail || "合成任务失败");
-          const report = await runQc(slug).catch(() => null);
-          if (report) setQcCard(qcProblemCard(report));
+          if (latest.status !== "completed") {
+            const tail = String(latest.exitSummary?.stdoutTail || "");
+            const jsonLines = tail.split(/\r?\n/).filter((line) => line.trim().startsWith("{")).map((line) => {
+              try {
+                return JSON.parse(line);
+              } catch {
+                return null;
+              }
+            }).filter(Boolean);
+            const failure = jsonLines.reverse().find((item) => item.report || item.error) ?? null;
+            if (failure?.report) setQcCard(qcProblemCard(failure.report));
+            throw new Error(latest.error || failure?.error || latest.exitSummary?.stderrTail || "合成任务失败");
+          }
           break;
         }
       }

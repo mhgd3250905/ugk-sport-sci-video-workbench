@@ -2056,22 +2056,24 @@ async function cmdProduce(positionals, flags, roots, { out, json }) {
   const { planProduce, produceFilm } = await import('./produce.js')
   const project = resolveProject(positionals[0], roots)
   const plan = planProduce(project, { force: Boolean(flags.force) })
-  out(JSON.stringify({ step: 'plan', plan }))
+  out(JSON.stringify({ step: 'plan', status: 'planned', percent: 0, plan }))
   let index = 0
+  const total = plan.length
   try {
     const result = await produceFilm(project, {
       plan,
       force: Boolean(flags.force),
       onStep: (event) => {
-        if (event.status === 'running') index += 1
-        const percent = Math.min(95, Math.round((index / plan.length) * 100))
-        out(`produce ${percent}% · ${event.key} ${event.status}`)
+        if (event.status === 'running') index = Math.min(total, index + 1)
+        const percent = event.status === 'done' ? Math.min(95, Math.round((index / total) * 100)) : Math.min(95, Math.round(((index - 1) / total) * 100))
+        out(JSON.stringify({ step: event.key, status: event.status, percent }))
       },
     })
-    out(JSON.stringify({ ok: true, result }, null, 2))
+    out(JSON.stringify({ step: 'done', status: 'completed', percent: 100 }))
+    out(JSON.stringify({ ok: true, result }, null, 0))
     return 0
   } catch (error) {
-    out(`produce failed · ${error.message}`)
+    out(JSON.stringify({ step: error.step ?? 'produce', status: 'failed', percent: 100, error: error.message, report: error.report ?? null }))
     return 1
   }
 }

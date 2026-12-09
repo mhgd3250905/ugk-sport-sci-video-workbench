@@ -1,27 +1,85 @@
 /**
- * P4-B 单测：合成脚本顺序、跳过不跑、失败即停、单一重任务。
+ * P4-B 单测：计划真实字段（timelineVersion/mix.version/picture.version）、跳过不跑、
+ * 画面源（无源报错/模板走 template）、mix 跳过时 buildMix 不被调用。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { produceFilm, planProduce, PRODUCE_STEP_KEYS } from '../src/produce.js'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { planSteps, produceFilm, renderProject, pickPictureSource, PRODUCE_STEP_KEYS } from '../src/produce.js'
 
-const plan = [
+const basePlan = [
   { key: 'mix', label: '混音', action: 'skip', reason: '复用' },
   { key: 'render', label: '渲染', action: 'run', reason: '' },
   { key: 'qc', label: 'QC', action: 'run', reason: '' },
 ]
 
-test('计划含 skip：只跑未跳过的步骤', async () => {
+test('planSteps 真字段：final.meta 混音/画面版本一致 → render=skip', () => {
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v008' },
+    mix: { version: 'v003', timelineVersion: 'v008' },
+    meta: { mix: { version: 'v003' }, picture: { source: 'template-frames', version: 'template:111' } },
+    source: { kind: 'template', version: 'template:111' },
+  })
+  assert.equal(plan.find((step) => step.key === 'mix').action, 'skip')
+  assert.equal(plan.find((step) => step.key === 'render').action, 'skip')
+  assert.deepEqual(PRODUCE_STEP_KEYS, ['mix', 'render', 'qc'])
+})
+
+test('planSteps：placeholder 成片一律重渲（渲染不复用）', () => {
+  const plan = planSteps({
+    timeline: { timelineVersion: 'v008' },
+    mix: { version: 'v003', timelineVersion: 'v008' },
+    meta: { mix: { version: 'v003' }, picture: { source: 'placeholder-subtitles', version: 'template:111' } },
+    source: { kind: 'template', version: 'template:111' },
+  })
+  assert.equal(plan.find((step) => step.key === 'render').action, 'run')
+})
+
+test('mix=skip 时 buildMix 调用次数为 0，render 仍跑', async () => {
   const calls = []
   const actions = {
     mix: async () => { calls.push('mix'); return { ok: true } },
     render: async () => { calls.push('render'); return { ok: true } },
     qc: async () => { calls.push('qc'); return { ok: true } },
   }
-  const result = await produceFilm({ dir: 'x' }, { plan, actions })
+  await produceFilm({ dir: 'x' }, { plan: basePlan, actions })
   assert.deepEqual(calls, ['render', 'qc'])
-  assert.equal(result.steps.find((step) => step.key === 'mix').skipped, true)
-  assert.deepEqual(PRODUCE_STEP_KEYS, ['mix', 'render', 'qc'])
+})
+
+test('无画面源：produce 在渲染步失败且不产出 mp4', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vwb-produce-none-'))
+  mkdirSync(join(dir, 'out'), { recursive: true })
+  const project = { dir }
+  const plan = [
+    { key: 'mix', label: '混音', action: 'skip' },
+    { key: 'render', label: '渲染', action: 'run' },
+    { key: 'qc', label: 'QC', action: 'run' },
+  ]
+  await assert.rejects(() => produceFilm(project, { plan }), /没有可用画面源/)
+  const { readdirSync } = await import('node:fs')
+  const mp4s = readdirSync(join(dir, 'out')).filter((name) => name.endsWith('.mp4'))
+  assert.deepEqual(mp4s, [])
+})
+
+test('有模板 src：选 template 画面源并调用 template 渲染器', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vwb-produce-tpl-'))
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'index.html'), '<html></html>')
+  const project = { dir }
+  const source = pickPictureSource(project)
+  assert.equal(source.kind, 'template')
+  assert.match(source.version, /^template:/)
+  const calls = []
+  await renderProject(project, {
+    renderers: {
+      template: async () => { calls.push('template'); return { ok: true } },
+      run: async () => { calls.push('run'); return { ok: true } },
+    },
+  })
+  assert.deepEqual(calls, ['template'])
+  assert.equal(existsSync(join(dir, 'out')), false)
 })
 
 test('mix 失败 → render/qc 不跑，错误带步名与原始英文', async () => {
@@ -38,14 +96,23 @@ test('mix 失败 → render/qc 不跑，错误带步名与原始英文', async (
   assert.deepEqual(calls, ['mix'])
 })
 
-test('QC 返回 ok=false → 合成失败', async () => {
+test('QC ok=false：失败并把 report 挂到错误上（前端生成问题卡）', async () => {
+  const report = {
+    project: 'ep05',
+    checks: [{ id: 'loudness', label: '响度', ok: false, level: 'error', expected: '-14 ±1 LUFS', actual: '-9.2 LUFS' }],
+  }
   const actions = {
     mix: async () => ({ ok: true }),
     render: async () => ({ ok: true }),
-    qc: async () => ({ ok: false, message: 'loudness out of range' }),
+    qc: async () => ({ ok: false, message: 'loudness out of range', ...report }),
   }
   await assert.rejects(
     () => produceFilm({ dir: 'x' }, { plan: [{ key: 'mix', label: '混音', action: 'run' }, { key: 'render', label: '渲染', action: 'run' }, { key: 'qc', label: 'QC', action: 'run' }], actions }),
-    /QC 未通过|loudness out of range/,
+    (error) => {
+      assert.match(error.message, /合成失败（QC）/)
+      assert.equal(error.step, 'qc')
+      assert.equal(error.report.checks[0].id, 'loudness')
+      return true
+    },
   )
 })

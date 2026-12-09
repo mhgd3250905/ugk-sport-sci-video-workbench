@@ -63,19 +63,22 @@ test('合成步骤：顺序 混音→渲染→QC；未改复用、改了重跑',
   assert.equal(renderChanged.find((step) => step.key === 'render').action, 'run')
 })
 
-test('QC 失败 → 问题卡带项目/实测/阈值/原始英文错误', () => {
+test('QC 失败 → 问题卡读真实字段 ok/expected/actual/level（只 error 出卡，warn 另列）', () => {
   const card = qcProblemCard({
     project: 'ep05',
-    error: 'ffprobe: loudness out of range',
     checks: [
-      { id: 'lufs', passed: false, measured: '-9.2 LUFS', threshold: '-14 ±1 LUFS', error: 'loudnorm: measured -9.2' },
-      { id: 'dur', passed: true, measured: '79.7 s', threshold: '≈79.7 s' },
+      { id: 'loudness', label: '响度', ok: false, level: 'error', expected: '-14 ±1 LUFS', actual: '-9.2 LUFS' },
+      { id: 'duration', label: '时长', ok: true, expected: '≈79.7 s', actual: '79.7 s' },
+      { id: 'bitrate', label: '码率', ok: false, level: 'warn', expected: '≥ 2 Mbps', actual: '1.6 Mbps' },
     ],
   })
   assert.equal(card.ok, false)
   assert.equal(card.items.length, 1)
   assert.equal(card.items[0].kind, 'qc')
-  assert.equal(card.items[0].id, 'lufs')
+  assert.equal(card.items[0].id, 'loudness')
   assert.equal(card.items[0].project, 'ep05')
-  assert.match(card.items[0].rawError, /loudnorm/)
+  assert.equal(card.items[0].measured, '-9.2 LUFS')
+  assert.equal(card.items[0].threshold, '-14 ±1 LUFS')
+  assert.equal(card.warnings.length, 1)
+  assert.equal(card.warnings[0].id, 'bitrate')
 })

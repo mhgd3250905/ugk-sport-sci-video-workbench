@@ -1,41 +1,91 @@
 /**
  * P4-B 合成脚本：一个重任务内按 plan 顺序跑 混音 → 渲染 → QC。
- * 跳过的步骤不执行；任一步失败立即停止（后续步不跑），带原始英文错误。
+ * 跳过的步骤不执行；任一步失败立即停止（后续步不跑），错误带步名与原始英文。
+ * 画面源必须与「画面」页一致：项目 src 模板 → renderFilmWithTemplate；导入 run → renderFilm(--picture run)；
+ * 都没有 → 直接报错，绝不生成占位黑场成片。
  */
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { buildMix, readMix } from './mix.js'
-import { renderFilm } from './render.js'
+import { renderFilm, readFinal } from './render.js'
 import { runQc } from './qc.js'
 import { readTimeline } from './timeline.js'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { renderFilmWithTemplate } from './template.js'
+import { readImportedRun } from './import-run.js'
 
 const DEFAULT_STEP_ACTIONS = {
   mix: (project, options) => buildMix(project, options),
-  render: (project, options) => renderFilm(project, options),
+  render: (project, options) => renderProject(project, options),
   qc: (project, options) => runQc(project, options),
 }
 
-/** 计划：混音按 timelineVersion 复用；渲染按混音+画面版本复用；QC 必跑。 */
-export function planProduce(project, { force = false } = {}) {
-  const timeline = readTimeline(project) ?? {}
-  const mix = readMix(project) ?? {}
-  const renderMeta = (() => {
-    try {
-      return JSON.parse(
-        // 延迟 import 避免循环
-        require('node:fs').readFileSync(require('node:path').join(project.dir, 'out', 'final.meta.json'), 'utf8'),
-      )
-    } catch {
-      return null
-    }
-  })()
+const mtimeOf = (file) => {
+  try {
+    return String(Math.round(statSync(file).mtimeMs))
+  } catch {
+    return ''
+  }
+}
+
+/** 画面源探测（与画面页同口径）：模板 src / 导入 run / 无。 */
+export function pickPictureSource(project) {
+  const templateIndex = join(project.dir, 'src', 'index.html')
+  if (existsSync(templateIndex)) {
+    return { kind: 'template', src: join(project.dir, 'src'), version: 'template:' + mtimeOf(templateIndex) }
+  }
+  const run = readImportedRun(project)
+  if (run?.exists && run.video?.rel) {
+    const file = join(project.dir, run.video.rel)
+    if (existsSync(file)) return { kind: 'run', file, version: 'run:' + mtimeOf(file) }
+  }
+  return { kind: 'none', version: 'none' }
+}
+
+/** 真画面渲染：按画面源选渲染器，且必须复用混音（混音步已经负责混音）。 */
+export async function renderProject(project, options = {}) {
+  const renderers = {
+    template: (target, input) =>
+      renderFilmWithTemplate(target, {
+        src: input.src,
+        lang: input.lang ?? 'zh',
+        which: 'all',
+        reuseMix: true,
+        force: input.force === true,
+        roots: input.roots,
+      }),
+    run: (target, input) =>
+      renderFilm(target, {
+        picture: { mode: 'video', file: input.file },
+        reuseMix: true,
+        ffmpeg: input.ffmpeg,
+        roots: input.roots,
+      }),
+    ...(options.renderers ?? {}),
+  }
+  const source = pickPictureSource(project)
+  if (source.kind === 'none') {
+    throw new Error('没有可用画面源（项目 src 模板与导入 run 都不存在），拒绝生成占位黑场成片')
+  }
+  if (source.kind === 'template') return renderers.template(project, { ...options, ...source })
+  return renderers.run(project, { ...options, ...source })
+}
+
+/** 纯计划函数（真实字段：timeline.timelineVersion / mix.version / meta.mix.version / meta.picture.version）。 */
+export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kind: 'none', version: 'none' }, force = false } = {}) {
   const timelineVersion = String(timeline.timelineVersion ?? timeline.version ?? '')
   const mixTimelineVersion = String(mix.timelineVersion ?? '')
   const mixVersion = String(mix.version ?? '')
-  const renderMixVersion = String(renderMeta?.mix?.version ?? '')
-  const pictureVersion = String(renderMeta?.picture?.version ?? renderMeta?.picture?.source ?? '')
+  const renderMixVersion = String(meta?.mix?.version ?? '')
+  const storedPictureVersion = String(meta?.picture?.version ?? '')
+  const placeholder = /placeholder/i.test(String(meta?.picture?.source ?? '')) || source.kind === 'none'
   const mixSame = !force && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
-  const renderSame = !force && renderMixVersion !== '' && renderMixVersion === mixVersion && pictureVersion !== ''
+  const renderSame =
+    !force &&
+    !placeholder &&
+    renderMixVersion !== '' &&
+    renderMixVersion === mixVersion &&
+    storedPictureVersion !== '' &&
+    storedPictureVersion === source.version
   return [
     {
       key: 'mix',
@@ -47,10 +97,25 @@ export function planProduce(project, { force = false } = {}) {
       key: 'render',
       label: '渲染',
       action: renderSame ? 'skip' : 'run',
-      reason: renderSame ? `复用：混音 ${mixVersion} 与画面版本未变` : '混音或画面版本有变，重跑',
+      reason: renderSame
+        ? '复用：混音与画面版本未变'
+        : placeholder
+          ? '画面源不是真画面（占位/缺失），必须重渲'
+          : '混音或画面版本有变，重跑',
     },
     { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
   ]
+}
+
+/** 计划：从项目读真实版本字段后算 planSteps。 */
+export function planProduce(project, { force = false } = {}) {
+  return planSteps({
+    timeline: readTimeline(project) ?? {},
+    mix: readMix(project) ?? {},
+    meta: readFinal(project) ?? null,
+    source: pickPictureSource(project),
+    force,
+  })
 }
 
 /**
@@ -65,17 +130,20 @@ export async function produceFilm(project, options = {}) {
   for (const step of plan) {
     if (step.action === 'skip') {
       done.push({ key: step.key, skipped: true })
-      options.onStep?.({ key: step.key, status: 'skipped', reason: step.reason })
+      options.onStep?.({ key: step.key, status: 'skipped', percent: null })
       continue
     }
     options.onStep?.({ key: step.key, status: 'running' })
     try {
       const result = await actions[step.key]?.(project, options)
-      done.push({ key: step.key, ok: true, result })
-      options.onStep?.({ key: step.key, status: 'done' })
       if (step.key === 'qc' && result && result.ok === false) {
-        throw new Error(result.message ?? 'QC 未通过')
+        const failure = new Error(result.message ?? 'QC 未通过')
+        failure.step = 'qc'
+        failure.report = result
+        throw failure
       }
+      done.push({ key: step.key, ok: true })
+      options.onStep?.({ key: step.key, status: 'done' })
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error)
       done.push({ key: step.key, ok: false, error: raw })
