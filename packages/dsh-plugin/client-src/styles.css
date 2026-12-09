@@ -71,7 +71,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--vwb-space-4);
-  min-height: 100%;
+  /* DSH 插件容器固定高 + overflow:hidden，插件根自己滚（原 min-height:100% 会随内容长高、被外层裁掉，滚轮无效） */
+  height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--vwb-space-6) var(--vwb-space-6) 48px;
   background: var(--vwb-bg);
   color: var(--vwb-text);
@@ -9925,3 +9930,13 @@
 .vwb-materials-modal { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .vwb-materials-path { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: var(--vwb-fs-12); word-break: break-all; }
 .vwb-materials-md { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 320px; font-family: var(--vwb-mono); font-size: var(--vwb-fs-12); line-height: 1.5; resize: vertical; }
+
+/* 根改成定高自滚后，直接子项不被 flex 压扁（按内容高，超出由 .vwb-app 滚） */
+.vwb-app > * {
+  flex-shrink: 0;
+}
+
+/* 阶段页（fit() 按可视高设高）在根里不再多出底边距，避免根多滚一截 */
+.vwb-app:has(.vwb-v2-page) {
+  padding-bottom: 12px;
+}

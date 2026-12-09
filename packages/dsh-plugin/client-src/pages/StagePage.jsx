@@ -907,7 +907,10 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         if (node.scrollTop > 0) node.scrollTop = 0
       }
       const top = Math.max(0, page.getBoundingClientRect().top)
-      const height = Math.max(420, window.innerHeight - top - 12)
+      // 插件根 .vwb-app 自己滚（DSH 外层定高裁切）：阶段页按插件根的可视底边设高，不按整窗
+      const app = page.closest('.vwb-app')
+      const bottom = app ? Math.min(window.innerHeight, app.getBoundingClientRect().bottom) : window.innerHeight
+      const height = Math.max(420, bottom - top - 12)
       page.style.height = `${height}px`
     }
     fit()
