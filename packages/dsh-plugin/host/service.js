@@ -1572,8 +1572,8 @@ export function createService({ config = {}, logger = console } = {}) {
       if (options.force) args.push('--force')
       if (keys.length > 0) args.push('--keys', keys.join(','))
       const job = queue.enqueue({
-        label: keys.length > 0 && keys.length >= plan.todo.length
-          ? `重配整批 ${project.slug}（${keys.length} 句）`
+        label: keys.length === 1
+          ? `单句重配 @${keys[0]} ${project.slug}`
           : keys.length > 0
             ? `重配 ${keys.length} 句 ${project.slug}`
             : `配音 ${project.slug}（${plan.todo.length} 句）`,
