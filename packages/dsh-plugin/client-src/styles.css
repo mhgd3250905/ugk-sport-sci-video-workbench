@@ -7090,13 +7090,22 @@
 /* ── 阶段页布局：画布 + 底部对话坞 ───────────────────────────────────────── */
 
 .vwb-v2-page {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vwb-v2-page > .vwb-stagebar {
+  flex: 0 0 auto;
 }
 
 .vwb-v2-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -7105,8 +7114,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 320px;
-  max-height: 56vh;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 12px;
   border: 1px solid var(--vwb-hairline);
@@ -7355,6 +7364,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 0 0 auto;
+  max-height: 40vh;
+  min-height: 0;
+  overflow: hidden;
   padding: 10px 12px;
   border: 1px solid var(--vwb-hairline);
   border-radius: var(--vwb-radius);
@@ -7432,7 +7445,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 40vh;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
   padding: 2px;
   scrollbar-width: thin;
@@ -9046,4 +9060,9 @@
 .vwb-final2-advice { margin: 0; font-size: 12px; color: var(--dsw-alias-brand-primary); }
 .vwb-final2-rule { margin: 0; font-size: 11.5px; color: var(--vwb-text-dim); }
 /* P4-C 底部留白：保证「成片通过」按钮能滚出对话坞遮挡 */
-.vwb-final2 { padding-bottom: 200px; scroll-margin-bottom: 200px; }
+.vwb-final2 { padding-bottom: 0; }
+
+/* P4-F 对话坞常驻底部：日志滚动，其余块固定，输入框始终可见 */
+.vwb-dock > * { flex: 0 0 auto; }
+.vwb-dock > .vwb-dock-log { flex: 1 1 auto; min-height: 0; }
+.vwb-v2-canvas .vwb-sel-hint { position: sticky; bottom: 0; }

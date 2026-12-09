@@ -611,6 +611,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [historyShotTick, setHistoryShotTick] = useState(0)
 
   const canvasRef = useRef(null)
+  // P4-F：阶段页高度 = 视口 − 页面顶部，画布自滚、对话坞常驻底部
+  const v2PageRef = useRef(null)
   const dragRef = useRef(null)
   const lastIndexRef = useRef(null)
   const bootedFor = useRef('')
@@ -657,6 +659,27 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const toggleSegment = useCallback((name) => {
     setCollapsedSegments((previous) => ({ ...previous, [name]: !previous[name] }))
   }, [])
+
+  useEffect(() => {
+    const fit = () => {
+      // 先把外层（DSH 容器）滚动归 0，再量 page 顶部；否则 top 是负的，高度会算大
+      for (const node of document.querySelectorAll('*')) {
+        if (node instanceof HTMLElement && node.scrollTop > 0) node.scrollTop = 0
+      }
+      const page = v2PageRef.current
+      if (!page) return
+      const top = Math.max(0, page.getBoundingClientRect().top)
+      const height = Math.max(420, window.innerHeight - top - 12)
+      page.style.height = `${height}px`
+    }
+    fit()
+    const raf = requestAnimationFrame(fit)
+    window.addEventListener('resize', fit)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', fit)
+    }
+  }, [uiStage, loading, project?.slug])
 
   // 对话历史里的「已采用」记录 → 镜级需重看的兜底来源（两个阶段各取最后一条，再比时间）。
   useEffect(() => {
@@ -1223,7 +1246,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const canRestore = Boolean(restoreStageId)
 
   return (
-    <div className="vwb-page vwb-v2-page">
+    <div className="vwb-page vwb-v2-page" ref={v2PageRef}>
       <StageBar
         stages={barStages}
         current={uiStage}
