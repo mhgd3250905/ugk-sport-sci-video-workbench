@@ -73,6 +73,31 @@ export function installModelAdapter(ctx, logger) {
   }
   const withTimeout = (promise, ms) =>
     Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))])
+  // 推理等级兜底（Hark 2026-12-09 开哥「推理等级无法选择」）：listModels/resolveModelInfo 不带 reasoning 时，
+  // 用 prepareCall 的 controls 回调读真正的 model.reasoning.efforts（与 complete 里同一来源），只读不发请求，按模型缓存。
+  const effortCache = new Map()
+  const probeEfforts = async (provider, model) => {
+    const key = `${provider}/${model}`
+    if (effortCache.has(key)) return effortCache.get(key)
+    let got = []
+    if (typeof llm.prepareCall === 'function') {
+      try {
+        await withTimeout(
+          Promise.resolve(
+            llm.prepareCall({ provider, model, maxTokens: 16 }, undefined, (controls, info) => {
+              got = effortsOf(info)
+              return controls
+            }),
+          ),
+          3000,
+        )
+      } catch {
+        /* ignore */
+      }
+    }
+    if (got.length > 0) effortCache.set(key, got)
+    return got
+  }
 
   return core.registerModelAdapter({
     name: 'dsh',
@@ -88,6 +113,8 @@ export function installModelAdapter(ctx, logger) {
         providers = []
       }
       const out = []
+      /** @type {Promise<void>[]} */
+      const probes = []
       for (const p of Array.isArray(providers) ? providers : []) {
         const id = String(typeof p === 'string' ? p : p?.id ?? p?.name ?? '')
         if (!id) continue
@@ -110,12 +137,20 @@ export function installModelAdapter(ctx, logger) {
               /* ignore */
             }
           }
-          list.push({ id: mid, name: String((typeof m === 'object' && (m?.displayName ?? m?.label ?? m?.name)) || mid), efforts })
+          const entry = { id: mid, name: String((typeof m === 'object' && (m?.displayName ?? m?.label ?? m?.name)) || mid), efforts }
+          if (efforts.length === 0 && probes.length < 60) {
+            // 并发探测，整体最多等 3 秒，不拖慢模型列表
+            probes.push(probeEfforts(id, mid).then((got) => {
+              entry.efforts = got
+            }))
+          }
+          list.push(entry)
         }
         if (list.length > 0) out.push({ id, name: String((typeof p === 'object' && (p?.displayName ?? p?.label ?? p?.name)) || id), models: list })
       }
+      await Promise.all(probes)
       try {
-        appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'catalog', providers: out.map((p) => `${p.id}:${p.models.length}`), rawProviderSample: JSON.stringify(providers?.[0] ?? null).slice(0, 300) }) + '\n', 'utf8')
+        appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'catalog', providers: out.map((p) => `${p.id}:${p.models.length}`), effortsCount: out.flatMap((p) => p.models.map((m) => `${p.id}/${m.id}:${m.efforts.length}`)).slice(0, 40), rawProviderSample: JSON.stringify(providers?.[0] ?? null).slice(0, 300) }) + '\n', 'utf8')
       } catch {
         /* ignore */
       }

@@ -5063,11 +5063,11 @@ function ModelPicker({ stage, stageLabel = "", placement = "up", disabled = fals
       type: "button",
       className: "vwb-model-row",
       onClick: () => setPanel("effort"),
-      disabled: efforts.length === 0 || shown.isDefault,
-      title: shown.isDefault ? "先选一个模型，才能单独定推理等级" : efforts.length === 0 ? "这个模型没有推理等级可选" : ""
+      disabled: efforts.length === 0,
+      title: efforts.length === 0 ? "这个模型没有推理等级可选" : shown.isDefault ? "选了等级后，这一环节就固定用当前默认模型 + 这个等级" : ""
     },
     /* @__PURE__ */ import_react16.default.createElement("span", null, "推理等级"),
-    /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-row-val" }, shown.effort || (shown.isDefault ? "自动" : "—"), " ›")
+    /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-row-val" }, shown.effort || "自动", efforts.length > 0 ? " ›" : "")
   ), !shown.isDefault ? /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-model-reset", onClick: () => save(null), disabled: saving }, "恢复跟随 DSH 默认") : null, state2?.error ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-model-err" }, "读不到模型列表：", state2.error) : null, error ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-model-err" }, error) : null) : null, panel === "model" ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-model-back", onClick: () => setPanel("root") }, "‹ 模型"), /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-model-list" }, /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {

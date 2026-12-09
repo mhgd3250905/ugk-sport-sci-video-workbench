@@ -160,11 +160,11 @@ export default function ModelPicker({ stage, stageLabel = '', placement = 'up', 
                 type="button"
                 className="vwb-model-row"
                 onClick={() => setPanel('effort')}
-                disabled={efforts.length === 0 || shown.isDefault}
-                title={shown.isDefault ? '先选一个模型，才能单独定推理等级' : efforts.length === 0 ? '这个模型没有推理等级可选' : ''}
+                disabled={efforts.length === 0}
+                title={efforts.length === 0 ? '这个模型没有推理等级可选' : shown.isDefault ? '选了等级后，这一环节就固定用当前默认模型 + 这个等级' : ''}
               >
                 <span>推理等级</span>
-                <span className="vwb-model-row-val">{shown.effort || (shown.isDefault ? '自动' : '—')} ›</span>
+                <span className="vwb-model-row-val">{shown.effort || '自动'}{efforts.length > 0 ? ' ›' : ''}</span>
               </button>
               {!shown.isDefault ? (
                 <button type="button" className="vwb-model-reset" onClick={() => save(null)} disabled={saving}>
