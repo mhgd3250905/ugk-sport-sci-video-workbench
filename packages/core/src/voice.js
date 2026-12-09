@@ -162,7 +162,7 @@ export async function synthesizeVoice(project, options = {}) {
         }
         // 已经合成过且文本没变：直接复用旧文件（跨版本复制，保证新版本自包含）
         const previous = findPreviousFile(project, lang, line.fileName)
-        const reuse = Boolean(previous) && !targets.has(line.key) && !force
+        const reuse = Boolean(previous) && !targets.has(line.key)
         if (reuse) {
           copyFileSync(previous, join(voiceDir, line.fileName))
           manifestLines.push({
