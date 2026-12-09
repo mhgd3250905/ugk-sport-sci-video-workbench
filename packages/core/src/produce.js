@@ -105,7 +105,9 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
   const renderMixVersion = String(meta?.mix?.version ?? '')
   const storedPictureVersion = String(meta?.picture?.version ?? '')
   const finalMissing = !meta || meta.exists === false
-  const placeholder = /placeholder/i.test(String(meta?.picture?.source ?? '')) || source.kind === 'none'
+  const noSource = source.kind === 'none'
+  const oldPlaceholder = /placeholder/i.test(String(meta?.picture?.source ?? ''))
+  const placeholder = oldPlaceholder || noSource
   const mixSame = !force && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
   const renderSame =
     !force &&
@@ -128,8 +130,10 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
       action: renderSame ? 'skip' : 'run',
       reason: renderSame
         ? '复用：混音与画面版本未变'
-        : placeholder
-          ? '画面源不是真画面（占位/缺失），必须重渲'
+        : noSource
+          ? '没有画面源（无 src 模板、无导入 run），渲染步会报错停下'
+          : oldPlaceholder
+            ? `上一版成片是占位画面，改用${source.kind === 'template' ? '模板' : '导入 run'}真画面重渲`
           : finalMissing
             ? '还没有成片文件，必须渲染'
           : '混音或画面版本有变，重跑',
