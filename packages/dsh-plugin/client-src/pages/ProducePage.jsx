@@ -521,15 +521,17 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     try {
       const startResult = await api.startProduce(slug, {})
       let job = startResult?.job ?? null
-      setMixRun({ running: true, step: 'mix', stepLabel: job?.progress?.line || '已入队', percent: Number(job?.progress?.percent) || 5 })
-      for (let attempt = 0; attempt < 180; attempt += 1) {
+      if (startResult?.rerender) pushToast?.(`画面过期（${startResult.rerender}），先自动重渲画面再质检，整片要几分钟`, 'info')
+      setMixRun({ running: true, step: startResult?.rerender ? 'render' : 'mix', stepLabel: job?.progress?.line || (startResult?.rerender ? '画面过期，先重渲' : '已入队'), percent: Number(job?.progress?.percent) || 5 })
+      // 合成可能带整片重渲（十几分钟），轮询上限放到约 2 小时，别中途丢了进度
+      for (let attempt = 0; attempt < 4800; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500))
         const queue = await api.getQueue().catch(() => null)
         const latest = (queue?.jobs ?? []).find((item) => item.id === job?.id) ?? null
         if (latest) {
           job = latest
           const line = String(latest.progress?.line || latest.label || '')
-          const stepKey = /^mix|\bmix\b/.test(line) ? 'mix' : /^render|\brender\b/.test(line) ? 'render' : /^qc|\bQC\b/i.test(line) ? 'qc' : 'mix'
+          const stepKey = /质检|^qc|\bQC\b/i.test(line) ? 'qc' : /^render|\brender\b|渲|帧|编码/.test(line) ? 'render' : /^mix|\bmix\b|混音/.test(line) ? 'mix' : (startResult?.rerender ? 'render' : 'mix')
           setMixRun({ running: ['queued', 'running'].includes(latest.status), step: stepKey, stepLabel: line || '合成中', percent: Number.isFinite(Number(latest.progress?.percent)) ? Number(latest.progress.percent) : 10 })
         }
         if (latest && ['completed', 'failed', 'cancelled', 'interrupted'].includes(latest.status)) {

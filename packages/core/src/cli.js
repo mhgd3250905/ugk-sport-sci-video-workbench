@@ -1308,6 +1308,21 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
       onLog: (line) => { if (!json) out('  ' + line) },
     })
     const costT = ((Date.now() - startedAtT) / 1000).toFixed(1)
+    // 合成时画面过期（开哥 23:12）：先重渲再接着质检，一次跑完，不再让人渲完再点一次
+    if (flags['then-qc']) {
+      if (!json) out('  画面已按当前时间线重渲，接着质检…')
+      const reportT = await runQc(project, { ffmpeg: flags.ffmpeg, roots })
+      if (json) { out(JSON.stringify({ ok: reportT.ok, final: resultT, report: reportT }, null, 2)); return reportT.ok ? 0 : 1 }
+      out(`质检 ${reportT.ok ? '通过' : '不合格'}：${reportT.passed}/${reportT.total} 项`)
+      for (const check of reportT.checks) {
+        if (check.ok) continue
+        out(`  ${check.level === 'warn' ? '!' : '✗'} ${check.label}：期望 ${check.expected} · 实际 ${check.actual}`)
+      }
+      if (!reportT.ok) {
+        out(JSON.stringify({ step: 'qc', status: 'failed', percent: 100, error: '质检不合格', report: slimQcReport(reportT) }))
+        return 1
+      }
+    }
     if (json) { out(JSON.stringify({ ok: true, final: resultT }, null, 2)); return 0 }
     out('')
     out('✓ 模板逐帧重渲完成（耗时 ' + costT + 's）')

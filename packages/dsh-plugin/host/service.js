@@ -1521,8 +1521,17 @@ export function createService({ config = {}, logger = console } = {}) {
         throw new Error('还没有画面：先在「画面」页点「渲染画面」，再合成。')
       }
       // 只跑 QC 却拿过期画面去比时间线，必然「时长不一致」失败（开哥 22:07 EP.947：画面 59.73s / 时间线 55.07s）：直接说清楚
+      // 2026-12-09 23:12 开哥：「等了半天最后告诉我失败」→ 合成发现画面过期时不再报错，自动先重渲画面（含混音）再质检，一个任务跑完
       if (Array.isArray(steps) && steps.length === 1 && steps[0] === 'qc' && base.picture && base.picture.done === false && base.final?.exists) {
-        throw new Error(`画面是按旧时间线渲的（${base.picture.reason || '时间线变了'}）：先在「样片·画面」点「渲染画面」重渲，再合成。`)
+        const src = String(options?.src ?? '').trim() || join(core.defaultTemplateDir(), 'src')
+        if (!existsSync(join(src, 'index.html'))) {
+          throw new Error(`画面是按旧时间线渲的（${base.picture.reason || '时间线变了'}），默认模板 ${src} 找不到，没法自动重渲：先在「样片·画面」点「渲染画面」。`)
+        }
+        return {
+          via: 'template',
+          rerender: base.picture.reason || '画面过期',
+          ...this.startTemplateRender(slug, { src, reuseMix: false, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, thenQc: true }),
+        }
       }
       const plan = steps ? core.limitPlan(base.full, steps) : base.full
       const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
@@ -1993,9 +2002,10 @@ export function createService({ config = {}, logger = console } = {}) {
       if (options?.contactSheet === true) args.push('--contact-sheet')
       const shotKey = String(options?.shotKey ?? '').trim()
       if (shotKey) args.push('--shot', shotKey)
+      if (options?.thenQc === true && !shotKey) args.push('--then-qc')
       const queue = queueOf(roots)
       // 连点去重（Hark 2026-12-08 #3）：同项目已有排队/运行中的模板渲染任务 → 直接返回它
-      const label = shotKey ? `单镜重渲 @${shotKey} ${project.slug}` : `模板渲染成片 ${project.slug}`
+      const label = shotKey ? `单镜重渲 @${shotKey} ${project.slug}` : options?.thenQc === true ? `合成成片 ${project.slug}（画面过期 → 重渲 → 质检）` : `模板渲染成片 ${project.slug}`
       const existing = queue.list().find((item) => item.label === label && ['queued', 'running'].includes(item.status))
       if (existing) return { queued: true, deduped: true, job: jobView(existing) }
       const job = queue.enqueue({

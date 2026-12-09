@@ -615,13 +615,14 @@ export async function renderFilmWithShotEngine(project, options = {}) {
   if (options.autoContactSheet) await runFilmContactSheet(project, options, { engine: true, template, why: options.why ?? '逐镜引擎' })
   assertRenderPrerequisites(project, { force: options?.force })
   const lang = options.lang ?? 'zh'
+  // 先混音再排画面（开哥 23:12 EP.947：画面 57.03s / 时间线 58.34s）：混音会 tighten 配音并重建时间线，
+  // 以前画面按混音前的时间线排帧、混音后时间线又变了，渲完必然对不上。现在画面一律按混音后的最终时间线排。
+  const { mix, audioFile } = await ensureFilmMix(project, options)
   const director = await ensureFilmDirector(project, { ...options, redirect: false }, template)
   const root = prepareFilmShotRoot(project, options, template, director)
   const placeholders = root.placeholders
   if (placeholders.length > 0) options.onLog?.(`占位框出片：${placeholders.length} 镜（${placeholders.join('、')}）`)
   options.onLog?.(`模板：${template?.name || template?.id || '默认'}（style → render/shot-film/src/assets/style.json）`)
-
-  const { mix, audioFile } = await ensureFilmMix(project, options)
 
   // 真单镜重渲（开哥 2026-12-09 22:22）：上次整片的帧还在、且总帧数与当前时间线一致 → 只重渲这一镜的帧，其余帧原样复用，再整片编码
   const framesDir = join(root.templateRoot, 'frames')
