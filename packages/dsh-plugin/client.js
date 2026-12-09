@@ -2764,8 +2764,9 @@ function mockChatGates(slug) {
     topic: state2("brief"),
     script: state2("copy"),
     storyboard: state2("storyboard"),
-    preview: previewStage || progress.allPassed,
-    preview: state2("preview") || progress.allPassed
+    // 预览通过：逐镜全过 + 人点过（同 core.gates），不因 allPassed 自动算过
+    preview: (previewStage || mockState().chatRuntime?.[slug]?.previewConfirmed === true) && progress.allPassed,
+    film: state2("qc")
   };
 }
 function mockPreviewShotKeys(slug) {
