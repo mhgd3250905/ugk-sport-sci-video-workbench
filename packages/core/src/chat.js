@@ -34,9 +34,19 @@ export function buildChatPrompt(project, input = {}) {
   // Hark 2026-12-09：选题卡空字段不再塞给模型（否则它开口就说「七个字段全是空的」）
   const chosen = stage === 'topic' ? chosenAll.filter((item) => String(item.text ?? '').trim() !== '') : chosenAll
   const skill = readStageSkill(stage)
+  // Hark 2026-12-09：开哥「我分明是@修改受众但是直接当做是改选题了」——带上一张卡，@ 哪项只改哪项
+  const currentCard = stage === 'topic' && input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : null
+  const focusFields = stage === 'topic' && Array.isArray(input.focusFields)
+    ? input.focusFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'assets'].includes(f))
+    : []
+  const topicFormat = currentCard && focusFields.length
+    ? `开哥这次只 @ 了：${focusFields.join('、')}。输出一张完整的 \`\`\`vwb-card，${focusFields.join('、')} 按他的话改；其余字段（title/audience/hook/claim/structure/app/assets 里没被 @ 的）必须与「当前选题卡」逐字相同，一个字都不许动；questions 只留和被改字段有关的。卡外只说 1 句：改了哪项、怎么改的。不要说「重出一张」，不要替人点「定题」。`
+    : currentCard
+      ? '在「当前选题卡」的基础上改：只改开哥这句话要求改的地方，其余字段逐字保留，输出一张完整 ```vwb-card。卡外最多 2 句说改了什么。不要替人点「定题」。'
+      : '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
   const format =
     stage === 'topic'
-      ? '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
+      ? topicFormat
       : stage === 'script' || stage === 'storyboard'
         ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。不要改未选中的项，不要替人通过关卡。'
         : '输出建议文本，不改文件。'
@@ -44,8 +54,9 @@ export function buildChatPrompt(project, input = {}) {
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
     `阶段：${stage}`,
-    `选中 id：${selected.length ? selected.join('、') : '无'}`,
-    stage === 'topic' && chosen.length === 0 ? '当前选题卡：还是空的（新项目，正常，不用提）。' : '当前 refs（只含选中项）：',
+    `选中 id：${[...selected, ...focusFields.filter((f) => !selected.includes(f))].join('、') || '无'}`,
+    currentCard ? `当前选题卡（上一张，还没定题）：\n${JSON.stringify(currentCard).slice(0, 6000)}` : '',
+    stage === 'topic' && chosen.length === 0 ? (currentCard ? '' : '当前选题卡：还是空的（新项目，正常，不用提）。') : '当前 refs（只含选中项）：',
     stage === 'topic' && chosen.length === 0 ? '' : JSON.stringify(chosen, null, 1).slice(0, 12000),
     input.catalogSummary ? `动作库摘要（PoseHub，id 标准名）：\n${String(input.catalogSummary).slice(0, 9000)}` : '',
   ].filter((line) => line !== '').join('\n')

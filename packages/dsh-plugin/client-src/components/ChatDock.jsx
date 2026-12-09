@@ -49,6 +49,8 @@ const SUGGESTIONS = {
 
 const BAD_PATCH_CHIP = '演示：给一条 before 对不上的坏补丁'
 
+import { parseFieldMentions, latestTopicCard, mergeTopicCard, changedTopicFields, TOPIC_FIELD_LABEL } from '../lib/topic-edit.js'
+
 const FENCE_RE = /```(vwb-card|vwb-patch)\s*\r?\n([\s\S]*?)```/g
 
 function messageOf(cause) {
@@ -119,7 +121,7 @@ function parseBlocks(raw) {
 function serializeBlock(block) {
   if (!block) return null
   if (block.type === 'text') return { type: 'text', text: block.text }
-  if (block.type === 'card') return { type: 'card', raw: block.raw }
+  if (block.type === 'card') return { type: 'card', raw: block.raw, changed: block.changed ?? [] }
   return { type: 'patch', raw: block.raw, selected: block.selected ?? [] }
 }
 
@@ -134,7 +136,7 @@ function restoreBlocks(entry) {
     const blocks = stored
       .map((block) => {
         if (block?.type === 'text') return { type: 'text', text: String(block.text ?? '') }
-        if (block?.type === 'card') return makeCardBlock(block.raw)
+        if (block?.type === 'card') return { ...makeCardBlock(block.raw), changed: Array.isArray(block.changed) ? block.changed : [] }
         if (block?.type === 'patch') return makePatchBlock(block.raw, block.selected, 'idle')
         return null
       })
@@ -276,7 +278,8 @@ export function fieldText(value) {
 }
 
 /** 选题卡（```vwb-card）：字段 + 「定题」按钮（人点才调 approve）。 */
-function TopicCard({ block, busy, onApprove }) {
+function TopicCard({ block, busy, onApprove, onMention }) {
+  const changed = new Set(Array.isArray(block.changed) ? block.changed : [])
   const card = block.value && typeof block.value === 'object' ? block.value : {}
   const fields = [
     ['title', '标题'],
@@ -306,8 +309,18 @@ function TopicCard({ block, busy, onApprove }) {
       ) : (
         <dl className="vwb-topic-card-fields">
           {fields.map(([key, label]) => (
-            <div className="vwb-topic-card-field" key={key}>
-              <dt>{label}</dt>
+            <div className="vwb-topic-card-field" key={key} data-changed={changed.has(key) ? 'true' : undefined}>
+              <dt>
+                <button
+                  type="button"
+                  className="vwb-topic-card-at"
+                  onClick={() => onMention?.(key)}
+                  title={`只改「${label}」：点一下在输入框里 @${label}，其余字段原样保留`}
+                >
+                  {label}
+                </button>
+                {changed.has(key) ? <span className="vwb-topic-card-changed">已改</span> : null}
+              </dt>
               <dd>{fieldText(card[key]) || <span className="vwb-muted">（空）</span>}</dd>
             </div>
           ))}
@@ -383,6 +396,7 @@ function AiBlocks({ message, stage, busy, handlers }) {
               block={block}
               busy={busy}
               onApprove={() => handlers.approveCard(stage, message.id, index, block)}
+              onMention={handlers.mentionField}
             />
           )
         }
@@ -564,6 +578,12 @@ export default function ChatDock({
     const snapshot = selected.slice()
     const actionId = action
     const prompt = buildPrompt(stageKey, stageShort, snapshot, text)
+    // 选题卡：@字段 = 只改那几项；上一张卡一起带给模型，回来后非 @ 字段用旧卡兜底
+    const currentCard = stageKey === 'topic' ? latestTopicCard(messagesByStage[stageKey] ?? []) : null
+    const focusFields =
+      stageKey === 'topic'
+        ? [...new Set([...snapshot.filter((id) => TOPIC_FIELD_LABEL[id]), ...parseFieldMentions(text)])]
+        : []
     setInput('')
     setBusy(true)
 
@@ -608,12 +628,20 @@ export default function ChatDock({
         selected: snapshot,
         text,
         comment: prompt,
+        currentCard: currentCard ?? undefined,
+        focusFields: focusFields.length ? focusFields : undefined,
       })
       const raw = String(result?.text ?? '')
       // 补丁块记住发送时的选中快照：采用时原样带给 /chat/apply（服务端再校验一次）。
-      const blocks = parseBlocks(raw).map((block) =>
-        block.type === 'patch' ? { ...block, selected: snapshot } : block,
-      )
+      const blocks = parseBlocks(raw).map((block) => {
+        if (block.type === 'patch') return { ...block, selected: snapshot }
+        if (block.type === 'card' && currentCard && block.value && !block.error) {
+          const merged = focusFields.length ? mergeTopicCard(currentCard, block.value, focusFields) : block.value
+          const card = makeCardBlock(JSON.stringify(merged))
+          return { ...card, changed: changedTopicFields(currentCard, merged) }
+        }
+        return block
+      })
       patchMessage(stageKey, aiId, {
         state: 'done',
         raw,
@@ -645,7 +673,7 @@ export default function ChatDock({
     } finally {
       setBusy(false)
     }
-  }, [
+  }, [messagesByStage, 
     action,
     busy,
     historyLoading,
@@ -762,7 +790,14 @@ export default function ChatDock({
     [onAdvanceStage, onGateChanged, patchBlock, pushToast, slug],
   )
 
-  const handlers = { adopt, discard, revise, approveCard }
+  // 选题卡字段点一下 = 在输入框开头插 @字段（已有就不重复）
+  const mentionField = useCallback((field) => {
+    const tag = `@${TOPIC_FIELD_LABEL[field] ?? field} `
+    setInput((previous) => (previous.includes(tag.trim()) ? previous : tag + previous))
+    textareaRef.current?.focus()
+  }, [])
+
+  const handlers = { adopt, discard, revise, approveCard, mentionField }
   const suggestions = SUGGESTIONS[stage] ?? []
   const canPatch = stage === 'script' || stage === 'storyboard' || stage === 'preview'
   // 动作条只显示本阶段那几颗；当前 action 万一不在其中（历史消息/切阶段瞬间）也回落到第一颗。

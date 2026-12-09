@@ -3900,6 +3900,8 @@ export async function runChatModel(slug, input = {}) {
         stage: input.stage,
         requirement: input.text ?? input.prompt ?? '',
         selected: Array.isArray(input.selected) ? input.selected : undefined,
+        currentCard: input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : undefined,
+        focusFields: Array.isArray(input.focusFields) ? input.focusFields : undefined,
       },
     })
   } catch (error) {
