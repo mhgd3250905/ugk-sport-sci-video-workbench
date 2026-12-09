@@ -8994,3 +8994,11 @@
 .vwb-produce-thumb { width: 72px; height: 128px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-base); }
 .vwb-produce-thumb--empty { display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--dsw-alias-label-secondary); border: 1px dashed var(--dsw-alias-border-l2); }
 .vwb-produce-placeholder { padding: 16px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: 12px; }
+
+/* P4-A 画面子页紧凑行 */
+.vwb-produce-row--compact { padding: 4px 8px; gap: 8px; }
+.vwb-produce-row--compact .vwb-produce-id { min-width: 92px; }
+.vwb-produce-thumb--small { width: 40px; height: 71px; }
+.vwb-produce-stat { font-size: 11.5px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+.vwb-produce-stat[data-ok='false'] { color: var(--dsw-alias-state-error-primary); }
+.vwb-produce-at { font-size: 11px; white-space: nowrap; }
