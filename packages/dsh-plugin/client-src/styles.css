@@ -9883,3 +9883,9 @@
   color: var(--vwb-text, inherit);
   min-width: 0;
 }
+
+/* 对话坞底部：动作按钮不许竖排（DS r14 截图「写/口/播」），模型 chip 让出空间 */
+.vwb-dock-foot .vwb-dock-action { white-space: nowrap; flex: 0 0 auto; }
+.vwb-dock-foot .vwb-dock-actions { flex-wrap: nowrap; }
+.vwb-dock-foot .vwb-model-picker { flex: 0 1 auto; min-width: 0; }
+.vwb-dock-foot .vwb-model-chip { max-width: 160px; }

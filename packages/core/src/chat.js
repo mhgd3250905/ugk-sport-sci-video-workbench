@@ -50,7 +50,17 @@ export function buildChatPrompt(project, input = {}) {
       : stage === 'script' || stage === 'storyboard'
         ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。不要改未选中的项，不要替人通过关卡。'
         : '输出建议文本，不改文件。'
-  const system = [skill, format].filter(Boolean).join('\n\n---\n\n')
+  // 从无到有（Hark 2026-12-09 开哥）：画布还空时要的是第一版整版，before 一律空串，服务端按第一版整版新建。
+  const emptyCanvas = (stage === 'script' || stage === 'storyboard') && (refs.items ?? []).every((item) => String(item.text ?? '').trim() === '')
+  const copyLines = stage === 'storyboard' ? (readCopy(project)?.lines ?? []).filter((line) => String(line.text ?? '').trim() !== '') : []
+  const firstDraftFormat = !emptyCanvas
+    ? ''
+    : stage === 'script'
+      ? '【第一版】口播稿现在是空的：直接写出完整第一版，输出一个 ```vwb-patch，每句一个 patch：id 用段落 key（hook/cause/ex1…），before 一律写空串 ""，after 是这句口播（保留 | ^ 标记）。不要追问，拿不准按你的推荐写。卡外最多 2 句。'
+      : copyLines.length === 0
+        ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
+        : '【第一版】分镜现在是空的：按下面「定稿口播」逐句拆镜，直接输出一个 ```vwb-patch，每镜一个 patch：id 写 S01、S02…，before 一律空串 ""，after 写这一镜的画面描述（动作/机位/时长一句话说清，动作尽量用动作库标准名）。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
+  const system = [skill, format, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
     `阶段：${stage}`,
@@ -58,6 +68,7 @@ export function buildChatPrompt(project, input = {}) {
     currentCard ? `当前选题卡（上一张，还没定题）：\n${JSON.stringify(currentCard).slice(0, 6000)}` : '',
     stage === 'topic' && chosen.length === 0 ? (currentCard ? '' : '当前选题卡：还是空的（新项目，正常，不用提）。') : '当前 refs（只含选中项）：',
     stage === 'topic' && chosen.length === 0 ? '' : JSON.stringify(chosen, null, 1).slice(0, 12000),
+    copyLines.length > 0 && emptyCanvas ? `定稿口播（key：文本）：\n${copyLines.map((line) => `${line.key}：${line.text}`).join('\n').slice(0, 8000)}` : '',
     input.catalogSummary ? `动作库摘要（PoseHub，id 标准名）：\n${String(input.catalogSummary).slice(0, 9000)}` : '',
   ].filter((line) => line !== '').join('\n')
   return { stage, system, user: `${context}\n\n要求：${requirement}`, selected, refs: chosen }

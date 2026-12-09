@@ -107,7 +107,9 @@ function parseBlocks(raw) {
     if (kind === 'vwb-card') {
       blocks.push(makeCardBlock(body))
     } else {
-      blocks.push(makePatchBlock(body, [], 'loading'))
+      const block = makePatchBlock(body, [], 'loading')
+      // 审稿类回复常带一个空补丁（patches: []）：没东西可改就不出卡、不送校验，免得红字「patches 为空」
+      if (block.error || block.patches.length > 0) blocks.push(block)
     }
     cursor = match.index + match[0].length
     match = FENCE_RE.exec(text)
