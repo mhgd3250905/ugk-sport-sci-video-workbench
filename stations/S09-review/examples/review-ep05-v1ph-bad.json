@@ -1,0 +1,203 @@
+{
+ "_about": "对 ep05-v1ph-bad-48frames.jpg（EP.05 占位版 v1ph，2026-12-06 21:10 前）的审查。这一版开哥 21:10 整体否掉：「不要手绘示意图」「每段都是连续播放的渲染动画、按口播帧驱动，文字只做标题/关键词叠加，箭头只做方向提示」「深色主题」；21:14 更正前压方向；21:5x 要求标准名。这里把当时的问题按本卡格式写出来——S09 本该自己拦下这些，不必等开哥。fix 写成新流程里该改的地方。",
+ "sheet": "contact-sheet-ep05-v1ph.jpg",
+ "frames": [
+  {
+   "t": 5.6,
+   "key": "load",
+   "ok": false,
+   "type": "与口播不一致",
+   "issue": "三招小卡是静帧（不动），口播在讲「不管哪一招」",
+   "fix": {
+    "station": "S08-shots",
+    "key": "load",
+    "path": "shots[0].items[*]",
+    "to": "tiles 每格用循环素材（handstand / sidehold / thomas），不要静帧"
+   }
+  },
+  {
+   "t": 14.0,
+   "key": "gap",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "只有清单卡片和字幕，没有 3D 人物",
+   "fix": {
+    "station": "S08-shots",
+    "key": "gap",
+    "path": "shots[0]",
+    "to": "clip frog loop + checklist 叠加（见 S08 examples/ep05-wrist/shots.json gap）"
+   }
+  },
+  {
+   "t": 15.6,
+   "key": "gap",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "清单卡片 +「被忽略」章，没有 3D",
+   "fix": {
+    "station": "S08-shots",
+    "key": "gap",
+    "path": "shots[0]",
+    "to": "同上"
+   }
+  },
+  {
+   "t": 18.6,
+   "key": "gap",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "「非常简单」爆炸贴纸单独成画面",
+   "fix": {
+    "station": "S08-shots",
+    "key": "gap",
+    "path": "shots[1]",
+    "to": "clip t-supported-db-pronation-A loop，贴纸作为 stamp 叠加"
+   }
+  },
+  {
+   "t": 20.0,
+   "key": "gap",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "场地/器械柱状图是手绘图表",
+   "fix": {
+    "station": "S08-shots",
+    "key": "gap",
+    "path": "shots[1].overlays",
+    "to": "删柱状图，chip「场地 · 器械」+ stamp「要求低」"
+   }
+  },
+  {
+   "t": 22.8,
+   "key": "kit",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "大字「3」+ 三个 chip，没有动作画面；chip 名字是方向词「往左偏/往右偏/往前偏」",
+   "fix": {
+    "station": "S08-shots",
+    "key": "kit",
+    "path": "shots[0]",
+    "to": "tiles row-3 三个 B 近景循环，label @name:ex1/ex2/ex3（标准名）"
+   }
+  },
+  {
+   "t": 24.6,
+   "key": "kit",
+   "ok": false,
+   "type": "无 3D",
+   "issue": "只有空卡片框和行标题",
+   "fix": {
+    "station": "S08-shots",
+    "key": "kit",
+    "path": "shots[1].items[0].at",
+    "to": "b2（凳子在行标题那拍出现）"
+   }
+  },
+  {
+   "t": 26.8,
+   "key": "kit",
+   "ok": false,
+   "type": "手绘",
+   "issue": "凳子、桌子是手绘线稿",
+   "fix": {
+    "station": "S04-assets",
+    "key": "kit",
+    "path": "—",
+    "to": "新做 props-stool / props-table 转台渲染动画"
+   }
+  },
+  {
+   "t": 32.4,
+   "key": "setup",
+   "ok": false,
+   "type": "手绘",
+   "issue": "前臂/凳子/哑铃是手绘侧面示意图",
+   "fix": {
+    "station": "S04-assets",
+    "key": "setup",
+    "path": "—",
+    "to": "新做 setup-A 推镜渲染（全身→前臂特写）"
+   }
+  },
+  {
+   "t": 38.4,
+   "key": "ex1",
+   "ok": false,
+   "type": "与口播不一致",
+   "issue": "B 是两张样帧交叉淡化，不是连续动画；段落条名字「往左偏」不是标准名",
+   "fix": {
+    "station": "S08-shots",
+    "key": "ex1",
+    "path": "shots[0].playB",
+    "to": "drive [[b1+1.0,15],[b3-0.1,75],[b3+0.25,90],[b3+2.0,150]]；名字写 @name"
+   }
+  },
+  {
+   "t": 42.8,
+   "key": "ex2",
+   "ok": false,
+   "type": "与口播不一致",
+   "issue": "大字「往右偏」当动作名（口播 v10 也是方向说法，开哥 21:5x 要求改标准名）",
+   "fix": {
+    "station": "S02-script",
+    "key": "ex2",
+    "path": "—",
+    "to": "口播与 names 改「单头哑铃外旋」，S08 title 写 @name"
+   }
+  },
+  {
+   "t": 53.0,
+   "key": "ex3",
+   "ok": false,
+   "type": "方向错",
+   "issue": "前压画成铃头往画面左下；开哥 21:14 更正：右侧正侧面不翻转，前臂朝画面右，铃头往画面右下",
+   "fix": {
+    "station": "S04-assets",
+    "key": "ex3",
+    "path": "—",
+    "to": "wrist-lever-B 按右侧正侧面不翻转出；S08 dir front（kp f15→f75 x、y 都变大）"
+   }
+  },
+  {
+   "t": 50.4,
+   "key": "ex3",
+   "ok": false,
+   "type": "与口播不一致",
+   "issue": "chip「重的一头朝前」与 setup 口播「重的一头朝上」矛盾",
+   "fix": {
+    "station": "S02-script",
+    "key": "ex3",
+    "path": "—",
+    "to": "删这半句（v2.2 开哥同意后删）；S08 删对应 chip"
+   }
+  },
+  {
+   "t": 61.5,
+   "key": "broom",
+   "ok": false,
+   "type": "手绘",
+   "issue": "扫帚、拳头、力臂括号手绘",
+   "fix": {
+    "station": "S04-assets",
+    "key": "broom",
+    "path": "—",
+    "to": "新做 broom-pronation-A/B、broom-slide-A"
+   }
+  }
+ ],
+ "auto": {
+  "_note": "人眼结论（当时没有自动检查）",
+  "3D检出": "≥12 帧 < 0.02（gap/kit 段整段无人物）",
+  "主题": "米色（EP.04 纸张风），不是深色"
+ },
+ "extraFrames": [],
+ "askKaige": {
+  "needed": true,
+  "reason": "新结构（整期新素材 14 段待做）+ 新素材首次接入；S04 要派渲染机新做，派单前请开哥看方向",
+  "questions": [
+   "前压抬起 B 近景：右侧正侧面、铃头往画面右下压，对吗？",
+   "kit / setup / broom 全部改为渲染机道具动画，不用示意图，对吗？"
+  ]
+ },
+ "pass": false
+}

@@ -1,0 +1,27 @@
+{
+ "id": "S12-qc",
+ "name": "成片质检",
+ "kind": "auto+model",
+ "confirm": true,
+ "deps": [
+  "S11-mix"
+ ],
+ "downstream": [
+  "S13-english",
+  "S14-archive"
+ ],
+ "inputs": [
+  "out/<name>.mp4"
+ ],
+ "outputs": [
+  "qc.json + 6 帧拼图",
+  "qc-review.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S12-qc.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

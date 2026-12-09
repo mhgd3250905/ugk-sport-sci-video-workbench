@@ -1,13 +1,18 @@
 /**
  * 一期 · 文案编辑器（契约 §3.1，路由 `#/p/<slug>/copy`）
  *
- *  - 左：逐句编辑卡（key 徽标 / 自适应 textarea / 字数 / 估算秒数 / 静音句 / 增删与上下移）
+ *  - 左：逐句编辑卡（段落键下拉 + 中文段名 / 自适应 textarea / 字数 / 估算秒数 / 静音句 / 增删与上下移）
  *  - 顶：实时指标条（总字数 / 口播秒 / 示范动作 / 估算总长 vs 90 s，超预算变红）
  *  - 右：模型助手面板 + 问题清单（禁词红 / 数字黄 / 长句黄 / 风格灰，点一条跳到对应句）
  *  - 底：版本下拉（历史只读）、与上一版对比（diff 视图）、跑文案自检、保存为新版本
  *
- * 输入防抖 250ms 调 analyze（不落盘）；保存走 POST copy，永远新建版本、不覆盖旧版。
- * 时间只用接口给的 *Label，浏览器不换算时区。
+ * **W8 第二轮（按模板新建 / 模板段落）**
+ *  - GET /template 拿模板段落（key + 中文段名）；段落键下拉可改，行上显示中文段名。
+ *  - 骨架识别：`copy.lines` 为空但最新版本 lines>0 && chars=0（core 的 skeleton 版本）→ 按模板段落
+ *    展开成可编辑草稿行，空正文标「待填」。骨架版本不算当前稿，所以保存会生成下一版。
+ *  - 模板不认识的键（L1/L2/L3…）实时给黄条提示，但**不拦保存**（老项目要能救）；真正拦截在模板渲染。
+ *  - 保存后 copy 阶段回到「待开哥确认」时给提示（需要回看板再通过一次）。
+ *  - 顶部指标 / 右侧统计一律按编辑区现算，不能出现编辑区 3 句、统计 0 句（EP.109 #7）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
@@ -25,16 +30,7 @@ function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-function nextLineKey(lines) {
-  let max = 0
-  for (const line of lines) {
-    const match = /^L(\d+)$/.exec(String(line.key ?? ''))
-    if (match) max = Math.max(max, Number(match[1]))
-  }
-  return `L${max + 1}`
-}
-
-function blankLine(key) {
+function blankLine(key = '') {
   return { key, text: '', silent: null }
 }
 
@@ -48,6 +44,12 @@ function cloneLines(lines) {
 
 function linesSignature(lines) {
   return JSON.stringify(cloneLines(lines))
+}
+
+/** 模板 key → 中文段名。 */
+function templateNameOf(template, key) {
+  const scene = (template?.scenes ?? []).find((item) => item.key === key)
+  return scene?.name ?? ''
 }
 
 export default function CopyEditorPage({ slug, pushToast }) {
@@ -66,10 +68,73 @@ export default function CopyEditorPage({ slug, pushToast }) {
   const [activeKey, setActiveKey] = useState('')
   const [announce, setAnnounce] = useState('')
   const [seed, setSeed] = useState({ action: '', seq: 0 })
+  /** 模板段落（GET /template）：文案骨架、段落键下拉、未知键提示都按它判断。 */
+  const [template, setTemplate] = useState({
+    status: 'loading',
+    src: '',
+    scenes: [],
+    keys: [],
+    error: '',
+  })
+  /** 骨架版本（copy.lines 空但最新版本 lines>0/chars=0 时识别）。 */
+  const [skeleton, setSkeleton] = useState(null)
+  /** copy 阶段状态：保存后回到「待开哥确认」时页面要提示（W8 第二轮 B）。 */
+  const [copyGate, setCopyGate] = useState(null)
+  /** 保存后的提醒（模板不认识的 key 等）：不拦保存，但要说清楚。 */
+  const [saveNotice, setSaveNotice] = useState(null)
 
   const analyzeSeq = useRef(0)
   const lineNodes = useRef(new Map())
   const textareaRefs = useRef(new Map())
+  const skeletonSeeded = useRef('')
+
+  /** 把 GET /projects 的 copy 阶段状态收成页面提示要用的形状。 */
+  const applyProjectGate = useCallback((project) => {
+    if (!project || typeof project !== 'object') return
+    const stages = Array.isArray(project.stages) ? project.stages : []
+    const stage = stages.find((item) => item?.id === 'copy') ?? null
+    if (!stage) {
+      setCopyGate(null)
+      return
+    }
+    const stale = project.stale && typeof project.stale === 'object' ? project.stale : {}
+    setCopyGate({
+      state: stage.state,
+      stateLabel: stage.stateLabel ?? '',
+      version: stage.version ?? '',
+      note: stage.note ?? '',
+      staleCount: Object.keys(stale).length,
+    })
+  }, [])
+
+  // 模板段落只读一次：读不出来只是没有下拉/骨架，不影响正常编辑。
+  useEffect(() => {
+    let alive = true
+    api
+      .getTemplate()
+      .then((data) => {
+        if (!alive) return
+        const scenes = Array.isArray(data?.scenes) ? data.scenes : []
+        setTemplate({
+          status: 'ready',
+          src: String(data?.src ?? ''),
+          scenes,
+          keys: Array.isArray(data?.keys) ? data.keys : scenes.map((scene) => scene.key),
+          error: '',
+        })
+      })
+      .catch((cause) => {
+        if (!alive) return
+        setTemplate((current) => ({
+          ...current,
+          status: 'error',
+          error: messageOf(cause),
+        }))
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -77,15 +142,35 @@ export default function CopyEditorPage({ slug, pushToast }) {
       if (!silent) setLoading(true)
       setError('')
       try {
-        const data = await api.getCopy(slug)
+        const [data, projectData] = await Promise.all([
+          api.getCopy(slug),
+          api.getProject(slug).catch(() => null),
+        ])
         const copy = data.copy ?? null
+        const nextVersions = Array.isArray(data.versions) ? data.versions : []
+        let nextLines = cloneLines(copy?.lines)
+        // 骨架识别：当前稿为空，但有一个「0 字 + 有句数」的版本 → 这是 core.seedFromTemplate 的
+        // skeleton 版本（copy 阶段 version 还是 null，所以读接口不给正文）。骨架行由模板段落展开。
+        let nextSkeleton = null
+        if (nextLines.length === 0 && nextVersions.length > 0) {
+          const candidate = nextVersions.find((item) => item.current) ?? nextVersions[0]
+          const lineCount = Number(candidate?.lines) || 0
+          const chars = Number(candidate?.chars) || 0
+          if (lineCount > 0 && chars === 0) {
+            nextSkeleton = { version: candidate.id, note: candidate.note ?? '' }
+          }
+        }
         setDoc(copy)
-        setVersions(Array.isArray(data.versions) ? data.versions : [])
-        setLines(cloneLines(copy?.lines))
+        setVersions(nextVersions)
+        setLines(nextLines)
+        setSkeleton(nextSkeleton)
+        if (!nextSkeleton) skeletonSeeded.current = ''
         setLive({ metrics: copy?.metrics ?? null, problems: copy?.problems ?? [], ready: true })
         setViewId(null)
         setHistoryView(null)
         setDiff(null)
+        applyProjectGate(projectData?.project ?? null)
+        setSaveNotice(null)
       } catch (cause) {
         if (silent) pushToast?.(`刷新失败：${messageOf(cause)}`, 'bad')
         else setError(messageOf(cause))
@@ -93,12 +178,21 @@ export default function CopyEditorPage({ slug, pushToast }) {
         if (!silent) setLoading(false)
       }
     },
-    [pushToast, slug],
+    [applyProjectGate, pushToast, slug],
   )
 
   useEffect(() => {
     load()
   }, [load])
+
+  // 骨架 → 可编辑草稿行（按模板段落顺序：key + 中文段名、正文为空）。每个骨架版本只展开一次。
+  useEffect(() => {
+    if (!skeleton || lines.length > 0) return
+    if (template.status !== 'ready' || template.scenes.length === 0) return
+    if (skeletonSeeded.current === skeleton.version) return
+    skeletonSeeded.current = skeleton.version
+    setLines(template.scenes.map((scene) => blankLine(scene.key)))
+  }, [lines.length, skeleton, template])
 
   // ── 输入防抖 250ms 实时分析（不落盘）──────────────────────────────────
   useEffect(() => {
@@ -139,10 +233,42 @@ export default function CopyEditorPage({ slug, pushToast }) {
 
   const editable = !viewId
   const draftLines = editable ? lines : cloneLines(historyView?.lines)
-  const dirty = useMemo(
-    () => (doc ? linesSignature(lines) !== linesSignature(doc.lines) : false),
-    [doc, lines],
+  const templateKeys = useMemo(
+    () => new Set((template.scenes ?? []).map((scene) => scene.key)),
+    [template],
   )
+  const templateReady = template.status === 'ready' && template.scenes.length > 0
+  /** 骨架行的「基线」：正文全空；改没改都以它为基准算 dirty。 */
+  const skeletonLines = useMemo(
+    () => (skeleton && templateReady ? template.scenes.map((scene) => blankLine(scene.key)) : []),
+    [skeleton, template.scenes, templateReady],
+  )
+  const baselineLines = doc && Array.isArray(doc.lines) && doc.lines.length > 0 ? doc.lines : skeletonLines
+  const dirty = useMemo(() => {
+    if (!doc) return false
+    // 骨架还没展开（模板没读回来）时不算脏，避免一进页面就喊「有未保存改动」。
+    if (skeleton && lines.length === 0) return false
+    return linesSignature(lines) !== linesSignature(baselineLines)
+  }, [baselineLines, doc, lines, skeleton])
+  /** 模板不认识的段落键（如 L1/L2/L3）：实时黄条提示，但不拦保存。 */
+  const unknownKeys = useMemo(() => {
+    if (!templateReady) return []
+    return lines
+      .map((line) => String(line.key ?? '').trim())
+      .filter((key) => key !== '' && !templateKeys.has(key))
+  }, [lines, templateKeys, templateReady])
+  /** 已填的模板段落数（只算有正文或静音时长的行）。 */
+  const filledSceneCount = useMemo(() => {
+    if (!templateReady) return 0
+    return lines.filter(
+      (line) => templateKeys.has(line.key) && (String(line.text ?? '').trim() !== '' || line.silent),
+    ).length
+  }, [lines, templateKeys, templateReady])
+  /** 编辑区句数（口播行 = 非静音行，和 metrics.lines 同口径）——页头/统计都用它，不能读旧版 doc。 */
+  const draftSpoken = draftLines.filter((line) => !line.silent).length
+  const draftFilled = draftLines.filter(
+    (line) => !line.silent && String(line.text ?? '').trim() !== '',
+  ).length
   const metrics = viewId ? historyView?.metrics ?? null : live.metrics ?? doc?.metrics ?? null
   const problems = viewId
     ? historyView?.problems ?? []
@@ -181,6 +307,17 @@ export default function CopyEditorPage({ slug, pushToast }) {
       setHistoryView(null)
       return
     }
+    // 骨架版本没有「正文」可读（copy 阶段还没认它当当前稿）：回编辑区，直接填骨架。
+    if (skeleton && value === skeleton.version) {
+      setViewId(null)
+      setHistoryView(null)
+      pushToast?.('这一版是模板骨架（正文待填）：直接在编辑区填，保存后会生成新版本。', 'info')
+      return
+    }
+    if (versions.length < 2) {
+      pushToast?.('只有一版历史：保存出新版本后才能单独回看旧版。', 'info')
+      return
+    }
     const meta = versions.find((item) => item.id === value) ?? null
     setViewId(value)
     setHistoryView({ loading: true, lines: [], metrics: null, problems: [], meta, error: '' })
@@ -213,8 +350,9 @@ export default function CopyEditorPage({ slug, pushToast }) {
 
   const addLine = () => {
     if (!editable) return
-    setLines((current) => [...current, blankLine(nextLineKey(current))])
-    setAnnounce('已在末尾加一句')
+    // 不预设 L1/L2/L3：段落键留空，行上按模板顺序提示该选哪个（Hark 2026-12-08 #2）。
+    setLines((current) => [...current, blankLine('')])
+    setAnnounce('已在末尾加一句：先选段落键，再写正文')
   }
 
   const removeLine = (index) => {
@@ -236,21 +374,47 @@ export default function CopyEditorPage({ slug, pushToast }) {
   }
 
   const discardDraft = () => {
-    setLines(cloneLines(doc?.lines))
-    pushToast?.('已放弃未保存的改动，回到当前版本内容。', 'ok')
+    setLines(cloneLines(baselineLines))
+    pushToast?.(
+      skeleton && !doc?.version
+        ? '已回到模板骨架（正文全空），继续填你要用的段落。'
+        : '已放弃未保存的改动，回到当前版本内容。',
+      'ok',
+    )
   }
 
   const save = async () => {
     if (!dirty || saving || !editable) return
     setSaving(true)
+    setSaveNotice(null)
+    const wasCopyDone = copyGate?.state === 'done'
     try {
       const data = await api.saveCopy(slug, lines)
       const copy = data.copy ?? null
+      const nextVersions = Array.isArray(data.versions) ? data.versions : versions
       setDoc(copy)
-      setVersions(Array.isArray(data.versions) ? data.versions : versions)
+      setVersions(nextVersions)
       setLines(cloneLines(copy?.lines))
       setLive({ metrics: copy?.metrics ?? null, problems: copy?.problems ?? [], ready: true })
-      pushToast?.(`已保存为 ${copy?.version ?? '新版本'}：新建版本，旧版没被覆盖。`, 'ok')
+      setSkeleton(null)
+      skeletonSeeded.current = ''
+      // 保存后重新读 copy 阶段：已定稿后改稿会退回「待开哥确认」，页面要提示（W8 第二轮 B）。
+      const projectData = await api.getProject(slug).catch(() => null)
+      applyProjectGate(projectData?.project ?? null)
+      // 模板不认识的键：先给提示，但保存已经成功（老项目要能保住内容）；真正拦截在模板渲染。
+      if (unknownKeys.length > 0) {
+        const text = `已保存为 ${copy?.version ?? '新版本'}，但模板不认识这些段落键：${unknownKeys.join('、')}。模板渲染会被拦，建议在段落键下拉里改成模板段落。`
+        setSaveNotice({ tone: 'warn', text })
+        pushToast?.(text, 'warn')
+      } else {
+        pushToast?.(`已保存为 ${copy?.version ?? '新版本'}：新建版本，旧版没被覆盖。`, 'ok')
+      }
+      if (wasCopyDone) {
+        setSaveNotice((current) => current ?? {
+          tone: 'info',
+          text: `文案已改（${copy?.version ?? '新版本'}）：copy 退回「待开哥确认」，需要回「看板」再通过一次。`,
+        })
+      }
     } catch (cause) {
       pushToast?.(`保存失败：${messageOf(cause)}`, 'bad')
     } finally {
@@ -330,9 +494,10 @@ export default function CopyEditorPage({ slug, pushToast }) {
   }
 
   const startManual = () => {
-    setLines([blankLine('L1'), blankLine('L2'), blankLine('L3')])
-    setAnnounce('已新建 3 个空句')
-    pushToast?.('已新建 3 个空句，写完点「保存为新版本」。', 'ok')
+    // 不默认 L1/L2/L3：段落键留空，行上按模板段落顺序提示（hook / load / gap …），也可以收起来不选。
+    setLines([blankLine(''), blankLine(''), blankLine('')])
+    setAnnounce('已新建 3 个空行：先选段落键再写正文')
+    pushToast?.('已新建 3 个空行：段落键留空，按模板顺序提示 hook / load / gap…；写完点「保存为新版本」。', 'ok')
   }
 
   const lineProblems = useMemo(() => {
@@ -358,7 +523,13 @@ export default function CopyEditorPage({ slug, pushToast }) {
               ? `正在读取 ${slug} 的口播稿…`
               : doc?.version
                 ? `当前版本 ${doc.version} · 更新 ${doc.updatedAtLabel || '—'} · ${versions.length} 个版本（保存只会新建版本）`
-                : '还没有文案版本：可以从模型写一版，也可以手动新建。'}
+                : skeleton
+                  ? `按模板新建的骨架 ${skeleton.version}：${
+                      templateReady ? `${template.scenes.length} 段` : '模板段落读取中'
+                    }（正文待填）· 编辑区 ${draftSpoken} 句 · 保存后生成新版本`
+                  : draftLines.length > 0
+                    ? `草稿 ${draftSpoken} 句（未保存）：保存后才有第一个版本；现在没定稿，配音/渲染都还读不到。`
+                    : '还没有文案版本：可以从模型写一版，也可以手动新建。'}
           </p>
         </div>
         <div className="vwb-page-actions">
@@ -477,6 +648,94 @@ export default function CopyEditorPage({ slug, pushToast }) {
         </div>
       ) : (
         <>
+          {/* 模板段落提示（按模板新建 / Hark 2026-12-08）：只填要用的段落，没填的不进成片。 */}
+          {templateReady ? (
+            <div className="vwb-banner vwb-copy-template" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="film" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                本模板需要这 <strong>{template.scenes.length}</strong> 个段落：
+                <span className="vwb-copy-template-keys">
+                  {template.scenes.map((scene) => `${scene.key} ${scene.name}`).join(' · ')}
+                </span>
+                。只填你要用的段落即可，没填的不进成片。
+              </span>
+              {skeleton ? (
+                <span className="vwb-badge vwb-badge--brand">骨架 {skeleton.version}</span>
+              ) : null}
+            </div>
+          ) : template.status === 'error' ? (
+            <div className="vwb-banner" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="alert" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                模板段落没读出来（{template.error}）：今天没有段落键下拉和中文段名，但文案照常能编辑、保存。
+              </span>
+            </div>
+          ) : null}
+
+          {/* copy 阶段回到「待开哥确认」：保存后要提示再通过一次（W8 第二轮 B）。 */}
+          {copyGate?.state === 'needs_review' ? (
+            <div className="vwb-banner vwb-copy-gate" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="shield" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                {copyGate.staleCount > 0
+                  ? `文案已改（${copyGate.version || '新版本'}），需要重新通过：回「看板」点「通过」后，配音 / 时间线 / 渲染才会继续。`
+                  : `文案已保存（${copyGate.version || '新版本'}），copy 阶段在「待开哥确认」：回「看板」点「通过」才会继续往下走。`}
+                {copyGate.staleCount > 0
+                  ? ` 下游 ${copyGate.staleCount} 个阶段（配音 / 时间线 / 画面合成 / 关键帧自查 / 渲染 / 质检）已标记过期，需要重跑。`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={() => {
+                  window.location.hash = `#/p/${encodeURIComponent(slug)}`
+                }}
+              >
+                去看板通过
+              </button>
+            </div>
+          ) : null}
+
+          {/* 模板不认识的键：先提示，不拦保存（老项目要能救）；真正拦截在模板渲染（Host 400）。 */}
+          {unknownKeys.length > 0 && editable ? (
+            <div className="vwb-banner vwb-copy-unknown" role="status">
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name="alert" size={13} />
+              </span>
+              <span className="vwb-banner-text">
+                模板不认识的段落键：<strong>{unknownKeys.join('、')}</strong>
+                （模板渲染会出不了 3D，Host 会拦）。可以在每行「段落键」下拉里改成模板段落键；
+                保存不会被拦，内容先保住。
+              </span>
+            </div>
+          ) : null}
+
+          {saveNotice ? (
+            <div
+              className={`vwb-banner${saveNotice.tone === 'warn' ? ' vwb-banner--bad' : ''}`}
+              role="status"
+            >
+              <span className="vwb-banner-icon" aria-hidden="true">
+                <Icon name={saveNotice.tone === 'warn' ? 'alert' : 'check'} size={13} />
+              </span>
+              <span className="vwb-banner-text">{saveNotice.text}</span>
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--sm"
+                onClick={() => setSaveNotice(null)}
+                aria-label="收起这条保存提示"
+              >
+                知道了
+              </button>
+            </div>
+          ) : null}
+
           <CopyMetricsBar metrics={metrics} analyzing={editable && analyzing} />
 
           <div className="vwb-copy-layout">
@@ -525,21 +784,67 @@ export default function CopyEditorPage({ slug, pushToast }) {
                   {draftLines.map((line, index) => {
                     const items = lineProblems.get(line.key) ?? []
                     const chars = countChars(line.text)
+                    const sceneName = templateNameOf(template, line.key)
+                    const keyKnown = line.key === '' || templateKeys.has(line.key)
+                    const suggested = template.scenes[index] ?? null
+                    const blankText = !line.silent && String(line.text ?? '').trim() === ''
                     return (
                       <li
                         key={`${line.key}-${index}`}
                         className="vwb-line"
                         data-silent={line.silent ? 'true' : 'false'}
                         data-active={activeKey === line.key ? 'true' : 'false'}
+                        data-key-unknown={!keyKnown && templateReady ? 'true' : 'false'}
+                        data-blank={blankText ? 'true' : 'false'}
                         ref={(node) => {
                           if (node) lineNodes.current.set(line.key, node)
                           else lineNodes.current.delete(line.key)
                         }}
                       >
                         <div className="vwb-line-head">
-                          <span className="vwb-line-key" title="句子 key">
-                            {line.key}
-                          </span>
+                          {editable && templateReady ? (
+                            <span className="vwb-line-keypick">
+                              <select
+                                className="vwb-select vwb-select--sm vwb-line-key-select"
+                                value={line.key}
+                                aria-label={`第 ${index + 1} 行段落键（模板段落）`}
+                                onChange={(event) => updateLine(index, { key: event.target.value })}
+                              >
+                                <option value="">选段落键…</option>
+                                {template.scenes.map((scene) => (
+                                  <option key={scene.key} value={scene.key}>
+                                    {scene.key} {scene.name}
+                                  </option>
+                                ))}
+                                {!keyKnown && line.key !== '' ? (
+                                  <option value={line.key}>{line.key}（模板不认）</option>
+                                ) : null}
+                              </select>
+                              {line.key === '' ? (
+                                <span className="vwb-line-scene-hint">
+                                  {suggested
+                                    ? `第 ${index + 1} 段建议 ${suggested.key} ${suggested.name}`
+                                    : '还没选段落键'}
+                                </span>
+                              ) : keyKnown ? null : (
+                                <span className="vwb-line-scene-name" data-tone="bad">
+                                  模板不认
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="vwb-line-key" title="句子 key">
+                              {line.key || '（未选段落）'}
+                              {sceneName ? (
+                                <span className="vwb-line-scene-name">{sceneName}</span>
+                              ) : null}
+                            </span>
+                          )}
+                          {blankText ? (
+                            <span className="vwb-line-todo" title="正文还没填，这一行不会进成片">
+                              待填
+                            </span>
+                          ) : null}
                           <span className="vwb-line-stat">
                             {line.silent
                               ? `静音 ${formatSeconds(line.silent)} s · 不计字`
@@ -629,8 +934,9 @@ export default function CopyEditorPage({ slug, pushToast }) {
                             placeholder={line.silent ? '静音句可以写画面提示（不计字数）' : '写这一句口播…'}
                             onChange={(event) => updateLine(index, { text: event.target.value })}
                             ref={(node) => {
-                              if (node) textareaRefs.current.set(line.key, node)
-                              else textareaRefs.current.delete(line.key)
+                              // 按行号存：同一版里可能有多个空段落键的行，用 key 会互相覆盖。
+                              if (node) textareaRefs.current.set(index, node)
+                              else textareaRefs.current.delete(index)
                             }}
                           />
                         ) : (
@@ -710,8 +1016,16 @@ export default function CopyEditorPage({ slug, pushToast }) {
                   </li>
                   <li>
                     <span>句数</span>
-                    <strong>{doc?.metrics?.lines ?? 0} 句口播</strong>
+                    <strong>{metrics?.lines ?? draftSpoken} 句口播</strong>
                   </li>
+                  {templateReady ? (
+                    <li>
+                      <span>模板段落</span>
+                      <strong data-tone={filledSceneCount > 0 ? 'ok' : 'warn'}>
+                        已填 {filledSceneCount} / {template.scenes.length} 段
+                      </strong>
+                    </li>
+                  ) : null}
                 </ul>
               </section>
             </aside>

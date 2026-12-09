@@ -1,0 +1,17 @@
+9c9
+< NAME=${NAME:-breaking-sci-ep05-wrist-$LANG_-1080x1920-v2.2}; PY=${PY:-/workspace/work/tts-venv/bin/python}
+---
+> NAME=${NAME:-breaking-sci-ai-dancer-$LANG_-1080x1920-v1-voiceonly}; PY=${PY:-/workspace/work/tts-venv/bin/python}
+14,15c14
+<   audio) $PY music.py "assets/tl-$LANG_.json" "$OUT/music-$LANG_.wav"
+<          $PY mix.py "$LANG_" voice "$OUT/music-$LANG_.wav" "$OUT/mix-$LANG_.wav" ;;
+---
+>   audio) $PY mix.py "$LANG_" voice none "$OUT/mix-$LANG_.wav" ;;   # ai-dancer: voice only, no score (开哥 12:05)
+25c24
+<            -movflags +faststart -metadata title="BREAKING 科普 EP.05 · 三个手腕训练动作" "$FR/$NAME.mp4"
+---
+>            -movflags +faststart -metadata title="AI 给年轻舞者的一句话" "$FR/$NAME.mp4"
+30c29
+<            -metadata title="BREAKING 科普 EP.05 · 三个手腕训练动作" "$FR/$NAME.mp4"
+---
+>            -metadata title="AI 给年轻舞者的一句话" "$FR/$NAME.mp4"

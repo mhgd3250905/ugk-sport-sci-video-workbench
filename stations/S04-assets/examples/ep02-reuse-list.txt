@@ -1,0 +1,11 @@
+h-wall-straddle media/h-wall-straddle/r2-v40/h-wall-straddle.rgb-alpha.mp4
+t-standing-straddle-hands-floor media/t-standing-straddle-hands-floor/r2-v27/t-standing-straddle-hands-floor.rgb-alpha.mp4
+n-half-split media/n-half-split/r2-v40/n-half-split.rgb-alpha.mp4
+t-straddle-active-lift media/t-straddle-active-lift/r2-v40/t-straddle-active-lift.rgb-alpha.mp4
+t-supine-straddle-open-close media/t-supine-straddle-open-close/r2-v24/t-supine-straddle-open-close.rgb-alpha.mp4
+s-frog media/s-frog/r2-v23/s-frog.rgb-alpha.mp4
+n-straddle-fold media/n-straddle-fold/r2-v40/n-straddle-fold.rgb-alpha.mp4
+t-seated-straddle-ext media/t-seated-straddle-ext/r2-v23/t-seated-straddle-ext.rgb-alpha.mp4
+t-seated-straddle-lifts media/t-seated-straddle-lifts/r2-v25/t-seated-straddle-lifts.rgb-alpha.mp4
+t-seated-straddle-lift-1leg media/t-seated-straddle-lift-1leg/r2-v24/t-seated-straddle-lift-1leg.rgb-alpha.mp4
+t-straddle-hold media/t-straddle-hold/r2-v25/t-straddle-hold.rgb-alpha.mp4

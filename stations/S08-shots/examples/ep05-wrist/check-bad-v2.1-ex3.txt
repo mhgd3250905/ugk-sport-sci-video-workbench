@@ -1,0 +1,9 @@
+[FAIL] names: names.ex3.name「往前偏」不在 ex3 的口播里（标准名必须和口播一字不差）
+[FAIL] hold 时长: ex3: A 全景停 4.09s，要 1.2–2.0 s
+[WARN] ab-cut: ex3: B 切入后 -0.57s 才开始动（EP.05 v2.2 是 0.2s）
+[FAIL] 位置: ex3/t-supported-db-wrist-lever-A: 人物 y 507–1337 超出 (560, 1290)
+[FAIL] 素材与关节: ex3/arc-arrow: t-supported-db-wrist-lever-B 的 keypoints 里没有 rightElbow
+[FAIL] 文字长度: ex3/arc-arrow「手腕往前压下去 ↘」8 字 > 6
+[FAIL] 文字层: ex3 @ 52.87s 同时 3 个文字层：['往前偏', '重的一头朝前', '手腕往前压下去 ↘']
+[FAIL] 文字层: ex3 @ 54.80s 同时 4 个文字层：['往前偏', '重的一头朝前', '手腕往前压下去 ↘', '再抬回来']
+--- 7 FAIL, 1 WARN

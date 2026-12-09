@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
-import { buildMix, readMix } from './mix.js'
+import { buildMix, readMix, mixIdentity } from './mix.js'
 import { readTimeline } from './timeline.js'
 import { createVersion } from './versions.js'
 import { formatShanghaiShort } from './time.js'
@@ -336,7 +336,7 @@ export async function renderFilm(project, options = {}) {
 
   /** 5) 6 帧抽图（成片页与 QC 报告用）。要**均匀跨全片**取样，不能取开头 6 帧。 */
   options.onProgress?.({ stage: 'check', percent: 85, line: '抽帧…' })
-  const contactSheet = join(checkDir, `${baseName(finalFile)}-frames.jpg`)
+  const contactSheet = join(checkDir, `${baseName(finalFile)}-6frames.jpg`)
   const sampleStep = Math.max(1, Math.round(totalFrames / 6))
   await runProcess({
     file: ffmpeg,
@@ -370,10 +370,10 @@ export async function renderFilm(project, options = {}) {
       ? '画面来自渲染机已导出的 run（video-only.mp4，真画面已自带字幕）；音轨用工作台自己的混音'
       : '占位画面：深色底 + 逐句字幕 + 段落标记；3D 素材到位后替换为 index.html 渲帧',
     picture: useRealPicture
-      ? { source: 'imported-run', file: picture.file, subtitlesBurned: false }
+      ? { source: 'imported-run', file: picture.file, subtitlesBurned: false, version: options.pictureVersion ?? null }
       : { source: 'placeholder', subtitlesBurned: burnSubtitles },
     mix: {
-      version: mix.version ?? null,
+      version: mixIdentity(mix) || null,
       timelineVersion: freshTimeline.version,
       lufs: mix.lufs ?? null,
       truePeak: mix.truePeak ?? null,
@@ -383,6 +383,14 @@ export async function renderFilm(project, options = {}) {
     subtitles: `out/${ASS_RELATIVE_NAME}`,
   }
   writeJson(join(outDir, 'final.meta.json'), meta)
+  // S11/S12 用：成片旁写 <name>.meta.json（timelineVersion），供 S12 tl-version 硬核对
+  writeJson(join(outDir, `${fileNameOf(finalFile).replace(/\.mp4$/i, '')}.meta.json`), {
+    truth: 'vwb.film-meta@1',
+    file: fileNameOf(finalFile),
+    timelineVersion: freshTimeline.version,
+    voiceVersion: mix.voiceVersion ?? null,
+    durationSeconds: round1(totalSeconds),
+  })
 
   const version = await createVersion(project, 'mux', (dir) => writeJson(join(dir, 'final.json'), meta), {
     note: `成片 ${round1(totalSeconds)}s / ${totalFrames} 帧`,

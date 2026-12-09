@@ -1,0 +1,31 @@
+// vid-b-sit-fig4-right 坐姿四字拉伸·从髋前倾（正确示范） (video clip library r4, 2026-12-01; tools/vid-library-r4; hark-qua EP.03 P0).
+// Not a training action: the RIGHT half of the B pair vid-b-sit-fig4-{wrong,right}. Both halves come from fig4(mode) below, so chair,
+// pelvis on the seat, legs, crossed foot, hands, timing ('lean' track) and camera are identical frame by frame; ONLY the spine (hips
+// hinge / waist bend / shoulders) and the head differ.
+// Pose: sitting on the front half of the (armless) office chair, left foot flat, RIGHT ankle crossed over the left knee (figure 4), right
+// knee falling open; both palms resting lightly on the crossed right leg (left palm on the shin by the ankle, right palm on the shin just below the knee; no pressing). Leg geometry follows the live o-seated-fig4 (crossed foot
+// rotation of o-seated-fig4-sc1-ft1, thigh twist, knee pole) moved 6 cm forward, with the crossed ankle raised / moved out so the right
+// shin rests ON the left knee instead of cutting into the left thigh (live o-seated-fig4: shinR|thighL -10.9 mm).
+// right: long back, hinge forward ~30 deg from the hips (hips track 34 deg), chest toward the shin, head in line with the spine.
+// wrong: hips almost still (5 deg), the back rounds hard (waist flexion 46 deg, V5 spreads it over its two spine segments), shoulders
+//        round forward / down, chin drops to the knee (head flex 45 deg, V5 neck 45 % / head 55 %).
+// The pelvis point is moved per half so the hip-joint centres (and so both legs) stay identical (see HC below).
+// Timing (5 s loop): 0-0.5 tall | 0.5-1.5 lean | 1.5-3.5 hold 2 s | 3.5-4.4 back up | 4.4-5 tall. lean wraps -> frame 150 == frame 0.
+// Frame: head +Y, front +Z, body left +X.
+import { build, keys, r4 } from '../lib/home-anim.mjs';
+import { REST, rot } from '../lib/ss-geo.mjs';
+import { perFrame, mix } from '../lib/flare2-r2.mjs';
+export const DUR = 5;
+export const lean = keys([[0, 0], [0.5, 0], [1.5, 1], [3.5, 1], [4.4, 0]], DUR);
+const TAU = 2 * Math.PI, inhale = t => (1 - Math.cos(TAU * t / DUR)) / 2;
+export const ANKLE_R = [0.045, 0.625, 0.455];
+export const MODES = {
+  right: { hips: 34, waist: -3, sh: [0, 0.003, -0.012], head: 0 },
+  wrong: { hips: 5, waist: 46, sh: [0, -0.015, 0.025], head: 45 },
+};
+// vid-b-sit-fig4-wrong 坐姿四字拉伸·弓背低头趴（错误示范） (video clip library r4, 2026-12-01; tools/vid-library-r4; hark-qua EP.03 P0).
+// The WRONG half of the B pair vid-b-sit-fig4-{wrong,right}: fig4('wrong') from vid-b-sit-fig4-right.js - legs, crossed foot, hands,
+// chair, timing and camera identical frame by frame; only the spine and head differ (hips 5 deg instead of 30, waist flexion 46 deg,
+// shoulders rounded forward / down, chin to the knee 45 deg). See the right half's header.
+import { fig4 } from './vid-b-sit-fig4-right.js';
+export default fig4('wrong');

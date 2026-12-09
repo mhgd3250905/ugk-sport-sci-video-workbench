@@ -6,9 +6,9 @@
  *  2. 工作台自己的「场景 | 口播 | 画面 | 素材 | 时长（秒）」
  * 这样从模板播种过来的分镜能直接进编辑器，而不是变成一堆看不懂的文本。
  */
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeText } from './atomic.js'
+import { writeText, readJson as readJsonFile } from './atomic.js'
 import { createVersion, currentVersionDir, listVersionIds } from './versions.js'
 import { formatShanghaiShort } from './time.js'
 
@@ -20,7 +20,12 @@ import { formatShanghaiShort } from './time.js'
  * @property {string} picture 画面
  * @property {string} asset   素材 id（空 = 缺素材）
  * @property {number} seconds 时长（秒）
+ * @property {string} [intent] 大致意图提示（hook/demo/compare/points/outro，可空；只给成片导演参考，不绑定）
+ * @property {string} [notes]  开哥批注（想要的特效/细节；不是关卡内容，改了只让成片导演过期）
  */
+
+export const SHOT_INTENTS = Object.freeze(['hook', 'demo', 'compare', 'points', 'outro'])
+export const INTENT_LABELS = Object.freeze({ hook: '开场抓眼', demo: '动作演示', compare: '对比/原因', points: '要点', outro: '收尾' })
 
 const COLUMN_HINTS = Object.freeze({
   index: ['#', '序', 'no'],
@@ -70,7 +75,8 @@ export function parseStoryboardMarkdown(markdown) {
 
     const rawIndex = get('index')
     const sceneFromIndex = /^\d+\s+(.+)$/.exec(rawIndex)?.[1] ?? ''
-    const scene = get('scene') || sceneFromIndex || `scene-${rows.length + 1}`
+    const sceneWord = /^[a-z][a-z0-9_-]{0,23}$/i.test(rawIndex) ? rawIndex.toLowerCase() : ''
+    const scene = get('scene') || sceneFromIndex || sceneWord || `scene-${rows.length + 1}`
     const secondsCell = get('seconds')
     const timeCell = get('time')
     const seconds = secondsCell !== '' ? toNumber(secondsCell) : parseTimeRange(timeCell)
@@ -148,6 +154,9 @@ export function normalizeRows(rows) {
       picture: String(source.picture ?? '').trim(),
       asset: String(source.asset ?? '').trim(),
       seconds: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) / 100 : 0,
+      // 可选字段：只在有值时出现（旧数据/旧测试的行形状不变）
+      ...(SHOT_INTENTS.includes(String(source.intent ?? '').trim()) ? { intent: String(source.intent).trim() } : {}),
+      ...(String(source.notes ?? '').trim() ? { notes: String(source.notes).replace(/\r\n/g, '\n').trim().slice(0, 1000) } : {}),
     }
   })
 }
@@ -211,6 +220,7 @@ export function readStoryboardVersion(project, versionId) {
  */
 export async function saveStoryboard(project, rows, options = {}) {
   const analysis = analyzeStoryboard(rows)
+  const wasLocked = project.stage('storyboard')?.state === 'done'
   const version = await createVersion(
     project,
     'storyboard',
@@ -222,7 +232,17 @@ export async function saveStoryboard(project, rows, options = {}) {
   )
   // 分镜表**不是确认点**：保存即视为完成（缺素材由界面红条与检查兜，
   // 不需要开哥逐次点头；否则会出现"待确认但没有按钮"的死角）。
-  if (project.stage('storyboard').state !== 'done') {
+  if (options.review) {
+    // AI 写的（对话坞第一版/补丁）：只进「待开哥确认」，分镜定稿只认人点（Hark 2026-12-09）
+    project.setStage('storyboard', { state: 'needs_review', lastError: null })
+  } else if (wasLocked && !options.keepGate) {
+    // 定稿后人工改分镜存新版（Hark 2026-12-09 开哥 C）：撤回定稿 → 待确认，画面草稿样帧标过期，需要重新点定稿
+    project.setStage('storyboard', { state: 'needs_review', lastError: null })
+    const frames = join(project.dir, 'assets', 'frames')
+    const keys = existsSync(frames) ? readdirSync(frames).filter((n) => /-draft\.png$/.test(n)).map((n) => n.replace(/-draft\.png$/, '')).sort() : []
+    project.data.templateStale = { templateId: project.data.templateId || 'breaking-science', at: new Date().toISOString(), keys, reason: 'storyboard-edited' }
+    project.recordHistory({ action: 'gate', stage: 'storyboard', note: '定稿后改分镜：撤回定稿，回到待确认' })
+  } else if (project.stage('storyboard').state !== 'done') {
     project.completeStage('storyboard')
   }
   project.recordHistory({
@@ -332,4 +352,40 @@ function extractAssetId(value) {
 
 function escapeCell(value) {
   return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+}
+
+
+/**
+ * 改某镜的批注 / 意图提示（不出新版本、不动关卡）：直接改当前版本 storyboard.json 里那一行；
+ * 改了让成片导演过期（data.directorStale），⑤页提示「有新批注，建议重新导演」。
+ * @param {import('./project.js').Project} project
+ * @param {string} key 镜 key（scene）
+ * @param {{notes?: string, intent?: string}} patch
+ */
+export function updateShotHints(project, key, patch = {}) {
+  const dir = currentVersionDir(project, 'storyboard')
+  if (!dir) throw new Error('还没有分镜')
+  const file = join(dir, 'storyboard.json')
+  let rows
+  if (existsSync(file)) rows = normalizeRows(readJsonFile(file, []))
+  else rows = existsSync(join(dir, 'storyboard.md')) ? parseStoryboardMarkdown(readFileSync(join(dir, 'storyboard.md'), 'utf8')) : []
+  const row = rows.find((r) => r.scene === key)
+  if (!row) throw new Error(`分镜里没有镜 ${key}`)
+  const before = { notes: row.notes ?? '', intent: row.intent ?? '' }
+  if (patch.notes !== undefined) row.notes = String(patch.notes ?? '')
+  if (patch.intent !== undefined) row.intent = String(patch.intent ?? '')
+  const next = normalizeRows(rows)
+  writeText(file, `${JSON.stringify(next, null, 2)}\n`)
+  const after = next.find((r) => r.scene === key) ?? {}
+  const changed = (after.notes ?? '') !== before.notes || (after.intent ?? '') !== before.intent
+  if (changed) {
+    const stale = project.data.directorStale && Array.isArray(project.data.directorStale.keys) ? project.data.directorStale : { keys: [] }
+    if (!stale.keys.includes(key)) stale.keys.push(key)
+    stale.at = new Date().toISOString()
+    stale.reason = (after.notes ?? '') !== before.notes ? 'notes' : 'intent'
+    project.data.directorStale = stale
+    project.recordHistory({ action: 'note', stage: 'storyboard', note: `批注/意图：${key}${(after.notes ?? '') !== before.notes ? '（批注已改）' : ''}` })
+    project.save()
+  }
+  return { key, notes: after.notes ?? '', intent: after.intent ?? '', changed, directorStale: project.data.directorStale ?? null }
 }

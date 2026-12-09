@@ -1,0 +1,98 @@
+{
+ "af-q34": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist"
+ ],
+ "broom-pronation-A": [
+  "rightWrist",
+  "broomHeadCenter",
+  "broomGrip"
+ ],
+ "broom-pronation-B": [
+  "rightWrist",
+  "broomHeadCenter",
+  "broomGrip"
+ ],
+ "broom-slide-A": [
+  "rightWrist",
+  "broomHeadCenter",
+  "broomGrip"
+ ],
+ "hook-flare": [
+  "rightWrist"
+ ],
+ "hook-freeze": [
+  "rightWrist"
+ ],
+ "hook-handstand": [
+  "rightWrist"
+ ],
+ "props-broom": [
+  "broomHeadCenter",
+  "broomGrip"
+ ],
+ "props-dumbbell": [
+  "dumbbellGrip",
+  "dumbbellHeadCenter"
+ ],
+ "props-stool": [
+  "supportTopCenter"
+ ],
+ "props-table": [
+  "supportTopCenter"
+ ],
+ "setup-A": [
+  "rightWrist",
+  "dumbbellHeadCenter"
+ ],
+ "t-supported-db-pronation-A": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "t-supported-db-pronation-B": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "t-supported-db-supination-A": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "t-supported-db-supination-B": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "t-supported-db-wrist-lever-A": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "t-supported-db-wrist-lever-B": [
+  "rightWrist",
+  "dumbbellHeadCenter",
+  "dumbbellGrip"
+ ],
+ "handstand": [
+  "supportHand"
+ ],
+ "sidehold": [
+  "supportHand"
+ ],
+ "frog": [
+  "supportHand"
+ ],
+ "thomas": [
+  "supportHand"
+ ]
+}

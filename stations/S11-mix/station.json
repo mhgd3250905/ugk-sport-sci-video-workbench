@@ -1,0 +1,26 @@
+{
+ "id": "S11-mix",
+ "name": "混音合成",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S10-render",
+  "S07-timeline"
+ ],
+ "downstream": [
+  "S12-qc"
+ ],
+ "inputs": [
+  "voice + 时间线"
+ ],
+ "outputs": [
+  "out/<name>.mp4"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S11-mix.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

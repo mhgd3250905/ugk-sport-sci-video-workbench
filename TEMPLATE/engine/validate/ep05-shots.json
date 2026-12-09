@@ -1,0 +1,83 @@
+{
+  "_about": "W9 第 3 步引擎验收用 shots.json：EP.05 zh v2.2 的 hook / ex1 / dose 三段（其余段不渲，_partial）。参数照 stations/S08-shots/examples/ep05-wrist/shots.json 的对应 key，另加三个可选微调参数对齐原片机位/字号：scale 用原片真实值（如 760/980）、dy 同卡、dx（dy 的对称扩展，±120 px）、size（chip 原片字号 64）。",
+  "_source": "stations/S08-shots/examples/ep05-wrist/shots.json（hook/ex1/dose），tl-zh.json 同目录；原片 projects/ep05-clip/assets/run-zh/breaking-sci-ep05-wrist-zh-1080x1920-v2.2.mp4",
+  "_partial": true,
+  "episode": "EP.05",
+  "lang": "zh",
+  "names": {
+    "ex1": { "name": "单头哑铃内旋", "short": "内旋" },
+    "ex2": { "name": "单头哑铃外旋", "short": "外旋" },
+    "ex3": { "name": "单头哑铃前压抬起", "short": "前压抬起" }
+  },
+  "keys": [
+    {
+      "key": "hook",
+      "_beats": "b0 倒立 | b1 定格 | b2 Flare | b3 全身的重量 | b4 最后都压在哪？ | b5 手腕。",
+      "_why": "三招各自连续循环，一拍换一招；说到「手腕」Flare 降到 0.3×。原片机位 x：倒立 540、定格/Flare 560（shoot 里各镜头的 HPL 不同），用 dx 对齐。",
+      "shots": [
+        { "type": "clip", "asset": "hook-handstand", "from": "start", "to": "b1", "place": "full", "scale": 0.775510, "dy": -5,
+          "play": { "mode": "loop" },
+          "overlays": [
+            { "type": "chip", "text": "倒立", "at": "b0", "until": "b1", "pos": "top", "color": "yellow", "size": 64 },
+            { "type": "ring", "joint": "rightWrist", "at": "b0+0.2", "until": "b1", "size": 30 }
+          ] },
+        { "type": "clip", "asset": "hook-freeze", "from": "b1", "to": "b2", "place": "full", "scale": 0.714286, "dy": 25, "dx": 20,
+          "play": { "mode": "loop" },
+          "overlays": [
+            { "type": "chip", "text": "定格", "at": "b1", "until": "b2", "pos": "top", "color": "yellow", "size": 64 },
+            { "type": "ring", "joint": "rightWrist", "at": "b1+0.15", "until": "b2", "size": 30 }
+          ] },
+        { "type": "clip", "asset": "hook-flare", "from": "b2", "to": "end", "place": "full", "scale": 0.918367, "dy": -25, "dx": 20,
+          "play": { "mode": "loop", "speedKeys": [["b5", 0.3]] },
+          "overlays": [
+            { "type": "chip", "text": "Flare", "at": "b2", "until": "b3", "pos": "top", "color": "coral", "size": 64 },
+            { "type": "line-arrow", "from": [0.367, 0.189], "to": [0.367, 0.300], "at": "b3", "until": "b4" },
+            { "type": "line-arrow", "from": [0.500, 0.189], "to": [0.500, 0.300], "at": "b3+0.075", "until": "b4" },
+            { "type": "line-arrow", "from": [0.633, 0.189], "to": [0.633, 0.300], "at": "b3+0.15", "until": "b4" },
+            { "type": "chip", "text": "全身的重量", "at": "b3", "until": "b4", "pos": "top", "color": "yellow", "size": 64 },
+            { "type": "question", "at": "b4+0.1", "until": "b5" },
+            { "type": "ring", "joint": "rightWrist", "at": "b5", "size": 44 },
+            { "type": "title", "text": "手腕", "at": "b5", "pos": "mid", "color": "coral" }
+          ] }
+      ]
+    },
+    {
+      "key": "ex1",
+      "_beats": "b0 第一个 | b1 单头哑铃内旋 | b2 慢慢往左倒下去 | b3 再回来",
+      "_why": "A 全景停在 f8 推镜 1.75 s → 切 B 近景，0.2 s 后开始倒，到「再回来」到底，停 0.35 s，约 1.75 s 回正。切点 b1+0.8。",
+      "shots": [
+        { "type": "ab-cut", "assetA": "t-supported-db-pronation-A", "assetB": "t-supported-db-pronation-B",
+          "from": "start", "to": "end", "cut": "b1+0.8", "restFrame": 8,
+          "placeA": { "place": "full", "scale": 0.775510, "dy": 25 }, "placeB": { "place": "full", "scale": 0.795918, "dy": 35 },
+          "playB": { "mode": "drive", "keys": [["b1+1.0", 15], ["b3-0.1", 75], ["b3+0.25", 90], ["b3+2.0", 150]] },
+          "overlays": [
+            { "type": "chip", "text": "STEP 1/3 · @name", "at": "start", "pos": "section", "color": "coral" },
+            { "type": "title", "text": "@name", "at": "b1", "until": "b1+1.4", "pos": "top", "color": "coral" },
+            { "type": "view", "text": "斜前 · 全身", "at": "start", "until": "b1+0.8" },
+            { "type": "view", "text": "右肩后方 · 近景", "at": "b1+0.8" },
+            { "type": "ring", "joint": "rightWrist", "on": "B", "at": "b1+1.0", "size": 34 },
+            { "type": "arc-arrow", "joint": "rightWrist", "on": "B", "dir": "left", "path": { "joint": "dumbbellHeadCenter", "from": 15, "to": 75 },
+              "label": "往左倒 ←", "at": "b3-0.8", "until": "b3+0.8" },
+            { "type": "chip", "text": "再回来", "at": "b3", "pos": "top", "color": "teal", "size": 56 }
+          ] }
+      ]
+    },
+    {
+      "key": "dose",
+      "_beats": "b0 都是慢下两秒 | b1 停半秒 | b2 慢回两秒",
+      "_why": "按素材真实速度完整一轮（下 2 / 停 0.5 / 回 2 s），从第一个字开始；节奏条播放头跟着走，三段按 b0/b1/b2 点亮。",
+      "shots": [
+        { "type": "clip", "asset": "t-supported-db-pronation-B", "from": "start", "to": "end", "place": "full", "scale": 0.684490, "dy": -85,
+          "play": { "mode": "sections", "order": ["down", "hold", "up"], "at": "b0" },
+          "overlays": [
+            { "type": "chip", "text": "节奏 · 每一下", "at": "start", "pos": "section", "color": "teal" },
+            { "type": "ring", "joint": "rightWrist", "at": "start", "size": 30 },
+            { "type": "tempo", "at": "b0", "segments": [
+              { "label": "慢下 2 秒", "sec": 2, "at": "b0" },
+              { "label": "停", "sec": 0.5, "at": "b1" },
+              { "label": "慢回 2 秒", "sec": 2, "at": "b2" } ] }
+          ] }
+      ]
+    }
+  ]
+}

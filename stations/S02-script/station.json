@@ -1,0 +1,27 @@
+{
+ "id": "S02-script",
+ "name": "口播稿",
+ "kind": "model",
+ "confirm": true,
+ "deps": [
+  "S01-brief"
+ ],
+ "downstream": [
+  "S03-storyboard",
+  "S06-voice"
+ ],
+ "inputs": [
+  "brief.json",
+  "上一版 script.json + 开哥意见"
+ ],
+ "outputs": [
+  "script.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S02-script.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

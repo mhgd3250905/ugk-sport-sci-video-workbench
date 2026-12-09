@@ -20,11 +20,15 @@ import {
 } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { readCopy } from './copy.js'
 import { createVersion, currentVersionDir } from './versions.js'
 import { formatShanghaiShort } from './time.js'
+
+/** 词边界辅助脚本的绝对路径（随本模块一起分发）。 */
+const WORDS_SCRIPT = fileURLToPath(new URL('../scripts/edge_words.py', import.meta.url))
 
 /** 音色与语速（改默认值要同步 HANDBOOK 0.1）。 */
 export const VOICE_PRESETS = Object.freeze({
@@ -51,10 +55,15 @@ export function planVoice(project, options = {}) {
 
   const lines = copy.lines.map((line, index) => {
     const text = cleanSpokenText(line.text)
-    const hash = textHash(text)
+    // 逐句语速/音高（口径 A1）：lines.json 里给了就覆盖默认值，并且算进 hash —— 改了也要重配
+    const lineRate = line.rate ?? options.rate ?? preset.rate
+    const linePitch = line.pitch ?? options.pitch ?? preset.pitch
+    const hash = textHash(`${text}|${lineRate}|${linePitch}`)
     const fileName = `${String(index + 1).padStart(2, '0')}-${line.key}.wav`
     const previous = done.get(line.key)
     const silent = typeof line.silent === 'number' && line.silent > 0
+    // 按模板新建的骨架行：正文还没填 → 不配音、不进时间线（Hark 2026-12-08）
+    const empty = !silent && text.trim() === ''
     // 旧清单可能只有 text 没有 hash：退化成按文本比较，别让老版本全部重配
     const sameText = previous
       ? previous.hash
@@ -67,10 +76,12 @@ export function planVoice(project, options = {}) {
       silent: silent ? line.silent : null,
       text,
       hash,
+      rate: lineRate,
+      pitch: linePitch,
       fileName,
-      needRender: !silent && (!sameText || !previous.fileExists),
-      durationSeconds: silent ? line.silent : sameText ? previous.durationSeconds : null,
-      status: silent ? 'silent' : sameText && previous.fileExists ? 'ready' : 'pending',
+      needRender: !silent && !empty && (!sameText || !previous.fileExists),
+      durationSeconds: silent ? line.silent : empty ? 0 : sameText ? previous.durationSeconds : null,
+      status: silent ? 'silent' : empty ? 'empty' : sameText && previous.fileExists ? 'ready' : 'pending',
     }
   })
 
@@ -80,7 +91,7 @@ export function planVoice(project, options = {}) {
     rate: options.rate ?? preset.rate,
     pitch: options.pitch ?? preset.pitch,
     lines,
-    todo: lines.filter((line) => line.needRender),
+    todo: lines.filter((line) => line.needRender && line.status !== 'empty'),
     totalSeconds: round3(lines.reduce((sum, line) => sum + (line.durationSeconds ?? 0), 0)),
   }
 }
@@ -122,8 +133,15 @@ export async function synthesizeVoice(project, options = {}) {
   // 兜底：key 过滤时，若某句根本没有旧音频，也要补上，否则这一版会缺句
   for (const line of plan.lines) {
     if (line.silent) continue
+    if (line.status === 'empty') continue
     if (keyFilter && !keyFilter.has(line.key)) continue
     if (line.durationSeconds === null || line.status === 'pending') targets.add(line.key)
+  }
+  // 文本已改但没被选中的句子不能「复用旧音频」：那样清单写新文字、音频却是旧的，之后 hash 对上就再也不会重配
+  // （开哥 2026-12-09 22:52：单句重配后听着还是旧文字）。一律一起重配。
+  for (const line of plan.lines) {
+    if (line.silent || line.status === 'empty') continue
+    if (line.needRender) targets.add(line.key)
   }
   const total = targets.size
 
@@ -139,13 +157,18 @@ export async function synthesizeVoice(project, options = {}) {
       const manifestLines = []
       let done = 0
       for (const line of plan.lines) {
+        if (line.status === 'empty') {
+          // 空骨架行（正文未填）：不配音、不进时间线
+          manifestLines.push({ ...line, file: null, fileExists: false, status: 'empty' })
+          continue
+        }
         if (line.silent) {
           manifestLines.push({ ...line, file: null, fileExists: false, status: 'silent' })
           continue
         }
         // 已经合成过且文本没变：直接复用旧文件（跨版本复制，保证新版本自包含）
         const previous = findPreviousFile(project, lang, line.fileName)
-        const reuse = Boolean(previous) && !targets.has(line.key) && !force
+        const reuse = Boolean(previous) && !targets.has(line.key)
         if (reuse) {
           copyFileSync(previous, join(voiceDir, line.fileName))
           manifestLines.push({
@@ -160,21 +183,28 @@ export async function synthesizeVoice(project, options = {}) {
           continue
         }
 
+        // 开始合成这一句（界面据此让这一条走 loading，开哥 2026-12-09 21:53）
+        options.onStart?.(line, { done, total })
         const mp3 = join(voiceDir, `${line.index}-${line.key}.mp3`)
         const wav = join(voiceDir, line.fileName)
+        const wordsFile = join(voiceDir, `${line.index}-${line.key}.words.json`)
+        // 一次调用同时拿音频 + 时间边界（见 scripts/edge_words.py 里的精度说明）
         const tts = await runProcess({
           file: python,
           args: [
-            '-m',
-            'edge_tts',
+            WORDS_SCRIPT,
             '--text',
             line.text,
             '--voice',
             plan.voice,
-            `--rate=${plan.rate}`,
-            `--pitch=${plan.pitch}`,
-            '--write-media',
+            '--rate',
+            line.rate ?? plan.rate,
+            '--pitch',
+            line.pitch ?? plan.pitch,
+            '--media',
             mp3,
+            '--words',
+            wordsFile,
           ],
           cwd: project.dir,
           roots: options.roots,
@@ -204,6 +234,7 @@ export async function synthesizeVoice(project, options = {}) {
         manifestLines.push({
           ...line,
           file: join('voice', plan.lang, line.fileName),
+          words: existsSync(wordsFile) ? join('voice', plan.lang, `${line.index}-${line.key}.words.json`) : null,
           fileExists: true,
           status: 'ready',
           durationSeconds,

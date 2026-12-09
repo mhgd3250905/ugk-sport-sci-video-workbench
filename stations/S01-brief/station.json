@@ -1,0 +1,24 @@
+{
+ "id": "S01-brief",
+ "name": "选题三件套",
+ "kind": "model",
+ "confirm": true,
+ "deps": [],
+ "downstream": [
+  "S02-script",
+  "S03-storyboard"
+ ],
+ "inputs": [
+  "开哥的题目"
+ ],
+ "outputs": [
+  "brief.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S01-brief.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

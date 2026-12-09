@@ -7,7 +7,7 @@
  * 口径（HANDBOOK 0.1）：48 kHz、单声道、s16；响度目标 −14 LUFS（±1）、真峰 ≤ −1.0 dBTP
  * （mix.py 目标 −1.5）。
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from './exec.js'
 
@@ -95,7 +95,16 @@ export function silenceBuffer(seconds, sampleRate = MIX_SAMPLE_RATE, channels = 
  */
 export async function toMixFormat(file, options = {}) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
-  const target = options.cacheDir ? join(options.cacheDir, `${basenameNoExt(file)}.48k.wav`) : `${file}.48k.wav`
+  // 缓存名带源文件大小+修改时间（开哥 2026-12-09 22:31：重配后合成仍是旧配音）：
+  // 以前只按文件名缓存，hook.wav 重配后仍命中旧的 hook.48k.wav，新配音永远进不了混音
+  let stamp = ''
+  try {
+    const info = statSync(file)
+    stamp = `-${info.size}-${Math.round(info.mtimeMs)}`
+  } catch {
+    stamp = ''
+  }
+  const target = options.cacheDir ? join(options.cacheDir, `${basenameNoExt(file)}${stamp}.48k.wav`) : `${file}.48k.wav`
   if (existsSync(target)) {
     try {
       const wav = readWav(target)
@@ -159,12 +168,14 @@ export function assembleMix(input, outFile) {
     const file = input.voiceFiles.get(scene.key)
     if (!file) continue
     const wav = readWav(file)
-    const offsetSamples = Math.round(scene.start * sampleRate)
+    // 语音从 speechStart 开始（场景开头有 LEAD 留白）；没有就用 start
+    const at = Number.isFinite(scene.speechStart) ? scene.speechStart : scene.start
+    const offsetSamples = Math.round(at * sampleRate)
     const offsetBytes = offsetSamples * 2
     const available = Math.max(0, buffer.length - offsetBytes)
     const bytes = Math.min(wav.data.length, available)
     wav.data.copy(buffer, offsetBytes, 0, bytes)
-    placed.push({ key: scene.key, start: scene.start, bytes: wav.data.length, copiedBytes: bytes })
+    placed.push({ key: scene.key, start: at, bytes: wav.data.length, copiedBytes: bytes })
   }
 
   writeWav(outFile, { sampleRate, channels: MIX_CHANNELS, data: buffer })

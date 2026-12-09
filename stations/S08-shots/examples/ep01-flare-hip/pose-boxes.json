@@ -1,0 +1,100 @@
+{
+ "s-kneel-hipflex": {
+  "frames": 80,
+  "fps": 10.0,
+  "box": [
+   0.0688,
+   0.1859,
+   0.9297,
+   0.8141
+  ]
+ },
+ "s-pigeon": {
+  "frames": 80,
+  "fps": 10.0,
+  "box": [
+   0.0703,
+   0.2,
+   0.9297,
+   0.7969
+  ]
+ },
+ "n-straddle-fold": {
+  "frames": 80,
+  "fps": 10.0,
+  "box": [
+   0.0688,
+   0.1719,
+   0.9297,
+   0.8266
+  ]
+ },
+ "glute-max-A": {
+  "frames": 80,
+  "fps": 10.0,
+  "box": [
+   0.0688,
+   0.2406,
+   0.9297,
+   0.7578
+  ]
+ },
+ "erectors-A": {
+  "frames": 80,
+  "fps": 10.0,
+  "box": [
+   0.0688,
+   0.2766,
+   0.9297,
+   0.7219
+  ]
+ },
+ "thomas": {
+  "frames": 81,
+  "fps": 30
+ },
+ "sit-work": {
+  "frames": 60,
+  "fps": 15.0,
+  "box": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "_slot": true
+ },
+ "sit-phone": {
+  "frames": 120,
+  "fps": 15.0,
+  "box": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "_slot": true
+ },
+ "sit-stand": {
+  "frames": 20,
+  "fps": 15.0,
+  "box": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "_slot": true
+ },
+ "thomas-tuck": {
+  "frames": 19,
+  "fps": 15.0,
+  "box": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "_slot": true
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "mp4": "out/breaking-sci-ep05-wrist-zh-1080x1920-v2.2.mp4",
+ "frames": [
+  {"t": 4.7, "pct": 6, "kind": "six", "has3d": true, "ok": true, "issues": []},
+  {"t": 17.3, "pct": 22, "kind": "six", "has3d": true, "ok": true, "issues": []},
+  {"t": 41.4, "kind": "key-moment", "key": "ex1", "expect": "内旋「往左倒 ←」弧箭头向左", "has3d": true, "ok": true, "issues": []},
+  {"t": 54.5, "kind": "key-moment", "key": "ex3", "expect": "前压「往前压 ↘」弧箭头右下", "has3d": true, "ok": false,
+   "issues": ["#5 箭头画在铃头左上，方向向左下，与口播「往前压下去」及 B 近景右下不符"], "backTo": "S08-shots"},
+  {"t": 77.4, "pct": 98.5, "kind": "six", "has3d": false, "ok": true, "issues": [], "note": "Tag：图标 + 手腕 App 名 + 两个商店徽章 + 署名行"}
+ ],
+ "keys3d": {"expected": 12, "checked": 12, "failed": []},
+ "corners": {"left": 115, "right": 115, "ok": true},
+ "verdict": "fail",
+ "summary": "1 帧不合格（54.5 s ex3 箭头方向），退回 S08；其余全过",
+ "note": "示例：时间点取自 EP.05 zh v2.2 README 自检抽帧；54.5 s 的不合格为演示 ok:false 写法而编，EP.05 真片该帧是对的"
+}

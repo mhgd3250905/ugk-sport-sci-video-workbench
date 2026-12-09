@@ -40,9 +40,11 @@ const MEDIA_TYPES = Object.freeze({
 export const ROUTES = Object.freeze({
   bootstrap: `${PREFIX}/bootstrap`,
   projects: `${PREFIX}/projects`,
+  trash: `${PREFIX}/trash`,
   settings: `${PREFIX}/settings`,
   doctor: `${PREFIX}/doctor`,
   model: `${PREFIX}/model`,
+  stageModels: `${PREFIX}/stage-models`,
   queue: `${PREFIX}/queue`,
   media: `${PREFIX}/media`,
 })
@@ -164,6 +166,21 @@ function registerOn(ctx, webServer, { service, logger }) {
     'GET/POST projects',
   )
 
+  // 删除 / 最近删除：POST { op: 'delete', slugs: [] } | { op: 'restore', ids: [] }
+  register(
+    'exact',
+    ROUTES.trash,
+    endpoint({
+      GET: () => service.listTrash(),
+      POST: (body) => {
+        if (body?.op === 'delete') return service.deleteProjects(body.slugs)
+        if (body?.op === 'restore') return service.restoreProjects(body.ids)
+        throw new Error('op 只能是 delete 或 restore。')
+      },
+    }),
+    'GET/POST trash',
+  )
+
   register(
     'exact',
     ROUTES.settings,
@@ -180,11 +197,22 @@ function registerOn(ctx, webServer, { service, logger }) {
 
   register(
     'exact',
+    ROUTES.stageModels,
+    endpoint({
+      GET: () => service.stageModels(),
+      POST: (body) => service.setStageModel(body),
+    }),
+    'GET/POST stage-models',
+  )
+
+  register(
+    'exact',
     ROUTES.queue,
     endpoint({
       GET: () => service.getQueue(),
       POST: async (body) => {
         if (body.action === 'cancel') return service.cancelJob(body.id)
+        if (body.action === 'resume') return service.resumeJob(body.id)
         throw new Error(`未知的队列操作：${body.action ?? '（空）'}`)
       },
     }),
@@ -261,6 +289,9 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'voice') return sendJson(res, 200, { ok: true, ...service.getVoice(slug) })
+          if (action === 'produce-plan') return sendJson(res, 200, { ok: true, ...service.getProducePlan(slug) })
+          if (action === 'preflight') return sendJson(res, 200, { ok: true, ...service.getPreflight(slug, url.searchParams.get('action') ?? 'mix') })
+          if (action === 'produce-flow') return sendJson(res, 200, { ok: true, ...service.getProduceFlow(slug) })
           if (action === 'timeline') {
             return sendJson(res, 200, {
               ok: true,
@@ -268,7 +299,28 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'assets') return sendJson(res, 200, { ok: true, ...service.getAssets(slug) })
+          if (action === 'chat/history') {
+            return sendJson(res, 200, { ok: true, ...service.getChatHistory(slug, url.searchParams.get('stage') ?? 'script') })
+          }
+          if (action === 'chat/progress') {
+            return sendJson(res, 200, { ok: true, ...service.getPreview(slug) })
+          }
+          if (action === 'chat') {
+            return sendJson(res, 200, { ok: true, ...service.getChat(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams)) })
+          }
+          if (action === 'stations') return sendJson(res, 200, { ok: true, ...service.getStations(slug) })
+          if (action.startsWith('stations/')) {
+            const stationId = action.slice('stations/'.length)
+            return sendJson(res, 200, { ok: true, ...service.getStation(slug, stationId) })
+          }
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
+          if (action === 'template') return sendJson(res, 200, { ok: true, ...service.getTemplateInfo(Object.fromEntries(new URL(req.url, 'http://x').searchParams).src) })
+          if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
+          if (action === 'materials') return sendJson(res, 200, { ok: true, ...service.getMaterials(slug, { key: url.searchParams.get('key') ?? '' }) })
+          // 视频模板库（模板库 + 本期当前模板）
+          if (action === 'templates') return sendJson(res, 200, { ok: true, ...service.listVideoTemplates(slug) })
+          if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...service.getImportedAssets(slug) })
+          if (action === 'posehub') return sendJson(res, 200, { ok: true, ...(await service.getPoseHubCatalog(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams))) })
           if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
           if (action === 'import-run') return sendJson(res, 200, { ok: true, ...service.getImportedRun(slug) })
           if (action === 'storyboard') {
@@ -283,6 +335,20 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (body === BAD_BODY) {
           return sendJson(res, 400, { ok: false, code: 'bad-request', message: '请求正文必须是 JSON 对象。' })
         }
+        if (action.startsWith('stations/')) {
+          const rest = action.slice('stations/'.length)
+          const [stationId, verb] = rest.split('/')
+          if (!stationId || !verb) {
+            return sendJson(res, 400, { ok: false, code: 'bad-request', message: '用法：stations/<工位>/claim|submit|check|reject|approve|run' })
+          }
+          if (verb === 'claim') return sendJson(res, 200, { ok: true, ...(await service.claimStation(slug, stationId, body)) })
+          if (verb === 'submit') return sendJson(res, 200, { ok: true, ...(await service.submitStation(slug, stationId, body)) })
+          if (verb === 'check') return sendJson(res, 200, { ok: true, ...(await service.checkStation(slug, stationId)) })
+          if (verb === 'reject') return sendJson(res, 200, { ok: true, ...service.rejectStation(slug, stationId, body.note) })
+          if (verb === 'approve') return sendJson(res, 200, { ok: true, ...service.approveStation(slug, stationId, body.note) })
+          if (verb === 'run') return sendJson(res, 200, { ok: true, ...(await service.runStation(slug, stationId, body)) })
+          return sendJson(res, 404, { ok: false, code: 'not-found', message: `未知工位操作：${verb}` })
+        }
         if (action === 'approve') {
           return sendJson(res, 200, { ok: true, ...service.approve(slug, body.stage, body.note) })
         }
@@ -292,9 +358,44 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'brief') {
           return sendJson(res, 200, { ok: true, ...(await service.writeBrief(slug, body)) })
         }
-        if (action === 'copy') {
-          return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note)) })
+        if (action === 'chat/ai') {
+          try {
+            return sendJson(res, 200, { ok: true, ...(await service.runChatAi(slug, body)) })
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            const stack = error instanceof Error ? String(error.stack).split('\n').slice(0, 4).join(' | ') : ''
+            return sendJson(res, 500, { ok: false, code: 'chat-ai-failed', message: '对话坞 AI 失败：' + message + (stack ? '（' + stack + '）' : '') })
+          }
         }
+        if (action === 'chat/message') return sendJson(res, 200, { ok: true, ...service.appendChat(slug, body) })
+        if (action === 'chat/preview-shot') {
+          if (body.withdraw === true) {
+            return sendJson(res, 200, { ok: true, ...service.withdrawPreviewShot(slug, body) })
+          }
+          return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
+        }
+        // P3：给一镜生成样帧（逐镜引擎 → 成片抽帧 → 现有渲染队列，见 service.previewFrame）。
+        // 分镜素材：扫 materials/inbox 导入（见 service.refreshMaterials）
+        if (action === 'materials/refresh') return sendJson(res, 200, { ok: true, ...(await service.refreshMaterials(slug, body)) })
+        if (action === 'preview-frame') return sendJson(res, 200, { ok: true, ...service.previewFrame(slug, body) })
+        // 视频模板库：选用 / AI 新建 / 试帧 / 存入 / 放弃 / 软删
+        if (action === 'templates/select') return sendJson(res, 200, { ok: true, ...service.selectVideoTemplate(slug, body) })
+        if (action === 'templates/generate') return sendJson(res, 200, { ok: true, ...(await service.generateVideoTemplate(slug, body)) })
+        if (action === 'templates/trial') return sendJson(res, 200, { ok: true, ...service.renderTemplateTrial(slug, body) })
+        if (action === 'templates/save') return sendJson(res, 200, { ok: true, ...service.saveVideoTemplate(slug, body) })
+        if (action === 'templates/discard') return sendJson(res, 200, { ok: true, ...service.discardTemplateDraft(body) })
+        if (action === 'templates/delete') return sendJson(res, 200, { ok: true, ...service.deleteVideoTemplate(body) })
+        if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
+        if (action === 'chat/preview') {
+          // 校验没过不是请求失败：ok 留给传输层，校验结论放 passed（开哥 21:52 看到「校验请求失败 HTTP 200」）
+          const out = service.previewChatPatches(slug, body)
+          return sendJson(res, 200, { ...out, ok: true, passed: out.ok })
+        }
+        if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })
+        if (action === 'copy') {
+          return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note, { review: body.review === true })) })
+        }
+        if (action === 'copy/sections') return sendJson(res, 200, { ok: true, ...service.setCopySection(slug, body) })
         if (action === 'copy/analyze') {
           return sendJson(res, 200, { ok: true, ...service.analyzeCopyDraft(body.lines) })
         }
@@ -304,9 +405,17 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'storyboard') {
           return sendJson(res, 200, {
             ok: true,
-            ...(await service.saveStoryboardDoc(slug, body.rows, body.note)),
+            ...(await service.saveStoryboardDoc(slug, body.rows, body.note, { confirm: body.confirm === true })),
           })
         }
+        // 画面草稿逐镜批注 / 意图提示（不出新版、不动关卡）
+        if (action === 'storyboard/hints') return sendJson(res, 200, { ok: true, ...service.updateShotHints(slug, body) })
+        // 成片导演：查看 / 重新导演整片 / 重新导演一镜；成片制作包导出
+        if (action === 'director') return sendJson(res, 200, { ok: true, ...(body.mode === 'get' ? service.getDirector(slug) : await service.redirectFilm(slug, body)) })
+        if (action === 'final-cut') return sendJson(res, 200, { ok: true, ...(body.mode === 'import' ? await service.importFinalCut(slug, body) : service.getFinalCut(slug)) })
+        if (action === 'brief/export') return sendJson(res, 200, { ok: true, ...(await service.exportFilmBrief(slug, body)) })
+        if (action === 'produce') return sendJson(res, 200, { ok: true, ...service.startProduce(slug, body) })
+        if (action === 'picture-render') return sendJson(res, 200, { ok: true, ...service.startPictureRender(slug, body) })
         if (action === 'voice') {
           return sendJson(res, 200, { ok: true, ...service.startVoice(slug, body) })
         }
@@ -323,6 +432,14 @@ function registerOn(ctx, webServer, { service, logger }) {
             ...(await service.runModel(slug, body.action, body)),
           })
         }
+        if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...(await service.runAssetSpec(slug)) })
+        if (action === 'review-samples') return sendJson(res, 200, { ok: true, ...service.recordSampleReview(slug, body) })
+        if (action === 'scaffold') return sendJson(res, 200, { ok: true, ...(await service.runScaffold(slug, body)) })
+        if (action === 'compose') return sendJson(res, 200, { ok: true, ...(await service.runCompose(slug, body)) })
+        if (action === 'contact-sheet') return sendJson(res, 200, { ok: true, ...(await service.runContactSheet(slug, body)) })
+        if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...(await service.importAssets(slug, body)) })
+        if (action === 'posehub-import') return sendJson(res, 200, { ok: true, ...(await service.importPoseHubAction(slug, body)) })
+        if (action === 'template-render') return sendJson(res, 200, { ok: true, ...service.startTemplateRender(slug, body) })
         if (action === 'mix') return sendJson(res, 200, { ok: true, ...service.startMix(slug) })
         if (action === 'render') return sendJson(res, 200, { ok: true, ...service.startRender(slug, body) })
         if (action === 'qc') return sendJson(res, 200, { ok: true, ...(await service.runQcNow(slug)) })
@@ -398,11 +515,23 @@ async function readBoundedBody(req) {  const chunks = []
 }
 
 /**
- * 失败响应：只回中文业务消息，不把内部路径/调用栈回显给页面。
+ * 统一失败文案（Hark 2026-12-09）：中文前缀 + 原始错误（英文异常也附在中文后面），覆盖所有接口。
+ * @param {unknown} error
+ * @returns {{ code: string, message: string, hasChinese: boolean }}
+ */
+export function describeFailure(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : 'operation-failed'
+  const hasChinese = /[\u4e00-\u9fff]/u.test(message)
+  const detail = message.trim() === '' ? '' : '：' + message.trim()
+  return { code, message: hasChinese ? message : '工作台操作未完成，请查看宿主日志' + detail, hasChinese }
+}
+
+/**
+ * 失败响应：中文前缀 + 原始错误（英文错误也附在中文后面）。
  */
 function sendFailure(res, error, logger) {
-  const message = error instanceof Error ? error.message : String(error)
-  const safe = /[\u4e00-\u9fff]/.test(message) ? message : '工作台操作未完成，请查看宿主日志。'
-  if (!/[\u4e00-\u9fff]/.test(message)) logger.error('video-workbench route failure:', error)
-  sendJson(res, 400, { ok: false, code: 'operation-failed', message: safe })
+  const { message, hasChinese, code } = describeFailure(error)
+  if (!hasChinese) logger.error('video-workbench route failure:', error)
+  sendJson(res, 400, { ok: false, code, message })
 }

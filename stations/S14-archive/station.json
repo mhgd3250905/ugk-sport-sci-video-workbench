@@ -1,0 +1,23 @@
+{
+ "id": "S14-archive",
+ "name": "交付归档",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S12-qc"
+ ],
+ "downstream": [],
+ "inputs": [
+  "整个项目"
+ ],
+ "outputs": [
+  "分支提交"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S14-archive.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

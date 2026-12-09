@@ -17,15 +17,29 @@ import { readStoryboard } from './storyboard.js'
 import { readVoice, computePeaks, voiceFileOf } from './voice.js'
 
 export const DEFAULT_FPS = 30
-export const DEFAULT_PAUSE_SEC = 0.35
+
+/**
+ * 句子前后的留白（对齐 TEMPLATE `timeline.py` 的 LEAD/TAIL，Hark 2026-12-08 定）。
+ *
+ * `timeline.py` 的规则：每句语音从 `场景开始 + LEAD` 开始说，说完再留 `TAIL` 才切下一幕。
+ * 没列到的 key 用 `DLEAD / DTAIL`。
+ */
+export const LEAD = Object.freeze({ hook: 0.4, ex1: 0.35, ex2: 0.3, ex3: 0.3 })
+export const TAIL = Object.freeze({ load: 0.2, setup: 0.25, outro: 0.35 })
+export const DLEAD = 0.08
+export const DTAIL = 0.15
+
+/** 兼容旧调用方：固定停顿不再是默认口径。 */
+export const DEFAULT_PAUSE_SEC = 0
 
 /**
  * 按当前配音与分镜生成时间线（不落盘）。
  * @param {import('./project.js').Project} project
- * @param {{pauseSec?: number, lang?: string}} [options]
+ * @param {{lead?: Record<string, number>, tail?: Record<string, number>, lang?: string}} [options]
  */
 export function buildTimeline(project, options = {}) {
-  const pauseSec = options.pauseSec ?? DEFAULT_PAUSE_SEC
+  const leadMap = options.lead ?? LEAD
+  const tailMap = options.tail ?? TAIL
   const voice = readVoice(project, { lang: options.lang ?? 'zh' })
   if (voice.lines.length === 0) {
     throw new Error('还没有配音，先跑「配音」再生成时间线。')
@@ -37,9 +51,33 @@ export function buildTimeline(project, options = {}) {
   let cursor = 0
   const scenes = voice.lines.map((line, index) => {
     const duration = line.silent ? line.silent : (line.durationSeconds ?? 0)
+    // 空骨架行（正文未填）不占时间线（Hark 2026-12-08 按模板新建）
+    if (!line.silent && (!duration || duration <= 0)) return null
     const start = round3(cursor)
-    const end = round3(cursor + duration)
-    cursor = end + (line.silent ? 0 : pauseSec)
+    // 静音句（片尾 Tag）不配音，直接占满自己的秒数
+    if (line.silent) {
+      const end = round3(start + duration)
+      cursor = end
+      const board = storyboardByKey.get(line.key) ?? null
+      return {
+        index: index + 1,
+        key: line.key,
+        start,
+        end,
+        duration: round3(duration),
+        speechStart: null,
+        silent: true,
+        text: line.text ?? '',
+        picture: board?.picture ?? '',
+        asset: board?.asset ?? '',
+        status: board ? 'mapped' : 'unmapped',
+      }
+    }
+    const lead = leadMap[line.key] ?? DLEAD
+    const tail = tailMap[line.key] ?? DTAIL
+    const speechStart = round3(start + lead)
+    const end = round3(speechStart + duration + tail)
+    cursor = end
     const board = storyboardByKey.get(line.key) ?? null
     return {
       index: index + 1,
@@ -47,13 +85,14 @@ export function buildTimeline(project, options = {}) {
       start,
       end,
       duration: round3(duration),
-      silent: Boolean(line.silent),
+      speechStart,
+      silent: false,
       text: line.text ?? '',
       picture: board?.picture ?? '',
       asset: board?.asset ?? '',
       status: board ? 'mapped' : 'unmapped',
     }
-  })
+  }).filter((scene) => scene !== null)
 
   return {
     fps: DEFAULT_FPS,
@@ -105,13 +144,15 @@ export function analyzeTimeline(scenes) {
 /**
  * 读当前时间线版本。
  * @param {import('./project.js').Project} project
+ * @param {{lang?: string}} [options] 默认 zh；英文版读 tl-en.json
  */
-export function readTimeline(project) {
+export function readTimeline(project, options = {}) {
+  const lang = options.lang ?? 'zh'
   const dir = currentVersionDir(project, 'timeline')
   if (!dir) {
     return { version: null, fps: DEFAULT_FPS, scenes: [], totalSeconds: 0, issues: [], ok: false }
   }
-  const data = readJson(join(dir, 'tl-zh.json'), null)
+  const data = readJson(join(dir, `tl-${lang}.json`), null)
   if (!data || !Array.isArray(data.scenes)) {
     return { version: null, fps: DEFAULT_FPS, scenes: [], totalSeconds: 0, issues: [], ok: false }
   }
@@ -120,6 +161,8 @@ export function readTimeline(project) {
     version: project.stage('timeline').version,
     fps: data.fps ?? DEFAULT_FPS,
     createdAtLabel: data.createdAt ?? '',
+    voiceVersion: data.voiceVersion ?? null,
+    builder: data.builder ?? null,
     scenes: data.scenes,
     ...analysis,
   }
@@ -129,21 +172,25 @@ export function readTimeline(project) {
  * 保存成一个新版本。
  * @param {import('./project.js').Project} project
  * @param {{start: number, end: number, key: string}[]} scenes
- * @param {{note?: string, fps?: number}} [options]
+ * @param {{note?: string, fps?: number, lang?: string}} [options]
  */
 export async function saveTimeline(project, scenes, options = {}) {
+  const lang = options.lang ?? 'zh'
   const normalized = normalizeScenes(scenes)
   const analysis = analyzeTimeline(normalized)
   const version = await createVersion(
     project,
     'timeline',
     (dir) => {
-      writeJson(join(dir, 'tl-zh.json'), {
+      writeJson(join(dir, `tl-${lang}.json`), {
         schema: 1,
         fps: options.fps ?? DEFAULT_FPS,
         createdAt: formatShanghaiShort(),
         scenes: normalized,
         totalSeconds: analysis.totalSeconds,
+        // 这版时间线按哪版配音排的（开哥 23:29：合成前预检「时间线对不上配音」靠它）
+        ...(options.voiceVersion ? { voiceVersion: String(options.voiceVersion) } : {}),
+        ...(options.builder ? { builder: String(options.builder) } : {}),
       })
     },
     { note: options.note ?? '保存时间线新版本' },

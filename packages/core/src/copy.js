@@ -16,12 +16,16 @@ export const DEFAULT_LANG = 'zh'
 
 /**
  * 把各种输入规整成标准行结构。
+ *
+ * 保留可选的逐句 `rate` / `pitch`：HANDBOOK 的 lines.json 里每句可以有自己的语速/音高，
+ * 配音时逐句覆盖默认值（Hark 2026-12-08 定的口径 A1），所以这里不能把它们丢掉。
+ *
  * @param {unknown} raw
- * @returns {{key: string, text: string, silent: number|null}[]}
+ * @returns {{key: string, text: string, silent: number|null, rate?: string, pitch?: string}[]}
  */
 export function normalizeLines(raw) {
   if (!Array.isArray(raw)) throw new Error('文案必须是数组')
-  /** @type {{key: string, text: string, silent: number|null}[]} */
+  /** @type {{key: string, text: string, silent: number|null, rate?: string, pitch?: string}[]} */
   const out = []
   raw.forEach((item, index) => {
     if (typeof item === 'string') {
@@ -32,7 +36,10 @@ export function normalizeLines(raw) {
     const key = typeof item.key === 'string' && item.key.trim() !== '' ? item.key.trim() : `L${index + 1}`
     const text = typeof item.text === 'string' ? item.text : ''
     const silent = typeof item.silent === 'number' && item.silent > 0 ? item.silent : null
-    out.push({ key, text, silent })
+    const line = { key, text, silent }
+    if (typeof item.rate === 'string' && item.rate.trim() !== '') line.rate = item.rate.trim()
+    if (typeof item.pitch === 'string' && item.pitch.trim() !== '') line.pitch = item.pitch.trim()
+    out.push(line)
   })
   return out
 }
@@ -112,8 +119,19 @@ export async function saveCopy(project, lines, options = {}) {
     },
     { note: options.note ?? '保存文案新版本' },
   )
-  // 文案是确认点：有内容即进入"待确认"，等开哥定稿
-  if (project.stage('copy').state !== 'done') {
+  // 文案是确认点（Hark 2026-12-08 #5）：
+  //  - 未定稿：有内容 → 进入"待确认"
+  //  - 已定稿后被改：**退回"待确认"**，并把下游（配音/时间线/混音/成片/质检/合成）标"过期"
+  if (project.stage('copy').state === 'done') {
+    project.setStage('copy', { state: 'needs_review', lastError: null })
+    project.markStale(['voice', 'timeline', 'mix', 'render', 'qc', 'contact-sheet', 'compose'], {
+      reason: `文案已改（${version.id}），需要重新通过并重配`,
+      since: version.id,
+    })
+  } else if (options.review) {
+    // AI 写的（对话坞第一版/补丁）：只进「待开哥确认」，口播定稿只认人点（Hark 2026-12-09）
+    project.setStage('copy', { state: 'needs_review', lastError: null })
+  } else {
     project.completeStage('copy')
   }
   project.recordHistory({

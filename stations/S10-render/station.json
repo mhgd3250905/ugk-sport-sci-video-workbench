@@ -1,0 +1,25 @@
+{
+ "id": "S10-render",
+ "name": "渲染编码",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S09-review"
+ ],
+ "downstream": [
+  "S11-mix"
+ ],
+ "inputs": [
+  "shots.json + 时间线 + 素材"
+ ],
+ "outputs": [
+  "out/video-zh.h264"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S10-render.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "id": "S08-shots",
+ "name": "画面编排",
+ "kind": "model",
+ "confirm": false,
+ "deps": [
+  "S07-timeline",
+  "S05-import",
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S09-review"
+ ],
+ "inputs": [
+  "storyboard.json",
+  "assets/tl-zh.json",
+  "media/index.json",
+  "SHOTS.md"
+ ],
+ "outputs": [
+  "shots.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S08-shots.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "stations/SHOTS.md",
+  "output.example.json",
+  "examples/"
+ ]
+}

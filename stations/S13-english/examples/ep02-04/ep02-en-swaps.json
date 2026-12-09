@@ -1,0 +1,182 @@
+[
+ [
+  "const HOT = /打不开|主动柔韧性|等长收缩|撑得开/;",
+  "const HOT = /won't open|active flexibility|isometric|holding open/i;"
+ ],
+ [
+  "label('科普 · ' + EP.ep,",
+  "label('SCIENCE · ' + EP.ep,"
+ ],
+ [
+  "chip('天天开胯', CX, 560,",
+  "chip('Hip opening daily', CX, 560,"
+ ],
+ [
+  "chip('腿还是打不开？', CX, 700,",
+  "chip(\"Legs still won't open?\", CX, 700,"
+ ],
+ [
+  "sideLabel('示意', 905, 1240,",
+  "sideLabel('Illustration', 905, 1240,"
+ ],
+ [
+  "label('练托马斯', CX, 640,",
+  "label('THOMAS FLARE', CX, 640,"
+ ],
+ [
+  "slam('开胯', CX, 840,",
+  "slam('HIP OPENING', CX, 840,"
+ ],
+ [
+  "chip('最重要的一环', CX, 1030,",
+  "chip('The #1 key', CX, 1030,"
+ ],
+ [
+  "chip('腿张得开', 300, 560,",
+  "chip('Wide legs', 280, 560,"
+ ],
+ [
+  "label('→', 545, 576,",
+  "label('→', 500, 576,"
+ ],
+ [
+  "chip('转得圆 · 稳', 770, 560,",
+  "chip('Smooth · stable', 740, 560,"
+ ],
+ [
+  "chip('练了半天 · 没效果？', CX, 580,",
+  "chip('All that work · no results?', CX, 580,"
+ ],
+ [
+  "chip('问题在', CX, 530,",
+  "chip('The problem:', CX, 530,"
+ ],
+ [
+  "slam('开胯的方式', CX, 680,",
+  "slam('How they train it', CX, 680,"
+ ],
+ [
+  "chip('被动柔韧性', CX, 540,",
+  "chip('Passive flexibility', CX, 540,"
+ ],
+ [
+  "chip(i >= 3 ? '体重 + 地面' : '体重', CX, 1215,",
+  "chip(i >= 3 ? 'Body weight + floor' : 'Body weight', CX, 1215,"
+ ],
+ [
+  "chip('被动柔韧性', MLX, 640,",
+  "chip('Passive', MLX, 640,"
+ ],
+ [
+  "label('体重 + 地面', MLX, 1210,",
+  "label('Weight + floor', MLX, 1210,"
+ ],
+ [
+  "chip('主动柔韧性', MRX, 640,",
+  "chip('Active', MRX, 640,"
+ ],
+ [
+  "chip('没有外力', MRX, 760,",
+  "chip('No outside force', MRX, 760,"
+ ],
+ [
+  "label('全靠肌肉', MRX, 1210,",
+  "label('All muscle', MRX, 1210,"
+ ],
+ [
+  "sectionChip('WHY · 为什么',",
+  "sectionChip('WHY · THE SCIENCE',"
+ ],
+ [
+  "chip('腿悬空', 700, 560,",
+  "chip('Legs in the air', 700, 560,"
+ ],
+ [
+  "callout('悬空', mid, [200, 1010],",
+  "callout('Airborne', mid, [220, 1010],"
+ ],
+ [
+  "callout('髋外展肌', abd, [205, 700], C.coralR, a, { size: 48 });",
+  "callout('Hip abductors', abd, [240, 700], C.coralR, a, { size: 44 });"
+ ],
+ [
+  "callout('髋屈肌', flx, [830, 1170], C.tealR, a, { size: 48 });",
+  "callout('Hip flexors', flx, [770, 1170], C.tealR, a, { size: 44 });"
+ ],
+ [
+  "chip(i >= 5 ? '持续用力 · 撑住' : '接近最大幅度', 680, 560,",
+  "chip(i >= 5 ? 'Holding · nonstop' : 'Near end range', 680, 560,"
+ ],
+ [
+  "sideLabel('示意', 905, 1290,",
+  "sideLabel('Illustration', 905, 1290,"
+ ],
+ [
+  "label('TERM · 术语', 150,",
+  "label('THE TERM', 150,"
+ ],
+ [
+  "if (i >= 8) slam('等长收缩', 150, y0 + 200, bs[8], t, { size: 120, color: C.white, align: 'left', glow: 18 });",
+  "if (i >= 8) { slam('Isometric', 150, y0 + 175, bs[8], t, { size: 116, color: C.white, align: 'left', glow: 18, maxW: 720 }); slam('contraction', 154, y0 + 250, bs[8] + .08, t, { size: 58, color: C.coral, align: 'left', maxW: 720 }); }"
+ ],
+ [
+  "label('？？？？', 150, y0 + 190,",
+  "label('? ? ?', 150, y0 + 190,"
+ ],
+ [
+  "label('肌肉长度不变', CX, y0 + 470,",
+  "label('Same muscle length', CX, y0 + 470,"
+ ],
+ [
+  "label('持续发力', CX, y0 + 560,",
+  "label('Still firing', CX, y0 + 560,"
+ ],
+ [
+  "slam('地上压多开', CX, 760,",
+  "slam('Wide on the floor', CX, 760,"
+ ],
+ [
+  "slam('托马斯张多开', CX, 1140,",
+  "slam('Wide in a flare', CX, 1140,"
+ ],
+ [
+  "sectionChip('SO · 怎么练',",
+  "sectionChip('SO · HOW TO TRAIN',"
+ ],
+ [
+  "chip('开胯 · 要练 ✓', CX, 580,",
+  "chip('Keep training it ✓', CX, 580,"
+ ],
+ [
+  "slam('压得开', CX, 760,",
+  "slam('Press open', CX, 760,"
+ ],
+ [
+  "slam('撑得开', CX, 1070,",
+  "slam('Hold open', CX, 1070,"
+ ],
+ [
+  "label('压得开 → 撑得开', CX, 520,",
+  "label('Press open → Hold open', CX, 520,"
+ ],
+ [
+  "chip('压胯 · 轻轻做', CX, 620,",
+  "chip('Passive · go light', CX, 620,"
+ ],
+ [
+  "chip('更多时间 →', CX, 610,",
+  "chip('More time →', CX, 610,"
+ ],
+ [
+  "slam('主动发力', CX, 770,",
+  "slam('Active work', CX, 770,"
+ ],
+ [
+  "chip('撑得住 ✓', CX, 560,",
+  "chip('Hold it ✓', CX, 560,"
+ ],
+ [
+  "const steps = [['轻轻拉开', C.tealR], ['末端发力', C.coralR], ['腿离地', C.greenR]]",
+  "const steps = [['Stretch', C.tealR], ['Fire', C.coralR], ['Lift', C.greenR]]"
+ ]
+]

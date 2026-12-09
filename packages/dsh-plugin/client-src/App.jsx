@@ -1,9 +1,12 @@
 /**
  * 出片工作台 · App
  *
- * 视图由 hash 决定（契约 §4 / §6）：
+ * 视图由 hash 决定（UI v2：进项目默认落到「阶段工作台」= 画布 + 底部对话坞；
+ * 14 站列表与旧页都收在「高级」折叠里）：
  *   #/projects         项目列表
- *   #/p/<slug>         看板（= #/p/<slug>/board）
+ *   #/p/<slug>         阶段工作台（= #/p/<slug>/stage）
+ *   #/p/<slug>/board   旧看板（高级）
+ *   #/p/<slug>/pipeline 流水线（14 个工位：领工位 / 交件 / 检查 / 确认）
  *   #/p/<slug>/copy    文案编辑器
  *   #/p/<slug>/storyboard 分镜表
  *   #/p/<slug>/voice   配音
@@ -11,6 +14,8 @@
  *   #/p/<slug>/assets  素材
  *   #/p/<slug>/final   成片（含渲染队列）
  *   #/p/<slug>/versions 版本历史
+ *   #/p/<slug>/chat    旧对话页（P1 之前）
+ *   #/p/<slug>/gates   4 个确认点完整版（通过 / 退回写原因）
  *   #/settings         设置
  *
  * 只监听 `hashchange`，切视图就改 `window.location.hash`；无效 hash 用 replaceState 回落
@@ -30,6 +35,9 @@ import ProjectTabs from './components/ProjectTabs.jsx'
 import ProjectListPage from './pages/ProjectList.jsx'
 import WizardPage from './pages/WizardPage.jsx'
 import BoardPage from './pages/BoardPage.jsx'
+import StagePage from './pages/StagePage.jsx'
+import ChatPage from './pages/ChatPage.jsx'
+import PipelinePage from './pages/PipelinePage.jsx'
 import CopyEditorPage from './pages/CopyEditorPage.jsx'
 import StoryboardPage from './pages/StoryboardPage.jsx'
 import VoicePage from './pages/VoicePage.jsx'
@@ -38,14 +46,25 @@ import AssetsPage from './pages/AssetsPage.jsx'
 import FinalPage from './pages/FinalPage.jsx'
 import VersionsPage from './pages/VersionsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
+import { ConfirmGatesPage } from './components/ConfirmGates.jsx'
 import MediaOverlay from './MediaOverlay.jsx'
 
-const MOCK = api.isMockMode()
+/**
+ * mock / 示例数据判定必须**在渲染时**做，不能放模块顶层：
+ * dev/preview.jsx 是 `import App` 之后才写 `window.__VWB_MOCK__`（ES import 先于模块体执行），
+ * 模块顶层判会永远是 false —— 顶栏就看不到「演示数据 · sample」角标。
+ */
+function mockFlags() {
+  const mock = api.isMockMode()
+  return { mock, sample: mock && Boolean(typeof window !== 'undefined' && window.__VWB_MOCK__?.sample) }
+}
 
 const DEFAULT_ROUTE = { name: 'projects' }
 
 const TABS = new Set([
+  'stage',
   'board',
+  'pipeline',
   'copy',
   'storyboard',
   'voice',
@@ -53,11 +72,15 @@ const TABS = new Set([
   'assets',
   'final',
   'versions',
+  'chat',
+  'gates',
 ])
 
 /** 二级页面 → 页面标题（ErrorBoundary 的 label 与 main 的 aria-label 用）。 */
 const TAB_LABEL = {
+  stage: '阶段工作台',
   board: '阶段看板',
+  pipeline: '流水线',
   copy: '文案编辑器',
   storyboard: '分镜表',
   voice: '配音',
@@ -65,6 +88,8 @@ const TAB_LABEL = {
   assets: '素材',
   final: '成片',
   versions: '版本历史',
+  chat: '旧对话页',
+  gates: '确认点',
 }
 
 /** hash → 路由对象；不认识的返回 null（调用方回落到 #/projects）。 */
@@ -76,7 +101,8 @@ function readRoute() {
   if (segments.length === 1 && segments[0] === 'settings') return { name: 'settings' }
   if (segments[0] === 'p' && segments[1]) {
     const slug = decodeURIComponent(segments[1])
-    const tab = segments[2] ?? 'board'
+    // UI v2：进项目默认落到「阶段工作台」（画布 + 对话坞）；旧页都在「高级」里。
+    const tab = segments[2] ?? 'stage'
     if (TABS.has(tab) && segments.length <= 3) {
       return { name: 'project', slug, tab }
     }
@@ -84,12 +110,12 @@ function readRoute() {
   return null
 }
 
-/** 路由对象 → hash（看板用短形式 #/p/<slug>，和契约一致）。 */
+/** 路由对象 → hash（阶段工作台用短形式 #/p/<slug>，和契约一致）。 */
 function hashOf(route) {
   if (!route || route.name === 'projects') return '#/projects'
   if (route.name === 'settings') return '#/settings'
   const base = `#/p/${encodeURIComponent(route.slug)}`
-  return route.tab && route.tab !== 'board' ? `${base}/${route.tab}` : base
+  return route.tab && route.tab !== 'stage' ? `${base}/${route.tab}` : base
 }
 
 /** 从 ProjectDetail 里挑出 ProjectBrief 字段，避免把 stages 塞回项目列表。 */
@@ -124,6 +150,7 @@ export default function App({ openMedia }) {
   const [projects, setProjects] = useState([])
   const [toasts, setToasts] = useState([])
   const [boundaryRetry, setBoundaryRetry] = useState(0)
+  const { mock: MOCK, sample: SAMPLE } = mockFlags()
 
   const toastSeq = useRef(0)
   const toastTimers = useRef(new Map())
@@ -182,10 +209,14 @@ export default function App({ openMedia }) {
       if (!next) {
         window.history.replaceState(null, '', '#/projects')
         setRoute({ ...DEFAULT_ROUTE })
+        setWizardOpen(false)
       } else {
         setRoute(next)
+        // EP.103 #1：路由落到「项目列表」时不关新建向导——
+        // 右上「新建一期」在别的页面点一下会先把 hash 同步成 #/projects，
+        // 紧跟的 hashchange 不能把刚打开的向导关掉（否则要连点两下）。
+        if (next.name !== 'projects') setWizardOpen(false)
       }
-      setWizardOpen(false)
     }
     window.addEventListener('hashchange', sync)
     if (!readRoute()) window.history.replaceState(null, '', '#/projects')
@@ -224,7 +255,7 @@ export default function App({ openMedia }) {
     async (result) => {
       const project = result?.project
       setWizardOpen(false)
-      if (project?.slug) navigate({ name: 'project', slug: project.slug, tab: 'board' })
+      if (project?.slug) navigate({ name: 'project', slug: project.slug, tab: 'stage' })
       // 列表在后台刷新；失败也不该挡住进看板。
       try {
         const data = await api.listProjects()
@@ -233,12 +264,32 @@ export default function App({ openMedia }) {
         // 看板自己会拉数据，列表稍后可手动刷新
       }
       pushToast(
-        `${project?.episode ? `${project.episode} ` : ''}「${project?.title ?? '新一期'}」已创建，选题三件套已置为「待开哥确认」。`,
+        `${project?.episode ? `${project.episode} ` : ''}「${project?.title ?? '新一期'}」已创建，从 ① 选题开始和 AI 聊。`,
         'ok',
       )
     },
     [navigate, pushToast],
   )
+  // UI-V2 §新建：一键新建 → 直接进 ① 选题的空白对话（期号自动编，标题先叫「待定题」，定题时用选题卡回填）。
+  const [creating, setCreating] = useState(false)
+  const quickCreate = useCallback(async () => {
+    if (creating) return
+    setCreating(true)
+    try {
+      const episode =
+        projects.length > 0 ? suggestEpisode(projects) : boot.data?.defaults?.episode ?? suggestEpisode(projects)
+      const payload = { draft: true, episode, fromTemplate: true }
+      const templateSrc = String(boot.data?.defaults?.templateSrc ?? '').trim()
+      if (templateSrc !== '') payload.templateSrc = templateSrc
+      const result = await api.createProject(payload)
+      await handleCreated(result)
+    } catch (cause) {
+      pushToast?.(`新建失败：${cause instanceof Error ? cause.message : String(cause)}`, 'bad')
+    } finally {
+      setCreating(false)
+    }
+  }, [boot.data, creating, handleCreated, projects, pushToast])
+
 
   const handleProjectUpdated = useCallback((project) => {
     if (!project?.slug) return
@@ -261,7 +312,7 @@ export default function App({ openMedia }) {
     (project) => {
       const slug = typeof project === 'string' ? project : project?.slug
       if (!slug) return
-      navigate({ name: 'project', slug, tab: 'board' })
+      navigate({ name: 'project', slug, tab: 'stage' })
     },
     [navigate],
   )
@@ -305,7 +356,9 @@ export default function App({ openMedia }) {
         selectedSlug={selectedSlug}
         onRetry={loadBootstrap}
         onOpenProject={openProject}
-        onNewProject={() => setWizardOpen(true)}
+        onNewProject={quickCreate}
+        onProjectsChanged={(list) => setProjects(Array.isArray(list) ? list : [])}
+        pushToast={pushToast}
       />
     )
   } else if (route.name === 'settings') {
@@ -320,7 +373,36 @@ export default function App({ openMedia }) {
           onNavigate={navigate}
         />
         <ErrorBoundary key={pageKey} label={pageLabel} onRetry={handleBoundaryRetry}>
-          {route.tab === 'copy' ? (
+          {route.tab === 'stage' ? (
+            <StagePage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              onNavigate={navigate}
+              onProjectUpdated={handleProjectUpdated}
+            />
+          ) : route.tab === 'chat' ? (
+            <ChatPage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              onProjectUpdated={handleProjectUpdated}
+            />
+          ) : route.tab === 'gates' ? (
+            <ConfirmGatesPage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              onProjectUpdated={handleProjectUpdated}
+            />
+          ) : route.tab === 'pipeline' ? (
+            <PipelinePage
+              key={route.slug}
+              slug={route.slug}
+              pushToast={pushToast}
+              onNavigate={navigate}
+            />
+          ) : route.tab === 'copy' ? (
             <CopyEditorPage key={route.slug} slug={route.slug} pushToast={pushToast} />
           ) : route.tab === 'storyboard' ? (
             <StoryboardPage key={route.slug} slug={route.slug} pushToast={pushToast} />
@@ -377,7 +459,7 @@ export default function App({ openMedia }) {
           </span>
           <span className="vwb-brand-text">
             <span className="vwb-brand-title">BREAKING 科普 · 出片工作台</span>
-            <span className="vwb-brand-sub">14 个阶段 · 4 个开哥确认点 · 版本永不覆盖</span>
+            <span className="vwb-brand-sub">6 个阶段 · 5 个关卡 · 版本永不覆盖</span>
           </span>
         </div>
 
@@ -400,13 +482,13 @@ export default function App({ openMedia }) {
             aria-selected={navKey === 'board'}
             aria-controls="vwb-main"
             onClick={() =>
-              navigate(selectedSlug ? { name: 'project', slug: selectedSlug, tab: 'board' } : { name: 'projects' })
+              navigate(selectedSlug ? { name: 'project', slug: selectedSlug, tab: 'stage' } : { name: 'projects' })
             }
-            title={selectedSlug ? `打开 ${selectedSlug} 的看板` : '先在项目列表里选一期'}
+            title={selectedSlug ? `打开 ${selectedSlug} 的阶段工作台（画布 + 对话坞）` : '先在项目列表里选一期'}
           >
             <Icon name="spark" size={13} />
-            看板
-            {selectedProject ? <span className="vwb-nav-chip">{selectedProject.episode || '看板'}</span> : null}
+            工作台
+            {selectedProject ? <span className="vwb-nav-chip">{selectedProject.episode || '工作台'}</span> : null}
           </button>
           <button
             type="button"
@@ -423,22 +505,27 @@ export default function App({ openMedia }) {
 
         <div className="vwb-topbar-actions">
           {MOCK ? (
-            <span className="vwb-mock-chip" title="独立预览页使用 dev/mock.js 的手写数据，不连 Host">
-              演示数据
+            <span
+              className="vwb-mock-chip"
+              data-sample={SAMPLE ? 'true' : 'false'}
+              title={
+                SAMPLE
+                  ? '示例数据（dev/mock.js sample:true）：手写样例，不连 Host；点到「采用」也只改演示内存'
+                  : '独立预览页使用 dev/mock.js 的手写数据，不连 Host'
+              }
+            >
+              {SAMPLE ? '示例数据' : '预览数据'}
             </span>
           ) : null}
-          <button
+          {route.name === 'projects' ? <button
             type="button"
             className="vwb-btn vwb-btn--primary"
-            onClick={() => {
-              navigate({ name: 'projects' })
-              setWizardOpen(true)
-            }}
-            disabled={wizardOpen}
+            onClick={quickCreate}
+            disabled={creating}
           >
             <Icon name="plus" size={14} />
-            新建一期
-          </button>
+            {creating ? '新建中…' : '新建一期'}
+          </button> : null}
         </div>
       </header>
 

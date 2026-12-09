@@ -1,0 +1,5 @@
+[FAIL] hold 时长: ex1: section 2.79s > 1.2s
+[WARN] 位置: ex1/s-kneel-hipflex: 人物 y 597–1213 超出 600–1270，contact sheet 重点看
+[FAIL] 时间可解: ex1/title「半跪髋前侧拉伸」at 41.34 早于所在主镜头 41.39
+[FAIL] 文字长度: ex1/chip「每侧 30 秒，呼气往下放松」12 字 > 8
+--- 3 FAIL, 1 WARN

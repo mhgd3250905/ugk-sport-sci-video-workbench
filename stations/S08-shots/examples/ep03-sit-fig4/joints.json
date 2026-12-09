@@ -1,0 +1,30 @@
+{
+ "fig4-wrong": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist",
+  "head"
+ ],
+ "fig4-right": [
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+  "leftShoulder",
+  "rightShoulder",
+  "leftWrist",
+  "rightWrist",
+  "head"
+ ],
+ "o-seated-fig4": [],
+ "_note": "EP.03 \u539f\u7247\u7684\u70b9\uff08neck/pelvis/bow/head/waist/glute/chest\uff09\u662f\u4ece r4 keypoints \u5b9a\u683c\u5e27 src f75 \u7684\u50cf\u7d20 /720 \u624b\u6284\u8fdb WPL/WPR \u8868\u7684\uff1b\u8fd9\u91cc\u6309 hark-sk 10 \u5173\u8282 + head \u5199\uff0c\u4fbf\u4e8e\u7528\u65b0\u5199\u6cd5\u8868\u8fbe\u3002sandbox \u91cc\u5df2\u6ca1\u6709 r4 \u539f\u59cb keypoints \u6587\u4ef6\u3002"
+}

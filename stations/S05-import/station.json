@@ -1,0 +1,28 @@
+{
+ "id": "S05-import",
+ "name": "素材导入",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S04-assets"
+ ],
+ "downstream": [
+  "S06-voice",
+  "S08-shots"
+ ],
+ "inputs": [
+  "assets.json",
+  "PoseHub 通道 / 新做素材交付分支"
+ ],
+ "outputs": [
+  "media/index.json",
+  "src/assets/pose/"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S05-import.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

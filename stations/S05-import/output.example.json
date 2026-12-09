@@ -1,0 +1,292 @@
+{
+ "_note": "真实值取自 EP.05 v2.2（breaking-sci/ep05-wrist、media/ep05-wrist/index.json、src/assets/pose.json）与 EP.02 v3（5E 替换 5D/5A）。 本示例把 EP.05、EP.02（5E）、EP.03（fig4）和一个未到货占位放在同一个文件里，只为一次看全各种情况；真实输出只含本期素材。",
+ "episode": "EP.05",
+ "copiedFrom": "breaking-sci/ep04-wgs/src（模板段后换成 ep03-sit-fig4/src/index.html）",
+ "keys": [
+  "hook",
+  "load",
+  "gap",
+  "kit",
+  "setup",
+  "ex1",
+  "ex2",
+  "ex3",
+  "dose",
+  "broom",
+  "app",
+  "outro",
+  "tag"
+ ],
+ "staleKeys": [],
+ "placeholders": 1,
+ "clips": [
+  {
+   "id": "t-supported-db-pronation-B",
+   "file": "ep05-wrist/t-supported-db-pronation-B.rgb-alpha.mp4",
+   "source": "3D-Pose-Hub codex/vid-ep05-wrist@fd841453 deliver/ep05-wrist/",
+   "sha256": "7e687bb71473c8631c5e1a06a06bdbbdf79945d39c21f685df6068496984fdc8",
+   "shaSource": "index",
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "frames": 165,
+   "step": 2,
+   "importedFrames": 83,
+   "importedFps": 15.0,
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "box": [
+    0.0,
+    0.0,
+    0.6844,
+    0.9984
+   ],
+   "edges": {
+    "left": true,
+    "top": true,
+    "right": false,
+    "bottom": true
+   },
+   "edgeFade": 0.2,
+   "refit": false,
+   "keypoints": "src/assets/kp-t-supported-db-pronation-B.json",
+   "joints": [
+    "rightWrist",
+    "dumbbellHeadCenter",
+    "dumbbellGrip"
+   ],
+   "sheet": "out/check/import/t-supported-db-pronation-B-sheet.jpg",
+   "status": "real"
+  },
+  {
+   "id": "t-supported-db-pronation-A",
+   "file": "ep05-wrist/t-supported-db-pronation-A.rgb-alpha.mp4",
+   "source": "3D-Pose-Hub codex/vid-ep05-wrist@fd841453 deliver/ep05-wrist/",
+   "sha256": "a25276e1fee1ecb7fa881841474eb1110b649725e21717469078600eb5147092",
+   "shaSource": "index",
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "frames": 165,
+   "step": 2,
+   "importedFrames": 83,
+   "importedFps": 15.0,
+   "sections": [
+    {
+     "phase": "首静",
+     "startFrame": 0,
+     "endFrame": 14
+    },
+    {
+     "phase": "下",
+     "startFrame": 15,
+     "endFrame": 74
+    },
+    {
+     "phase": "停",
+     "startFrame": 75,
+     "endFrame": 89
+    },
+    {
+     "phase": "回",
+     "startFrame": 90,
+     "endFrame": 149
+    },
+    {
+     "phase": "尾静",
+     "startFrame": 150,
+     "endFrame": 164
+    }
+   ],
+   "box": [
+    0.2,
+    0.0938,
+    0.8047,
+    0.9406
+   ],
+   "edges": {
+    "left": false,
+    "top": false,
+    "right": false,
+    "bottom": false
+   },
+   "edgeFade": 0,
+   "refit": false,
+   "keypoints": "src/assets/kp-t-supported-db-pronation-A.json",
+   "joints": [
+    "rightWrist",
+    "dumbbellHeadCenter",
+    "dumbbellGrip"
+   ],
+   "sheet": "out/check/import/t-supported-db-pronation-A-sheet.jpg",
+   "status": "real"
+  },
+  {
+   "id": "hook-flare",
+   "file": "ep05-wrist/hook-flare.rgb-alpha.mp4",
+   "deliveredFile": "intro-thomas-A.rgb-alpha.mp4",
+   "source": "3D-Pose-Hub codex/vid-ep05-wrist@fd841453 deliver/ep05-wrist/",
+   "sha256": "0e6ac9dd67d3ec93d6e3a87bf69bba9bd3db04841b4fcf588548065400c17e44",
+   "shaSource": "index",
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "frames": 90,
+   "step": 2,
+   "importedFrames": 45,
+   "importedFps": 15.0,
+   "sections": [
+    {
+     "phase": "循环",
+     "startFrame": 0,
+     "endFrame": 89
+    }
+   ],
+   "box": [
+    0.0531,
+    0.1625,
+    0.9438,
+    0.8344
+   ],
+   "edges": {
+    "left": false,
+    "top": false,
+    "right": false,
+    "bottom": false
+   },
+   "edgeFade": 0,
+   "refit": false,
+   "keypoints": "src/assets/kp-hook-flare.json",
+   "joints": [
+    "rightWrist"
+   ],
+   "sheet": "out/check/import/hook-flare-sheet.jpg",
+   "status": "real"
+  },
+  {
+   "id": "5E",
+   "file": "ep02-new/5E.mp4",
+   "source": "Codex-3D-渲染 Pose-Hub 本地建档 vid-B-straddle-quadruped-stuck-34",
+   "sha256": "<自算>",
+   "shaSource": "local",
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "frames": "<ffprobe>",
+   "step": 2,
+   "importedFrames": 55,
+   "importedFps": 15.0,
+   "sections": [],
+   "box": [
+    0.0672,
+    0.2531,
+    0.9297,
+    0.7422
+   ],
+   "edges": {
+    "left": false,
+    "top": false,
+    "right": false,
+    "bottom": false
+   },
+   "edgeFade": 0,
+   "prevBox": [
+    0.0688,
+    0.2594,
+    0.9312,
+    0.7375
+   ],
+   "boxDelta": 0.0063,
+   "refit": false,
+   "keypoints": null,
+   "joints": [],
+   "sheet": "out/check/import/5E-sheet.jpg",
+   "status": "real",
+   "_why": "EP.02 v3：5E 替换 5D 占位，与 v2 的 5A 外框差 0.0063 ≤ 0.02 → 复用 v2 的 5A 摆位"
+  },
+  {
+   "id": "vid-b-sit-fig4-wrong-side",
+   "file": "hark-r2/vid-b-sit-fig4-wrong-side.mp4",
+   "source": "3D-Pose-Hub afa1ac9 deliver/r4/clips",
+   "sha256": "8aa523504759d75c43ec5c9b30fc6cbf5bbcf703752a882894d7fee772b9f9c2",
+   "shaSource": "index",
+   "size": [
+    720,
+    1440
+   ],
+   "fps": 30,
+   "frames": 150,
+   "step": 3,
+   "importedFrames": 50,
+   "importedFps": 10.0,
+   "sections": [],
+   "box": "<prep 输出>",
+   "edges": {
+    "left": false,
+    "top": false,
+    "right": false,
+    "bottom": false
+   },
+   "edgeFade": 0,
+   "prevBox": "<占位 o-seated-fig4 的 box，y .069–.928>",
+   "boxDelta": "> 0.02",
+   "refit": true,
+   "keypoints": "src/assets/kp-vid-b-sit-fig4-wrong-side.json",
+   "joints": [
+    "leftHip",
+    "rightHip",
+    "leftKnee",
+    "rightKnee",
+    "leftAnkle",
+    "rightAnkle",
+    "leftShoulder",
+    "rightShoulder",
+    "leftWrist",
+    "rightWrist"
+   ],
+   "sheet": "out/check/import/vid-b-sit-fig4-wrong-side-sheet.jpg",
+   "status": "real",
+   "_why": "EP.03：占位是 3/4 机位，新素材是 side，外框变了 → S08 把分屏缩放 480 改 560"
+  },
+  {
+   "id": "pushup-plus-right-side-B",
+   "file": "epNN/pushup-plus-right-side-B.rgb-alpha.mp4",
+   "source": "new（S04 status: samples-ok，未到货）",
+   "status": "placeholder",
+   "placeholderText": "待渲染：pushup-plus-right-side-B.rgb-alpha.mp4"
+  }
+ ]
+}

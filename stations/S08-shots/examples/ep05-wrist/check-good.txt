@@ -1,0 +1,9 @@
+[WARN] 位置: hook/hook-handstand: 人物 y 591–1165 超出 600–1270，contact sheet 重点看
+[WARN] 位置: hook/hook-flare: 人物 y 576–1181 超出 600–1270，contact sheet 重点看
+[WARN] 位置: load/handstand: 人物 y 570–1230 超出 600–1270，contact sheet 重点看
+[WARN] 位置: ex2/t-supported-db-supination-B: 人物 y 565–1174 超出 600–1270，contact sheet 重点看
+[WARN] ab-cut: broom: B 切入后 0.75s 才开始动（EP.05 v2.2 是 0.2s）
+[WARN] 位置: broom/broom-pronation-A: 人物 y 652–1276 超出 600–1270，contact sheet 重点看
+[WARN] 位置: broom/broom-pronation-B: 人物 y 591–1174 超出 600–1270，contact sheet 重点看
+[WARN] 位置: outro/thomas: 人物 y 562–1166 超出 600–1270，contact sheet 重点看
+--- 0 FAIL, 8 WARN

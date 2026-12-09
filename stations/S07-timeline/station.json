@@ -1,0 +1,30 @@
+{
+ "id": "S07-timeline",
+ "name": "时间线",
+ "kind": "auto+model",
+ "confirm": false,
+ "deps": [
+  "S06-voice",
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S08-shots",
+  "S11-mix"
+ ],
+ "inputs": [
+  "voice/zh",
+  "storyboard.json",
+  "timing.json（可选）"
+ ],
+ "outputs": [
+  "timing.json",
+  "assets/tl-zh.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S07-timeline.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

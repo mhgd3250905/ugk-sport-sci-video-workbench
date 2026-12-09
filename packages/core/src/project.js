@@ -137,8 +137,35 @@ export class Project {
    * @param {{note?: string, lastError?: string|null}} [extra]
    */
   completeStage(stageId, extra = {}) {
+    // 重跑一个阶段就清掉它的「过期」标记
+    if (this.data.stale && Object.prototype.hasOwnProperty.call(this.data.stale, stageId)) {
+      delete this.data.stale[stageId]
+    }
     const state = completionState(stageId)
     return this.setStage(stageId, { state, lastError: null, ...extra })
+  }
+
+  /**
+   * 给若干阶段标「过期」（上游改过，需要重跑）。
+   *
+   * @param {string[]} stageIds
+   * @param {{reason?: string, since?: string}} [detail]
+   */
+  markStale(stageIds, detail = {}) {
+    if (!this.data.stale || typeof this.data.stale !== 'object') this.data.stale = {}
+    const at = nowIso()
+    for (const stageId of stageIds) {
+      if (!this.data.stages[stageId]) continue
+      this.data.stale[stageId] = { reason: detail.reason ?? '', since: detail.since ?? '', at }
+    }
+    this.data.updatedAt = at
+    return this.data.stale
+  }
+
+  /** 某阶段是否过期：{stale:boolean, reason?, since?, at?}。 */
+  staleOf(stageId) {
+    const info = this.data.stale?.[stageId]
+    return info ? { stale: true, ...info } : { stale: false }
   }
 
   /** 阶段是否满足前置条件（所有依赖阶段 done）。 */

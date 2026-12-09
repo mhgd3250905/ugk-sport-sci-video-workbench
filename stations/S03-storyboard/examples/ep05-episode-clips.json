@@ -1,0 +1,46 @@
+{
+ "clips": {
+  "hookA": "handstand",
+  "hookB": "sidehold",
+  "hookC": "thomas",
+  "hookSlots": [
+   "hook-handstand",
+   "hook-freeze",
+   "hook-flare"
+  ],
+  "load": "handstand",
+  "af": "af-q34",
+  "gapA": "frog",
+  "ex1": {
+   "A": "t-supported-db-pronation-A",
+   "B": "t-supported-db-pronation-B",
+   "dir": "left",
+   "name": "单头哑铃内旋"
+  },
+  "ex2": {
+   "A": "t-supported-db-supination-A",
+   "B": "t-supported-db-supination-B",
+   "dir": "right",
+   "name": "单头哑铃外旋"
+  },
+  "ex3": {
+   "A": "t-supported-db-wrist-lever-A",
+   "B": "t-supported-db-wrist-lever-B",
+   "dir": "front",
+   "name": "单头哑铃前压抬起"
+  },
+  "gapB": "t-supported-db-pronation-A",
+  "props": {
+   "stool": "props-stool",
+   "table": "props-table",
+   "dumbbell": "props-dumbbell",
+   "broom": "props-broom"
+  },
+  "setup": "setup-A",
+  "dose": "t-supported-db-pronation-B",
+  "broomA": "broom-pronation-A",
+  "broomB": "broom-pronation-B",
+  "broomSlide": "broom-slide-A"
+ },
+ "_note": "摘自 ep05-wrist/src/episode.json，只留 clips（S03 定的素材 id 在 S08 落到这里）"
+}

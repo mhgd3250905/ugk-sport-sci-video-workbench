@@ -1,0 +1,30 @@
+{
+ "id": "S03-storyboard",
+ "name": "分镜",
+ "kind": "model",
+ "confirm": false,
+ "deps": [
+  "S01-brief",
+  "S02-script"
+ ],
+ "downstream": [
+  "S04-assets",
+  "S07-timeline",
+  "S08-shots"
+ ],
+ "inputs": [
+  "script.json",
+  "PoseHub 动作目录",
+  "brief.json"
+ ],
+ "outputs": [
+  "storyboard.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S03-storyboard.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

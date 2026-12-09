@@ -8,12 +8,18 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statfsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { nowIso, writeJson } from './atomic.js'
 import { parseBrief, writeBrief } from './brief.js'
 import { assetsReport } from './assets.js'
 import { listSampleFrames, readSampleReview, recordSampleReview, saveAssetSpec } from './asset-spec.js'
 import { composeProject, scaffoldProject } from './compose.js'
-import { buildContactSheet } from './contact-sheet.js'
+import { buildArchive, verifyArchive } from './archive.js'
+import { buildEn, checkEnLines, saveEnCopy } from './en.js'
+import { buildContactSheet, buildContactSheetFromVideo } from './contact-sheet.js'
+import { importDeliveryClips, renderImportReport } from './import-assets.js'
+import { POSEHUB_CHANNELS, importPoseHubAction, loadCatalog, readChannel, searchCatalog } from './posehub.js'
+import { importAppClips } from './app-assets.js'
 import { analyzeCopy, diffCopyVersions, listCopyVersions, readCopy, saveCopy } from './copy.js'
 import { probeVersion } from './exec.js'
 import { ensureRoots, resolveRoots } from './env.js'
@@ -35,6 +41,8 @@ import { planVoice, synthesizeVoice } from './voice.js'
 import { formatShanghaiFull, formatShanghaiShort, stampShanghai } from './time.js'
 import { createVersion, currentVersionDir, listVersionIds, pruneProject, pruneVersions, setCurrent } from './versions.js'
 import { defaultTemplateDir, seedFromTemplate } from './seed.js'
+import { readTemplateScenes } from './template-scenes.js'
+import { buildTaskPackage, claimStation, checkStation, listStationViews, rejectStation, approveStation, runChecksFor, stationSummary, stationView, submitStation } from './stations/index.js'
 
 export const VERSION = '0.1.0'
 
@@ -48,6 +56,7 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
       --title <标题>       中文标题
       --episode <EP.NN>    期号
       --from-template [目录]  从 TEMPLATE 播种文案/分镜/选题三件套（默认仓库 TEMPLATE/）
+      --template <src>       按模板新建：生成段落骨架（键 + 中文段名，正文待填）
   list                    列出所有项目
   status [<项目>]         看项目各阶段状态
   brief <项目>            写/补登选题三件套（生成 brief 新版本）
@@ -66,10 +75,24 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   review-samples [<项目>]  记录「样帧被看过」：--by <谁> [--note]（素材单 approve 前必须有）
   scaffold [<项目>]       工程搭建：--src <TEMPLATE/src> 复制成项目 src/template
   compose [<项目>]        画面合成准备：--src <TEMPLATE/src> 写 assets/tl-zh.json 与清单
-  contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> [--times 5,20,40] 出拼图
+      [--tl <文件>]       直接用导入的原片时间线（同题对照）
+  contact-sheet [<项目>]  关键帧自查：--src <TEMPLATE/src> 或 --video <成片/素材视频> [--times 5,20,40]
+  posehub channels       看 PoseHub 通道（dev/beta/stable）                 
+  posehub catalog        看/搜动作库：--search <关键词> [--pack r2-v39] [--limit 50]
+  posehub import <id@rev> 从 PoseHub 导入一个动作：--pack <历史 pack> [--start N --count N --step N] [--target <assets>]
+  import-app             app 手部动画（flex/ext）：--repo <ugk-wrist> --ref <commit> [--step 2] [--fps 15] [--target <assets>]
+  template-scenes        看模板段落（自动提取）：--src <TEMPLATE/src>
+  import-assets          从渲染机标准交付导入素材：--repo <仓库> --ref <commit> --dir <交付目录> [--target <assets>]
+      [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]
+  en-check [<项目>]       英文稿自动闸门：--file <en-lines.json>（只检查，不存稿）
+  en-apply [<项目>]       过闸门并保存英文稿：--file <en-lines.json>
+  en-build [<项目>]       英文版端到端：--src <TEMPLATE/src> [--which all]
+  archive [<项目>]        交付归档：打成 deliver/<期号>-<lang>-<时间>/ 包（manifest 带 sha256，不上传）
+      [--lang zh] [--verify <交付包目录>]
   mix [<项目>]            混音：tighten 停顿 → 重建时间线 → 拼音频 → 响度归一
   render [<项目>]         渲一版成片（占位画面 + 真配音，规格照 HANDBOOK）
       --picture run       用已导入的 run 真画面（不叠我们的字幕）
+      --picture template  用 EP.05 模板本机逐帧重渲 + 烧我们自己的字幕（需要 --src；可加 --reuse-mix 用已有混音）
   qc [<项目>]             成片质检（规格/响度/完整性逐项绿红）
   final [<项目>]          看当前成片与混音状态
   import-run [<项目>]     从渲染机 run 目录导入真画面：--from <runDir> [--lang zh]
@@ -86,6 +109,14 @@ const HELP = `vwb · Breaking 科普短视频工作台 CLI（core ${VERSION}）
   import <阶段> <路径>    把外部文件/目录导入为某阶段的新版本
   set-current <阶段> <版本>  切换某阶段的当前版本（不删不覆盖）
   versions <阶段> [<项目>]   列出某阶段的版本
+  station <子命令> [<项目>] [<站>]   W9 工位流水线（stations/*/station.json 是唯一来源）
+      list                 看 14 站状态 / 谁在做 / 版本 / 过期
+      show <项目> <站>      看一张工位卡与当前状态
+      claim <项目> <站>     领工位：生成任务包 stations-run/<项目>/<站>/task.md
+      submit <项目> <站>    交件：快照输出成新版本 + 跑检查（--note 说明，--by 谁）
+      check <项目> <站>     只跑检查（不交件）
+      reject <项目> <站> --note <原因>   退回（确认点用）
+      approve <项目> <站>   确认点「通过」（开哥用）
   queue <子命令>          持久化重任务队列
       list | show <id> | run [--max N] | add [--label 文案] [--timeout 毫秒] -- <命令…>
       cancel <id> | resume <id> | recover
@@ -178,6 +209,24 @@ export async function main(argv, io = {}) {
         return await cmdCompose(positionals, flags, roots, { out, json })
       case 'contact-sheet':
         return await cmdContactSheet(positionals, flags, roots, { out, json })
+      case 'import-assets':
+        return await cmdImportAssets(positionals, flags, { out, json })
+      case 'template-scenes':
+        return cmdTemplateScenes(positionals, flags, { out, json })
+      case 'posehub':
+        return await cmdPoseHub(positionals, flags, { out, json })
+      case 'import-app':
+        return await cmdImportApp(positionals, flags, { out, json })
+      case 'archive':
+        return await cmdArchive(positionals, flags, roots, { out, json })
+      case 'en-check':
+        return await cmdEnCheck(positionals, flags, roots, { out, json, apply: false })
+      case 'en-apply':
+        return await cmdEnCheck(positionals, flags, roots, { out, json, apply: true })
+      case 'en-build':
+        return await cmdEnBuild(positionals, flags, roots, { out, json })
+      case 'produce':
+        return await cmdProduce(positionals, flags, roots, { out, json })
       case 'mix':
         return await cmdMix(positionals, flags, roots, { out, json })
       case 'render':
@@ -214,6 +263,8 @@ export async function main(argv, io = {}) {
         return cmdVersions(positionals, roots, { out, json })
       case 'set-current':
         return cmdSetCurrent(positionals, roots, { out, json })
+      case 'station':
+        return await cmdStation(positionals, flags, roots, { out, err, json })
       case 'queue':
         return await cmdQueue(positionals, flags, roots, { out, err, json })
       case 'doctor':
@@ -235,9 +286,25 @@ export async function main(argv, io = {}) {
 
 // ── 各命令 ────────────────────────────────────────────────────────────────
 
+function cmdTemplateScenes(positionals, flags, { out, json }) {
+  const src = flags.src ? String(flags.src) : join(defaultTemplateDir(), 'src')
+  const meta = readTemplateScenes(src)
+  const payload = { ok: true, src, keys: meta.keys, scenes: meta.scenes }
+  if (json) {
+    out(JSON.stringify(payload, null, 2))
+    return 0
+  }
+  out(`模板：${src}`)
+  out(`模板段落 ${meta.scenes.length} 段（模板渲染要求文案键与之对得上）：`)
+  for (const [index, scene] of meta.scenes.entries()) {
+    out(`  ${String(index + 1).padStart(2)}. ${scene.key.padEnd(7)} ${scene.name}`)
+  }
+  return 0
+}
+
 async function cmdNew(positionals, flags, roots, { out, json }) {
   const slugInput = positionals[0]
-  if (!slugInput) throw new Error('用法：vwb new <slug> [--title 标题] [--episode EP.07] [--from-template]')
+  if (!slugInput) throw new Error('用法：vwb new <slug> [--title 标题] [--episode EP.07] [--template <TEMPLATE/src>] [--skeleton] [--from-template]')
   const slug = slugify(slugInput)
   ensureRoots(roots)
   const project = Project.create({
@@ -249,7 +316,18 @@ async function cmdNew(positionals, flags, roots, { out, json }) {
   })
 
   let seeded = null
-  if (flags['from-template'] !== undefined) {
+  const templateSrcFlag = flags.template ? String(flags.template) : ''
+  const skeletonMode = Boolean(flags.skeleton) || templateSrcFlag !== ''
+  if (skeletonMode) {
+    const srcDir = templateSrcFlag !== ''
+      ? templateSrcFlag
+      : join(defaultTemplateDir(), 'src')
+    const templateDir = srcDir.replace(/[\\/]src[\\/]?$/, '') || srcDir
+    seeded = await seedFromTemplate(project, { templateDir, skeleton: true, brief: false })
+    if (seeded?.skeleton) {
+      out(`  按模板新建：${seeded.skeleton.scenes.length} 段骨架（段落键 + 中文段名，正文待填）`)
+    }
+  } else if (flags['from-template'] !== undefined) {
     const templateDir = flags['from-template'] === true ? defaultTemplateDir() : String(flags['from-template'])
     seeded = await seedFromTemplate(project, { templateDir })
   }
@@ -590,7 +668,7 @@ async function cmdVoice(positionals, flags, roots, { out, json }) {
     return 0
   }
 
-  if (plan.todo.length === 0) {
+  if (plan.todo.length === 0 && !flags.force) {
     out('全部句子都已配好，无需重配（改过文案的句子才会重配）。')
     return 0
   }
@@ -608,6 +686,9 @@ async function cmdVoice(positionals, flags, roots, { out, json }) {
     keys,
     force: Boolean(flags.force),
     roots,
+    onStart: (line, progress) => {
+      if (!json) out(`  [${Math.min(progress.done + 1, progress.total)}/${progress.total}] ▶ ${line.key}`)
+    },
     onProgress: (line, progress) => {
       if (!json) out(`  [${progress.done}/${progress.total}] ${line.key}`)
     },
@@ -681,6 +762,92 @@ function cmdReviewSamples(positionals, flags, roots, { out, json }) {
   return 0
 }
 
+async function cmdEnCheck(positionals, flags, roots, { out, json, apply }) {
+  if (!flags.file) throw new Error(`用法：vwb ${apply ? 'en-apply' : 'en-check'} <项目> --file <en-lines.json>`)
+  const project = resolveProject(positionals[0], roots)
+  const raw = JSON.parse(readFileSync(String(flags.file), 'utf8'))
+  const enLines = Array.isArray(raw) ? raw : raw.lines
+  if (!Array.isArray(enLines)) throw new Error('英文稿必须是数组，或 { lines: [...] }')
+
+  if (apply) {
+    const { version, check } = await saveEnCopy(project, enLines)
+    if (json) {
+      out(JSON.stringify({ ok: true, version, check }, null, 2))
+      return 0
+    }
+    out(`✓ 英文稿已保存（${version}）：${check.enCount} 句，自动闸门通过`)
+    return 0
+  }
+
+  const zh = await import('./copy.js').then((mod) => mod.readCopy(project, { lang: 'zh' }))
+  const check = checkEnLines(zh?.lines ?? [], enLines)
+  if (json) {
+    out(JSON.stringify({ ok: check.ok, check }, null, 2))
+    return check.ok ? 0 : 1
+  }
+  if (check.ok) {
+    out(`✓ 自动闸门通过：${check.enCount} 句（| 与 ^ 数量一致、无中文残留、画面字宽 ≤ 940）`)
+    return 0
+  }
+  out(`✗ 自动闸门未通过：${check.problems.length} 个问题`)
+  for (const problem of check.problems.slice(0, 20)) out(`  ! ${problem.key}：${problem.detail}`)
+  return 1
+}
+
+async function cmdEnBuild(positionals, flags, roots, { out, json }) {
+  if (!flags.src) throw new Error('用法：vwb en-build <项目> --src <TEMPLATE/src> [--which all]')
+  const project = resolveProject(positionals[0], roots)
+  out('英文版端到端：配音 → 时间线 → 混音 → 工程准备 → 逐帧渲染 → 编码…')
+  const result = await buildEn(project, {
+    src: String(flags.src),
+    which: flags.which ? String(flags.which) : 'all',
+    roots,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, final: result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 英文成片 ${result.version}`)
+  out(`  out/${result.name}`)
+  out(`  ${result.width}×${result.height} · ${result.fps}fps · ${result.frames} 帧 · ${result.durationSeconds}s`)
+  out(`  音频：${result.audio.lufs} LUFS / 真峰 ${result.audio.truePeak}`)
+  out(`  en-swaps 替换：${result.swaps} 处`)
+  return 0
+}
+
+async function cmdArchive(positionals, flags, roots, { out, json }) {
+  if (flags.verify) {
+    const result = verifyArchive(String(flags.verify))
+    if (json) {
+      out(JSON.stringify({ ok: result.ok, ...result }, null, 2))
+      return result.ok ? 0 : 1
+    }
+    out(result.ok ? `✓ 交付包完整：${result.files} 个文件 sha256 全部匹配` : `✗ 交付包有问题：${result.problems.length} 个文件`)
+    for (const problem of result.problems.slice(0, 10)) out(`  ! ${problem.name}：${problem.reason}`)
+    return result.ok ? 0 : 1
+  }
+  const project = resolveProject(positionals[0], roots)
+  const result = await buildArchive(project, {
+    lang: flags.lang ? String(flags.lang) : 'zh',
+    note: flags.note ? String(flags.note) : undefined,
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out(`✓ 交付包 ${result.version}：${result.dir}`)
+  out(`  ${result.manifest.totals.files} 个文件 / ${(result.manifest.totals.bytes / 1024 / 1024).toFixed(2)} MB（manifest 带 sha256）`)
+  out(`  成片：${result.manifest.specs.width}×${result.manifest.specs.height} / ${result.manifest.specs.durationSeconds ?? '—'}s`)
+  if (result.manifest.audio) out(`  音频：${result.manifest.audio.lufs} LUFS / 真峰 ${result.manifest.audio.truePeak}`)
+  out('  校验：vwb archive --verify <交付包目录>')
+  out('  注意：只打包，不上传任何平台；发布规格写在包里的 README.md。')
+  return 0
+}
+
 async function cmdAssetSpec(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   const { version, spec } = await saveAssetSpec(project, { note: flags.note })
@@ -716,7 +883,12 @@ async function cmdScaffold(positionals, flags, roots, { out, json }) {
 async function cmdCompose(positionals, flags, roots, { out, json }) {
   if (!flags.src) throw new Error('用法：vwb compose <项目> --src <TEMPLATE/src 目录>')
   const project = resolveProject(positionals[0], roots)
-  const result = await composeProject(project, { src: String(flags.src), lang: flags.lang, note: flags.note })
+  const result = await composeProject(project, {
+    src: String(flags.src),
+    lang: flags.lang,
+    note: flags.note,
+    tlFile: flags.tl ? String(flags.tl) : undefined,
+  })
   if (json) {
     out(JSON.stringify({ ok: true, ...result }, null, 2))
     return 0
@@ -729,19 +901,22 @@ async function cmdCompose(positionals, flags, roots, { out, json }) {
   return 0
 }
 
-async function cmdContactSheet(positionals, flags, roots, { out, json }) {
-  if (!flags.src) throw new Error('用法：vwb contact-sheet <项目> --src <TEMPLATE/src 目录> [--times 5,20,40]')
-  const project = resolveProject(positionals[0], roots)
-  const times = typeof flags.times === 'string' && flags.times.trim() !== ''
-    ? flags.times.split(',').map((item) => Number(item.trim())).filter((value) => Number.isFinite(value))
-    : undefined
-  out('抽关键帧（真渲染器出图）…')
-  const result = await buildContactSheet(project, {
-    src: String(flags.src),
-    times,
-    cols: flags.cols ? Number(flags.cols) : 3,
-    ffmpeg: flags.ffmpeg,
-    roots,
+async function cmdImportApp(positionals, flags, { out, json }) {
+  if (!flags.repo || !flags.ref) {
+    throw new Error('用法：vwb import-app --repo <ugk-wrist 仓库> --ref <commit> [--target <assets>] [--dir assets/videos]')
+  }
+  const assetsDir = flags.target
+    ? String(flags.target)
+    : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+  out(`app 手部动画：${flags.repo} @ ${flags.ref} → ${assetsDir}`)
+  const result = await importAppClips({
+    repo: String(flags.repo),
+    ref: String(flags.ref),
+    dir: flags.dir ? String(flags.dir) : undefined,
+    step: flags.step ? Number(flags.step) : undefined,
+    fps: flags.fps ? Number(flags.fps) : undefined,
+    assetsDir,
+    stagingDir: flags.staging ? String(flags.staging) : undefined,
     onLog: (line) => {
       if (!json) out(`  ${line}`)
     },
@@ -751,7 +926,172 @@ async function cmdContactSheet(positionals, flags, roots, { out, json }) {
     return 0
   }
   out('')
-  out(`✓ 关键帧自查 ${result.version}：${result.frames} 帧拼图`)
+  out('✓ app.json 已写')
+  for (const [name, meta] of Object.entries(result.appJson)) {
+    out(`  ${name.padEnd(5)} ${String(meta.frames).padStart(3)} 帧 · ${meta.width}×${meta.height} · ${meta.fps} fps`)
+  }
+  return 0
+}
+
+async function cmdPoseHub(positionals, flags, { out, json }) {
+  const sub = positionals[0]
+  if (!sub || sub === 'channels') {
+    const rows = []
+    for (const name of POSEHUB_CHANNELS) {
+      try {
+        const channel = await readChannel(name)
+        rows.push({ name, pack: channel.pack, catalog: channel.catalog, sha: channel.catalog_sha256 })
+      } catch (error) {
+        rows.push({ name, error: String(error?.message ?? error) })
+      }
+    }
+    if (json) {
+      out(JSON.stringify({ ok: true, channels: rows }, null, 2))
+      return 0
+    }
+    for (const row of rows) {
+      if (row.error) out(`  ${row.name.padEnd(7)} ✗ ${row.error}`)
+      else out(`  ${row.name.padEnd(7)} pack ${row.pack}  catalog ${row.sha?.slice(0, 12)}…`)
+    }
+    return 0
+  }
+
+  if (sub === 'catalog') {
+    const loaded = await loadCatalog({ channel: flags.channel, pack: flags.pack })
+    const picked = searchCatalog(loaded.catalog, flags.search, flags.limit ? Number(flags.limit) : 50)
+    if (json) {
+      out(JSON.stringify({ ok: true, pack: loaded.pack, catalogSha: loaded.catalogSha, pinned: loaded.catalogShaPinned, actions: picked }, null, 2))
+      return 0
+    }
+    out(`PoseHub pack ${loaded.pack}（catalog ${loaded.catalogSha.slice(0, 12)}…${loaded.catalogShaPinned ? '，通道已 pin' : '，本地自算'}）`)
+    out(`动作总数 ${loaded.catalog.actions.length}，命中 ${picked.length}${flags.search ? `（搜索「${flags.search}」）` : ''}`)
+    for (const action of picked) {
+      out(`  ${action.id.padEnd(34)} ${String(action.revision ?? '').padEnd(28)} ${action.nameZh}${action.frames ? ` · ${action.frames} 帧` : ''}`)
+    }
+    return 0
+  }
+
+  if (sub === 'import') {
+    const refText = positionals[1]
+    if (!refText) throw new Error('用法：vwb posehub import <id@rev> [--pack r2-v39] [--start N --count N --step N] [--target <assets>]')
+    const assetsDir = flags.target
+      ? String(flags.target)
+      : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+    out(`从 PoseHub 导入 ${refText}${flags.pack ? `（pack ${flags.pack}）` : ''}`)
+    const result = await importPoseHubAction({
+      ref: String(refText),
+      pack: flags.pack ? String(flags.pack) : undefined,
+      channel: flags.channel ? String(flags.channel) : undefined,
+      assetsDir,
+      start: flags.start ? Number(flags.start) : undefined,
+      count: flags.count ? Number(flags.count) : undefined,
+      step: flags.step ? Number(flags.step) : undefined,
+      onLog: (line) => {
+        if (!json) out(`  ${line}`)
+      },
+    })
+    if (json) {
+      out(JSON.stringify({ ok: true, ...result }, null, 2))
+      return 0
+    }
+    out('')
+    out(`✓ ${result.id} @ ${result.rev}：${result.entry.frames} 帧 · fps ${result.entry.fps} · box ${result.entry.box.map((v) => v.toFixed(3)).join(', ')}`)
+    out(`  hands：${result.hands} 帧有点位（共 ${result.entry.frames} 帧）`)
+    out(`  revision：${result.entry.revision}`)
+    return 0
+  }
+
+  throw new Error(`不认识的 posehub 子命令：${sub}（可用：channels / catalog / import）`)
+}
+
+async function cmdImportAssets(positionals, flags, { out, json }) {
+  if (!flags.repo || !flags.ref || !flags.dir) {
+    throw new Error('用法：vwb import-assets --repo <仓库> --ref <commit> --dir <交付目录> [--target <assets 目录>] [--ids a,b] [--slots hook-handstand=intro-handstand-A,...]')
+  }
+  const assetsDir = flags.target
+    ? String(flags.target)
+    : fileURLToPath(new URL('../../../TEMPLATE/src/assets', import.meta.url))
+  const ids = typeof flags.ids === 'string' && flags.ids.trim() !== ''
+    ? flags.ids.split(',').map((item) => item.trim()).filter(Boolean)
+    : undefined
+  /** @type {Record<string,string>} */
+  const slotAliases = {}
+  if (typeof flags.slots === 'string' && flags.slots.trim() !== '') {
+    for (const pair of flags.slots.split(',')) {
+      const [slot, id] = pair.split('=').map((item) => item.trim())
+      if (slot && id) slotAliases[slot] = id
+    }
+  }
+  out(`素材导入：${flags.repo} @ ${flags.ref} · ${flags.dir}`)
+  out(`目标：${assetsDir}`)
+  const result = await importDeliveryClips({
+    repo: String(flags.repo),
+    ref: String(flags.ref),
+    repoName: flags['repo-name'] ? String(flags['repo-name']) : '3D-Pose-Hub',
+    dir: String(flags.dir),
+    assetsDir,
+    ids,
+    slotAliases: Object.keys(slotAliases).length ? slotAliases : undefined,
+    withKp: flags['no-kp'] !== true,
+    step: flags.step ? Number(flags.step) : undefined,
+    ffmpeg: flags.ffmpeg,
+    stagingDir: flags.staging ? String(flags.staging) : undefined,
+    onLog: (line) => {
+      if (!json) out(`  ${line}`)
+    },
+  })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result.report }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 导入 ${result.results.length} 个 clip，写入 ${assetsDir}（${(result.report.bytes / 1024 / 1024).toFixed(1)} MB）`)
+  for (const item of result.report.clips) {
+    out(`  ${item.id.padEnd(34)} ${String(item.frames).padStart(4)} 帧  box ${item.box.map((v) => v.toFixed(3)).join(', ')}${item.kp ? `  kp ${item.kp.frames}×${item.kp.joints}` : ''}`)
+  }
+  out('')
+  out(renderImportReport(result.results, { source: result.report.source, assetsDir }))
+  return 0
+}
+
+async function cmdContactSheet(positionals, flags, roots, { out, json }) {
+  if (!flags.src && !flags.video) {
+    throw new Error('用法：vwb contact-sheet <项目> --src <TEMPLATE/src 目录> 或 --video <视频文件> [--times 5,20,40]')
+  }
+  const project = resolveProject(positionals[0], roots)
+  const times = typeof flags.times === 'string' && flags.times.trim() !== ''
+    ? flags.times.split(',').map((item) => Number(item.trim())).filter((value) => Number.isFinite(value))
+    : undefined
+
+  const fromVideo = Boolean(flags.video)
+  out(fromVideo ? '从视频抽关键帧…' : '抽关键帧（真渲染器出图）…')
+  const result = fromVideo
+    ? await buildContactSheetFromVideo(project, {
+        video: String(flags.video),
+        times,
+        cols: flags.cols ? Number(flags.cols) : 3,
+        ffmpeg: flags.ffmpeg,
+        roots,
+        onLog: (line) => {
+          if (!json) out(`  ${line}`)
+        },
+      })
+    : await buildContactSheet(project, {
+        src: String(flags.src),
+        times,
+        cols: flags.cols ? Number(flags.cols) : 3,
+        ffmpeg: flags.ffmpeg,
+        roots,
+        onLog: (line) => {
+          if (!json) out(`  ${line}`)
+        },
+      })
+  if (json) {
+    out(JSON.stringify({ ok: true, ...result }, null, 2))
+    return 0
+  }
+  out('')
+  out(`✓ 关键帧自查 ${result.version}：${result.frames} 帧拼图（${result.mode ?? 'template'}）`)
   out(`  时间点：${result.times.join(', ')} s`)
   out(`  拼图：${result.sheet}`)
   return 0
@@ -804,6 +1144,8 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
     which: flags.which ? String(flags.which) : 'all',
     reuseMix: Boolean(flags['reuse-mix']),
     force: Boolean(flags.force),
+    allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
     roots,
     onLog: (line) => {
       if (!json) out(`  ${line}`)
@@ -817,7 +1159,8 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
   out('✓ 逐帧重渲完成')
   out(`  ${result.file}`)
   out(`  ${result.frames} 帧 · ${result.durationSeconds}s · 渲染耗时 ${(result.renderCostMs / 1000).toFixed(1)}s`)
-  out(`  画面来源：${result.picture.source}（TEMPLATE index.html）`)
+  out(`  画面来源：${result.picture.source}（${result.mode === 'shots-engine' ? '逐镜引擎' : 'TEMPLATE index.html'}）`)
+  if (result.placeholders?.length) out(`  占位框：${result.placeholders.length} 镜（${result.placeholders.join('、')}）`)
   return 0
 }
 
@@ -949,6 +1292,45 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
   const project = resolveProject(positionals[0], roots)
   /** 画面源：默认占位；`--picture run` 用导入的 run 真画面。 */
   let picture = { mode: 'placeholder' }
+  if (flags.picture === 'template') {
+    if (!flags.src) throw new Error('--picture template 需要 --src <TEMPLATE/src>')
+    const startedAtT = Date.now()
+    const resultT = await renderFilmWithTemplate(project, {
+      src: String(flags.src),
+      lang: flags.lang ? String(flags.lang) : 'zh',
+      which: flags.which ? String(flags.which) : 'all',
+      force: Boolean(flags.force),
+      reuseMix: Boolean(flags['reuse-mix']),
+      allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
+      shotKey: typeof flags.shot === 'string' && flags.shot ? flags.shot : undefined,
+      roots,
+      onLog: (line) => { if (!json) out('  ' + line) },
+    })
+    const costT = ((Date.now() - startedAtT) / 1000).toFixed(1)
+    // 合成时画面过期（开哥 23:12）：先重渲再接着质检，一次跑完，不再让人渲完再点一次
+    if (flags['then-qc']) {
+      if (!json) out('  画面已按当前时间线重渲，接着质检…')
+      const reportT = await runQc(project, { ffmpeg: flags.ffmpeg, roots })
+      if (json) { out(JSON.stringify({ ok: reportT.ok, final: resultT, report: reportT }, null, 2)); return reportT.ok ? 0 : 1 }
+      out(`质检 ${reportT.ok ? '通过' : '不合格'}：${reportT.passed}/${reportT.total} 项`)
+      for (const check of reportT.checks) {
+        if (check.ok) continue
+        out(`  ${check.level === 'warn' ? '!' : '✗'} ${check.label}：期望 ${check.expected} · 实际 ${check.actual}`)
+      }
+      if (!reportT.ok) {
+        out(JSON.stringify({ step: 'qc', status: 'failed', percent: 100, error: '质检不合格', report: slimQcReport(reportT) }))
+        return 1
+      }
+    }
+    if (json) { out(JSON.stringify({ ok: true, final: resultT }, null, 2)); return 0 }
+    out('')
+    out('✓ 模板逐帧重渲完成（耗时 ' + costT + 's）')
+    out('  ' + resultT.file)
+    out('  ' + resultT.frames + ' 帧 · ' + resultT.durationSeconds + 's · 画面=' + resultT.mode)
+    if (resultT.placeholders?.length) out('  占位框：' + resultT.placeholders.length + ' 镜（' + resultT.placeholders.join('、') + '）')
+    return 0
+  }
   if (flags.picture === 'run') {
     const imported = readImportedRun(project)
     if (!imported.exists) throw new Error('还没有导入 run 画面：先 `vwb import-run <项目> --from <runDir>`。')
@@ -1199,6 +1581,166 @@ function cmdSetCurrent(positionals, roots, { out, json }) {
   }
   out(`✓ ${stageId} 当前版本 → ${versionId}`)
   return 0
+}
+
+async function cmdStation(positionals, flags, roots, { out, json }) {
+  const sub = positionals[0] ?? 'list'
+  const resolveOne = (positional) => resolveProject(positional, roots)
+
+  switch (sub) {
+    case 'list': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const views = listStationViews(project)
+      const summary = stationSummary(project)
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, summary, stations: views.map(viewJson) }, null, 2))
+        return 0
+      }
+      out(`项目 ${project.slug} · ${views.length} 站`)
+      for (const view of views) {
+        const record = view.record
+        const kind = view.station.kind === 'auto' ? '⚙️' : view.station.kind === 'model' ? '🤖' : view.station.kind === 'auto+model' ? '⚙️🤖' : '  '
+        const gate = view.station.confirm ? '🛑' : '  '
+        out(
+          `${view.station.id.padEnd(15)} ${kind}${gate} ${pad(STATION_STATUS_LABEL[record.status] ?? record.status, 12)}${pad(record.version ?? '-', 8)}${view.station.name ?? ''}`,
+        )
+      }
+      out(`\n汇总：${Object.entries(summary.counts).map(([key, value]) => `${STATION_STATUS_LABEL[key] ?? key} ${value}`).join(' · ')}`)
+      return 0
+    }
+    case 'show': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const ref = positionals[2] ?? flags.station
+      if (!ref) throw new Error('要指定工位（如 S02-script / S02 / 02）')
+      const view = stationView(project, ref)
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, ...viewJson(view) }, null, 2))
+        return 0
+      }
+      printStation(view, out)
+      return 0
+    }
+    case 'claim': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await claimStation(project, positionals[2] ?? flags.station, {
+        by: flags.by,
+        buildTask: (ctx) => buildTaskPackage(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: true, project: project.slug, station: result.station.id, taskFile: result.taskFile }, null, 2))
+        return 0
+      }
+      out(`✓ 已领工位 ${result.station.id}（${result.station.name}）`)
+      out(`  任务包：${result.taskFile}`)
+      out('  把任务包整份交给接单模型；它只写自己的输出文件。')
+      return 0
+    }
+    case 'submit': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await submitStation(project, positionals[2] ?? flags.station, {
+        note: flags.note,
+        handoff: { notes: flags.note ?? '', questions: [] },
+        check: async (ctx) => runStationChecks(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: result.status !== 'rejected', project: project.slug, ...result }, null, 2))
+        return result.status === 'rejected' ? 1 : 0
+      }
+      out(`✓ 交件 ${result.station.id} ${result.version}：${STATION_STATUS_LABEL[result.status] ?? result.status}`)
+      if (result.files.length) out(`  产物：${result.files.join('、')}`)
+      printChecks(result.checks, out)
+      if (result.status === 'rejected' && result.reason) out(`✗ ${result.reason}`)
+      return result.status === 'rejected' ? 1 : 0
+    }
+    case 'check': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = await checkStation(project, positionals[2] ?? flags.station, {
+        check: async (ctx) => runStationChecks(ctx),
+      })
+      if (json) {
+        out(JSON.stringify({ ok: result.ok !== false, project: project.slug, ...result }, null, 2))
+        return result.ok === false ? 1 : 0
+      }
+      out(`检查 ${result.version}：${STATION_STATUS_LABEL[result.status] ?? result.status}`)
+      printChecks(result.results, out)
+      return result.ok === false ? 1 : 0
+    }
+    case 'reject': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = rejectStation(project, positionals[2] ?? flags.station, flags.note)
+      out(`✗ 已退回 ${result.station.id}：${flags.note}`)
+      return 0
+    }
+    case 'approve': {
+      const project = resolveOne(positionals[1] ?? flags.project)
+      const result = approveStation(project, positionals[2] ?? flags.station, flags.note)
+      out(`✓ 已通过 ${result.station.id}（${result.station.name}）`)
+      return 0
+    }
+    default:
+      throw new Error(`station 子命令未知：${sub}（list/show/claim/submit/check/reject/approve）`)
+  }
+}
+
+const STATION_STATUS_LABEL = {
+  open: '待接',
+  active: '进行中',
+  checking: '待检',
+  awaiting_confirm: '待开哥确认',
+  passed: '通过',
+  rejected: '退回',
+  expired: '过期',
+}
+
+function viewJson(view) {
+  return {
+    id: view.station.id,
+    name: view.station.name,
+    kind: view.station.kind,
+    confirm: view.station.confirm,
+    status: view.record.status,
+    statusLabel: STATION_STATUS_LABEL[view.record.status] ?? view.record.status,
+    version: view.record.version,
+    claimedBy: view.record.claimedBy,
+    reason: view.record.reason,
+    deps: view.deps,
+    ready: view.ready,
+    checks: view.record.checks ?? [],
+    taskFile: view.taskFile,
+    outputs: view.station.outputs,
+    inputs: view.station.inputs,
+  }
+}
+
+function printStation(view, out) {
+  const record = view.record
+  const kindLabel = view.station.kind === 'auto' ? '⚙️ 自动' : view.station.kind === 'model' ? '🤖 模型' : view.station.kind === 'auto+model' ? '⚙️🤖 自动+模型' : String(view.station.kind)
+  out(`${view.station.id} · ${view.station.name ?? ''}`)
+  out(`  类型：${kindLabel}${view.station.confirm ? '　确认点 🛑' : ''}`)
+  out(`  状态：${STATION_STATUS_LABEL[record.status] ?? record.status}${record.version ? `（${record.version}）` : ''}${record.claimedBy ? `　接单人：${record.claimedBy}` : ''}`)
+  if (record.reason) out(`  原因：${record.reason}`)
+  out(`  前置：${view.deps.map((dep) => `${dep.id}（${STATION_STATUS_LABEL[dep.status] ?? dep.status}）`).join('、') || '无'}`)
+  out(`  输入：${view.station.inputs.join('、') || '无'}`)
+  out(`  输出：${view.station.outputs.join('、') || '无'}`)
+  out(`  任务包：${view.taskFile}`)
+  if (view.record.checks?.length) printChecks(view.record.checks, out)
+}
+
+function printChecks(checks, out) {
+  if (!Array.isArray(checks) || checks.length === 0) return
+  out('  检查：')
+  for (const check of checks) {
+    out(`    ${check.ok ? '✓' : '✗'} ${check.id ?? ''}${check.msg ? `：${check.msg}` : ''}${!check.ok && check.fix ? `　→ ${check.fix}` : ''}`)
+  }
+}
+
+async function runStationChecks(ctx) {
+  // 检查器实现集中在 core/src/stations/checks（第 2 步）：按工位 id 分发
+  try {
+    return await runChecksFor(ctx.station.id, ctx)
+  } catch (error) {
+    return { ok: false, results: [], message: `检查器运行失败：${error?.message ?? error}` }
+  }
 }
 
 async function cmdQueue(positionals, flags, roots, { out, err, json }) {
@@ -1532,4 +2074,50 @@ export function parseArgs(argv) {
 /** 读 UTF-8 文本（CLI 里读用户给的 --file）。 */
 function readFileSyncUtf8(file) {
   return readFileSync(resolve(String(file)), 'utf8')
+}
+
+/** 合成成片：一个重任务内按 plan 顺序跑 混音 → 渲染 → QC（跳过的步不跑，失败即停）。 */
+/** 失败行只带未通过的检查项，保证整行落在 job stdoutTail（4000 字）里、前端能解析出问题卡。 */
+function slimQcReport(report) {
+  if (!report || typeof report !== 'object') return null
+  const failed = (Array.isArray(report.checks) ? report.checks : []).filter((check) => check && check.ok === false)
+  return {
+    ok: false,
+    message: report.message ?? null,
+    passed: report.passed ?? null,
+    total: report.total ?? null,
+    checks: failed.slice(0, 12).map(({ id, label, ok, expected, actual, level }) => ({ id, label, ok, expected, actual, level })),
+  }
+}
+
+async function cmdProduce(positionals, flags, roots, { out, json }) {
+  const { planProduce, produceFilm, limitPlan } = await import('./produce.js')
+  const project = resolveProject(positionals[0], roots)
+  // --steps mix,render：一键出片的「画面」步只混音+渲染，QC 留给「合成」步
+  const plan = limitPlan(planProduce(project, { force: Boolean(flags.force) }), typeof flags.steps === 'string' ? flags.steps : null)
+  out(JSON.stringify({ step: 'plan', status: 'planned', percent: 0, plan }))
+  const total = Math.max(1, plan.length)
+  try {
+    const result = await produceFilm(project, {
+      plan,
+      force: Boolean(flags.force),
+      allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
+      // 画面步的小步（关键帧拼图 → 整片渲染）以纯文本行出给队列，进度条显示最后一行
+      onLog: (line) => out(String(line)),
+      onStep: (event) => {
+        // 进度 = 已结束步数 / 总步数（跳过也算结束）；running 显示开始前的值；结束前封顶 99，done 行才 100
+        const at = Math.max(0, plan.findIndex((step) => step.key === event.key))
+        const finished = event.status === 'running' ? at : at + 1
+        const percent = Math.min(99, Math.max(0, Math.round((finished / total) * 100)))
+        out(JSON.stringify({ step: event.key, status: event.status, percent }))
+      },
+    })
+    out(JSON.stringify({ step: 'done', status: 'completed', percent: 100 }))
+    out(JSON.stringify({ ok: true, result }, null, 0))
+    return 0
+  } catch (error) {
+    out(JSON.stringify({ step: error.step ?? 'produce', status: 'failed', percent: 100, error: error.message, report: slimQcReport(error.report) }))
+    return 1
+  }
 }

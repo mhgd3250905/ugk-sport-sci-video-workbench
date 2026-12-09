@@ -1,0 +1,26 @@
+{
+ "id": "S09-review",
+ "name": "关键帧自查",
+ "kind": "model",
+ "confirm": "if-big-change",
+ "deps": [
+  "S08-shots"
+ ],
+ "downstream": [
+  "S10-render"
+ ],
+ "inputs": [
+  "contact sheet",
+  "script.json + shots.json"
+ ],
+ "outputs": [
+  "review.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S09-review.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

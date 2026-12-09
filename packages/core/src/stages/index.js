@@ -54,7 +54,8 @@ export const STAGES = [
     title: '分镜素材表',
     group: '内容',
     dependsOn: ['copy'],
-    gate: false,
+    // 「分镜定稿」是 V2 五关之一（Hark 2026-12-09）：AI 写的分镜只进待开哥确认，定稿只认人点
+    gate: true,
     inputs: ['lines/*.json'],
     outputs: ['storyboard.md'],
     checks: ['storyboard-check'],
@@ -90,7 +91,8 @@ export const STAGES = [
     title: '配音',
     group: '声音',
     dependsOn: ['copy'],
-    gate: false,
+    // 「分镜定稿」是 V2 五关之一（Hark 2026-12-09）：AI 写的分镜只进待开哥确认，定稿只认人点
+    gate: true,
     inputs: ['lines/*.json'],
     outputs: ['voice/zh/*.wav', 'voice/zh/*.words.json'],
     checks: ['voice-check'],

@@ -1,0 +1,30 @@
+{
+ "_note": "开哥 2026-12-08 23:42：主观的（风格、受众写法、画面设计）不做硬标准，只验收明显对错的东西。hard = 不过就退回；soft = 只提示（WARN），列给开哥看，不挡流程。卡里写 FAIL 的检查，凡在 soft 里的一律按 WARN 处理。检查器（JS）读本文件，不要在代码里写死。",
+ "S01-brief": {
+  "hard": ["fields", "slug", "style", "app", "facts-source", "banned", "questions-max", "kai-structure", "kai-hook"],
+  "soft": ["audience-len", "audience-generic", "claim-len", "hook-len", "absolute", "bboy-words"]
+ },
+ "S02-script": {
+  "hard": ["key-format", "key-stable", "part", "hook", "chars", "est", "est-field", "caption-len", "beats-min", "marker-adjacent", "banned", "arabic-digit", "rate", "title", "changes"],
+  "soft": ["sentence-len", "line-len", "beats-demo", "bboy-words", "dash", "exclaim", "direction-name", "vague", "research-src", "self-praise", "app-line"]
+ },
+ "S03-storyboard": {
+  "hard": ["coverage", "beat-text", "beat-range", "asset-exists", "asset-see", "new-spec", "ab-pair", "new-count", "banned-words"],
+  "soft": ["events-min", "banned-pictures", "hold-limit", "literal", "literal-say", "compare"]
+ },
+ "S06-voice": {
+  "_note": "后半段严格（开哥 2026-12-08 23:42）：全部 hard；只有 words-match 卡上写「警告，不拦」→ soft。",
+  "hard": ["upstream-final", "complete", "raw-complete", "voice-fixed", "rate-rule", "words-monotonic", "tightened", "cap", "unchanged-md5", "changed-md5", "backup", "tag"],
+  "soft": ["words-match"]
+ },
+ "S07-timeline": {
+  "_note": "后半段严格（开哥 2026-12-08 23:42）：全部 hard。本站没有 words 类提示项，soft 为空。",
+  "hard": ["voice-version", "duration", "frames", "tag", "lead-tail-floor", "beats-count", "beats-order", "minafter-ref", "minafter-met", "minafter-needed", "minafter-sec", "abcut", "version", "backfill", "backup"],
+  "soft": []
+ },
+ "S12-qc": {
+  "_note": "后半段严格：全部 hard（含 S11 的 mp4 客观项 av-length/audio-format/faststart）。",
+  "hard": ["resolution", "frames", "duration", "av-length", "loudness", "true-peak", "audio-format", "faststart", "tag", "total", "banned-zh", "banned-en", "cjk-left", "key-3d", "key-3d-coverage", "no-placeholder-text", "tag-frame", "sheet"],
+  "soft": []
+ }
+}

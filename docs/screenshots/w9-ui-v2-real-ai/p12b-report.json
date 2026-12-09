@@ -1,0 +1,169 @@
+{
+  "任务": "W9 P1.2 复验：实例前端包核验 + 全新一期（EP.927）+ 一次调用一条链取证 + /vwb gates",
+  "取证时间": "2026-12-09 05:41–06:20 (+08:00)",
+  "实例": {
+    "url": "http://127.0.0.1:3080",
+    "profile": "C:/Users/29485/.dsh/profiles/web",
+    "分支": "w9/stations @ 637517f（与实例启动 fe80552 之后无前端代码差异）",
+    "未 commit": true
+  },
+  "一_实例前端包核验": {
+    "结论": "实例加载的是当前工作树构建产物（不是旧包）",
+    "插件client载入URL": "http://127.0.0.1:3080/plugins/??…@local/dsh-video-workbench/client.js&rev=9a76dad7718a（合并包，其它 19 个 client 同包）",
+    "载入URL全长": 984,
+    "合并包": {
+      "transferSize": 640153,
+      "解压字节": 3056618,
+      "sha256": "b2b72131debc1eeabd31619bc31c07630daf9f758fddf161ad9b216ada6a0cd5"
+    },
+    "本插件模块段": {
+      "字节": 942989,
+      "sha256": "1d17931b2d2ac54821c20f707c884a666595beff00634463f30fafc5db2e121e",
+      "说明": "从合并包按 '/* @local/dsh-video-workbench' 起、到下一个 __ModuleLoader__.load 前截取；去掉打包器追加的 ';' 分隔符与文件尾换行后"
+    },
+    "本地workbench_packages_dsh-plugin_client.js": {
+      "字节": 942990,
+      "sha256": "f216c8acd247bb16459c0155bb8dad423a4c58c44378052dca53b3e7e7d14f6d",
+      "说明": "与 '本插件模块段' 文本逐字节一致（仅差文件尾换行/打包器分隔符）"
+    },
+    "单体URL探测": "/plugins/@local/dsh-video-workbench/client.js → 404；/plugins/%40local%2F… → 404（DSH 只暴露合并包，无单插件入口）",
+    "profile_patch_里的video_workbench段": "不存在。C:/Users/29485/.dsh/profiles/web/cordis.patch.yml 全文没有 video-workbench 段；本插件经 bundle 挂载：profile/package.json 的 dsh.profile.bundles 含 @local/dsh-video-workbench，dependencies link 到 E:/AII-DeepSeek-Harness/DS-Pose-Video-Worker/workbench/packages/dsh-plugin，插件自带 cordis.patch.yml 再 insert id=video-workbench name=@local/dsh-video-workbench，client 经 package.json exports './client' → client.js",
+    "复现构建": "repo 根 `node workbench/packages/dsh-plugin/build.mjs --preview` → client.js sha256=f216c8ac…4f6d，与仓库内产物一致；git status 干净"
+  },
+  "二_建全新一期": {
+    "请求": "POST /video-workbench/projects {title:'P12取证 20261209-0550', episode:'EP.927'}",
+    "结果": "200 OK",
+    "slug": "p12-20261209-0550",
+    "期号": "EP.927",
+    "brief": "v001（POST /projects/<slug>/brief 200）",
+    "copy": "v002（POST /projects/<slug>/copy 200，3 句：hook/how/tag）",
+    "storyboard": "v002（POST /projects/<slug>/storyboard 200，2 镜）",
+    "400原因_复现": {
+      "请求": "POST /video-workbench/projects {title:'P1.2 复验', episode:'EP.926'}",
+      "状态": 400,
+      "错误原文": "{\"ok\":false,\"code\":\"operation-failed\",\"message\":\"项目已存在：E:\\\\AII-DeepSeek-Harness\\\\DS-Pose-Video-Worker\\\\projects\\\\p1-2\"}",
+      "定位": "makeSlug(title, episode) 对中文标题退化为 slugify(title)：'P1.2 复验'→'p1-2'，与既有项目 p1-2 目录冲突，core.Project.create 抛『项目已存在』；期号格式本身合法（EP.926 通过 ^EP\\.\\d{1,3}$）。把标题改成不含已有 slug 的（如 P12取证 …）即 200。"
+    }
+  },
+  "三_一次调用一条链": {
+    "项目": "p12-20261209-0550（EP.927）",
+    "UI操作": "打开 #/p/p12-20261209-0550/stage（当前阶段=口播稿，无需点阶段条）→ 鼠标点 hook 卡（dock 出现 @hook）→ 输入框输入『只改 hook 这一句：更口语，保留 | 和 ^』→ 回车",
+    "真实模型": "DSH 宿主模型 deepseek-v4.1-flash（经插件 index.js installModelAdapter 注入）",
+    "补丁卡": "1 处；服务端校验通过；problems=[]",
+    "改前": "兄弟们，|俯卧撑稍微改一下。",
+    "改后": "兄弟们，|俯卧撑就改一点点。",
+    "why": "加「就」、换成「改一点点」，更像当面说话；标记位置不变，仍是一拍一处",
+    "模型原文": "```vwb-patch\n{\"patches\":[{\"id\":\"hook\",\"before\":\"兄弟们，|俯卧撑稍微改一下。\",\"after\":\"兄弟们，|俯卧撑就改一点点。\",\"why\":\"加「就」、换成「改一点点」，更像当面说话；标记位置不变，仍是一拍一处\"}]}\n```\n\n只动 hook，其余句未触及。本句 11→12 字，整稿估时约 +0.2 s，`|` 保留在「兄弟们，」后。",
+    "采用": {
+      "version": "v002 → v003",
+      "hook卡文字": "兄弟们，|俯卧撑就改一点点。（v003 已刷新）",
+      "下游站": ["S06-voice", "S07-timeline", "S10-render", "S11-mix", "S12-qc", "S14-archive"],
+      "下游数量": 6,
+      "affectedShots": ["hook"],
+      "正在写残留": false,
+      "AI在写残留": false,
+      "该轮user消息出现次数": 1,
+      "历史user消息条数": 1,
+      "console错误": []
+    },
+    "刷新后": {
+      "阶段记忆": "口播稿（data-current=true）",
+      "已采用": true,
+      "从对话历史恢复": true,
+      "下游站": ["S06-voice", "S07-timeline", "S10-render", "S11-mix", "S12-qc", "S14-archive"],
+      "hook卡文字": "兄弟们，|俯卧撑就改一点点。",
+      "版本": "v003",
+      "正在写残留": false,
+      "该轮user消息出现次数": 1
+    },
+    "vwb_gates": {
+      "流程": "DSH 新会话（先发一句 hi 让会话成立——见未解决项）→ 输入 /vwb → 鼠标点弹窗「vwb 工作台：open <slug> / stage <阶段> / refs / gates」候选 → 输入 ' gates' → 回车",
+      "命令回显": "› vwb · 关卡：{\"topic\":false,\"script\":false,\"storyboard\":false,\"preview\":false,\"film\":false}（只能由开哥在界面点按钮）",
+      "5关卡JSON": "{\"topic\":false,\"script\":false,\"storyboard\":false,\"preview\":false,\"film\":false}",
+      "会话": "session-60f907bc-8c04-4588-9779-d001f72e5184（Greeting，全新会话）",
+      "commands/execute": "200，result.kind=success"
+    }
+  },
+  "四_截图清单": [
+    {
+      "文件": "hash-check.png",
+      "内容": "实例前端包核验证据：合并包 URL/rev、transferSize、combined sha256、本插件模块段 sha256、本地 client.js sha256、比对结论、profile 挂载方式",
+      "版本号": "client.js @ f216c8ac…4f6d（实例段 1d17931b…121e 为同一构建去掉尾换行/分隔符）",
+      "下游列表": "不适用",
+      "模型原文": "不适用"
+    },
+    {
+      "文件": "call1-v002-patch.png",
+      "内容": "真模型补丁卡出现且服务端校验通过；hook 卡=改前文本；该轮 user 消息 1 条；『AI 在写/正在写』已消失；版本 v002",
+      "版本号": "v002（采用前）",
+      "下游列表": "尚未采用（无）",
+      "模型原文": "见三_模型原文"
+    },
+    {
+      "文件": "call1-v003-adopted.png",
+      "内容": "采用成功：hook 卡文字变为『兄弟们，|俯卧撑就改一点点。』；当前 v003；黄条=6 站 S06/S07/S10/S11/S12/S14；需重看的镜 hook；已采用；无『正在写』；该轮 user 消息仅 1 条；左下 toast「新版本 v003；受影响下游 6 站；需重看 1 镜」",
+      "版本号": "v003（采用后）",
+      "下游列表": ["S06-voice", "S07-timeline", "S10-render", "S11-mix", "S12-qc", "S14-archive"],
+      "模型原文": "见三_模型原文"
+    },
+    {
+      "文件": "call1-v003-refresh.png",
+      "内容": "刷新后：仍在口播稿阶段；hook 卡仍是改后文本；补丁卡『已应用并生成新版本 v003 · 从对话历史恢复』；6 站仍在；已采用；无『正在写』；该轮 user 消息仍 1 条",
+      "版本号": "v003",
+      "下游列表": ["S06-voice", "S07-timeline", "S10-render", "S11-mix", "S12-qc", "S14-archive"],
+      "模型原文": "见三_模型原文"
+    },
+    {
+      "文件": "vwb-gates.png",
+      "内容": "全新 DSH 会话（Greeting / session-60f907bc…）：鼠标从 '/' 弹窗选中『工作台：open …』后执行 gates，回显 5 关卡 JSON；上方 hi 回复也显示工作台当前项目=EP.927 p12-20261209-0550",
+      "版本号": "不适用（命令，非补丁）",
+      "下游列表": "不适用",
+      "vwb输出": "关卡：{\"topic\":false,\"script\":false,\"storyboard\":false,\"preview\":false,\"film\":false}（只能由开哥在界面点按钮）"
+    },
+    {
+      "文件": "vwb-popup.png",
+      "内容": "补充证据：'/' 弹窗中『指令 · vwb — 工作台：open <slug> / stage <阶段> / refs / gates（关卡只能界面按钮）』候选可见，随后鼠标点击它",
+      "版本号": "不适用",
+      "下游列表": "不适用"
+    }
+  ],
+  "五_前端bug与修复": {
+    "是否需要修": false,
+    "说明": "本轮在全新项目上 Hark 列的 4 个疑点均未复现：①采用后画布已刷新（hook 卡 v003+改后文本，onApplied→refresh）；②无『AI 在写/正在写』残留（busy 在 finally 清、采用成功即恢复发送按钮）；③该轮 user 消息仅 1 条（历史 1 条，无重复渲染）；④下游是精确 6 站不是 12 项。未改 client-src / 未改 core / host。build 与 node --check 仍按要求执行（exit 0）。",
+    "上一轮被驳回根因": "上一轮截图（git 637517f 里的 p12-call1-v005-adopted.png，已从工作树删除，备份在 _probes/prior/）里的 12 站黄条与 2 条重复 user 消息来自 p1-5 的落盘历史：p1-5 chat/history 有一条 2026-12-08T21:05:12Z 的 patch-adopted（version v003, downstream 12 项 S03…S14，旧代码写的），刷新时由 restoreHistory 原样还原；p1-5 里另有两条相同的『更口语，保留 | 和 ^』user 记录（21:08:35、21:37:37，是真的调了两次），所以显示 2 条。换新项目后两者都不出现。"
+  },
+  "六_build与检查": {
+    "build命令": "repo 根: node workbench/packages/dsh-plugin/build.mjs --preview",
+    "build_exit": 0,
+    "client_js_sha256": "f216c8acd247bb16459c0155bb8dad423a4c58c44378052dca53b3e7e7d14f6d",
+    "node_check": {
+      "client.js": 0,
+      "dev/preview.build.js": 0,
+      "index.js": 0,
+      "host/routes.js": 0,
+      "host/service.js": 0,
+      "host/chat-bridge.js": 0,
+      "host/core.js": 0
+    },
+    "git": "workbench 分支 w9/stations 工作树干净（未 commit）"
+  },
+  "七_未解决项": [
+    "DSH 客户端『新会话里第一条就发 /vwb（leadingInput 命令）』会卡：commands/execute 已 200 success，但新会话视图不打开、结果不渲染（_probes/vwb-new-session-hang.png、_probes/probe-vwb-gates*.png 有证据；属 dsh-client-ui-conversation/commands 的会话打开时序，不在本插件 client-src，未修）。取证时先用一句 hi 建立会话，再在会话内用鼠标选 '/vwb' 候选，gates 正常显示 5 关 JSON。",
+    "实例只暴露合并 /plugins/?? 包，没有单插件 URL，故 hash 对比是『合并包里本插件模块段 vs 本地文件』；两者逐字节一致。",
+    "DSH 的会话『已存在严格执行』：同一 title 建两次会 400（项目已存在），新建一期必须用唯一标题。"
+  ],
+  "八_证据文件": [
+    "hash-check.png",
+    "call1-v002-patch.png",
+    "call1-v003-adopted.png",
+    "call1-v003-refresh.png",
+    "vwb-gates.png",
+    "vwb-popup.png",
+    "bundle-check.json",
+    "chain-result.json",
+    "gates-result.json",
+    "create-400.json",
+    "history-downstream.json",
+    "_probes/（过程脚本、失败探针截图、上一轮被驳回截图备份 prior/）"
+  ]
+}

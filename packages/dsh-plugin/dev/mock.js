@@ -21,6 +21,32 @@ const STATE_LABEL = {
 const PROJECTS_ROOT = 'E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\projects'
 const SPEC = { width: 1080, height: 1920, fps: 30, maxSec: 90 }
 
+/**
+ * 模板段落元数据（同 GET /template 的返回，顺序与中文段名照 core.template-scenes 的兜底表）。
+ * 演示环境不读 TEMPLATE/src/index.html，直接写死这 13 段（与真模板 renderAt() 的调用顺序一致）。
+ */
+const TEMPLATE_SRC = 'E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\workbench\\TEMPLATE\\src'
+const TEMPLATE_SCENES = Object.freeze([
+  { key: 'hook', name: '开头钩子', fn: 'sceneHook' },
+  { key: 'load', name: '为什么重要', fn: 'sceneLoad' },
+  { key: 'gap', name: '问题缺口', fn: 'sceneGap' },
+  { key: 'kit', name: '场地与器械', fn: 'sceneKit' },
+  { key: 'setup', name: '准备姿势', fn: 'sceneSetup' },
+  { key: 'ex1', name: '动作一', fn: 'sceneEx' },
+  { key: 'ex2', name: '动作二', fn: 'sceneEx' },
+  { key: 'ex3', name: '动作三', fn: 'sceneEx' },
+  { key: 'dose', name: '节奏与剂量', fn: 'sceneDose' },
+  { key: 'broom', name: '替代器械', fn: 'sceneBroom' },
+  { key: 'app', name: 'App 演示', fn: 'sceneApp' },
+  { key: 'outro', name: '收尾', fn: 'sceneOutro' },
+  { key: 'tag', name: '片尾', fn: 'sceneTag' },
+])
+const TEMPLATE_INFO = Object.freeze({
+  src: TEMPLATE_SRC,
+  keys: TEMPLATE_SCENES.map((scene) => scene.key),
+  scenes: TEMPLATE_SCENES,
+})
+
 /** 与 packages/core/src/stages/index.js 的 14 阶段完全一致。 */
 const STAGE_DEFS = [
   {
@@ -168,6 +194,8 @@ function makeStages(overrides = {}) {
       version: null,
       note: '',
       updatedAtLabel: '',
+      // 同 Host detail：每个阶段都带 stale（默认没过期）；过期演示态在文件末尾统一打补丁。
+      stale: { stale: false },
       ...override,
     }
     stage.stateLabel = STATE_LABEL[stage.state] ?? STATE_LABEL.todo
@@ -203,6 +231,8 @@ function makeProject({ slug, title, episode, createdAt, createdAtLabel, updatedA
     dir: `${PROJECTS_ROOT}\\${slug}`,
     spec: { ...SPEC },
     stages,
+    // 全部过期阶段（Host 的 project.stale 同形）：没演示开关时为空对象。
+    stale: {},
   }
 }
 
@@ -456,9 +486,9 @@ const ep05 = makeProject({
       updatedAtLabel: '2026-12-07 18:04',
     },
     qc: {
-      state: 'done',
-      version: 'v001',
-      note: '规格 9 项全过；6 帧拼图已出',
+      state: 'needs_review',
+      version: 'v014',
+      note: '规格 9 项全过；6 帧拼图已出；等开哥点「成片通过」',
       updatedAtLabel: '2026-12-07 18:20',
     },
     en: {
@@ -758,6 +788,89 @@ export function analyzeMockCopy(rawLines) {
   return { rows, metrics, problems }
 }
 
+const CN_NUM = Object.freeze(['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'])
+
+/**
+ * 段名序列：与 core/chat.js 的 sectionNamesFor 逐字一致（**保序连续切分**，不按 key 跨位归组）。
+ *  - 第一句 = 开场钩子；
+ *  - tag/end/outro/close/ending 或最后一句 = 结尾；
+ *  - ex1/ex2/… 开一个「动作一/二/…」段，后面的普通句延续到下一个段头为止；
+ *  - 其余句沿用当前段名。
+ * @param {{id: string}[]} items
+ * @returns {string[]}
+ */
+export function sectionNamesFor(items) {
+  const list = Array.isArray(items) ? items : []
+  let current = '开场钩子'
+  return list.map((item, index) => {
+    const key = String(item?.id ?? '').toLowerCase()
+    if (index === 0) return (current = '开场钩子')
+    if (index === list.length - 1 || /^(tag|end|outro|close|ending)/.test(key)) return (current = '结尾')
+    const action = /^ex(\d+)/.exec(key)
+    if (action) current = `动作${CN_NUM[Number(action[1]) - 1] || action[1]}`
+    return current
+  })
+}
+
+/**
+ * 段分组：与 core/chat.js 的 buildSections 同口径——相邻同段名合并成一段，
+ * 只有一段时返回空数组（界面按「全稿」一段展示）。
+ * @param {{id: string, seconds?: number}[]} items
+ */
+export function buildCopySections(items) {
+  const list = Array.isArray(items) ? items : []
+  const names = sectionNamesFor(list)
+  const out = []
+  for (let index = 0; index < list.length; index += 1) {
+    const name = names[index]
+    const last = out[out.length - 1]
+    if (last && last.name === name) {
+      last.ids.push(list[index].id)
+      last.seconds = round1(last.seconds + Number(list[index].seconds || 0))
+    } else {
+      out.push({ name, ids: [list[index].id], seconds: round1(Number(list[index].seconds || 0)) })
+    }
+  }
+  return out.length > 1 ? out : []
+}
+
+/**
+ * 口播稿 refs 的「检查口径」补充字段（core.checkCopy + core.chat.scriptRefs 的 mock 版）：
+ *  - 每句：seconds（字数/5，服务端口径，不含停顿）、chars、problems、section（段名）；
+ *  - sections：保序连续切分的段分组（段名 / 句 key / 段估时），只有一段时为空；
+ *  - metrics：总估时（口播 + 每句 0.35 停顿 + Tag 3s + 示范动作 2.5s/个）、上限 90s、字数、pause 等。
+ * `|` `^` 不计字数（同 core.countChars：汉字按字、拉丁/数字串各计 1、标点不计）。
+ *
+ * @param {{key: string, text: string, silent?: number|null}[]} rawLines
+ */
+export function copyRefExtras(rawLines) {
+  const analysis = analyzeMockCopy(rawLines)
+  const rows = analysis.rows.map((row) => ({
+    id: row.key,
+    seconds: round1(Number(row.seconds || 0)),
+    chars: row.chars,
+    problems: row.problems,
+  }))
+  const names = sectionNamesFor(rows)
+  const items = rows.map((row, index) => ({ ...row, section: names[index] }))
+  const sections = buildCopySections(items)
+  const metrics = {
+    chars: analysis.metrics.chars,
+    lines: analysis.metrics.lines,
+    estimatedSeconds: analysis.metrics.estimatedSeconds,
+    spokenSeconds: analysis.metrics.spokenSeconds,
+    demoActions: analysis.metrics.demoActions,
+    maxSec: analysis.metrics.maxSec,
+    maxChars: analysis.metrics.maxChars,
+    overChars: analysis.metrics.overChars,
+    overSeconds: analysis.metrics.overSeconds,
+    cps: COPY_OPTIONS.cps,
+    pause: COPY_OPTIONS.pause,
+    demoSec: COPY_OPTIONS.demoSec,
+  }
+  return { items, sections, metrics }
+}
+
 /** 逐句对比（同 core.diffCopyVersions 的 key 对齐规则）。 */
 export function diffMockCopy(fromRaw, toRaw) {
   const from = normalizeCopyLines(fromRaw)
@@ -915,6 +1028,7 @@ const EP05_STORYBOARD_V2 = [
   { scene: '次数提示', copy: '做 10 次，每次停 2 秒。', picture: '数字字卡：10 次 × 2 秒', asset: 'card-reps-1', seconds: 4 },
   { scene: '动作二 外旋', copy: '第二个，外旋。手背贴地，肘伸直，肩慢慢往前送。', picture: '外旋示范，顶视角，手背贴地', asset: 'clip-supination', seconds: 8 },
   { scene: '静音示范', copy: '', picture: '小臂外侧慢镜头特写，无口播只留动作声', asset: 'clip-forearm-close', seconds: 4 },
+  { scene: 'tag', copy: '', picture: '片尾 Tag 卡：打开 App 跟着练', asset: 'tag-card', seconds: 2.4 },
   { scene: '动作三 前压', copy: '第三个，前压抬起。跪坐，手背贴地，指尖朝前，用体重慢慢压。', picture: '前压抬起示范，正面机位', asset: 'clip-extensor', seconds: 8.5 },
   { scene: '错误示范', copy: '塌腕、耸肩，这两个错最容易把压力全压在关节上。', picture: '错误姿势对比，红色叉号标注塌腕与耸肩', asset: '', seconds: 5 },
   { scene: '进度对比', copy: '研究表明，练两周就能改善。', picture: '两周前后对比：各 3 秒支撑画面并排', asset: 'clip-progress', seconds: 6 },
@@ -1003,13 +1117,30 @@ const MODEL_ACTIONS = [
   { id: 'asset-spec', label: '写素材单', description: '把需新做的素材写成派单' },
 ]
 
+/**
+ * UI v2 对话坞的动作（P2）：动作条按阶段过滤后，每颗按钮一个 id。
+ * 这些 id 只在本坞里用（不发给 Host：`/chat/ai` 只收 stage/requirement/selected），
+ * 但 mock 的 `mockChatModel` 会校验 action 在 `model.actions` 里，所以这里并进可用动作表；
+ * 前 4 条仍是与 host 一致的那一组，改 id 会破坏真机 parity。
+ */
+const CHAT_DOCK_ACTIONS = [
+  { id: 'topic-card', label: '给我一张选题卡', description: '按题目出一张选题卡（人点「定题」才过关卡）' },
+  { id: 'topic-audience', label: '聊聊受众', description: '聊受众 / 钩子 / 论点，先不落盘' },
+  { id: 'keyframe', label: '看关键帧', description: '逐镜看关键帧 / 样帧，要改就只改被引用那一镜' },
+  { id: 'produce-status', label: '看出片进度', description: '后段 8 步跑到哪一步、哪一步失败' },
+  { id: 'produce-qc', label: '看 QC 摘要', description: '成片质检摘要与失败项，不改上游' },
+]
+
+/** GET /model 的可用动作：4 个宿主动作 + 5 个对话坞动作（mock 里都要能用）。 */
+const MOCK_MODEL_ACTIONS = [...MODEL_ACTIONS, ...CHAT_DOCK_ACTIONS]
+
 /** 可用态：预览默认用它。 */
 const modelAvailable = {
   available: true,
   provider: 'dsh',
   model: 'deepseek-v4.1-flash',
   reason: '',
-  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+  actions: MOCK_MODEL_ACTIONS.map((item) => ({ ...item })),
 }
 
 /** 不可用态：`preview.html?model=off` 时切到这一套，用来验证禁用态。 */
@@ -1018,7 +1149,7 @@ const modelUnavailable = {
   provider: null,
   model: null,
   reason: '没有可用的模型：宿主 DSH 没挂模型供应商，或会话里还没配置模型。',
-  actions: MODEL_ACTIONS.map((item) => ({ ...item })),
+  actions: MOCK_MODEL_ACTIONS.map((item) => ({ ...item })),
 }
 
 const wantsUnavailableModel = (() => {
@@ -1187,6 +1318,60 @@ function makeVoicePlan(doc) {
 const ep05VoiceLines = makeVoiceLines(ep05.slug, VOICE_VERSION, EP05_VOICE_SOURCE)
 const ep05VoiceDoc = makeVoiceDoc(ep05VoiceLines, VOICE_VERSION, '2026-12-08 06:55')
 const ep05VoicePlan = makeVoicePlan(ep05VoiceDoc)
+
+/**
+ * W8：`preview.html?voice=stale` 复现真实用户遇到的矛盾态——
+ * 逐句全部 ready，但服务端 `pending` 还停在 2、`plan.todo` 也还留着 2 句。
+ * 界面必须以逐句状态为准：只显示「全部已配」，不能同时出现「待配 2 / 还差 2 句」。
+ */
+const wantsStaleVoice = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('voice') === 'stale'
+  } catch {
+    return false
+  }
+})()
+
+const ep05VoiceDocUsed = wantsStaleVoice
+  ? (() => {
+      const lines = ep05VoiceDoc.lines.map((line, index) =>
+        line.silent
+          ? { ...line, status: 'silent', needRender: false }
+          : {
+              ...line,
+              status: 'ready',
+              needRender: false,
+              fileExists: true,
+              durationSeconds: line.durationSeconds ?? 5,
+              url:
+                line.url ??
+                mockMedia(
+                  ep05.slug,
+                  `stages/voice/${VOICE_VERSION}/voice/zh/${pad2(index + 1)}-${line.key}.wav`,
+                ),
+            },
+      )
+      return {
+        ...ep05VoiceDoc,
+        lines,
+        // 故意留一个过期的 pending：界面要用逐句状态把它纠正成 0。
+        pending: 2,
+        complete: true,
+        updatedAtLabel: '2026-12-08 15:12',
+      }
+    })()
+  : ep05VoiceDoc
+
+const ep05VoicePlanUsed = wantsStaleVoice
+  ? {
+      ...makeVoicePlan(ep05VoiceDocUsed),
+      todo: [
+        { key: 'rev', index: 10 },
+        { key: 'cta', index: 13 },
+      ],
+    }
+  : ep05VoicePlan
 
 /** 按配音排时间线（与 core.buildTimeline 同口径：句间留 pause，静音句用它自己的秒数）。 */
 function buildTimelineScenes(source) {
@@ -1443,7 +1628,30 @@ const ep05FinalDocImported = {
   note: '画面来自渲染机已导出的 run（video-only.mp4，真画面已自带字幕）；音轨用工作台自己的混音',
 }
 
-const ep05FinalDocUsed = wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc
+/**
+ * W8-fix2（EP.103 #7）：`preview.html?recomposed=1` 时让 ep05 的 final 带上
+ * `recomposed: true`（core 的 template-render 发现 tl 与混音时长不一致、自动重排画面时会写它），
+ * 用来截图成片页的「配音已更新，已按新配音重排画面」黄条。
+ */
+const wantsRecomposed = (() => {
+  if (typeof window === 'undefined' || !window.location) return false
+  try {
+    return new URLSearchParams(window.location.search).get('recomposed') === '1'
+  } catch {
+    return false
+  }
+})()
+
+const ep05FinalDocUsed = {
+  ...(wantsImportedFinal ? ep05FinalDocImported : ep05FinalDoc),
+  // 自动重排演示：时间线被自动写成新版本（v011 → v012），成片 meta 里的混音时间线版本跟着变。
+  ...(wantsRecomposed
+    ? {
+        recomposed: true,
+        mix: { ...ep05FinalDoc.mix, timelineVersion: 'v012' },
+      }
+    : {}),
+}
 
 const finalDemo = {
   [ep05.slug]: {
@@ -1597,6 +1805,45 @@ const versionsDemo = {
 
 const importedRuns = {}
 
+// ── W8 mock 数据（从渲染机导入 RGB-alpha 素材）──────────────────────────────
+//
+// 形状对齐 host/service.js 的 importAssets → { report, assetsDir } 与
+// getImportedAssets → { assetsDir, exists, ids, actions }：
+//  - clip 条目：{ frames, fps: 15, step: 2, box: [x0,y0,x1,y1]（0..1）, revision }
+//  - ep05 已经导入过 3 个 clip（GET 有态），其它项目没导过（空态）。
+//  - POST 导入在 api.js 的 mock 层里按 state.importPoseClips 造 report（2–3 个 clip）。
+const importPoseClips = {
+  'intro-handstand-A': {
+    frames: 96,
+    fps: 15,
+    step: 2,
+    box: [0.128, 0.052, 0.861, 0.938],
+    revision: 'fd841453',
+  },
+  'intro-sanjiaocheng-A': {
+    frames: 120,
+    fps: 15,
+    step: 2,
+    box: [0.094, 0.031, 0.902, 0.947],
+    revision: 'fd841453',
+  },
+  'intro-thomas-A': {
+    frames: 108,
+    fps: 15,
+    step: 2,
+    box: [0.112, 0.044, 0.877, 0.951],
+    revision: 'fd841453',
+  },
+}
+
+const importedAssets = {
+  [ep05.slug]: {
+    assetsDir: `${PROJECTS_ROOT}\\${ep05.slug}\\src\\template\\assets`,
+    ids: Object.keys(importPoseClips),
+    actions: clone(importPoseClips),
+  },
+}
+
 /** 队列：一个 running 的渲染任务 + 两条已完成历史（最新在前，seq 倒序）。 */
 const QUEUE_RENDER_RUNNING = {
   id: 'j-w5demo02',
@@ -1622,7 +1869,9 @@ const QUEUE_MIX_DONE = {
   kind: 'stage',
   status: 'completed',
   attempts: 1,
-  progress: { percent: 100, line: '完成：-14.3 LUFS / 真峰 -1.5 dB' },
+  // W8-fix2（EP.103 #11）：完成的任务 progress 故意停在 6%（真实队列就是这样），
+  // 界面必须按状态显示 100%，不能跟着这个旧百分比走。
+  progress: { percent: 6, line: '完成：-14.3 LUFS / 真峰 -1.5 dB' },
   startedAt: null,
   startedAtLabel: '2026-12-08 08:24',
   finishedAt: null,
@@ -1638,7 +1887,8 @@ const QUEUE_RENDER_DONE = {
   kind: 'stage',
   status: 'completed',
   attempts: 1,
-  progress: { percent: 100, line: '完成：成片 77.2 s / 2315 帧' },
+  // 同 #11：完成但 progress 停在 0% —— 界面按 completed 显示 100%。
+  progress: { percent: 0, line: '完成：成片 77.2 s / 2315 帧' },
   startedAt: null,
   startedAtLabel: '2026-12-08 08:21',
   finishedAt: null,
@@ -1646,14 +1896,834 @@ const QUEUE_RENDER_DONE = {
   exitSummary: { code: 0, durationMs: 61_500, stdoutTail: '成片已写入 out/，抽帧图 6 张' },
 }
 
+/**
+ * W8：失败任务（P0-1 要能看到原因 + 重试）。
+ * `error` 是队列自己写的原因，`exitSummary.stderrTail/stdoutTail` 是 CLI 最后几十行。
+ */
+const QUEUE_RENDER_FAILED = {
+  id: 'j-w5demo04',
+  seq: 47,
+  label: '渲染成片 ep06-pushup-plus',
+  stage: 'render',
+  kind: 'stage',
+  status: 'failed',
+  attempts: 2,
+  progress: { percent: 62, line: 'ffmpeg 编码中断：第 1043 帧渲染超时' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 00:07',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 00:09',
+  error: '分段渲染失败：第 1043 帧渲染超时（Chromium 卡住）；已保留帧目录，自动续跑 1 次仍失败。',
+  exitSummary: {
+    code: 1,
+    durationMs: 112_400,
+    stdoutTail: [
+      '[render] 段 2/9 起：帧 860–1290',
+      '[render] frame 1000/2315  ok',
+      '[render] frame 1043/2315  timeout after 20000ms',
+      '[render] 重试 1/1：frame 1043',
+      '[render] frame 1043/2315  timeout after 20000ms',
+    ].join('\n'),
+    stderrTail: [
+      'Error: page.screenshot: Timeout 20000ms exceeded.',
+      '    at PlaywrightRunner.capture (src/frames.mjs:118:22)',
+      '    at async FrameLoop.run (src/frames.mjs:74:11)',
+      '  --- Chromium stderr ---',
+      '[chromium] GPU process crashed (exit code 139)',
+      '[chromium] received signal 11, dumping stack…',
+    ].join('\n'),
+  },
+}
+
+/** W8：被取消的任务 → 黄色「已取消」，不跟失败混在一起。 */
+const QUEUE_MIX_CANCELLED = {
+  id: 'j-w5demo03',
+  seq: 46,
+  label: '混音 ep06-pushup-plus',
+  stage: 'mux',
+  kind: 'stage',
+  status: 'cancelled',
+  attempts: 1,
+  progress: { percent: 18, line: '当前 ffmpeg 已收尾，已产出的文件保留' },
+  startedAt: null,
+  startedAtLabel: '2026-12-08 00:05',
+  finishedAt: null,
+  finishedAtLabel: '2026-12-08 00:06',
+  error: 'cancelled',
+  exitSummary: {
+    code: null,
+    durationMs: 21_300,
+    stdoutTail: '任务被取消：当前 ffmpeg 已收尾，已产出的文件保留',
+    stderrTail: '',
+  },
+}
+
 const queue = {
-  summary: { counts: { running: 1, completed: 2 }, total: 3 },
-  jobs: [QUEUE_RENDER_RUNNING, QUEUE_MIX_DONE, QUEUE_RENDER_DONE],
+  summary: { counts: { failed: 1, cancelled: 1, running: 1, completed: 2 }, total: 5 },
+  jobs: [QUEUE_RENDER_FAILED, QUEUE_RENDER_RUNNING, QUEUE_MIX_CANCELLED, QUEUE_MIX_DONE, QUEUE_RENDER_DONE],
+}
+
+// ── W8 mock 数据（素材单 / 样帧查看）───────────────────────────────────────
+//
+// 形状对齐 host/service.js 的 getAssetSpec → { version, spec, review }：
+//  - spec 由 api.js 的 mock 层按「分镜 + 素材对账」现算（同 core.buildAssetSpec 口径）；
+//  - review = core 的 sample-review.json：{ by, at, version, note, samples }；
+//  - ep05 样帧已看（approve 能过）；ep06 样帧没人看过（approve 会被 core 拦住，界面要禁用+提示）。
+const assetSpecDemo = {
+  [ep05.slug]: {
+    version: 'v003',
+    review: {
+      by: '开哥',
+      at: '2026-12-07 12:28:05 +08:00',
+      version: 'v003',
+      note: '内旋那帧手腕角度清楚，可以派单；外旋补一个顶视角',
+      samples: ['media/f000.png', 'media/f001.png', 'media/f002.png', 'media/f003.png'],
+    },
+  },
+  [ep06.slug]: { version: 'v003', review: null },
+  [ep07.slug]: { version: null, review: null },
+}
+
+// ── W8 第二轮演示开关（dev 预览专用；真实 Host 不会带这些 query）────────────
+
+const previewParams = (() => {
+  if (typeof window === 'undefined' || !window.location) return new URLSearchParams()
+  try {
+    return new URLSearchParams(window.location.search)
+  } catch {
+    return new URLSearchParams()
+  }
+})()
+
+/**
+ * `preview.html?stale=1`：EP.05 处于真实用户撞过的矛盾演示态——
+ * 文案改过 → voice/timeline/compose/contact-sheet/render/qc 全部过期；
+ * 配音里 hook / load 两句文件还在（status=ready）但文案改过（needRender=true），
+ * 界面必须只显示一个「需重配」，不能同时显示「已配」（#9）。
+ */
+const wantsStaleDemo = previewParams.get('stale') === '1'
+if (wantsStaleDemo) {
+  const reason = '文案已改（v005），需要重新通过并重配'
+  const at = '2026-12-08T09:12:00.000Z'
+  for (const stageId of ['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'qc']) {
+    const stage = ep05.stages.find((item) => item.id === stageId)
+    if (!stage) continue
+    stage.stale = { stale: true, reason, since: 'v005', at }
+    ep05.stale[stageId] = { reason, since: 'v005', at }
+  }
+  const voiceDoc = ep05VoiceDocUsed
+  const lines = voiceDoc.lines.map((line) =>
+    line.key === 'hook' || line.key === 'load' ? { ...line, needRender: true } : line,
+  )
+  const stalePlan = makeVoicePlan({ ...voiceDoc, lines })
+  voiceDoc.lines = lines
+  voiceDoc.pending = lines.filter((line) => line.needRender).length
+  voiceDoc.complete = false
+  ep05VoicePlanUsed.lines = stalePlan.lines
+  ep05VoicePlanUsed.todo = stalePlan.todo
+  ep05VoicePlanUsed.totalSeconds = stalePlan.totalSeconds
+}
+
+/**
+ * `preview.html?badkeys=1`：EP.07 手动新建了 3 句，键还是 L1/L2/L3（模板不认），
+ * 05/08/09 已做过 → 成片页「模板渲染成片」能点，点下去 Host 返回 400，界面必须原样显示
+ * 「模板需要这些段落键… / 你现在的文案键…」的多行红条；文案页同时显示未知键黄条 + 键下拉。
+ */
+const wantsBadKeysDemo = previewParams.get('badkeys') === '1'
+if (wantsBadKeysDemo) {
+  copy[ep07.slug] = makeCopyEntry({
+    history: {
+      v001: [
+        { key: 'L1', text: '手腕一撑地就响，你是不是也以为自己废了。' },
+        { key: 'L2', text: '多数时候不是关节坏了，是支撑角度不对。' },
+        { key: 'L3', text: '今天三个动作，把支撑练稳。' },
+      ],
+    },
+    labels: { v001: '2026-12-08 09:20' },
+    notes: { v001: '手动新建：3 句，段落键仍是 L1/L2/L3' },
+  })
+  const patchStage = (stageId, extra) => {
+    const stage = ep07.stages.find((item) => item.id === stageId)
+    if (stage) Object.assign(stage, extra)
+  }
+  patchStage('copy', {
+    state: 'running',
+    stateLabel: STATE_LABEL.running,
+    version: 'v001',
+    updatedAtLabel: '2026-12-08 09:20',
+  })
+  patchStage('scaffold', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '从 TEMPLATE 复制工程骨架',
+    updatedAtLabel: '2026-12-08 09:22',
+  })
+  patchStage('compose', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '写 assets/tl-zh.json',
+    updatedAtLabel: '2026-12-08 09:24',
+  })
+  patchStage('contact-sheet', {
+    state: 'done',
+    stateLabel: STATE_LABEL.done,
+    version: 'v001',
+    note: '模板抽帧 6 张',
+    updatedAtLabel: '2026-12-08 09:26',
+  })
+  ep07.updatedAtLabel = '2026-12-08 09:26'
+}
+
+// ── W9：流水线工位（14 站）───────────────────────────────────────────────
+//
+// 形状对齐 host/service.js 的 getStations() → { stations, summary } 与 getStation()
+// → { ...station, stationMd, example, task, versions }；api.js 的 mock 层直接读写这里。
+//
+// 注意：station.json 里的 checksSpec 只是「检查项在 STATION.md 合格标准一节」的指针，
+// 界面**不读卡里的检查列表**；检查项一律来自交件 / 跑检查返回的 {id, ok, msg, fix}。
+// 下面 STATION_CHECKS 就是检查器结果的演示替身。
+//
+// 场景（dev 预览用）：
+//  - EP.05 已推到成片质检：S01–S12 通过，S13 英文版进行中（可领工位 / 交件），
+//    S14 归档因 S12 出了新版本过期（整行黄条）。
+//  - `preview.html?pipeline=confirm`：EP.05 的 S12 切成「待开哥确认」，S13/S14 过期，
+//    用来演示确认点的「通过 / 退回 + 备注」。
+//  - EP.06 停在配音：S01–S05 通过、S06 进行中、其余待接（演示下游被上游挡住）。
+//  - EP.07 新建：14 站全待接（演示领工位生成任务包）。
+// 交互（领工位 / 交件 / 跑检查 / 通过 / 退回 / 运行）会修改 `mock.pipeline.state`，
+// 刷新预览页即恢复初始场景。
+
+const STATION_CARDS = Object.freeze([
+  { id: 'S01-brief', number: '01', name: '选题三件套', kind: 'model', confirm: true, deps: [], downstream: ['S02-script', 'S03-storyboard'], inputs: ['开哥的题目'], outputs: ['brief.json'] },
+  { id: 'S02-script', number: '02', name: '口播稿', kind: 'model', confirm: true, deps: ['S01-brief'], downstream: ['S03-storyboard', 'S06-voice'], inputs: ['brief.json', '上一版 script.json + 开哥意见'], outputs: ['script.json'] },
+  { id: 'S03-storyboard', number: '03', name: '分镜', kind: 'model', confirm: false, deps: ['S01-brief', 'S02-script'], downstream: ['S04-assets', 'S07-timeline', 'S08-shots'], inputs: ['script.json', 'PoseHub 动作目录', 'brief.json'], outputs: ['storyboard.json'] },
+  { id: 'S04-assets', number: '04', name: '素材选取与新做单', kind: 'model', confirm: 'only-if-new', deps: ['S03-storyboard'], downstream: ['S05-import'], inputs: ['storyboard.json', 'PoseHub catalog（带版本）'], outputs: ['assets.json', 'asset-spec.md'] },
+  { id: 'S05-import', number: '05', name: '素材导入', kind: 'auto', confirm: false, deps: ['S04-assets'], downstream: ['S06-voice', 'S08-shots'], inputs: ['assets.json', 'PoseHub 通道 / 新做素材交付分支'], outputs: ['media/index.json', 'src/assets/pose/'] },
+  { id: 'S06-voice', number: '06', name: '配音', kind: 'auto', confirm: false, deps: ['S02-script', 'S05-import'], downstream: ['S07-timeline'], inputs: ['script.json（已定稿）'], outputs: ['voice/zh/NN-key.wav + .words.json'] },
+  { id: 'S07-timeline', number: '07', name: '时间线', kind: 'auto+model', confirm: false, deps: ['S06-voice', 'S03-storyboard'], downstream: ['S08-shots', 'S11-mix'], inputs: ['voice/zh', 'storyboard.json', 'timing.json（可选）'], outputs: ['timing.json', 'assets/tl-zh.json'] },
+  { id: 'S08-shots', number: '08', name: '画面编排', kind: 'model', confirm: false, deps: ['S07-timeline', 'S05-import', 'S03-storyboard'], downstream: ['S09-review'], inputs: ['storyboard.json', 'assets/tl-zh.json', 'media/index.json', 'SHOTS.md'], outputs: ['shots.json'] },
+  { id: 'S09-review', number: '09', name: '关键帧自查', kind: 'model', confirm: 'if-big-change', deps: ['S08-shots'], downstream: ['S10-render'], inputs: ['contact sheet', 'script.json + shots.json'], outputs: ['review.json'] },
+  { id: 'S10-render', number: '10', name: '渲染编码', kind: 'auto', confirm: false, deps: ['S09-review'], downstream: ['S11-mix'], inputs: ['shots.json + 时间线 + 素材'], outputs: ['out/video-zh.h264'] },
+  { id: 'S11-mix', number: '11', name: '混音合成', kind: 'auto', confirm: false, deps: ['S10-render', 'S07-timeline'], downstream: ['S12-qc'], inputs: ['voice + 时间线'], outputs: ['out/<name>.mp4'] },
+  { id: 'S12-qc', number: '12', name: '成片质检', kind: 'auto+model', confirm: true, deps: ['S11-mix'], downstream: ['S13-english', 'S14-archive'], inputs: ['out/<name>.mp4'], outputs: ['qc.json + 6 帧拼图', 'qc-review.json'] },
+  { id: 'S13-english', number: '13', name: '英文版', kind: 'model', confirm: false, deps: ['S12-qc'], downstream: [], inputs: ['script.json（中文定稿）', 'shots.json'], outputs: ['script-en.json', 'text-en.json'] },
+  { id: 'S14-archive', number: '14', name: '交付归档', kind: 'auto', confirm: false, deps: ['S12-qc'], downstream: [], inputs: ['整个项目'], outputs: ['分支提交'] },
+])
+
+/** 编号显示：卡里 number 是 "01"（Host 原样给），界面/工位卡统一显示 S01。 */
+function pipelineStationNo(card) {
+  const text = String(card.number ?? '').trim().toUpperCase()
+  if (/^S\d+$/.test(text)) return text
+  return `S${text.replace(/^0+(?=\d)/, '').padStart(2, '0')}`
+}
+
+const STATION_STATUS_LABEL = Object.freeze({
+  open: '待接',
+  active: '进行中',
+  checking: '待检',
+  awaiting_confirm: '待开哥确认',
+  passed: '通过',
+  rejected: '退回',
+  expired: '过期',
+})
+
+/** 每站一句话（对应 STATION.md 的「一句话」）。 */
+const STATION_ONE_LINERS = Object.freeze({
+  'S01-brief': '钩子 15 字内、论点 30 字内，事实带出处——开哥点头才往下写。',
+  'S02-script': '写成能念出来的口播：每段至少一个 | 拍，全片 ≤ 410 字（≈90 s）。',
+  'S03-storyboard': '把口播逐段翻成分镜行：场景 / 口播 / 画面 / 素材 / 时长，缺哪个素材标出来。',
+  'S04-assets': '每个素材写明来源与版本；要新做的动作写清新做单，等样帧确认。',
+  'S05-import': '把素材按 catalog 版本导进项目，sha256、规格、关键点对得上才算过。',
+  'S06-voice': '逐句 TTS + 词级时间戳；没改的句子不重配，句句有 wav。',
+  'S07-timeline': '按配音排段、写回 storyboard 时间；总长 ≤ 90 s，tag ≥ 3 s。',
+  'S08-shots': '只填 shots.json，不写代码：每个 key 选镜头类型、填参数，首尾相接覆盖整段。',
+  'S09-review': '看关键帧：每帧给判定，fail 必须带 key + 字段 + 怎么改。',
+  'S10-render': '用 shots.json + 时间线渲视频；上游过期不许渲染，帧数 = duration × 30。',
+  'S11-mix': '人声 + 配乐按卡里的电平混，音视频等长（±0.1 s）。',
+  'S12-qc': 'QC 无 fail、6 帧全 ok、3D 无静默降级；开哥看过成片点「通过」。',
+  'S13-english': '中文定稿后才做：key 同名同序、每句拍数和中文一样、2.7 词/秒预算内。',
+  'S14-archive': '生成交付包 manifest + sha256 并推分支；不对外发布、不上传。',
+})
+
+/** 输出示例（真结构见 stations/<id>/output.example.json，Host 的 example 字段就是它）。 */
+const STATION_EXAMPLES = Object.freeze({
+  'S01-brief': {
+    topic: '三个手腕训练动作',
+    slug: 'wrist',
+    audience: '常做倒立、定格、Flare，平时没专门练过手腕的 bboy',
+    claim: '撑地全靠手腕扛体重，手腕专项练习简单、器械要求低，平时就练',
+    hook: '全身的重量最后都压在哪？手腕',
+    structure: ['钩子', '手腕扛什么', '被忽略 + 简单', '器材', '起始姿势', '动作 1', '动作 2', '动作 3', '节奏', '扫帚替代', 'App 跟练', '收尾'],
+    style: '常规',
+    app: { name: '手腕训练助手', feature: '掌屈、背伸（手腕往下勾、往上翘）跟练' },
+    facts: [],
+    questions: [],
+  },
+  'S02-script': {
+    lines: [
+      { key: 'hook', text: '倒立、定格、Flare，全身重量最后都压在哪？|手腕。' },
+      { key: 'load', text: '撑地的时候，|手腕要扛住整个人的体重。' },
+      { key: 'tag', text: '', silent: 2.6 },
+    ],
+  },
+  'S08-shots': {
+    episode: 'EP.05',
+    lang: 'zh',
+    keys: [
+      {
+        key: 'ex1',
+        shots: [
+          {
+            type: 'ab-cut',
+            assetA: 't-supported-db-pronation-A',
+            assetB: 't-supported-db-pronation-B',
+            from: 'start',
+            to: 'end',
+            cut: 'b1+0.8',
+            overlays: [
+              { type: 'title', text: '@name', at: 'b1', until: 'b1+1.4', pos: 'top', color: 'coral' },
+              { type: 'arc-arrow', joint: 'rightWrist', on: 'B', dir: 'left', label: '往左倒 ←', at: 'b3-0.8', until: 'b3+0.8' },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  'S12-qc': {
+    mp4: 'out/breaking-sci-ep05-wrist-zh-1080x1920-v2.2.mp4',
+    frames: [
+      { t: 4.7, pct: 6, has3d: true, ok: true, issues: [] },
+      { t: 41.4, key: 'ex1', expect: '内旋「往左倒 ←」弧箭头向左', has3d: true, ok: true, issues: [] },
+      { t: 54.5, key: 'ex3', expect: '前压「往前压 ↘」弧箭头右下', has3d: true, ok: false, issues: ['#5 箭头画在铃头左上，方向向左下'] },
+    ],
+    keys3d: { expected: 12, checked: 12, failed: [] },
+    verdict: 'fail',
+    summary: '1 帧不合格（54.5 s ex3 箭头方向），退回 S08；其余全过',
+  },
+  'S13-english': {
+    'script-en.json': {
+      lines: [
+        { key: 'hook', text: 'Handstands. |Freezes. |Flares. |All that body weight, |where does it end up? |Your wrists.', rate: '+8%' },
+        { key: 'ex3', text: 'Number three: |the dumbbell wrist lever. |Slowly press your wrist forward and down, |then lift it back up.', rate: '+8%' },
+        { key: 'tag', text: '', silent: 2.6 },
+      ],
+    },
+    'text-en.json': {
+      episode: { title: '3 Wrist Exercises', app: { name: 'Wrist Trainer' } },
+      texts: [{ key: 'ex3', zh: '往前压 ↘', en: 'Press ↘', rejected: ['Press forward ↘（B 近景右上空间小，压到头）'] }],
+    },
+  },
+})
+
+/** 检查器结果的演示替身：id / ok / msg / fix（fix 一句话教怎么改）。 */
+const STATION_CHECKS = Object.freeze({
+  'S01-brief': [
+    { id: 'fields', ok: true, msg: '受众/论点/钩子/结构/App/事实 6 项齐' },
+    { id: 'hook-len', ok: true, msg: '钩子 13 字（≤15）' },
+    { id: 'claim-len', ok: true, msg: '论点 28 字（≤30）' },
+    { id: 'facts-source', ok: true, msg: '1 条事实都有出处' },
+    { id: 'banned', ok: true, msg: '无禁词' },
+    { id: 'gate', ok: true, msg: '确认点：等开哥在界面点「通过」' },
+  ],
+  'S06-voice': [
+    { id: 'coverage', ok: true, msg: '58 句齐（每句 wav + words.json）' },
+    { id: 'unchanged', ok: true, msg: '未改段 md5 相同，没有重配' },
+  ],
+  'S12-qc': [
+    { id: 'qc', ok: true, msg: 'QC 报告 0 fail（帧数 2247 / 时长 74.9 s）' },
+    { id: 'qc-3d', ok: true, msg: '6 帧全 ok；3D 检出 0 处静默降级' },
+    { id: 'duration', ok: true, level: 'warn', msg: '总长 74.9 s，离 90 s 上限还有 15 s；再加段前先看节拍', fix: '要加内容先删一段演示，别把 tag 压到 3 s 以下。' },
+    { id: 'gate', ok: true, msg: '确认点：开哥看过成片点「通过」' },
+  ],
+  'S13-english': [
+    { id: 'beat-count', ok: true, msg: '13 段逐段相等（含 tag）' },
+    { id: 'words-budget', ok: true, msg: '英文 812 词 / 预算 830（2.7 词·秒 × 307.4 s）' },
+    { id: 'no-zh', ok: false, msg: '2 段有中文残留：ex1、outro', fix: '把 ex1 / outro 的中文残留译成英文；专有名词保留拼音（FlareLab）。' },
+    { id: 'banned-en', ok: true, msg: '英文表无禁词' },
+  ],
+})
+
+function pipelineCard(id) {
+  return STATION_CARDS.find((card) => card.id === id) ?? null
+}
+
+/**
+ * 工位卡摘要（真实卡在 stations/<id>/STATION.md，Host 的 getStation 返回全文）。
+ * 用标题 / 列表 / 表格 / 代码块 / 引用，正好覆盖界面的 Markdown 渲染。
+ */
+function pipelineStationMarkdown(card) {
+  const kindText =
+    card.kind === 'model'
+      ? '🤖 模型工位（接单模型写产物）'
+      : card.kind === 'auto'
+        ? '⚙️ 自动工位（工作台工具一键跑）'
+        : '⚙️🤖 自动 + 模型（工具先跑，模型再判）'
+  const confirmText =
+    card.confirm === true
+      ? '🛑 开哥确认点：界面点「通过」才算过'
+      : card.confirm === 'only-if-new'
+        ? '🛑 条件确认点：只有新做素材时开哥看样帧'
+        : card.confirm === 'if-big-change'
+          ? '🛑 条件确认点：改动大时开哥看关键帧'
+          : '无确认点：检查器全过即通过'
+  return [
+    `# ${pipelineStationNo(card)} · ${card.name}`,
+    '',
+    `类型：${kindText}`,
+    `确认点：${confirmText}`,
+    '',
+    `> 一句话：${STATION_ONE_LINERS[card.id] ?? '把上一站的产物做成这一站的输出，写完交件。'}`,
+    '',
+    '---',
+    '',
+    '## 1. 目的',
+    '',
+    `把上游的输入变成 ${card.outputs.join('、')}，交给下游。只做这一件事，不顺手改别的站。`,
+    '',
+    '## 2. 上下游',
+    '',
+    `- 上游：${card.deps.length > 0 ? card.deps.join('、') : '无（起点站）'}`,
+    `- 下游：${card.downstream.length > 0 ? card.downstream.join('、') : '无（终点站）'}`,
+    '',
+    '## 3. 输入',
+    '',
+    ...card.inputs.map((input) => `- \`${input}\``),
+    '',
+    '## 4. 输出',
+    '',
+    ...card.outputs.map((output) => `- \`${output}\``),
+    '',
+    '## 5. 做法（照做）',
+    '',
+    `1. ${STATION_ONE_LINERS[card.id] ?? '按卡里写的方式做完这一站。'}`,
+    '2. key 在 S02 定，全程不变：英文小写短横线，表意（hook / why-serratus / ex1）。',
+    '3. 版本不覆盖：每次交件自动存 vNNN，退回重做也是新版本。',
+    '4. 拿不准写进 handoff.questions（最多 3 条），照最可能的选项先做完，不要停下空等。',
+    '',
+    '```text',
+    '<项目目录>/',
+    '  ' + card.outputs[0],
+    '```',
+    '',
+    '## 6. 合格标准（机器检查）',
+    '',
+    '| 检查项 | 说明 |',
+    '| --- | --- |',
+    '| 输出齐 | 上面「输出」的路径都在项目目录里 |',
+    '| 结构合法 | 符合 output.example.json 的字段 |',
+    '| 内容合格 | 见本卡 STATION.md 的「合格标准」一节 |',
+    '',
+    '> 检查结果逐条返回 `{id, ok, msg, fix}`；带 ✗ 的按「怎么改」改完再交一次（新版本）。',
+    '',
+    '## 7. 交接',
+    '',
+    '交件：把输出写到项目目录，点「交件」；退回要写清哪里改、下一轮怎么改。',
+  ].join('\n')
+}
+
+/** output.example.json（演示摘要；S01/S02/S08/S12/S13 用真实结构）。 */
+function pipelineStationExample(card) {
+  const hit = STATION_EXAMPLES[card.id]
+  if (hit) return hit
+  return {
+    note: `（演示摘要）真实 output.example.json 见 stations/${card.id}/output.example.json`,
+    outputs: [...card.outputs],
+  }
+}
+
+/** 任务包演示（真实由 core.buildTaskPackage 拼：通用规则 + STATION.md + 输入 + 示例 + 交件方式）。 */
+function pipelineStationTask(card, slug) {
+  const example = JSON.stringify(pipelineStationExample(card), null, 2)
+  return [
+    `# 任务包 · ${pipelineStationNo(card)} ${card.name}（${slug}）`,
+    '',
+    '## 0. 通用规则',
+    '1. 只写自己的输出文件，不改上游文件、不改别的工位的文件。',
+    '2. key 在 S02 定，全程不变（英文小写短横线）。',
+    '3. 每次交件自动存 vNNN，不覆盖；退回重做是新版本。',
+    '4. 内容规范（禁词、风格）见 PROMPTS.md 风格块。',
+    '5. 拿不准写进 handoff.questions（最多 3 条），照最可能选项先做完。',
+    '6. 不对外发布、不花钱、不上传。',
+    '',
+    '## 1. 工位卡（STATION.md）',
+    '',
+    pipelineStationMarkdown(card),
+    '',
+    '## 2. 输入',
+    '',
+    ...card.inputs.map((input) => `- ${input}`),
+    '',
+    '## 3. 输出示例（output.example.json）',
+    '',
+    '```json',
+    example,
+    '```',
+    '',
+    '## 4. 交件方式',
+    `把输出写到项目目录对应路径（${card.outputs.join('、')}），然后点「交件」让检查器逐条核。`,
+  ].join('\n')
+}
+
+/** 检查器结果（交件 / 跑检查都走它）：有 ✗ 就带 fix。 */
+function pipelineChecksFor(card) {
+  const hit = STATION_CHECKS[card.id]
+  if (hit) return hit.map((item) => ({ ...item }))
+  return [
+    { id: 'files', ok: true, msg: `输出齐：${card.outputs.join('、')}` },
+    { id: 'schema', ok: true, msg: '结构符合 output.example.json' },
+  ]
+}
+
+/** 场景记录（只写非默认字段）。 */
+function pipelineRecord(patch = {}) {
+  return {
+    status: 'open',
+    version: null,
+    claimedBy: null,
+    reason: '',
+    checks: [],
+    task: '',
+    attempts: 0,
+    flagged: false,
+    needsConfirmReason: '',
+    ...patch,
+  }
+}
+
+const EP05_LATE_RECORDS = {
+  'S01-brief': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark', checks: STATION_CHECKS['S01-brief'] }),
+  'S02-script': pipelineRecord({ status: 'passed', version: 'v004', claimedBy: 'hark' }),
+  'S03-storyboard': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S04-assets': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S05-import': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto' }),
+  'S06-voice': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto', checks: STATION_CHECKS['S06-voice'] }),
+  'S07-timeline': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark' }),
+  'S08-shots': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S09-review': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S10-render': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'vwb-auto' }),
+  'S11-mix': pipelineRecord({ status: 'passed', version: 'v001', claimedBy: 'vwb-auto' }),
+  'S12-qc': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto', checks: STATION_CHECKS['S12-qc'] }),
+  // 英文版刚领回来（上一版 v001 过检查被退回），可以「复制任务包」「交件」。
+  'S13-english': pipelineRecord({ status: 'active', version: 'v001', claimedBy: 'claude-sonnet-4.5' }),
+  // S12 出了 v003 → 归档过期（整行黄条 + 原因）。
+  'S14-archive': pipelineRecord({ status: 'expired', version: 'v001', claimedBy: 'vwb-auto' }),
+}
+
+const EP05_CONFIRM_RECORDS = {
+  ...EP05_LATE_RECORDS,
+  'S12-qc': pipelineRecord({
+    status: 'awaiting_confirm',
+    version: 'v003',
+    claimedBy: 'vwb-auto',
+    checks: STATION_CHECKS['S12-qc'],
+    needsConfirmReason: '成片确认点：开哥看过成片、确认 QC 0 fail 与 6 帧全 ok 后才进交付归档',
+  }),
+  'S13-english': pipelineRecord({ status: 'expired', version: 'v001' }),
+  'S14-archive': pipelineRecord({ status: 'expired', version: 'v001', claimedBy: 'vwb-auto' }),
+}
+
+const EP06_MID_RECORDS = {
+  'S01-brief': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark', checks: STATION_CHECKS['S01-brief'] }),
+  'S02-script': pipelineRecord({ status: 'passed', version: 'v006', claimedBy: 'hark' }),
+  'S03-storyboard': pipelineRecord({ status: 'passed', version: 'v002', claimedBy: 'hark' }),
+  'S04-assets': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'hark' }),
+  'S05-import': pipelineRecord({ status: 'passed', version: 'v003', claimedBy: 'vwb-auto' }),
+  'S06-voice': pipelineRecord({ status: 'active', version: 'v003', claimedBy: 'vwb-auto' }),
+}
+
+function pipelineSceneFor(slug) {
+  const variant = previewParams.get('pipeline') ?? ''
+  if (slug === ep05.slug) {
+    if (variant === 'confirm') {
+      return pipelineScene(slug, EP05_CONFIRM_RECORDS, '2026-12-08 10:46', 'EP.05：成片待开哥确认（演示通过 / 退回）')
+    }
+    return pipelineScene(slug, EP05_LATE_RECORDS, '2026-12-08 10:42', 'EP.05：英文版进行中，归档过期')
+  }
+  if (slug === ep06.slug) {
+    return pipelineScene(slug, EP06_MID_RECORDS, '2026-12-08 00:09', 'EP.06：配音进行中，下游待接')
+  }
+  return pipelineScene(slug, {}, '2026-12-08 01:02', '新建项目：14 站全待接')
+}
+
+function pipelineScene(slug, recipe, at, label) {
+  const records = {}
+  for (const card of STATION_CARDS) {
+    records[card.id] = pipelineRecord({ ...(recipe[card.id] ?? {}), updatedAtLabel: at })
+  }
+  return { slug, label, updatedAtLabel: at, records }
+}
+
+function pipelineSummaryOf(scene) {
+  const counts = {}
+  for (const card of STATION_CARDS) {
+    const status = scene.records[card.id]?.status ?? 'open'
+    counts[status] = (counts[status] ?? 0) + 1
+  }
+  return { counts, updatedAt: scene.updatedAtLabel }
+}
+
+// ── W9 / UI v2 P1 mock 数据（对话坞：阶段选题字段 + 选题卡）─────────────────
+//
+// 形状对齐 core/chat.js 的 topicRefs（brief.json 的字段）与 UI-V2 §8 的 ```vwb-card：
+//  - chatData.topics[slug]：选题阶段画布上的字段文本（api.js 的 mockGetChat 直接读）
+//  - chatData.cards[slug]：AI 回的选题卡（title/audience/hook/claim/structure/app/assets/questions）
+
+const CHAT_TOPICS = {
+  [ep05.slug]: {
+    title: '手腕训练：三个动作练稳支撑',
+    audience: '练 1–2 年、开始练 powermove 的 bboy；手腕撑地会响、但还没伤到不能练的人',
+    hook: '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」，先别自己吓自己',
+    claim: '响不等于坏：多数时候是支撑角度不对、前臂没锁住，压力全压在手腕上',
+    structure: '钩子 → 常见误区 → 三个动作（内旋 / 外旋 / 前压抬起）→ 进度对比 → 收尾',
+    app: '片尾挂「手腕训练助手」跟练版',
+    style: '口语、短句；示范动作用 ^ 标记，只保留 3 个动作',
+  },
+  [ep06.slug]: {
+    title: '俯卧撑+：顶端多推一下',
+    audience: '练了半年、俯卧撑能连做 10 个、但顶端总塌腰的初学者',
+    hook: '俯卧撑最后那 3 厘米，才是胸肌和肩稳定的分水岭',
+    claim: '多推一下不是靠手臂硬撑，是靠肩胛前伸 + 核心收紧；塌腰的人缺的是这一段',
+    structure: '钩子 → 常见误区（耸肩 / 塌腰）→ 三个修正 → 应用动作 → 收尾',
+    app: '片尾挂「俯卧撑跟练助手」',
+    style: '口语、短句；动作名用标准名，方向只当提示',
+  },
+}
+
+const CHAT_CARDS = {
+  [ep05.slug]: {
+    title: '手腕一撑地就响？三个动作练稳支撑',
+    audience: '练 1–2 年、开始练 powermove 的 bboy',
+    hook: '手腕一撑地就咔咔响，先别自己吓自己',
+    claim: '响不等于坏：多数是支撑角度不对，压力全压在手腕上',
+    structure: '钩子 → 常见误区 → 内旋 / 外旋 / 前压抬起 → 进度对比 → 收尾',
+    app: '手腕训练助手（片尾跟练版）',
+    assets: [
+      { id: 'scene-hook', status: '库内命中' },
+      { id: 'clip-pronation', status: '库内命中' },
+      { id: 'clip-progress', status: '需新做' },
+    ],
+    questions: ['要不要提「每天 5 分钟」这个数字？需要出处。'],
+  },
+  [ep06.slug]: {
+    title: '俯卧撑+：顶端多推一下',
+    audience: '练了半年、俯卧撑能连做 10 个、但顶端总塌腰的初学者',
+    hook: '俯卧撑最后那 3 厘米，才是胸肌和肩稳定的分水岭',
+    claim: '多推一下不是靠手臂硬撑，是肩胛前伸 + 核心收紧',
+    structure: '钩子 → 常见误区 → 三个修正（肩胛 / 核心 / 呼吸）→ 应用动作 → 收尾',
+    app: '俯卧撑跟练助手（片尾挂跟练版）',
+    assets: [
+      { id: 'pushup-plus', status: '库内命中' },
+      { id: 'scene-scap', status: '需新做' },
+      { id: 'card-reps-1', status: '库内命中' },
+    ],
+    questions: ['要不要写「一组几个直到力竭」？容易和「姿势优先」打架，建议不写。'],
+  },
+}
+
+// ── W9 / UI v2 P1.1 mock 数据（对话历史落盘 + ④逐镜状态）────────────────────
+//
+// 形状对齐 core/chat.js：
+//  - chatData.history[slug][stage]：GET chat/history 的种子（刷新 / 重启后仍在）；
+//    一条 AI 回复的 meta.blocks 里带 vwb-patch 原文，随后一条 kind:'patch-adopted'
+//    是采用记录——界面据此把那张 PatchDiffCard 恢复成「已采用」。
+//  - chatData.preview[slug]：④逐镜通过状态（key = storyboard 的 scene，tag 不算）。
+
+const EP05_SCRIPT_PATCH = {
+  patches: [
+    {
+      id: 'L1',
+      before:
+        '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」，先别自己吓自己。',
+      after:
+        '手腕一撑地就咔咔响，很多人第一反应是「我是不是废了」——先别急，先分清是角度问题还是真伤了。',
+      why: '按开哥意见把后半句拆开，更像说话（只动这一句）',
+    },
+    {
+      id: 'L2',
+      before:
+        '先别慌，多数时候不是关节坏了，是支撑角度不对、前臂没锁住，压力全压在了手腕上。',
+      after:
+        '别慌，大多数时候不是关节坏了，是支撑角度不对、前臂没锁住，压力全压在了手腕上。',
+      why: '「先别慌」→「别慌」，去掉重复的「先别」（只动这一句）',
+    },
+  ],
+}
+
+const EP05_BOARD_PATCH = {
+  patches: [
+    {
+      id: '开场钩子',
+      before: '手腕撑地特写，关节轻响的动画波纹',
+      after: '手腕撑地特写（微距），关节轻响的波纹叠在画面右侧',
+      why: '画面描述写到机位和元素位置，方便生成预览（只动这一镜的 picture）',
+    },
+    {
+      id: '常见误区',
+      before: '骨骼示意图，标注「不是关节问题」',
+      after: '骨骼示意图，红圈标出腕关节，旁边字卡「不是关节问题」',
+      why: '补上红圈和字卡，避免预览里看不出重点（只动这一镜的 picture）',
+    },
+  ],
+}
+
+/** 一条 AI 回复的 meta.blocks：文本 + vwb-patch 原始块（与 ChatDock.parseBlocks 同序）。 */
+function chatBlocks(texts, patch) {
+  return [
+    ...(texts.before ? [{ type: 'text', text: texts.before }] : []),
+    { type: 'patch', raw: JSON.stringify(patch, null, 2), selected: texts.selected ?? [] },
+    ...(texts.after ? [{ type: 'text', text: texts.after }] : []),
+  ]
+}
+
+const EP05_SCRIPT_PATCH_AT = '2026-12-07T16:10:00+08:00'
+const EP05_BOARD_PATCH_AT = '2026-12-07T11:52:00+08:00'
+
+const CHAT_HISTORY = {
+  [ep05.slug]: {
+    script: [
+      {
+        id: 'seed-script-1',
+        at: '2026-12-07T16:09:00+08:00',
+        role: 'user',
+        text: '把前两句再口语一点（只改 @L1、@L2）',
+        kind: 'text',
+        meta: { action: 'write-copy', tags: ['L1', 'L2'] },
+      },
+      {
+        id: 'seed-script-2',
+        at: EP05_SCRIPT_PATCH_AT,
+        role: 'assistant',
+        text: [
+          '只改你引用的 @L1、@L2，其它句子不动。',
+          '',
+          '下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+          '',
+          '```vwb-patch',
+          JSON.stringify(EP05_SCRIPT_PATCH, null, 2),
+          '```',
+        ].join('\n'),
+        kind: 'text',
+        meta: {
+          action: 'write-copy',
+          blocks: chatBlocks(
+            {
+              before: '只改你引用的 @L1、@L2，其它句子不动。\n\n下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+              selected: ['L1', 'L2'],
+            },
+            EP05_SCRIPT_PATCH,
+          ),
+        },
+      },
+      {
+        id: 'seed-script-3',
+        at: '2026-12-07T16:12:00+08:00',
+        role: 'system',
+        text: '已采用 2 处补丁（v005）',
+        kind: 'patch-adopted',
+        meta: {
+          version: 'v005',
+          ids: ['L1', 'L2'],
+          downstream: ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+          // 口播改句只影响「引用这句的镜」；EP.05 分镜的 scene 是中文镜名，和句 key 对不上 → 空。
+          affectedShots: [],
+        },
+      },
+    ],
+    storyboard: [
+      {
+        id: 'seed-board-1',
+        at: '2026-12-07T11:51:00+08:00',
+        role: 'user',
+        text: '把开场钩子和常见误区这两镜的画面描述写具体（@开场钩子 @常见误区）',
+        kind: 'text',
+        meta: { action: 'storyboard', tags: ['开场钩子', '常见误区'] },
+      },
+      {
+        id: 'seed-board-2',
+        at: EP05_BOARD_PATCH_AT,
+        role: 'assistant',
+        text: [
+          '只改你引用的 @开场钩子、@常见误区，其它镜不动。',
+          '',
+          '```vwb-patch',
+          JSON.stringify(EP05_BOARD_PATCH, null, 2),
+          '```',
+          '',
+          '采用后下游站会标成需要重跑（黄条里能看到）。',
+        ].join('\n'),
+        kind: 'text',
+        meta: {
+          action: 'storyboard',
+          blocks: chatBlocks(
+            {
+              before: '只改你引用的 @开场钩子、@常见误区，其它镜不动。',
+              after: '采用后下游站会标成需要重跑（黄条里能看到）。',
+              selected: ['开场钩子', '常见误区'],
+            },
+            EP05_BOARD_PATCH,
+          ),
+        },
+      },
+      {
+        id: 'seed-board-3',
+        at: '2026-12-07T11:55:00+08:00',
+        role: 'system',
+        text: '已采用 2 处补丁（v003）',
+        kind: 'patch-adopted',
+        meta: {
+          version: 'v003',
+          ids: ['开场钩子', '常见误区'],
+          downstream: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+          affectedShots: ['开场钩子', '常见误区'],
+        },
+      },
+    ],
+  },
+}
+
+/** EP.05：12 镜全过，「预览通过」按钮可点；EP.06：10/12，按钮禁用（缺 2 镜）。 */
+const CHAT_PREVIEW = {
+  [ep05.slug]: {
+    开场钩子: { ok: true, note: '钩子清楚，波纹不挡手', at: '2026-12-07T18:01:00+08:00' },
+    常见误区: { ok: true, note: '示意卡位置对', at: '2026-12-07T18:01:00+08:00' },
+    自我介绍: { ok: true, note: '出镜口播，画面稳', at: '2026-12-07T18:01:00+08:00' },
+    三动作预告: { ok: true, note: '九宫格依次点亮没问题', at: '2026-12-07T18:02:00+08:00' },
+    '动作一 内旋': { ok: true, note: '角度高亮能看清', at: '2026-12-07T18:02:00+08:00' },
+    次数提示: { ok: true, note: '数字字卡够大', at: '2026-12-07T18:02:00+08:00' },
+    '动作二 外旋': { ok: true, note: '顶视角手背贴地清楚', at: '2026-12-07T18:03:00+08:00' },
+    静音示范: { ok: true, note: '慢镜头保留动作声', at: '2026-12-07T18:03:00+08:00' },
+    tag: { ok: true, note: '', at: '2026-12-07T18:03:00+08:00' },
+    '动作三 前压': { ok: true, note: '正面机位能看清指尖朝前', at: '2026-12-07T18:03:00+08:00' },
+    错误示范: { ok: true, note: '红叉标塌腕与耸肩', at: '2026-12-07T18:04:00+08:00' },
+    进度对比: { ok: true, note: '两周前后并排对比', at: '2026-12-07T18:04:00+08:00' },
+    收尾: { ok: true, note: '片尾 App 卡 + 二维码', at: '2026-12-07T18:04:00+08:00' },
+  },
+  [ep06.slug]: {
+    开场钩子: { ok: true, note: '顶端那 3 厘米用放大镜标了', at: '2026-12-08T00:10:00+08:00' },
+    常见误区: { ok: true, note: '耸肩 / 塌腰两个红叉都在', at: '2026-12-08T00:10:00+08:00' },
+    自我介绍: { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    三动作预告: { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    '动作一 内旋': { ok: true, note: '', at: '2026-12-08T00:11:00+08:00' },
+    次数提示: { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    '动作二 外旋': { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    静音示范: { ok: true, note: '', at: '2026-12-08T00:12:00+08:00' },
+    '动作三 前压': { ok: true, note: '', at: '2026-12-08T00:13:00+08:00' },
+    错误示范: { ok: true, note: '', at: '2026-12-08T00:13:00+08:00' },
+    进度对比: { ok: false, note: '前后对比帧还没出，等补素材', at: '2026-12-08T00:13:00+08:00' },
+    收尾: { ok: false, note: '片尾二维码位置待定', at: '2026-12-08T00:14:00+08:00' },
+  },
 }
 
 // ── 导出 ───────────────────────────────────────────────────────────────────
 
 export const mock = {
+  /**
+   * 示例数据角标（P2）：`sample: true` 时界面顶栏在「演示数据」后追加 `sample`，
+   * 一眼能认出这张截图/这个页面跑的是 dev/mock.js 的手写样例，不是真项目。
+   */
+  sample: true,
   defaults: {
     episode: 'EP.08',
     projectsRoot: PROJECTS_ROOT,
@@ -1684,11 +2754,16 @@ export const mock = {
   analyzeCopy: analyzeMockCopy,
   diffCopy: diffMockCopy,
   analyzeStoryboard: analyzeMockStoryboard,
+  // UI v2 P2：口播稿页的「检查口径」补充字段（每句 seconds/chars/problems/段名 + 段分组 + 总 metrics）。
+  // api.js mock 层的 mockChatRefs(script) 直接调它，口径与 core.chat.scriptRefs 一致。
+  copyRefExtras,
+  sectionNamesFor,
+  buildCopySections,
   // ── W4 ──────────────────────────────────────────────────────────────────
   // 配音 / 时间线 / 素材按 slug 分档；api.js 的 mock 层直接读写这里，
   // 「开始配音」会就地往 queue 里插任务、轮询时推进进度并改这一份 voice。
   voice: {
-    [ep05.slug]: { doc: ep05VoiceDoc, plan: ep05VoicePlan },
+    [ep05.slug]: { doc: ep05VoiceDocUsed, plan: ep05VoicePlanUsed },
   },
   timeline: {
     [ep05.slug]: { doc: ep05TimelineDoc },
@@ -1709,6 +2784,67 @@ export const mock = {
   // ── W6 ──────────────────────────────────────────────────────────────────
   // 已导入的 run 真画面（素材页 chip / 「已导入」判定）；POST import-run 会就地覆盖这一份。
   importedRuns,
+  // ── W8 ──────────────────────────────────────────────────────────────────
+  // 素材单版本 + 样帧查看记录（GET/POST asset-spec、review-samples 直接读写这里）。
+  // ep05 已看样帧、ep06 没看过（approve 会被拦）、ep07 还没有素材单。
+  assetSpec: assetSpecDemo,
+  // 从渲染机导入的 RGB-alpha 素材（GET/POST import-assets 直接读写这里）。
+  importedAssets,
+  importPoseClips,
+  // W8 第二轮：GET /template 的段落元数据（按模板新建 / 文案页骨架 / 模板渲染校验用）。
+  template: TEMPLATE_INFO,
+  // ── W9 ──────────────────────────────────────────────────────────────────
+  // 流水线工位：14 张卡 + 每项目一场景 + 检查器结果替身。
+  // api.js 的 mock 层直接读写 `pipeline.state`（领工位 / 交件 / 通过 / 退回都会改它）。
+  pipeline: {
+    cards: STATION_CARDS,
+    statusLabel: STATION_STATUS_LABEL,
+    state: {},
+    sceneFor: pipelineSceneFor,
+    summaryOf: pipelineSummaryOf,
+    checksFor: pipelineChecksFor,
+    markdown: pipelineStationMarkdown,
+    example: pipelineStationExample,
+    task: pipelineStationTask,
+  },
+  // ── W9 / UI v2 P1 ───────────────────────────────────────────────────────
+  // 对话坞的选题字段与选题卡（api.js mock 层直接读；改这里就能换演示文案）。
+  // P1.1 追加 history / preview：对话历史种子 + ④逐镜通过状态。
+  chatData: {
+    topics: CHAT_TOPICS,
+    cards: CHAT_CARDS,
+    history: CHAT_HISTORY,
+    preview: CHAT_PREVIEW,
+    /**
+     * P3 预览页的样帧种子（frameRel）：只给部分镜，剩下的是「未生成样帧」真实状态
+     * （演示环境 mediaUrl 会把这些路径渲成 SVG 替身；真机是项目里的真实 png/jpg）。
+     */
+    previewFrames: {
+      [ep05.slug]: {
+        开场钩子: 'render/template/frames/开场钩子-01.png',
+        自我介绍: 'out/frames/自我介绍-01.png',
+        '动作一 内旋': 'assets/frames/动作一-内旋-01.jpg',
+      },
+      [ep06.slug]: {
+        开场钩子: 'render/template/frames/开场钩子-01.png',
+        常见误区: 'out/frames/常见误区-01.png',
+      },
+    },
+    /**
+     * GET /chat 的 lastPatch 演示种子（P2）：分镜页「需重看」优先读它（affectedShots）。
+     * 命中才标黄：EP.05 只标「开场钩子 / 常见误区」两镜，其它镜不动；采用新补丁后由运行时覆盖。
+     */
+    lastPatch: {
+      [ep05.slug]: {
+        stage: 'storyboard',
+        at: '2026-12-07T11:55:00+08:00',
+        version: 'v003',
+        count: 2,
+        downstream: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+        affectedShots: ['开场钩子', '常见误区'],
+      },
+    },
+  },
 }
 
 export const STAGES = STAGE_DEFS

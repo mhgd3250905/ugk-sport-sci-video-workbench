@@ -18,8 +18,19 @@ export function isMockMode() {
 
 // ── 真实请求 ────────────────────────────────────────────────────────────────
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, timeoutMs } = {}) {
   const init = { method, headers: { accept: 'application/json' } }
+  // Hark 2026-12-09：对话坞 AI 请求给前端兜底超时——服务端 150 秒超时没回显时，浏览器自己到点报错。
+  let timer
+  let timedOut = false
+  if (timeoutMs) {
+    const controller = new AbortController()
+    init.signal = controller.signal
+    timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
   if (body !== undefined) {
     init.headers['content-type'] = 'application/json'
     init.body = JSON.stringify(body)
@@ -28,6 +39,13 @@ async function request(path, { method = 'GET', body } = {}) {
   try {
     response = await fetch(PREFIX + path, init)
   } catch {
+    clearTimeout(timer)
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
+      error.code = 'model-timeout'
+      error.status = 0
+      throw error
+    }
     throw new Error(
       '连不上工作台服务（网络请求失败）。请确认「出片工作台」插件已启用，然后刷新页面再试。',
     )
@@ -36,8 +54,16 @@ async function request(path, { method = 'GET', body } = {}) {
   try {
     payload = await response.json()
   } catch {
+    clearTimeout(timer)
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
+      error.code = 'model-timeout'
+      error.status = 0
+      throw error
+    }
     throw new Error(`工作台服务返回了无法解析的内容（HTTP ${response.status}）。请刷新页面后重试。`)
   }
+  clearTimeout(timer)
   if (!payload || payload.ok !== true) {
     const message =
       payload && typeof payload.message === 'string' && payload.message.trim() !== ''
@@ -187,6 +213,8 @@ function emptyProject(state, slug, title, episode) {
     blockedReason: '',
     dependsOn: clone(def.dependsOn ?? []),
     updatedAtLabel: '',
+    // 同 Host detail：每个阶段都带 stale（默认没过期），界面统一读 stage.stale?.stale。
+    stale: { stale: false },
   }))
   return {
     slug,
@@ -220,14 +248,14 @@ function mockBootstrap() {
   const state = mockState()
   return {
     settings: clone(state.settings),
-    projects: clone(state.projects),
+    projects: clone(state.projects).map((project) => ({ ...project, v2: mockProjectV2(project) })),
     defaults: clone(state.defaults),
   }
 }
 
 function mockCreateProject(input = {}) {
   const state = mockState()
-  const title = String(input.title ?? '').trim()
+  const title = String(input.title ?? '').trim() || (input.draft === true ? '待定题' : '')
   if (title === '') throw new Error('标题不能为空。')
   const episode = String(input.episode ?? '').trim()
   if (episode !== '' && !/^EP\.\d{1,3}$/.test(episode)) {
@@ -246,6 +274,45 @@ function mockCreateProject(input = {}) {
   const stamp = nowStamp()
   project.createdAt = stamp.at
   project.createdAtLabel = stamp.atLabel
+
+  // ── 按模板新建（Hark 2026-12-08）：文案生成「段落键 + 中文段名、正文为空」的骨架 ──
+  // 同 core.seedFromTemplate({skeleton:true})：版本 v001 落盘，但 copy 阶段 version 仍是 null
+  // （骨架不算定稿，读接口按当前稿返回空 lines；界面靠 listCopyVersions 的 lines>0/chars=0 识别骨架）。
+  const templateSrc = String(input.templateSrc ?? '').trim()
+  let skeleton = null
+  if (input.fromTemplate !== false && templateSrc !== '') {
+    const tpl = mockTemplateInfo(templateSrc)
+    const lines = tpl.scenes.map((scene) => ({
+      key: scene.key,
+      text: '',
+      silent: scene.key === 'tag' ? 2.6 : null,
+    }))
+    const empty = mockAnalyze([])
+    if (!state.copy || typeof state.copy !== 'object') state.copy = {}
+    state.copy[slug] = {
+      doc: {
+        version: null,
+        lines: [],
+        metrics: empty.metrics,
+        problems: empty.problems,
+        updatedAtLabel: '',
+      },
+      versions: [],
+      history: { v001: lines },
+      labels: { v001: stamp.atLabel },
+      notes: { v001: '按模板新建：段落骨架（正文待填）' },
+    }
+    mockRebuildCopyVersions(state.copy[slug])
+    const copyStage = project.stages.find((stage) => stage.id === 'copy')
+    if (copyStage) {
+      copyStage.state = 'todo'
+      copyStage.stateLabel = STATE_LABEL.todo
+      copyStage.version = null
+      copyStage.note = `按模板新建：${tpl.scenes.length} 段骨架（正文待填）`
+      copyStage.updatedAtLabel = stamp.atLabel
+    }
+    skeleton = { version: 'v001', scenes: clone(tpl.scenes) }
+  }
 
   const briefFields = input.brief && typeof input.brief === 'object' ? input.brief : {}
   const filled = Object.values(briefFields).some(
@@ -280,6 +347,19 @@ function mockCreateProject(input = {}) {
         note: `从 TEMPLATE 创建 ${slug}`,
         by: '工作台',
       },
+      ...(skeleton
+        ? [
+            {
+              at: stamp.at,
+              atLabel: stamp.atLabel,
+              action: 'seed',
+              stage: 'copy',
+              version: skeleton.version,
+              note: `按模板新建骨架 ${skeleton.scenes.length} 段`,
+              by: '工作台',
+            },
+          ]
+        : []),
       ...(filled
         ? [
             {
@@ -295,7 +375,9 @@ function mockCreateProject(input = {}) {
         : []),
     ],
   }
-  return { project: clone(project), seeded: input.fromTemplate !== false }
+  // 一键新建：直接停在 ① 选题（同 host：写 chat-state stage=topic）
+  if (input.draft === true) mockSaveChatState(slug, { stage: 'topic' })
+  return { project: clone(project), seeded: Boolean(skeleton) }
 }
 
 function mockApprove(slug, stageId, note) {
@@ -388,6 +470,26 @@ function mockWriteBrief(slug, fields = {}) {
     project: clone(entry.project),
     brief: { version, markdown: '', checks: [] },
   }
+}
+
+/** P4-E mock：按 6 阶段口径算卡片数据（与 core.projectV2View 同口径）。 */
+function mockProjectV2(project) {
+  const stageOf = (id) => mockProjectStageOf(project.slug, id)?.state ?? 'todo'
+  const preview = mockPreviewProgress(project.slug)
+  const stages = [
+    { key: 'topic', name: '选题', gate: '定题', state: stageOf('brief') },
+    { key: 'script', name: '口播稿', gate: '口播定稿', state: stageOf('copy') },
+    { key: 'storyboard', name: '分镜', gate: '分镜定稿', state: stageOf('storyboard') },
+    { key: 'preview', name: '分镜预览', gate: '预览通过', state: preview.allPassed ? 'needs_review' : stageOf('preview') },
+    { key: 'produce', name: '出片', gate: '', state: stageOf('mux') === 'done' ? 'done' : stageOf('render') },
+    { key: 'final', name: '成片确认', gate: '成片通过', state: stageOf('qc') },
+  ].map((stage) => ({ ...stage, stateText: stage.state === 'done' ? '已定' : stage.state === 'needs_review' ? '待开哥确认' : stage.state === 'failed' ? '出错' : stage.state === 'running' ? '进行中' : '待定' }))
+  const done = stages.filter((stage) => stage.state === 'done').length
+  const nextStage = stages.find((stage) => stage.state !== 'done') ?? null
+  const gateWaiting = nextStage && nextStage.gate && (nextStage.state === 'needs_review' || nextStage.key === 'final' || nextStage.key === 'preview')
+  const nextText = !nextStage ? '6 个阶段已定 · 可以归档' : gateWaiting ? `等你点：${nextStage.gate}` : `下一步：${nextStage.name}`
+  const waitingGate = stages.find((stage) => stage.state === 'needs_review' && stage.gate)?.gate ?? ''
+  return { total: 6, done, stages, counts: { done, needs_review: stages.filter((s) => s.state === 'needs_review').length, running: stages.filter((s) => s.state === 'running').length, failed: stages.filter((s) => s.state === 'failed').length, todo: stages.filter((s) => s.state === 'todo').length }, nextText, waitingGate, delivered: done === 6 }
 }
 
 function mockGetProject(slug) {
@@ -511,7 +613,70 @@ function mockSaveCopy(slug, lines, note) {
     updatedAtLabel: label,
   }
   mockRebuildCopyVersions(entry)
+  // 同 core.saveCopyVersion：已定稿后改稿 → 回到「待开哥确认」，下游阶段标过期。
+  mockAfterCopySaved(slug, version, normalized, label)
   return { copy: clone(entry.doc), versions: clone(entry.versions) }
+}
+
+/** 保存文案后推进 copy 阶段 + 「过期」标记 + 把改过的句子在配音计划里标成需重配。 */
+function mockAfterCopySaved(slug, version, lines, label) {
+  const state = mockState()
+  const detail = findInternalDetail(slug)
+  const project = detail.project
+  const copyStage = project.stages.find((stage) => stage.id === 'copy')
+  const stamp = { at: new Date().toISOString(), atLabel: label }
+  if (copyStage) {
+    const wasDone = copyStage.state === 'done'
+    copyStage.state = 'needs_review'
+    copyStage.stateLabel = STATE_LABEL.needs_review
+    copyStage.version = version
+    copyStage.note = `保存文案 ${version}，等开哥重新通过`
+    copyStage.updatedAtLabel = label
+    if (wasDone) {
+      const reason = `文案已改（${version}），需要重新通过并重配`
+      if (!project.stale || typeof project.stale !== 'object') project.stale = {}
+      for (const id of ['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'qc']) {
+        const stage = project.stages.find((item) => item.id === id)
+        if (!stage) continue
+        project.stale[id] = { reason, since: version, at: stamp.at }
+        stage.stale = { stale: true, reason, since: version, at: stamp.at }
+      }
+      detail.history.unshift({
+        at: stamp.at,
+        atLabel: stamp.atLabel,
+        action: 'run',
+        stage: 'copy',
+        version,
+        note: '改稿：copy 退回「待开哥确认」，voice/timeline/compose/contact-sheet/render/qc 标过期',
+        by: '工作台',
+      })
+    }
+  }
+  refreshProject(project, stamp)
+  syncBriefList(state, project)
+
+  // 配音计划：文案变过的句子 needRender=true（文件还在，所以 status 仍是 ready）——
+  // 界面必须只显示一个「需重配」，不能同时显示「已配」（#9）。
+  const voiceEntry = state.voice?.[slug]
+  const doc = voiceEntry?.doc
+  if (!doc || !Array.isArray(doc.lines) || doc.lines.length === 0) return
+  const byKey = new Map((lines ?? []).map((line) => [line.key, String(line.text ?? '').trim()]))
+  const nextLines = doc.lines.map((line) => {
+    if (line.silent) return { ...line, needRender: false }
+    const text = byKey.get(line.key)
+    const changed = text === undefined || text !== String(line.text ?? '').trim()
+    return { ...line, needRender: changed }
+  })
+  const pending = nextLines.filter((line) => !line.silent && line.needRender).length
+  voiceEntry.doc = {
+    ...doc,
+    lines: nextLines,
+    pending,
+    complete: pending === 0,
+    updatedAtLabel: label,
+  }
+  voiceEntry.plan =
+    typeof state.makeVoicePlan === 'function' ? state.makeVoicePlan(voiceEntry.doc) : voiceEntry.plan
 }
 
 function mockRunCopyCheck(slug) {
@@ -605,6 +770,8 @@ function mockNormalizeStoryboardRows(raw) {
       picture: String(row?.picture ?? '').trim(),
       asset: String(row?.asset ?? '').trim(),
       seconds: Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 100) / 100 : 0,
+      ...(String(row?.notes ?? '').trim() ? { notes: String(row.notes).trim() } : {}),
+      ...(String(row?.intent ?? '').trim() ? { intent: String(row.intent).trim() } : {}),
     }
   })
 }
@@ -866,6 +1033,7 @@ function mockVoiceEntry(slug) {
 }
 
 function mockGetVoice(slug) {
+  mockFlowFlags(slug)
   const entry = mockVoiceEntry(slug)
   return { voice: clone(entry.doc), plan: clone(entry.plan) }
 }
@@ -895,6 +1063,9 @@ function mockJobView(job) {
     startedAtLabel: job.startedAtLabel ?? '',
     finishedAtLabel: job.finishedAtLabel ?? '',
     exitSummary: job.exitSummary ?? null,
+    // W8：队列自己写的原因（失败/被中断/取消）+ 能不能重试，界面要能直接看到。
+    error: job.error ?? null,
+    canResume: ['failed', 'interrupted', 'cancelled'].includes(job.status),
   }
 }
 
@@ -936,6 +1107,26 @@ function mockFinishVoice(slug) {
   const state = mockState()
   entry.plan =
     typeof state.makeVoicePlan === 'function' ? state.makeVoicePlan(entry.doc) : entry.plan
+  // 同 Host：配音跑完 = voice 阶段完成，顺手清掉「文案改过」的过期标记。
+  try {
+    const detail = findInternalDetail(slug)
+    const stage = detail.project.stages.find((item) => item.id === 'voice')
+    if (stage) {
+      stage.state = 'done'
+      stage.stateLabel = STATE_LABEL.done
+      stage.version = version
+      stage.note = '配音完成'
+      stage.updatedAtLabel = shanghaiLabel()
+      stage.stale = { stale: false }
+      if (detail.project.stale && Object.prototype.hasOwnProperty.call(detail.project.stale, 'voice')) {
+        delete detail.project.stale.voice
+      }
+      refreshProject(detail.project)
+      syncBriefList(state, detail.project)
+    }
+  } catch {
+    // 项目详情读不到不影响配音结果落盘
+  }
 }
 
 /** 推进 mock 队列：queued → running → completed；返回时顺手刷新 summary。 */
@@ -964,6 +1155,7 @@ function mockTickQueue(queue) {
     if (job.status === 'queued') {
       job.status = 'running'
       job.startedAtMs = now
+      job.error = null
       job.startedAt = new Date(now).toISOString()
       job.startedAtLabel = shanghaiLabel(new Date(now))
       job.attempts = 1
@@ -977,6 +1169,12 @@ function mockTickQueue(queue) {
       job.status = 'completed'
       job.finishedAt = new Date(now).toISOString()
       job.finishedAtLabel = shanghaiLabel(new Date(now))
+      if (job._flowSlug) {
+        job.progress = { percent: 100, line: job._flowKind === 'render' ? '完成：画面已渲好' : '完成：QC 通过' }
+        job.exitSummary = { code: 0, durationMs: now - job.startedAtMs, stdoutTail: '', stderrTail: '' }
+        mockFinishFlowJob(job)
+        continue
+      }
       if (steps) {
         const kind = job._w5Kind === 'mix' ? '混音' : '成片'
         job.progress = { percent: 100, line: `完成：${kind}已产出` }
@@ -1018,6 +1216,20 @@ function mockTickQueue(queue) {
 }
 
 function mockGetQueue() {
+  const state = mockState()
+  const produce = state.produceJob
+  if (produce) {
+    produce.polls = (produce.polls ?? 0) + 1
+    if (produce.polls === 1) produce.progress = { percent: 40, line: '第 2/3 步：渲染' }
+    else if (produce.polls === 2) produce.progress = { percent: 75, line: '第 3/3 步：QC' }
+    else {
+      produce.status = 'completed'
+      produce.progress = { percent: 100, line: 'QC 已完成' }
+      produce.finishedAt = new Date().toISOString()
+    }
+    return { jobs: [clone(produce)] }
+  }
+
   const queue = mockQueueState()
   mockTickQueue(queue)
   return { summary: clone(queue.summary), jobs: queue.jobs.map((job) => clone(mockJobView(job))) }
@@ -1034,18 +1246,38 @@ function mockStartVoice(slug, options = {}) {
       plan: clone(plan),
     }
   }
-  const todo = lines.filter((line) => line.needRender)
-  if (todo.length === 0 && !options.force) {
+  const keys = Array.isArray(options.keys) ? options.keys.map(String).filter(Boolean) : []
+  const todo = lines.filter((line) => line.needRender && !line.silent)
+  if (todo.length === 0 && keys.length === 0 && !options.force) {
     return { queued: false, reason: '所有句子都已配好，无需重配。', plan: clone(plan) }
   }
-  // 服务端只认 force、不认 keys：传了 keys 也是整批重配（契约 §7.1），mock 照此办理。
-  const targets = todo.length > 0 ? todo : lines.filter((line) => !line.silent)
+  // keys 语义同 Host（第二轮）：传了 keys 就只重配这些句子，不传就是整批。
+  const targets =
+    keys.length > 0
+      ? lines.filter((line) => keys.includes(line.key) && !line.silent)
+      : todo.length > 0
+        ? todo
+        : lines.filter((line) => !line.silent)
+  if (targets.length === 0) {
+    return {
+      queued: false,
+      reason: `没有要重配的句子：文案里找不到这些 key（${keys.join('、') || '空'}）。`,
+      plan: clone(plan),
+    }
+  }
+  // 队列 label 口径同 Host：keys 覆盖整批 → 「重配整批」；只覆盖部分 → 「重配 N 句」。
+  const label =
+    keys.length > 0
+      ? keys.length >= todo.length
+        ? `重配整批 ${slug}（${keys.length} 句）`
+        : `重配 ${keys.length} 句 ${slug}`
+      : `配音 ${slug}（${plan.todo?.length ?? targets.length} 句）`
   const queue = mockQueueState()
   const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
   const job = {
     id: `j-mock-${seq}`,
     seq,
-    label: `配音 ${slug}（${targets.length} 句）`,
+    label,
     stage: 'voice',
     kind: 'stage',
     status: 'queued',
@@ -1097,7 +1329,31 @@ function mockAnalyzeTimeline(scenes) {
 
 function mockGetTimeline(slug) {
   const entry = mockTimelineEntry(slug)
-  return { timeline: clone(entry.doc) }
+  return { timeline: clone(entry.doc), card: mockTimelineCard(entry.doc) }
+}
+
+/** mock：timeline.py 卡结构（scenes 对象 / voice 带 speech / subs 数组 / cuts 对象），与真机 EP.947 同形。 */
+function mockTimelineCard(doc) {
+  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : []
+  if (scenes.length === 0) return null
+  const card = { duration: 0, scenes: {}, voice: [], subs: [], cuts: {}, timelineVersion: doc?.version ?? 'mock' }
+  scenes.forEach((scene, index) => {
+    const start = Number(scene.start) || 0
+    const end = Number(scene.end) || start
+    card.scenes[scene.key] = [start, end]
+    card.duration = Math.max(card.duration, end)
+    if (scene.silent) return
+    const s0 = Math.round((start + 0.3) * 100) / 100
+    const s1 = Math.round(Math.max(s0, end - 0.25) * 100) / 100
+    card.voice.push({ key: scene.key, file: `${String(index).padStart(2, '0')}-${scene.key}.wav`, start: s0, dur: Math.round((s1 - s0) * 100) / 100, speech: [s0, s1] })
+    const text = String(scene.text || scene.key).replace(/[|^]/g, '')
+    const mid = Math.round(((s0 + s1) / 2) * 100) / 100
+    const parts = text.length > 12 ? [text.slice(0, Math.ceil(text.length / 2)), text.slice(Math.ceil(text.length / 2))] : [text]
+    if (parts.length === 2) card.subs.push([parts[0], s0, mid, scene.key], [parts[1], mid, s1, scene.key])
+    else card.subs.push([parts[0], s0, s1, scene.key])
+    if (/^ex\d/.test(scene.key) && end - start > 3) card.cuts[scene.key] = { tc: Math.round((start + (end - start) * 0.55) * 1000) / 1000, aHold: Math.round((end - start) * 0.55 * 1000) / 1000 }
+  })
+  return card
 }
 
 /** 同 core.normalizeScenes：按 start 排序、补 duration、收敛小数。 */
@@ -1291,7 +1547,46 @@ const EMPTY_FINAL_BUNDLE = {
 }
 
 /** GET /final 的 mock：没有成片的项目（ep06/ep07）给一套空态。 */
+const P4C_DEMO_FINAL = {
+  final: {
+    exists: true,
+    file: 'out/breaking-sci-demo-zh-1080x1920.mp4',
+    name: 'breaking-sci-demo-zh-1080x1920.mp4',
+    url: '/video-workbench/media?project=ep05-wrist&rel=out%2Fdemo.mp4',
+    mode: 'imported-run-video',
+    durationSeconds: 68.08,
+    picture: { source: 'imported-run', version: 'run:1796572931630' },
+    mix: { version: 'v020@2026-12-09 10:15', timelineVersion: 'v020' },
+  },
+  mix: { version: 'v020@2026-12-09 10:15', timelineVersion: 'v020', lufs: -14.2, truePeak: -1.5 },
+  qc: {
+    exists: true,
+    ok: true,
+    passed: 22,
+    total: 22,
+    errors: [],
+    warnings: [],
+    checks: [
+      { id: 'duration-timeline', label: '时长与时间线一致', ok: true, level: 'error', expected: '68.08s', actual: '68.08s' },
+      { id: 'loudness', label: '整体响度', ok: true, level: 'error', expected: '−14 ±0.5 LUFS', actual: '-14.2 LUFS' },
+      { id: 'true-peak', label: '真峰', ok: true, level: 'error', expected: '≤ −1.0 dBTP', actual: '-4.2 dBTP' },
+      { id: 'audio-bitrate', label: '音频码率', ok: true, level: 'warn', expected: '≥ 160 kbps', actual: '172 kbps' },
+    ],
+  },
+  placeholder: false,
+}
+
 function mockGetFinal(slug) {
+  const demoFlag = typeof window !== 'undefined' && window.__VWB_MOCK_FINAL_DEMO__
+  if (slug === 'ep05-wrist' && (demoFlag || !mockState().final?.[slug])) {
+    const demo = clone(P4C_DEMO_FINAL)
+    if (typeof window !== 'undefined' && window.__VWB_MOCK_FINAL_QC_FAIL__) {
+      demo.qc.ok = false
+      demo.qc.errors = ['loudness']
+      demo.qc.checks = demo.qc.checks.map((item) => (item.id === 'loudness' ? { ...item, ok: false, actual: '-9.2 LUFS' } : item))
+    }
+    return demo
+  }
   const state = mockState()
   const bundle = state.final?.[slug] ?? null
   if (!bundle) return { ...clone(EMPTY_FINAL_BUNDLE), placeholder: true }
@@ -1308,6 +1603,12 @@ function mockGetFinal(slug) {
 const MOCK_W5_STEPS = {
   render: ['准备：读时间线与混音…', '生成中文字幕块（ASS）…', 'ffmpeg 逐段渲帧 + 编码…', '抽 6 张关键帧拼图…'],
   mix: ['tighten 压停顿…', '按时间线拼音频…', '响度归一（-14 LUFS）…'],
+  template: [
+    '读模板段落（index.html）与文案键…',
+    'Chromium 逐帧渲 3D 画面（1080×1920@30）…',
+    'ffmpeg 编码 + 烧中文字幕…',
+    '抽 6 张关键帧拼图…',
+  ],
 }
 
 /** 入队一个渲染 / 混音任务（和 host 的 startRender / startMix 同形）。 */
@@ -1370,16 +1671,30 @@ function mockFinishW5(slug, kind) {
   // 所以回到「还没有质检报告」，逼着再点一次「跑质检」（真机也是这个行为）。
   const stamp = label.replace(/[: ]/g, '-')
   const base = `breaking-sci-ep05-zh-1080x1920-${stamp}`
+  const templateMode = kind === 'template'
   bundle.final = {
     ...bundle.final,
     exists: true,
     createdAt: label,
     // 导入过 run 真画面的项目，重渲后模式保持不变（真机由 --picture run 决定）。
-    mode:
-      bundle.final?.mode === 'imported-run-video' ? 'imported-run-video' : 'placeholder-subtitles',
+    // 模板渲染固定写 template-frames：画面由 TEMPLATE 逐帧渲出。
+    mode: templateMode
+      ? 'template-frames'
+      : bundle.final?.mode === 'imported-run-video'
+        ? 'imported-run-video'
+        : 'placeholder-subtitles',
     file: `out/${base}.mp4`,
     name: `${base}.mp4`,
     contactSheet: `out/check/${base}-frames.jpg`,
+    ...(templateMode
+      ? {
+          mix: {
+            ...(bundle.final?.mix ?? {}),
+            timelineVersion: bundle.mix?.timelineVersion ?? bundle.final?.mix?.timelineVersion ?? null,
+          },
+          recomposed: false,
+        }
+      : {}),
   }
   bundle.qc = { exists: false }
 }
@@ -1593,6 +1908,460 @@ function mockCancelJob(id) {
   }
 }
 
+// ── W8 mock 实现（素材单 / 样帧记录 / 工程搭建 / 画面合成 / 关键帧自查 / 重试）──
+
+/** mock 里的阶段对象（mock 的 stages 是数组，不是 host 的 map）。 */
+function mockStageOf(slug, stageId) {
+  const entry = findInternalDetail(slug)
+  return entry.project.stages.find((item) => item.id === stageId) ?? null
+}
+
+/** mock 里把某个阶段标成「跑过一版」：版本号 +1、state 按 host 的 completionState 走。 */
+function mockMarkStageRan(slug, stageId, { note = '', state = 'done' } = {}) {
+  const entry = findInternalDetail(slug)
+  const stage = entry.project.stages.find((item) => item.id === stageId)
+  if (!stage) throw new Error(`项目里没有阶段「${stageId}」。`)
+  const version = bumpVersion(stage.version)
+  const stamp = nowStamp()
+  stage.version = version
+  stage.state = state
+  stage.stateLabel = STATE_LABEL[state] ?? STATE_LABEL.done
+  stage.note = note
+  stage.updatedAtLabel = stamp.atLabel
+  // 同 core.completeStage：重跑一个阶段就清掉它的「过期」标记。
+  if (entry.project.stale && Object.prototype.hasOwnProperty.call(entry.project.stale, stageId)) {
+    delete entry.project.stale[stageId]
+  }
+  stage.stale = { stale: false }
+  refreshProject(entry.project, stamp)
+  entry.history.unshift({
+    at: stamp.at,
+    atLabel: stamp.atLabel,
+    action: 'run',
+    stage: stageId,
+    version,
+    note: note || `跑了一版 ${stageId}`,
+    by: '工作台',
+  })
+  syncBriefList(mockState(), entry.project)
+  return { version, stamp }
+}
+
+/**
+ * 按 mock 的分镜 + 素材对账现造一份素材单（口径同 core.buildAssetSpec：
+ * 有素材对账就用对账，没有就按分镜 wanted 全当缺）。
+ */
+function mockBuildAssetSpec(slug) {
+  const state = mockState()
+  const project = findInternalDetail(slug).project
+  const storyboardDoc = state.storyboard?.[slug]?.doc ?? null
+  const rows = Array.isArray(storyboardDoc?.rows) ? storyboardDoc.rows : []
+  const checks = Array.isArray(state.assets?.[slug]?.checks) ? state.assets[slug].checks : []
+  const entries =
+    checks.length > 0
+      ? checks.map((check, index) => ({
+          index: index + 1,
+          scene: rows[index]?.scene ?? check.key ?? '',
+          copy: rows[index]?.copy ?? '',
+          picture: rows[index]?.picture ?? '',
+          wanted: check.wanted,
+          seconds: rows[index]?.seconds ?? null,
+          status: check.found ? 'ready' : 'missing',
+          foundFile: check.found ? `assets/${check.wanted}` : null,
+          note: check.found ? '' : '待 Pose-Hub 出片',
+        }))
+      : rows
+          .map((row, index) => ({ row, index: index + 1 }))
+          .filter((item) => String(item.row.asset ?? '').trim() !== '')
+          .map(({ row, index }) => ({
+            index,
+            scene: String(row.scene ?? ''),
+            copy: String(row.copy ?? ''),
+            picture: String(row.picture ?? ''),
+            wanted: String(row.asset).trim(),
+            seconds: Number(row.seconds) || null,
+            status: 'missing',
+            foundFile: null,
+            note: '待 Pose-Hub 出片',
+          }))
+  const missing = entries.filter((entry) => entry.status === 'missing')
+  const ready = entries.filter((entry) => entry.status === 'ready')
+  return {
+    createdAt: shanghaiLabel() + ':00',
+    title: project.title,
+    episode: project.episode,
+    spec: clone(project.spec),
+    counts: { total: entries.length, ready: ready.length, missing: missing.length },
+    entries,
+    missing: missing.map((entry) => entry.wanted),
+    assetsOnDisk: Array.isArray(state.assets?.[slug]?.items) ? state.assets[slug].items.length : 0,
+    storyboardVersion: storyboardDoc?.version ?? null,
+    markdown: '',
+  }
+}
+
+function mockGetAssetSpec(slug) {
+  const state = mockState()
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const doc = state.assetSpec[slug] ?? null
+  const stage = mockStageOf(slug, 'asset-spec')
+  return {
+    version: doc?.version ?? stage?.version ?? null,
+    review: doc?.review ? clone(doc.review) : null,
+    spec: mockBuildAssetSpec(slug),
+  }
+}
+
+function mockGenerateAssetSpec(slug) {
+  const state = mockState()
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const spec = mockBuildAssetSpec(slug)
+  const { version } = mockMarkStageRan(slug, 'asset-spec', {
+    note: `素材单：要 ${spec.counts.total} 条 / 缺 ${spec.counts.missing}`,
+    state: 'needs_review',
+  })
+  // 新版本目录里还没有 sample-review.json：review 必须重新记录（true 机也是如此）。
+  state.assetSpec[slug] = { version, review: null }
+  return { version, spec, review: null }
+}
+
+function mockRecordSampleReview(slug, options = {}) {
+  const state = mockState()
+  const by = String(options.by ?? '').trim()
+  if (by === '') throw new Error('必须写清是谁看的样帧（默认「开哥」）。')
+  if (!state.assetSpec || typeof state.assetSpec !== 'object') state.assetSpec = {}
+  const doc = state.assetSpec[slug] ?? null
+  const version = doc?.version ?? mockStageOf(slug, 'asset-spec')?.version ?? null
+  if (!version) throw new Error('还没有素材单版本：先点「生成素材单」。')
+  const stamp = nowStamp()
+  const review = {
+    by,
+    at: stamp.atLabel + ':05 +08:00',
+    version,
+    note: String(options.note ?? '').trim(),
+    samples: ['media/f000.png', 'media/f001.png', 'media/f002.png', 'media/f003.png'],
+  }
+  state.assetSpec[slug] = { ...(doc ?? {}), version, review }
+  const entry = findInternalDetail(slug)
+  entry.history.unshift({
+    at: stamp.at,
+    atLabel: stamp.atLabel,
+    action: 'review-samples',
+    stage: 'asset-spec',
+    version,
+    note: `样帧已看（${by}）${review.note ? `：${review.note}` : ''}`,
+    by,
+  })
+  return { review: clone(review) }
+}
+
+function mockRunScaffold(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const { version } = mockMarkStageRan(slug, 'scaffold', { note: `从 ${src} 复制工程骨架` })
+  return {
+    version,
+    manifest: {
+      src,
+      target: `stages/scaffold/${version}/src`,
+      files: 42,
+      copiedAt: shanghaiLabel(),
+      note: '复制 TEMPLATE 的 src 与品牌资源，episode.json 按本期填',
+    },
+  }
+}
+
+function mockRunCompose(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const state = mockState()
+  const lang = String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh'
+  const scenes = Array.isArray(state.timeline?.[slug]?.doc?.scenes)
+    ? state.timeline[slug].doc.scenes.length
+    : 0
+  const { version } = mockMarkStageRan(slug, 'compose', {
+    note: `写 assets/tl-${lang}.json（${scenes} 段）`,
+  })
+  return {
+    version,
+    manifest: {
+      src,
+      lang,
+      timeline: state.timeline?.[slug]?.doc?.version ?? null,
+      scenes,
+      assets: Array.isArray(state.assets?.[slug]?.items) ? state.assets[slug].items.length : 0,
+      wrote: [`assets/tl-${lang}.json`, `stages/compose/${version}/manifest.json`],
+    },
+  }
+}
+
+/** mock 拼图替身：用 SVG 画几格「关键帧」（真实环境是 out/check 下的 jpg 拼图）。 */
+function mockContactSheetSvg(times) {
+  const list = Array.isArray(times) && times.length > 0 ? times : [0.5, 12.4, 26.8, 41.2, 55.6, 70.1]
+  const cols = Math.min(3, list.length)
+  const rows = Math.ceil(list.length / cols)
+  const cell = 160
+  const boxes = list
+    .map((time, index) => {
+      const x = (index % cols) * cell
+      const y = Math.floor(index / cols) * cell
+      return (
+        `<rect x="${x + 5}" y="${y + 5}" width="${cell - 10}" height="${cell - 10}" rx="8" fill="#2b3040"/>` +
+        `<circle cx="${x + cell / 2}" cy="${y + cell / 2 - 14}" r="18" fill="#3b4254"/>` +
+        `<text x="${x + cell / 2}" y="${y + cell / 2 + 34}" fill="#9aa1aa" font-size="15"` +
+        ` font-family="monospace" text-anchor="middle">${time}s</text>`
+      )
+    })
+    .join('')
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${cols * cell}" height="${rows * cell}"` +
+    ` viewBox="0 0 ${cols * cell} ${rows * cell}">` +
+    `<rect width="100%" height="100%" fill="#12151b"/>${boxes}</svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+/**
+ * mock 样帧替身：mediaUrl 在演示环境没有 Host 媒体路由，给一张 SVG 当缩略图
+ * （真实环境返回 /video-workbench/media?...，<img> 拿到的是项目里的真 png/jpg）。
+ */
+function mockFrameMediaUri(rel) {
+  const name = String(rel ?? '').split('/').pop() ?? ''
+  const label = name.replace(/[<>&"]/g, '') || 'frame'
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">' +
+    '<rect width="100%" height="100%" fill="#12151b"/>' +
+    '<rect x="6" y="6" width="308" height="168" rx="10" fill="#2b3040"/>' +
+    '<circle cx="160" cy="74" r="30" fill="#3b4254"/>' +
+    '<text x="160" y="80" fill="#9aa1aa" font-size="13" font-family="monospace" text-anchor="middle">样帧替身</text>' +
+    `<text x="160" y="128" fill="#7c8492" font-size="10" font-family="monospace" text-anchor="middle">${label}</text>` +
+    '</svg>'
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+/** mock 关键帧自查：模板抽帧 / 从已导入视频抽帧都支持；图用 SVG 替身（真实环境是 jpg）。 */
+function mockRunContactSheet(slug, options = {}) {
+  const video = String(options.video ?? '').trim()
+  const src = String(options.src ?? '').trim()
+  if (video === '' && src === '') {
+    throw new Error('关键帧自查需要 TEMPLATE src（src）或已渲好的视频（video）。')
+  }
+  const times =
+    Array.isArray(options.times) && options.times.length > 0
+      ? options.times
+      : [0.5, 12.4, 26.8, 41.2, 55.6, 70.1]
+  const mode = video === '' ? 'template' : 'from-video'
+  const label = mode === 'from-video' ? '从已导入视频抽帧' : '模板抽帧'
+  const { version } = mockMarkStageRan(slug, 'contact-sheet', {
+    note: `关键帧 ${times.length} 张（${label}）：${times.join('/')}s`,
+  })
+  return {
+    version,
+    mode,
+    times,
+    frames: times.length,
+    sheet: `out/check/contact-sheet-${String(version)}.jpg`,
+    // 演示环境没有真实 jpg：给一张 SVG 拼图替身，页面照常用 sheetUrl 渲染缩略图。
+    sheetUrl: mockContactSheetSvg(times),
+  }
+}
+
+/** mock 重试：失败 / 被中断 / 已取消的任务重新入队（同 host 的 queue.resume）。 */
+function mockResumeJob(id) {
+  const queue = mockQueueState()
+  const job = queue.jobs.find((item) => item.id === id) ?? null
+  if (!job) throw new Error(`任务不存在：${id}`)
+  if (!['failed', 'interrupted', 'cancelled'].includes(job.status)) {
+    throw new Error(`只有失败/被中断/已取消的任务能重试（当前：${job.status}）。`)
+  }
+  const kind = job._w5Kind ?? (job.stage === 'mux' ? 'mix' : 'render')
+  if (!job._voiceSlug && !job._w5Kind) {
+    job._w5Kind = kind
+    job._w5Slug = String(job.label ?? '').split(/\s+/).pop() || 'ep05-wrist'
+    job._steps = MOCK_W5_STEPS[kind]
+    job._durationMs = kind === 'mix' ? 7000 : 11000
+  }
+  job.status = 'queued'
+  job.attempts = (Number(job.attempts) || 0) + 1
+  job.finishedAt = null
+  job.finishedAtLabel = ''
+  job.startedAtMs = 0
+  job.error = null
+  job.exitSummary = null
+  job.progress = { percent: 0, line: '已重新入队，等待执行…' }
+  queue.summary = mockQueueSummary(queue)
+  return { job: clone(mockJobView(job)), summary: clone(queue.summary) }
+}
+
+// ── W8 mock：从渲染机导入 RGB-alpha 素材（assets/pose/<id>/ + pose.json）──
+
+/** 项目 src/template/assets 的 mock 路径（真机由 host service 拼）。 */
+function mockAssetsDirOf(slug) {
+  const state = mockState()
+  const root = String(state.defaults?.projectsRoot ?? '').replace(/[\\/]+$/, '')
+  return root ? `${root}\\${slug}\\src\\template\\assets` : `src/template/assets`
+}
+
+function mockGetImportedAssets(slug) {
+  const state = mockState()
+  const doc = state.importedAssets?.[slug] ?? null
+  if (!doc || !Array.isArray(doc.ids) || doc.ids.length === 0) {
+    return { assetsDir: mockAssetsDirOf(slug), exists: false, ids: [], actions: {} }
+  }
+  return {
+    assetsDir: doc.assetsDir ?? mockAssetsDirOf(slug),
+    exists: true,
+    ids: clone(doc.ids),
+    actions: clone(doc.actions ?? {}),
+  }
+}
+
+/** 真机一次导入 30–60 s：mock 里留 1.4 s，让「导入中…」的禁用态在截图里看得到。 */
+function mockImportAssets(slug, options = {}) {
+  return delay(1400).then(() => {
+    const state = mockState()
+    const repo = String(options.repo ?? '').trim()
+    const ref = String(options.ref ?? '').trim()
+    const dir = String(options.dir ?? '').trim()
+    if (repo === '' || ref === '' || dir === '') {
+      throw new Error('素材导入需要 仓库路径 / ref / 交付目录 三个参数。')
+    }
+    const catalog = state.importPoseClips ?? {}
+    const requested =
+      Array.isArray(options.ids) && options.ids.length > 0
+        ? options.ids.map(String)
+        : Object.keys(catalog)
+    const unknown = requested.filter((id) => !catalog[id])
+    if (unknown.length > 0) {
+      throw new Error(`交付清单里没有这些 id：${unknown.join('、')}（先看 index.json）`)
+    }
+    const slotAliases =
+      options.slotAliases && typeof options.slotAliases === 'object' ? options.slotAliases : {}
+    const actions = {}
+    const clips = requested.map((id) => {
+      const entry = clone(catalog[id])
+      actions[id] = clone(entry)
+      return {
+        id,
+        ...entry,
+        kp: { joints: 17, frames: Number(entry.frames) || 0 },
+      }
+    })
+    const slots = {}
+    for (const [slot, sourceId] of Object.entries(slotAliases)) {
+      if (!actions[sourceId]) {
+        throw new Error(`slot 别名 ${slot} → ${sourceId}：导入结果里没有这个 id，先确认交付清单。`)
+      }
+      slots[slot] = { frames: actions[sourceId].frames, step: actions[sourceId].step, slotOf: sourceId }
+      actions[slot] = { ...actions[sourceId], slotOf: sourceId }
+    }
+    const assetsDir = mockAssetsDirOf(slug)
+    if (!state.importedAssets || typeof state.importedAssets !== 'object') state.importedAssets = {}
+    state.importedAssets[slug] = {
+      assetsDir,
+      ids: Object.keys(actions),
+      actions: clone(actions),
+    }
+    const bytes = clips.reduce((sum, clip) => sum + (Number(clip.frames) || 0) * 42_000, 512)
+    return {
+      assetsDir,
+      report: {
+        createdAt: shanghaiLabel() + ':00',
+        source: `${repo} ${ref} ${dir}`,
+        assetsDir,
+        clips,
+        slots,
+        bytes,
+      },
+    }
+  })
+}
+
+// ── W8 第二轮：模板段落元数据 / 按模板新建 / 模板渲染前置校验与去重 ─────────
+
+/** GET /template 的 mock：段落元数据来自 dev/mock.js 的 `template`。 */
+function mockTemplateInfo(src) {
+  const state = mockState()
+  const tpl = state.template
+  if (!tpl || !Array.isArray(tpl.scenes)) {
+    throw new Error('演示数据缺少 template（dev/mock.js 版本不一致，重新构建预览页再试）。')
+  }
+  const wanted = String(src ?? '').trim()
+  const actual = String(tpl.src ?? '')
+  if (wanted !== '' && wanted.replace(/[\\/]+$/, '') !== actual.replace(/[\\/]+$/, '')) {
+    throw new Error(`模板缺少 index.html：${wanted}`)
+  }
+  return { src: actual, scenes: clone(tpl.scenes), keys: clone(tpl.keys ?? tpl.scenes.map((s) => s.key)) }
+}
+
+/** 同 core.validateCopyScenes：模板不认的 key / 一条都对不上 → 给出完整中文提示。 */
+function mockValidateTemplateCopy(lines, scenes) {
+  const templateKeys = new Set(scenes.map((scene) => scene.key))
+  const nameOf = new Map(scenes.map((scene) => [scene.key, scene.name]))
+  const copyKeys = (Array.isArray(lines) ? lines : []).map((line) => String(line?.key ?? '')).filter(Boolean)
+  const unknown = copyKeys.filter((key) => !templateKeys.has(key))
+  const used = copyKeys.filter((key) => templateKeys.has(key))
+  const ok = unknown.length === 0 && used.length > 0
+  if (ok) return { ok, unknown, used, message: '' }
+  const describe = (key) => `${key}${nameOf.get(key) ? `（${nameOf.get(key)}）` : ''}`
+  const parts = []
+  parts.push('文案段落和模板对不上，模板渲染会出不了 3D 画面。')
+  parts.push(`模板需要这些段落键：${scenes.map((scene) => describe(scene.key)).join('、')}`)
+  if (copyKeys.length) parts.push(`你现在的文案键：${copyKeys.join('、')}`)
+  if (unknown.length) {
+    parts.push(
+      `模板不认识的键：${unknown.join('、')}（请到「文案」页把它们改成模板段落键，或按模板新建项目）`,
+    )
+  }
+  if (used.length === 0) parts.push('至少要有 1 个段落键与模板一致才能渲 3D。')
+  return { ok, unknown, used, message: parts.join('\n') }
+}
+
+/** 模板渲染的 mock：先去重、再校验段落键，最后入队（同 Host 的 label 与去重口径）。 */
+function mockStartTemplateRender(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('模板渲染需要 TEMPLATE src 路径。')
+  const tpl = mockTemplateInfo(src)
+  const queue = mockQueueState()
+  // 连点去重：同项目已有排队/运行中的模板渲染任务 → 直接返回它（Hark 2026-12-08 #3）。
+  const existing = queue.jobs.find(
+    (job) =>
+      job?.label === `模板渲染成片 ${slug}` && ['queued', 'running'].includes(job.status),
+  )
+  if (existing) return { queued: true, deduped: true, job: clone(mockJobView(existing)) }
+
+  const entry = mockCopyEntry(slug)
+  const check = mockValidateTemplateCopy(entry.doc?.lines ?? [], tpl.scenes)
+  if (!check.ok) {
+    const error = new Error(check.message)
+    error.code = 'operation-failed'
+    error.status = 400
+    throw error
+  }
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-tpl-${seq}`,
+    seq,
+    label: `模板渲染成片 ${slug}`,
+    stage: 'render',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    startedAt: null,
+    startedAtLabel: '',
+    finishedAt: null,
+    finishedAtLabel: '',
+    exitSummary: null,
+    _w5Slug: slug,
+    _w5Kind: 'template',
+    _steps: MOCK_W5_STEPS.template,
+    _durationMs: 45_000,
+  }
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, job: clone(mockJobView(job)) }
+}
+
 // ── 导出的 API（与路由一一对应） ────────────────────────────────────────────
 
 /** GET /bootstrap → { settings, projects, defaults } */
@@ -1605,6 +2374,54 @@ export async function getBootstrap() {
 export async function listProjects() {
   if (isMockMode()) return offline(() => ({ projects: clone(mockState().projects) }))
   return request('/projects')
+}
+
+/** 删除（软删，进「最近删除」）：POST /trash {op:'delete', slugs} → { deleted, failed, projects } */
+export async function deleteProjects(slugs = []) {
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      const set = new Set(slugs)
+      state.trash = state.trash ?? []
+      const deleted = []
+      state.projects = state.projects.filter((item) => {
+        if (!set.has(item.slug)) return true
+        const id = `${item.slug}__${Date.now()}`
+        state.trash.unshift({ id, slug: item.slug, episode: item.episode, title: item.title, deletedAtLabel: shanghaiLabel(), _project: item })
+        deleted.push({ slug: item.slug, id })
+        return false
+      })
+      return { deleted, failed: [], projects: clone(state.projects) }
+    })
+  }
+  return request('/trash', { method: 'POST', body: { op: 'delete', slugs } })
+}
+
+/** 从「最近删除」恢复：POST /trash {op:'restore', ids} → { restored, failed, projects } */
+export async function restoreProjects(ids = []) {
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      const set = new Set(ids)
+      const restored = []
+      state.trash = (state.trash ?? []).filter((item) => {
+        if (!set.has(item.id)) return true
+        state.projects.unshift(item._project)
+        restored.push({ id: item.id, slug: item.slug })
+        return false
+      })
+      return { restored, failed: [], projects: clone(state.projects) }
+    })
+  }
+  return request('/trash', { method: 'POST', body: { op: 'restore', ids } })
+}
+
+/** GET /trash → { items } */
+export async function listTrash() {
+  if (isMockMode()) {
+    return offline(() => ({ items: clone((mockState().trash ?? []).map(({ _project, ...rest }) => rest)) }))
+  }
+  return request('/trash')
 }
 
 /** POST /projects → { project, seeded } */
@@ -1665,6 +2482,37 @@ export async function saveSettings(patch) {
   return request('/settings', { method: 'POST', body: patch })
 }
 
+/** GET /stage-models → { catalog: {default, providers}, stageModels: {[stage]: {provider, model, effort}} } */
+export async function getStageModels() {
+  if (isMockMode()) {
+    return offline(() => ({
+      catalog: {
+        default: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', effort: null },
+        providers: [
+          { id: 'opencode-go', name: 'opencode-go', models: [{ id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', efforts: [{ id: 'low', name: 'Low' }, { id: 'max', name: 'Max' }] }] },
+        ],
+      },
+      stageModels: clone(mockState().stageModels ?? {}),
+    }))
+  }
+  return request('/stage-models')
+}
+
+/** POST /stage-models {stage, provider, model, effort} | {stage, clear:true} → { stageModels } */
+export async function setStageModel(stage, selection) {
+  const body = selection ? { stage, provider: selection.provider, model: selection.model, effort: selection.effort ?? null } : { stage, clear: true }
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      state.stageModels = { ...(state.stageModels ?? {}) }
+      if (selection) state.stageModels[stage] = { provider: selection.provider, model: selection.model, effort: selection.effort ?? null }
+      else delete state.stageModels[stage]
+      return { stageModels: clone(state.stageModels) }
+    })
+  }
+  return request('/stage-models', { method: 'POST', body })
+}
+
 /** GET /doctor → { checks: { name, ok, detail, fix }[] } */
 export async function runDoctor() {
   if (isMockMode()) return offline(() => clone(mockState().doctor))
@@ -1680,11 +2528,18 @@ export async function getCopy(slug) {
 }
 
 /** POST /projects/<slug>/copy → { copy, versions }（新版本，永不覆盖） */
-export async function saveCopy(slug, lines, note) {
+export async function saveCopy(slug, lines, note, options = {}) {
   if (isMockMode()) return offline(() => mockSaveCopy(slug, lines, note))
   const body = { lines }
+  if (options.review === true) body.review = true
   if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
   return request(`/projects/${encodeURIComponent(slug)}/copy`, { method: 'POST', body })
+}
+
+/** POST /projects/<slug>/copy/sections {key,name} → { breaks, sections }（只改分组显示，不出新版） */
+export async function setCopySection(slug, body = {}) {
+  if (isMockMode()) return offline(() => ({ breaks: {}, sections: [] }))
+  return request(`/projects/${encodeURIComponent(slug)}/copy/sections`, { method: 'POST', body })
 }
 
 /** POST /projects/<slug>/copy/analyze → { metrics, problems }（不落盘） */
@@ -1719,9 +2574,9 @@ export async function getStoryboard(slug) {
 }
 
 /** POST /projects/<slug>/storyboard → { storyboard, versions }（新版本） */
-export async function saveStoryboard(slug, rows, note) {
+export async function saveStoryboard(slug, rows, note, options = {}) {
   if (isMockMode()) return offline(() => mockSaveStoryboard(slug, rows, note))
-  const body = { rows }
+  const body = { rows, ...(options.confirm ? { confirm: true } : {}) }
   if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
   return request(`/projects/${encodeURIComponent(slug)}/storyboard`, { method: 'POST', body })
 }
@@ -1754,6 +2609,9 @@ export function mediaUrl(project, rel) {
   const slug = String(project ?? '')
   const path = String(rel ?? '')
   if (slug === '' || path === '') return ''
+  // mock 模式没有 Host 媒体路由：图片给一张 SVG 替身，预览页的 <img src> 一样能出缩略图；
+  // 音频 / 视频保持原样（演示环境本来就播不了，不拿图片替身骗播放器）。
+  if (isMockMode() && /\.(png|jpe?g|webp|gif)$/i.test(path)) return mockFrameMediaUri(path)
   return `${PREFIX}/media?project=${encodeURIComponent(slug)}&rel=${encodeURIComponent(path)}`
 }
 
@@ -1765,7 +2623,9 @@ export async function getVoice(slug) {
 
 /**
  * POST /projects/<slug>/voice → { queued, job?, reason?, plan }
- * 只入队、不在请求里跑 TTS；`{force:true}` 是强制重配。`keys` 服务端可能忽略（退化为整批）。
+ * 只入队、不在请求里跑 TTS；`{force:true}` 是强制重配。第二轮起 Host 认 `keys`：
+ * 传了只重配这些句子（写进 `--keys`），队列 label 按覆盖范围区分「重配整批 / 重配 N 句」；
+ * 不传 keys 就是整批（label「配音 <slug>（N 句）」）。
  */
 export async function startVoice(slug, options = {}) {
   if (isMockMode()) return offline(() => mockStartVoice(slug, options))
@@ -1792,7 +2652,13 @@ export async function getTimeline(slug, options = {}) {
 
 /** POST /projects/<slug>/timeline { mode: 'build' } → { built, timeline } */
 export async function buildTimeline(slug) {
-  if (isMockMode()) return offline(() => mockBuildTimeline(slug))
+  if (isMockMode()) {
+    return offline(() => {
+      const result = mockBuildTimeline(slug)
+      mockFlowFlags(slug).timeline = true
+      return result
+    })
+  }
   return request(`/projects/${encodeURIComponent(slug)}/timeline`, {
     method: 'POST',
     body: { mode: 'build' },
@@ -1896,4 +2762,1780 @@ export async function importRunFrom(slug, options = {}) {
 export async function cancelQueueJob(id) {
   if (isMockMode()) return offline(() => mockCancelJob(id))
   return request('/queue', { method: 'POST', body: { action: 'cancel', id } })
+}
+
+// ── W8：素材单 / 样帧记录 / 工程搭建 / 画面合成 / 关键帧自查 / 队列重试 ────────
+
+/** GET /projects/<slug>/asset-spec → { version, spec, review }（review 可能为 null） */
+export async function getAssetSpec(slug) {
+  if (isMockMode()) return offline(() => mockGetAssetSpec(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/asset-spec`)
+}
+
+/** POST /projects/<slug>/asset-spec → { version, spec, review }（生成素材单并进「待开哥确认」） */
+export async function generateAssetSpec(slug) {
+  if (isMockMode()) return offline(() => mockGenerateAssetSpec(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/asset-spec`, { method: 'POST', body: {} })
+}
+
+/** POST /projects/<slug>/review-samples { by, note? } → { review }（记录样帧谁看过） */
+export async function recordSampleReview(slug, options = {}) {
+  const by = String(options.by ?? '').trim()
+  if (by === '') throw new Error('必须写清是谁看的样帧（默认「开哥」）。')
+  const note = String(options.note ?? '').trim()
+  if (isMockMode()) return offline(() => mockRecordSampleReview(slug, { by, note }))
+  const body = { by }
+  if (note !== '') body.note = note
+  return request(`/projects/${encodeURIComponent(slug)}/review-samples`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/** POST /projects/<slug>/scaffold { src } → { version, manifest }（工程搭建） */
+export async function runScaffold(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  if (isMockMode()) return offline(() => mockRunScaffold(slug, { src }))
+  return request(`/projects/${encodeURIComponent(slug)}/scaffold`, {
+    method: 'POST',
+    body: { src },
+  })
+}
+
+/** POST /projects/<slug>/compose { src, lang? } → { version, manifest }（画面合成） */
+export async function runCompose(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('缺少 TEMPLATE src 路径（src）。')
+  const lang = String(options.lang ?? '').toLowerCase() === 'en' ? 'en' : 'zh'
+  if (isMockMode()) return offline(() => mockRunCompose(slug, { src, lang }))
+  return request(`/projects/${encodeURIComponent(slug)}/compose`, {
+    method: 'POST',
+    body: { src, lang },
+  })
+}
+
+/**
+ * POST /projects/<slug>/contact-sheet → { version, mode, times, sheet }
+ * 有 TEMPLATE src 用 `{ src }`；已经导入 run 视频就传 `{ video, times? }` 从视频抽帧。
+ */
+export async function runContactSheet(slug, options = {}) {
+  const video = String(options.video ?? '').trim()
+  const src = String(options.src ?? '').trim()
+  if (video === '' && src === '') {
+    throw new Error('关键帧自查需要 TEMPLATE src（src）或已渲好的视频（video）。')
+  }
+  const body = {}
+  if (video !== '') body.video = video
+  else body.src = src
+  const times = Array.isArray(options.times)
+    ? options.times.map(Number).filter((value) => Number.isFinite(value))
+    : []
+  if (times.length > 0) body.times = times
+  if (isMockMode()) return offline(() => mockRunContactSheet(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/contact-sheet`, { method: 'POST', body })
+}
+
+/** POST /queue { action: 'resume', id } → { job, summary }（失败/中断/取消后重试） */
+export async function resumeQueueJob(id) {
+  if (isMockMode()) return offline(() => mockResumeJob(id))
+  return request('/queue', { method: 'POST', body: { action: 'resume', id } })
+}
+
+/**
+ * GET /projects/<slug>/import-assets → { assetsDir, exists, ids, actions }
+ * 已经导入过的话给 assetsDir 与每个 clip 的 actions（frames/fps/step/box/revision）。
+ */
+export async function getImportedAssets(slug) {
+  if (isMockMode()) return offline(() => mockGetImportedAssets(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/import-assets`)
+}
+
+/**
+ * POST /projects/<slug>/import-assets { repo, ref, dir, ids?, slotAliases? }
+ * → { report, assetsDir }（真机 30–60 s；sha256 校验不过会直接抛错停下）
+ */
+export async function importAssetsFrom(slug, options = {}) {
+  const repo = String(options.repo ?? '').trim()
+  const ref = String(options.ref ?? '').trim()
+  const dir = String(options.dir ?? '').trim()
+  if (repo === '' || ref === '' || dir === '') {
+    throw new Error('素材导入需要 仓库路径 / ref / 交付目录 三个参数。')
+  }
+  const body = { repo, ref, dir }
+  const ids = Array.isArray(options.ids)
+    ? options.ids.map((item) => String(item).trim()).filter(Boolean)
+    : []
+  if (ids.length > 0) body.ids = ids
+  if (options.slotAliases && typeof options.slotAliases === 'object') {
+    const entries = Object.entries(options.slotAliases).filter(
+      ([slot, source]) => String(slot).trim() !== '' && String(source).trim() !== '',
+    )
+    if (entries.length > 0) body.slotAliases = Object.fromEntries(entries)
+  }
+  if (isMockMode()) return offline(() => mockImportAssets(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/import-assets`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/**
+ * GET /projects/<slug>/posehub?search=&pack=&channel=
+ * → { pack, catalogSha, catalogShaPinned, channel, total, actions[] }
+ */
+export async function getPoseHubCatalog(slug, options = {}) {
+  const query = new URLSearchParams()
+  if (options.search) query.set('search', String(options.search))
+  const packText = String(options.pack ?? '').trim()
+  if (packText) {
+    if (['dev', 'beta', 'stable'].includes(packText)) query.set('channel', packText)
+    else query.set('pack', packText)
+  }
+  if (options.channel) query.set('channel', String(options.channel))
+  if (options.limit) query.set('limit', String(options.limit))
+  if (isMockMode()) return offline(() => mockPoseHubCatalog(slug, Object.fromEntries(query)))
+  return request(`/projects/${encodeURIComponent(slug)}/posehub?${query.toString()}`)
+}
+
+/**
+ * POST /projects/<slug>/posehub-import { ref, pack?, start?, count?, step?, target? }
+ * → { id, pack, rev, entry, hands, assetsDir }
+ */
+export async function importFromPoseHub(slug, options = {}) {
+  const ref = String(options.ref ?? '').trim()
+  if (ref === '') throw new Error('请填写要导入的动作（id@rev，或从动作库里点「导入」）。')
+  const body = { ref }
+  if (options.pack) body.pack = String(options.pack)
+  if (options.channel) body.channel = String(options.channel)
+  for (const key of ['start', 'count', 'step']) {
+    if (options[key] !== undefined && options[key] !== '' && Number.isFinite(Number(options[key]))) {
+      body[key] = Number(options[key])
+    }
+  }
+  if (options.target) body.target = String(options.target)
+  if (isMockMode()) return offline(() => mockPoseHubImport(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/posehub-import`, { method: 'POST', body })
+}
+
+/** mock：动作库列表 */
+function mockPoseHubCatalog(slug, query = {}) {
+  const search = String(query.search ?? '').toLowerCase()
+  const actions = [
+    { id: 't-frog-stand', nameZh: '蛙立', revision: 't-frog-stand-r2-v24', mediaRevision: 'r2-v24', muscleGroupsZh: ['手腕'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+    { id: 't-wall-handstand-hold', nameZh: '面墙靠墙倒立', revision: 't-wall-handstand-hold-r2-v40', mediaRevision: 'r2-v40', muscleGroupsZh: ['手腕'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+    { id: 't-flare-side-hold', nameZh: '侧撑', revision: 't-flare-side-hold-r2-v18', mediaRevision: 'r2-v18', muscleGroupsZh: ['核心'], equipmentZh: ['徒手'], frames: 240, fps: 30 },
+  ].filter((action) => !search || action.id.includes(search) || action.nameZh.includes(search))
+  return {
+    ok: true,
+    pack: query.pack || 'r2-v44',
+    catalogSha: 'aebb8ff664054fe9e0247d76cdb070ab7dcfa9866be0f8be6b1bb843284a8317',
+    catalogShaPinned: true,
+    channel: 'stable',
+    total: 340,
+    actions,
+  }
+}
+
+/** mock：从 PoseHub 导入 */
+function mockPoseHubImport(slug, body) {
+  const [id, rev] = String(body.ref).split('@')
+  return {
+    ok: true,
+    id: id || 't-frog-stand',
+    pack: body.pack || 'r2-v39',
+    rev: rev || 'r2-v24',
+    catalogSha: 'ea8793e01664b79a753fceb9ad0b828ba033d3dfd044beec115c37626a8d0088',
+    catalogShaPinned: false,
+    entry: { frames: 30, fps: 10, step: 3, box: [0.067, 0.211, 0.932, 0.786], hands: Array.from({ length: 30 }, () => [[0.5, 0.8]]) },
+    hands: 30,
+    assetsDir: `projects/${slug}/src/template/assets`,
+  }
+}
+
+// ── W8：模板段落元数据 + 模板渲染（TEMPLATE 自己逐帧渲画面 + 烧我们自己的字幕）──
+
+/**
+ * GET /template?src= → { src, keys, scenes }
+ * 不传 src 用默认模板（Host 的 `workbench/TEMPLATE/src`）。模板段落是自动从 index.html 抽的。
+ *
+ * 兼容两种 Host 路由：接口文档写的是 `GET /video-workbench/template[?src=]`，当前 Host 实现把
+ * 同一个 handler 挂在 `GET /video-workbench/projects/<slug>/template`（slug 只是占位、不解析项目）。
+ * 先按文档路由请求，失败再退回占位 slug 的那条，保证真机也能读到模板段落。
+ */
+export async function getTemplate(src, options = {}) {
+  const value = String(src ?? '').trim()
+  const query = value === '' ? '' : `?src=${encodeURIComponent(value)}`
+  if (isMockMode()) return offline(() => mockTemplateInfo(value))
+  try {
+    return await request(`/template${query}`)
+  } catch (error) {
+    const probe = encodeURIComponent(String(options.slug ?? '').trim() || 'template-probe')
+    try {
+      return await request(`/projects/${probe}/template${query}`)
+    } catch {
+      throw error
+    }
+  }
+}
+
+/**
+ * POST /projects/<slug>/template-render { src, force? } → { job, summary }
+ * 产物是 `template-frames` 成片：画面由 TEMPLATE src 逐帧渲，字幕仍烧工作台自己的，
+ * 不需要导入 run 画面（等同 CLI `vwb render --picture template --reuse-mix`）。
+ *
+ * 段落键和模板对不上时 Host 返回 400（`error.status === 400`），`error.message` 是
+ * 「模板需要这些段落键… / 你现在的文案键… / 请到「文案」页改成模板段落键」的完整多行提示，
+ * 界面必须原样展示（不能统一改写成「工作台操作未完成」）。
+ * 同项目已有排队/运行中的模板渲染时返回 `{ queued:true, deduped:true, job }`。
+ */
+export async function startTemplateRender(slug, options = {}) {
+  const src = String(options.src ?? '').trim()
+  if (src === '') throw new Error('模板渲染需要 TEMPLATE src 路径。')
+  if (isMockMode()) return offline(() => mockStartTemplateRender(slug, { src }))
+  return request(`/projects/${encodeURIComponent(slug)}/template-render`, {
+    method: 'POST',
+    body: { src },
+  })
+}
+
+// ── W9：流水线工位（14 站）────────────────────────────────────────────────
+//
+// 和 Host 的 routes.js 一一对应（参数/返回见 packages/dsh-plugin/host/service.js）：
+//  - GET  /projects/<slug>/stations              → { stations, summary }
+//  - GET  /projects/<slug>/stations/<id>          → 站 + { stationMd, example, task, versions }
+//  - POST /projects/<slug>/stations/<id>/claim    { by }       → { station, taskFile, task }
+//  - POST /projects/<slug>/stations/<id>/submit   { note }     → { version, files, status, checks, reason, view }
+//  - POST /projects/<slug>/stations/<id>/check                  → { version, results, status, view }
+//  - POST /projects/<slug>/stations/<id>/reject   { note }     → { station, record, view }
+//  - POST /projects/<slug>/stations/<id>/approve  { note }     → { station, record, view }
+//  - POST /projects/<slug>/stations/<id>/run      {}           → { queued, job?, message? }
+// 失败统一是 400 `{ ok:false, message }`，request() 会把它变成 Error(message) 原样抛给界面。
+
+/** GET /projects/<slug>/stations → { stations: Station[], summary: { counts } } */
+export async function getStations(slug) {
+  if (isMockMode()) return offline(() => mockGetStations(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/stations`)
+}
+
+/** GET /projects/<slug>/stations/<id> → 站 + 工位卡全文 / 示例 / 任务包 / 版本 */
+export async function getStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockGetStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}`,
+  )
+}
+
+/** POST .../claim { by } → 领工位 = 生成任务包 + 状态置进行中。 */
+export async function claimStation(slug, stationId, options = {}) {
+  const body = { by: String(options.by ?? 'model').trim() || 'model' }
+  if (isMockMode()) return offline(() => mockClaimStation(slug, stationId, body))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/claim`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../submit { note } → 快照输出成新版本并跑检查。 */
+export async function submitStation(slug, stationId, options = {}) {
+  const body = {}
+  const note = String(options.note ?? '').trim()
+  if (note !== '') body.note = note
+  if (isMockMode()) return offline(() => mockSubmitStation(slug, stationId, body))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/submit`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../check → 只跑检查（不交件）。 */
+export async function checkStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockCheckStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/check`,
+    { method: 'POST', body: {} },
+  )
+}
+
+/** POST .../reject { note } → 开哥退回（必须写原因）。 */
+export async function rejectStation(slug, stationId, note) {
+  const body = { note: String(note ?? '').trim() }
+  if (isMockMode()) return offline(() => mockRejectStation(slug, stationId, body.note))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/reject`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../approve { note } → 开哥通过（确认点）。 */
+export async function approveStation(slug, stationId, note) {
+  const body = {}
+  const text = String(note ?? '').trim()
+  if (text !== '') body.note = text
+  if (isMockMode()) return offline(() => mockApproveStation(slug, stationId, body.note))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/approve`,
+    { method: 'POST', body },
+  )
+}
+
+/** POST .../run {} → 自动工位：入队（配音/渲染/混音）或同步跑（QC/时间线/归档）。 */
+export async function runStation(slug, stationId) {
+  if (isMockMode()) return offline(() => mockRunStation(slug, stationId))
+  return request(
+    `/projects/${encodeURIComponent(slug)}/stations/${encodeURIComponent(stationId)}/run`,
+    { method: 'POST', body: {} },
+  )
+}
+
+// ── W9 mock 实现（dev/preview 用；形状与 Host 一致，状态存在 mock.pipeline.state）──
+
+function pipelineMock() {
+  const state = mockState()
+  const pipeline = state.pipeline
+  if (!pipeline) throw new Error('演示数据缺少流水线场景（dev/mock.js 的 pipeline）。')
+  if (!pipeline.state) pipeline.state = {}
+  return pipeline
+}
+
+/** 每个项目一份场景；第一次访问时按 mock.js 的场景生成，之后原地改（动作能连续演示）。 */
+function mockPipelineScene(slug) {
+  const pipeline = pipelineMock()
+  if (!pipeline.state[slug]) pipeline.state[slug] = pipeline.sceneFor(slug)
+  return pipeline.state[slug]
+}
+
+function mockPipelineCard(stationId) {
+  const pipeline = pipelineMock()
+  const card = pipeline.cards.find((item) => item.id === stationId)
+  if (!card) {
+    throw new Error(
+      `没有这个工位：${stationId}（可用：${pipeline.cards.map((item) => item.id).join('、')}）`,
+    )
+  }
+  return card
+}
+
+function mockPipelineStatusLabel(status) {
+  return pipelineMock().statusLabel?.[status] ?? status ?? ''
+}
+
+/** 项目目录（和 Host 的 project.dir 同形，Windows 路径）。 */
+function mockPipelineRoot(slug) {
+  const state = mockState()
+  const root = state.settings?.projectsRoot ?? state.defaults?.projectsRoot ?? 'projects'
+  return `${root}\\${slug}`
+}
+
+function mockPipelineTaskFile(slug, stationId) {
+  return `${mockPipelineRoot(slug)}\\stations-run\\${stationId}\\task.md`
+}
+
+/** v003 → ['v001', 'v002', 'v003']（版本永不覆盖）。 */
+function mockPipelineVersions(record) {
+  const match = /^v(\d+)$/.exec(String(record?.version ?? ''))
+  if (!match) return []
+  const last = Number(match[1])
+  return Array.from({ length: last }, (_, index) => `v${String(index + 1).padStart(3, '0')}`)
+}
+
+function mockNextStationVersion(current) {
+  const match = /^v(\d+)$/.exec(String(current ?? ''))
+  return `v${String(match ? Number(match[1]) + 1 : 1).padStart(3, '0')}`
+}
+
+/** 工位视图（同 host/service.js 的 stationViewJson）。 */
+function mockPipelineView(scene, card) {
+  const record = scene.records[card.id] ?? {}
+  const deps = card.deps.map((id) => ({
+    id,
+    status: scene.records[id]?.status ?? 'open',
+    version: scene.records[id]?.version ?? null,
+  }))
+  const blockedBy = deps.filter((dep) => dep.status !== 'passed')
+  return {
+    id: card.id,
+    number: card.number,
+    name: card.name,
+    kind: card.kind,
+    confirm: card.confirm,
+    purpose: '',
+    status: record.status ?? 'open',
+    statusLabel: mockPipelineStatusLabel(record.status ?? 'open'),
+    version: record.version ?? null,
+    claimedBy: record.claimedBy ?? null,
+    reason: record.reason ?? '',
+    deps,
+    ready: blockedBy.length === 0,
+    blockedBy,
+    checks: record.checks ?? [],
+    // 同 host/service.js：交件次数 / 上游问题标记 / 确认点原因（暂时可能为空）。
+    attempts: record.attempts ?? 0,
+    flagged: Boolean(record.flagged),
+    needsConfirmReason: record.needsConfirmReason ?? '',
+    inputs: [...card.inputs],
+    outputs: [...card.outputs],
+    updatedAtLabel: record.updatedAtLabel ?? scene.updatedAtLabel ?? '',
+    taskFile: mockPipelineTaskFile(scene.slug, card.id),
+  }
+}
+
+function mockGetStations(slug) {
+  const scene = mockPipelineScene(slug)
+  const pipeline = pipelineMock()
+  return {
+    ok: true,
+    stations: pipeline.cards.map((card) => mockPipelineView(scene, card)),
+    summary: pipeline.summaryOf(scene),
+  }
+}
+
+function mockGetStation(slug, stationId) {
+  const scene = mockPipelineScene(slug)
+  const pipeline = pipelineMock()
+  const card = mockPipelineCard(stationId)
+  const view = mockPipelineView(scene, card)
+  const record = scene.records[card.id] ?? {}
+  return {
+    ok: true,
+    ...view,
+    stationMd: pipeline.markdown(card),
+    example: pipeline.example(card),
+    task: record.task ?? '',
+    versions: mockPipelineVersions(record),
+    taskFile: view.taskFile,
+  }
+}
+
+/** 上游出新版本 → 下游（含间接）全部过期（同 core.expireDownstream：没做过的站不算过期）。 */
+function mockExpireDownstream(scene, card) {
+  const queue = [...(card.downstream ?? [])]
+  const seen = new Set()
+  while (queue.length > 0) {
+    const id = queue.shift()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const record = scene.records[id]
+    if (record && record.status !== 'expired' && !(record.status === 'open' && !record.version)) {
+      record.status = 'expired'
+    }
+    const next = mockPipelineCard(id)
+    queue.push(...(next.downstream ?? []))
+  }
+}
+
+function mockSetRecord(scene, card, patch) {
+  const record = scene.records[card.id] ?? {}
+  Object.assign(record, patch, { updatedAtLabel: shanghaiLabel() })
+  scene.records[card.id] = record
+  return record
+}
+
+function mockClaimStation(slug, stationId, body = {}) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const view = mockPipelineView(scene, card)
+  if (!view.ready) {
+    const missing = view.blockedBy
+      .map((dep) => `${dep.id}（${mockPipelineStatusLabel(dep.status)}）`)
+      .join('、')
+    throw new Error(`前置工位还没通过，不能领：${missing}`)
+  }
+  const record = scene.records[card.id]
+  if (record.status === 'passed') {
+    throw new Error(`工位 ${card.id} 已经通过；要重做请先点「退回」。`)
+  }
+  const by = String(body.by ?? 'model').trim() || 'model'
+  const task = pipelineMock().task(card, slug)
+  mockSetRecord(scene, card, { status: 'active', claimedBy: by, reason: '', task })
+  return {
+    ok: true,
+    station: card.id,
+    taskFile: mockPipelineTaskFile(slug, card.id),
+    task,
+  }
+}
+
+/** 交件 / 检查共用：跑检查并落状态（交件新建版本；只跑检查沿用当前版本）。 */
+function mockRunPipelineChecks(scene, card, options = {}) {
+  const checks = pipelineMock().checksFor(card)
+  const failed = checks.filter((item) => !item.ok)
+  const previousAttempts = scene.records[card.id]?.attempts ?? 0
+  const attempts = failed.length > 0 ? previousAttempts + 1 : 0
+  const flagged = failed.length > 0 && attempts >= 3
+  const baseReason =
+    failed.length > 0 ? failed.map((item) => `${item.id}：${item.msg}`).join('；') : ''
+  const reason = failed.length > 0 && flagged ? `已交 ${attempts} 次仍未过，交开哥处理：${baseReason}` : baseReason
+  const status =
+    failed.length > 0 ? 'rejected' : card.confirm === true ? 'awaiting_confirm' : 'passed'
+  const version = options.keepVersion
+    ? scene.records[card.id]?.version
+    : mockNextStationVersion(scene.records[card.id]?.version)
+  mockSetRecord(scene, card, {
+    version,
+    checks,
+    status,
+    reason,
+    attempts,
+    flagged,
+    needsConfirmReason:
+      status === 'awaiting_confirm'
+        ? `确认点：检查全过，等开哥在界面点「通过」（第 ${attempts + 1} 次交件）`
+        : '',
+  })
+  if (failed.length === 0) mockExpireDownstream(scene, card)
+  return { checks, failed, status, reason, version }
+}
+
+function mockSubmitStation(slug, stationId, options = {}) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  const view = mockPipelineView(scene, card)
+  // 同 core.submitStation：前置没全通过（或已过期）不能交件。
+  if (!view.ready) {
+    const missing = view.blockedBy
+      .map((dep) => `${dep.id}（${mockPipelineStatusLabel(dep.status)}）`)
+      .join('、')
+    throw new Error(`前置工位没通过（或已过期），不能交件：${missing}。先把上游重做通过。`)
+  }
+  // 产物是项目目录里的文件。归档站的「分支提交」不是文件；没交过件的站也没版本。
+  if (card.id === 'S14-archive' || !record.version) {
+    throw new Error(
+      `没找到任何输出文件（工位 ${card.id} 需要：${card.outputs.join('、')}；写到项目目录对应路径后再交件）。`,
+    )
+  }
+  const result = mockRunPipelineChecks(scene, card)
+  return {
+    ok: true,
+    station: card,
+    version: result.version,
+    versionDir: `${mockPipelineRoot(slug)}\\stations\\${card.id}\\${result.version}`,
+    files: [...card.outputs],
+    status: result.status,
+    checks: result.checks,
+    reason: result.reason,
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockCheckStation(slug, stationId) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  if (!record.version) {
+    throw new Error(`工位 ${card.id} 还没交件，没有可检查的版本。`)
+  }
+  const result = mockRunPipelineChecks(scene, card, { keepVersion: true })
+  if (result.failed.length > 0) {
+    // Host 侧 check 的返回会被 {ok:false,message} 覆盖，request() 直接抛错——这里同口径。
+    throw new Error(result.reason)
+  }
+  return {
+    ok: true,
+    version: result.version,
+    results: result.checks,
+    status: result.status,
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockRejectStation(slug, stationId, note) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const text = String(note ?? '').trim()
+  if (text === '') throw new Error('退回必须写原因（--note）。')
+  const record = mockSetRecord(scene, card, { status: 'rejected', reason: text })
+  return {
+    ok: true,
+    station: card,
+    record: { ...record },
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockApproveStation(slug, stationId, note) {
+  const scene = mockPipelineScene(slug)
+  const card = mockPipelineCard(stationId)
+  const record = scene.records[card.id] ?? {}
+  // 同 core.approveStation：只有停在「待开哥确认」的站能点通过。
+  if (record.status !== 'awaiting_confirm') {
+    throw new Error(
+      `工位 ${card.id} 不是「待开哥确认」状态（当前：${mockPipelineStatusLabel(record.status)}）。`,
+    )
+  }
+  const next = mockSetRecord(scene, card, { status: 'passed', reason: '' })
+  if (String(note ?? '').trim() !== '') next.note = String(note).trim()
+  return {
+    ok: true,
+    station: card,
+    record: { ...next },
+    view: mockPipelineView(scene, card),
+  }
+}
+
+function mockRunStation(slug, stationId) {
+  const card = mockPipelineCard(stationId)
+  const at = shanghaiLabel()
+  switch (card.id) {
+    case 'S05-import':
+      return {
+        ok: true,
+        queued: false,
+        message:
+          '素材导入请到「素材」页：PoseHub 动作库 / 导入交付 / App 动画，导入后回来「交件」。',
+      }
+    case 'S06-voice':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-voice-${Date.now()}`, label: `配音 ${slug}（58 句）`, status: 'queued', seq: 42, createdAtLabel: at },
+      }
+    case 'S07-timeline':
+      return {
+        ok: true,
+        queued: false,
+        message: '时间线已按配音重建：assets/tl-zh.json 写入 v004（总长 74.9 s，tag 2.6 s）。',
+      }
+    case 'S10-render':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-render-${Date.now()}`, label: `渲染 ${slug}（zh·1080×1920）`, status: 'queued', seq: 43, createdAtLabel: at },
+      }
+    case 'S11-mix':
+      return {
+        ok: true,
+        queued: true,
+        job: { id: `job-mix-${Date.now()}`, label: `混音合成 ${slug}`, status: 'queued', seq: 44, createdAtLabel: at },
+      }
+    case 'S12-qc':
+      return {
+        ok: true,
+        queued: false,
+        message: '质检跑完：6/6 帧全 ok，3D 检出 0 处静默降级，QC 报告 0 fail。',
+      }
+    case 'S14-archive':
+      return {
+        ok: true,
+        queued: false,
+        message: '交付包已生成：deliver/EP.05-zh-20261208-1048/manifest.json（含 sha256，未对外发布）。',
+      }
+    default:
+      throw new Error(
+        `工位 ${card.id} 不是自动工位；模型工位请「领工位」生成任务包，模型写完再交件。`,
+      )
+  }
+}
+
+// ── UI v2 · P1 对话坞（只加不改：阶段 refs / 选中态 / 补丁预览与应用 / 对话模型）──
+//
+// 真实接口（host/routes.js 已实现）：
+//   GET  /projects/<slug>/chat?stage=       → 阶段 refs + 关卡 + 选中
+//   POST /projects/<slug>/chat/state        → { stage?, selected? }
+//   POST /projects/<slug>/chat/preview      → 服务端校验 vwb-patch（不落盘）
+//   POST /projects/<slug>/chat/apply        → 应用补丁，生成新版本，列受影响下游
+//   POST /projects/<slug>/model             → 草稿文本（可能含 ```vwb-card / ```vwb-patch）
+//
+// mock 口径与 core/chat.js 一致：id 用原 key、before 必须全文匹配、只改选中 id；
+// 预览/应用都在「服务端」（这里指 mock 层）校验，界面不自己判定。
+
+const CHAT_STAGE_KEYS = Object.freeze(['topic', 'script', 'storyboard', 'preview', 'produce'])
+const CHAT_PATCHABLE_STAGES = Object.freeze(['script', 'storyboard', 'preview'])
+const CHAT_STAGE_LABEL = {
+  topic: '选题',
+  script: '口播稿',
+  storyboard: '分镜',
+  preview: '分镜预览',
+  produce: '出片',
+}
+const CHAT_TOPIC_FIELDS = [
+  { id: 'title', label: '标题' },
+  { id: 'audience', label: '受众' },
+  { id: 'hook', label: '钩子' },
+  { id: 'claim', label: '论点' },
+  { id: 'structure', label: '结构' },
+  { id: 'app', label: '片尾 App' },
+  { id: 'style', label: '语言风格' },
+]
+const CHAT_STATION_OF_STAGE = {
+  topic: 'S01-brief',
+  script: 'S02-script',
+  storyboard: 'S03-storyboard',
+  preview: 'S09-review',
+  produce: 'S12-qc',
+}
+
+function mockChatRuntime() {
+  const state = mockState()
+  if (!state.chatRuntime || typeof state.chatRuntime !== 'object') state.chatRuntime = {}
+  return state.chatRuntime
+}
+
+/** 每个项目一份对话坞状态：{ stage, selected, lastPatch }（同 core.readChatState/writeChatState）。 */
+function mockChatStateOf(slug) {
+  findInternalDetail(slug)
+  const runtime = mockChatRuntime()
+  if (!runtime[slug]) runtime[slug] = { stage: null, selected: [], lastPatch: null }
+  if (!Array.isArray(runtime[slug].selected)) runtime[slug].selected = []
+  return runtime[slug]
+}
+
+function mockProjectStageOf(slug, id) {
+  return findInternalDetail(slug).project.stages.find((stage) => stage.id === id) ?? null
+}
+
+function mockStationStatus(state) {
+  if (state === 'done') return 'passed'
+  if (state === 'needs_review') return 'awaiting_confirm'
+  if (state === 'running') return 'active'
+  if (state === 'failed') return 'rejected'
+  return 'open'
+}
+
+/** 同 service.stageStates：5 个对话阶段各自的站状态。 */
+function mockChatStageStatus(slug) {
+  const brief = mockProjectStageOf(slug, 'brief')
+  const copy = mockProjectStageOf(slug, 'copy')
+  const board = mockProjectStageOf(slug, 'storyboard')
+  const qc = mockProjectStageOf(slug, 'qc')
+  const entry = (station, stage) => ({
+    station,
+    status: stage ? mockStationStatus(stage.state) : 'open',
+    version: stage?.version ?? null,
+    flagged: Boolean(stage?.stale?.stale),
+    reason: stage?.note ?? '',
+  })
+  return {
+    topic: entry('S01-brief', brief),
+    script: entry('S02-script', copy),
+    storyboard: entry('S03-storyboard', board),
+    preview: entry('S09-review', board),
+    produce: entry('S12-qc', mockProjectStageOf(slug, 'render') ?? qc),
+  }
+}
+
+/**
+ * 5 个关卡（P1.1）：定题 / 口播定稿 / 分镜定稿 / 预览通过 / 成片通过。
+ * 口径同 core.gates：前三个看阶段/工位是否已定，preview 看逐镜是否全过，film 看成片是否已定。
+ */
+function mockChatGates(slug) {
+  const state = (id) => mockProjectStageOf(slug, id)?.state === 'done'
+  const progress = mockPreviewProgress(slug)
+  const previewStage = state('preview')
+  return {
+    topic: state('brief'),
+    script: state('copy'),
+    storyboard: state('storyboard'),
+    // 预览通过：逐镜全过 + 人点过（同 core.gates），不因 allPassed 自动算过
+    preview:
+      ((previewStage || mockState().chatRuntime?.[slug]?.previewConfirmed === true) && progress.allPassed) ||
+      // 截图/演示用：预览页直接视为④已通过（只在 mock 生效）
+      (typeof window !== 'undefined' && window.__VWB_MOCK_PREVIEW_PASSED__ === true),
+    film: state('qc'),
+  }
+}
+
+// ── UI v2 · P1.1 mock：④逐镜状态 + 对话历史落盘 ─────────────────────────────
+//
+// 形状对齐 core/chat.js 的 previewProgress / readChatHistory / appendChatMessage：
+//  - 逐镜状态按 storyboard 的 scene 记（tag 不算），全过才 allPassed；
+//  - 历史按项目+阶段存在 mock 运行时（刷新预览页会重新从 chatData.history 播种）；
+//  - applyPatches 成功会追加一条 kind:'patch-adopted'，界面刷新后据此恢复「已采用」。
+
+function mockPreviewShotKeys(slug) {
+  const board = mockGetStoryboard(slug).storyboard
+  return (board?.rows ?? [])
+    .map((row) => String(row.scene ?? row.key ?? '').trim())
+    .filter((key) => Boolean(key))
+}
+
+function mockPreviewStateOf(slug) {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.previewShots || typeof runtime.previewShots !== 'object') {
+    const seeded = mockState().chatData?.preview?.[slug] ?? {}
+    runtime.previewShots = clone(seeded)
+  }
+  return runtime.previewShots
+}
+
+/** 同 core.previewProgress：{ total, passed, allPassed, shots }。 */
+function mockPreviewProgress(slug) {
+  const shots = mockPreviewShotKeys(slug)
+  const state = mockPreviewStateOf(slug)
+  const passed = shots.filter((key) => state?.[key]?.ok === true)
+  return {
+    total: shots.length,
+    passed: passed.length,
+    allPassed: shots.length > 0 && passed.length === shots.length,
+    shots: clone(state),
+  }
+}
+
+function mockMarkPreviewShot(slug, input = {}) {
+  const key = String(input?.key ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!mockPreviewShotKeys(slug).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const state = mockPreviewStateOf(slug)
+  if (input?.withdraw === true) {
+    delete state[key]
+    return mockPreviewProgress(slug)
+  }
+  state[key] = { ok: Boolean(input?.ok), note: String(input?.note ?? ''), at: new Date().toISOString() }
+  return mockPreviewProgress(slug)
+}
+
+/** mock「生成样帧」：写一条运行时 frameRel（同 Host 的返回形状），缩略图由 mediaUrl 的 SVG 替身渲染。 */
+function mockRenderPreviewFrame(slug, input = {}) {
+  const key = String(input?.key ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!mockPreviewShotKeys(slug).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.previewFrameRels || typeof runtime.previewFrameRels !== 'object') runtime.previewFrameRels = {}
+  const existing = mockState().chatData?.previewFrames?.[slug]?.[key] ?? ''
+  const frameRel = existing || `render/template/frames/${key}-mock.png`
+  runtime.previewFrameRels[key] = frameRel
+  return { key, frameRel, generated: !existing, mode: 'shot', message: '演示环境：样帧替身（真实 Host 走逐镜渲染 / 成片抽帧）。' }
+}
+
+/** mock 的素材清单（演示环境：按分镜 key 列出，状态全是缺素材，刷新后演示一镜已到）。 */
+function mockMaterials(slug, key = '') {
+  const runtime = mockChatStateOf(slug)
+  const ready = runtime.materialsReady && typeof runtime.materialsReady === 'object' ? runtime.materialsReady : {}
+  const keys = mockPreviewShotKeys(slug)
+  if (key && !keys.includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const inboxDir = `E:\\VWB\\projects\\${slug}\\materials\\inbox`
+  const shots = keys
+    .map((k, i) => ({
+      key: k,
+      index: i + 1,
+      slot: `shot-${k}`,
+      seconds: 4,
+      secondsEstimated: true,
+      frames: 120,
+      picture: '（演示）按分镜画面做',
+      voice: '',
+      asset: '',
+      poseHubHint: '',
+      inboxDir,
+      files: { rgbAlpha: `${k}.rgb-alpha.mp4`, keypoints: `${k}.kp.json`, sequence: `${k}/000.webp`, video: `${k}.mp4`, still: `${k}.png` },
+      recommended: `${inboxDir}\\${k}.rgb-alpha.mp4`,
+      status: ready[k] ? 'ready' : 'missing',
+      statusLabel: ready[k] ? '已到素材' : '缺素材',
+      delivered: null,
+      imported: null,
+    }))
+    .filter((shot) => !key || shot.key === key)
+  const list = { project: { dir: '', episode: '', title: '' }, inboxDir, inboxRel: 'materials/inbox', fps: 30, only: key || null, shots }
+  const markdown = [
+    '# 素材制作清单（演示）',
+    '',
+    `- 放到这个文件夹：\`${inboxDir}\``,
+    '',
+    ...shots.flatMap((shot) => [`## ${String(shot.index).padStart(2, '0')} @${shot.key} · 约 4.0 s · 120 帧`, '', `- 叫什么：\`${shot.files.rgbAlpha}\``, `- 现在状态：${shot.statusLabel}`, '']),
+  ].join('\n')
+  return { list, markdown }
+}
+
+function mockRefreshMaterials(slug, key = '') {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.materialsReady || typeof runtime.materialsReady !== 'object') runtime.materialsReady = {}
+  const keys = key ? [key] : mockPreviewShotKeys(slug)
+  const results = keys.map((k) => ({ key: k, slot: `shot-${k}`, result: 'missing' }))
+  return { results, imported: [], frames: [], message: `演示环境：${keys.length} 镜还没放素材` }
+}
+
+/** mock 的对话历史：优先用运行时（本页新发的消息），首次读时从 chatData.history 播种。 */
+function mockChatHistoryOf(slug, stage) {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.history || typeof runtime.history !== 'object') runtime.history = {}
+  if (!Array.isArray(runtime.history[stage])) {
+    const seeded = mockState().chatData?.history?.[slug]?.[stage]
+    runtime.history[stage] = Array.isArray(seeded) ? clone(seeded) : []
+  }
+  return runtime.history[stage]
+}
+
+function mockAppendChatMessage(slug, input = {}) {
+  const stage = CHAT_STAGE_KEYS.includes(String(input?.stage ?? '')) ? String(input.stage) : 'script'
+  const list = mockChatHistoryOf(slug, stage)
+  const stamp = nowStamp()
+  const message = {
+    id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    at: stamp.at,
+    role: String(input?.role ?? 'user'),
+    text: String(input?.text ?? ''),
+    kind: String(input?.kind ?? 'text'),
+    meta: input?.meta ?? null,
+  }
+  list.push(message)
+  return { message: clone(message) }
+}
+
+function mockChatTopicItems(slug) {
+  const topics = mockState().chatData?.topics ?? {}
+  const values = topics[slug] ?? {}
+  return CHAT_TOPIC_FIELDS.map((field) => ({
+    id: field.id,
+    label: field.label,
+    text: typeof values[field.id] === 'string' ? values[field.id] : '',
+    kind: 'field',
+  }))
+}
+
+function mockChatItemsOf(slug, stage) {
+  if (stage === 'topic') {
+    return { items: mockChatTopicItems(slug), source: mockProjectStageOf(slug, 'brief')?.version ?? null }
+  }
+  if (stage === 'script') {
+    const copy = mockGetCopy(slug).copy
+    return {
+      items: (copy?.lines ?? []).map((line) => ({
+        id: line.key,
+        label: line.key,
+        text: String(line.text ?? ''),
+        silent: line.silent ?? null,
+        kind: 'line',
+      })),
+      source: copy?.version ?? null,
+    }
+  }
+  if (stage === 'storyboard' || stage === 'preview') {
+    const board = mockGetStoryboard(slug).storyboard
+    const seeded = mockState().chatData?.previewFrames?.[slug] ?? {}
+    const runtimeFrames = mockChatStateOf(slug).previewFrameRels ?? {}
+    return {
+      items: (board?.rows ?? []).map((row, index) => {
+        const id = String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`
+        return {
+          id,
+          label: String(row.scene ?? row.key ?? `镜 ${index + 1}`),
+          text: String(row.picture ?? row.copy ?? ''),
+          say: String(row.copy ?? ''),
+          asset: String(row.asset ?? ''),
+          seconds: row.seconds ?? 0,
+          frameRel: String(runtimeFrames[id] ?? seeded[id] ?? '') || null,
+          kind: 'shot',
+        }
+      }),
+      source: board?.version ?? null,
+    }
+  }
+  // produce：成片 / QC（同 core.produceRefs）
+  const bundle = mockGetFinal(slug)
+  const items = []
+  if (bundle.final?.exists) {
+    items.push({
+      id: 'final',
+      label: '成片',
+      text: String(bundle.final.file ?? bundle.final.name ?? ''),
+      kind: 'film',
+      meta: clone(bundle.final),
+    })
+  }
+  if (bundle.qc?.exists) {
+    items.push({
+      id: 'qc',
+      label: 'QC',
+      text: `${bundle.qc.passed ?? '?'}/${bundle.qc.total ?? '?'}`,
+      kind: 'qc',
+      checks: clone(bundle.qc.checks ?? []),
+    })
+  }
+  return { items, source: bundle.final?.createdAt ?? null }
+}
+
+/**
+ * 阶段 refs（同 core.buildStageRefs）。
+ *
+ * 口播稿（script）的逐句 seconds/chars/problems/section + 段分组 sections + 总 metrics 一律由
+ * dev/mock.js 的 `copyRefExtras` 现算（它就是 core S02 checkCopy 的 mock 版：汉字/5、每句停顿 0.35s、
+ * Tag 3s、示范动作 2.5s/个、上限 90s）——不在 api.js 里再写一套近似规则，避免真机/mock 两个口径。
+ */
+const P4A_KEYS = ['hook', 'load', 'gap', 'kit', 'setup', 'ex1', 'dose', 'ex2', 'demo', 'ex3', 'rev', 'myth', 'tag']
+
+function mockChatRefs(slug, stage) {
+  const value = CHAT_STAGE_KEYS.includes(stage) ? stage : 'script'
+  const { items, source } = mockChatItemsOf(slug, value)
+  const state = mockChatStateOf(slug)
+  const project = findInternalDetail(slug).project
+  const mockStateValue = mockState()
+  let scriptExtras = null
+  if (value === 'script') {
+    const copy = mockGetCopy(slug).copy
+    const lines = Array.isArray(copy?.lines) ? copy.lines : []
+    if (typeof mockStateValue.copyRefExtras === 'function') {
+      scriptExtras = mockStateValue.copyRefExtras(lines)
+    }
+  }
+  const mergedItems = scriptExtras
+    ? items.map((item) => {
+        const extra = scriptExtras.items.find((entry) => entry.id === item.id) ?? {}
+        return { ...item, ...extra }
+      })
+    : items
+  return {
+    project: { slug: project.slug, episode: project.episode ?? '', title: project.title ?? '' },
+    stage: value,
+    items: mergedItems,
+    sections: scriptExtras ? scriptExtras.sections : [],
+    // 分镜/预览/出片没有口播稿口径，metrics 留 null（界面只读 refs.metrics?.xxx）。
+    metrics: scriptExtras ? scriptExtras.metrics : null,
+    source,
+    gates: mockChatGates(slug),
+    stages: mockChatStageStatus(slug),
+    selection: [...(state.selected ?? [])],
+  }
+}
+
+function mockGetChat(slug, stage) {
+  const runtime = mockChatStateOf(slug)
+  const asked = String(stage ?? '')
+  const value = CHAT_STAGE_KEYS.includes(asked)
+    ? asked
+    : CHAT_STAGE_KEYS.includes(runtime.stage)
+      ? runtime.stage
+      : 'script'
+  const refs = mockChatRefs(slug, value)
+  // 最近一次采用结果：先认本项目运行时（mockApplyChatPatches 会写），再退回 mock 种子的演示值。
+  const seeded = mockState().chatData?.lastPatch?.[slug] ?? null
+  return {
+    stage: value,
+    savedStage: CHAT_STAGE_KEYS.includes(runtime.stage) ? runtime.stage : null,
+    refs,
+    // 真实 service.getChat 的顶层 selection 读的是 state.selection（恒空），
+    // 界面以 refs.selection 为准；这里两个都给，兼容两种读法。
+    lastPatch: runtime.lastPatch ?? seeded,
+    selection: [...refs.selection],
+    // P3：预览关卡「人点过预览通过」才 true（不是 allPassed 自动算）。
+    previewConfirmed: runtime.previewConfirmed === true || mockChatGates(slug).preview === true,
+    gates: refs.gates,
+    stages: refs.stages,
+  }
+}
+
+function mockSaveChatState(slug, patch = {}) {
+  const state = mockChatStateOf(slug)
+  if (CHAT_STAGE_KEYS.includes(patch.stage)) state.stage = patch.stage
+  if (Array.isArray(patch.selected)) state.selected = patch.selected.map(String)
+  if (typeof patch.previewConfirmed === 'boolean') state.previewConfirmed = patch.previewConfirmed
+  return { state: clone(state) }
+}
+
+/** 校验补丁（同 core.previewPatches）：id 存在 / before 全文匹配 / 只改选中。 */
+function mockPreviewChatPatches(slug, input = {}) {
+  const stage = CHAT_STAGE_KEYS.includes(String(input.stage ?? '')) ? String(input.stage) : 'script'
+  if (!CHAT_PATCHABLE_STAGES.includes(stage)) {
+    throw new Error(`阶段 ${stage} 不支持 vwb-patch（只有 script / storyboard / preview）`)
+  }
+  const patches = Array.isArray(input.patches) ? input.patches : []
+  if (patches.length === 0) throw new Error('patches 为空')
+  const selected = Array.isArray(input.selected)
+    ? input.selected.map(String)
+    : [...(mockChatStateOf(slug).selected ?? [])]
+  const refs = mockChatRefs(slug, stage)
+  const ids = new Set(refs.items.map((item) => item.id))
+  const current = new Map(refs.items.map((item) => [item.id, String(item.text ?? '')]))
+  const firstDraft =
+    patches.every((patch) => String(patch?.before ?? '').trim() === '') &&
+    (stage === 'script'
+      ? !(mockGetCopy(slug).copy?.lines ?? []).some((line) => String(line.text ?? '').trim() !== '')
+      : stage === 'storyboard'
+        ? !(mockGetStoryboard(slug).storyboard?.rows ?? []).some((row) => String(row.picture ?? row.text ?? '').trim() !== '')
+        : false)
+  if (firstDraft) {
+    const results = patches.map((patch) => {
+      const id = String(patch?.id ?? '').trim()
+      return { id, ok: id !== '', problems: id ? [] : ['id 为空'], before: '', after: String(patch?.after ?? ''), why: patch?.why ?? '', create: true }
+    })
+    return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+  }
+  const results = patches.map((patch) => {
+    const id = String(patch?.id ?? '')
+    const before = String(patch?.before ?? '')
+    const after = String(patch?.after ?? '')
+    const problems = []
+    if (!ids.has(id)) problems.push(`id 不存在：${id}`)
+    if (selected.length > 0 && !selected.includes(id)) {
+      problems.push(`不在选中范围（选中：${selected.join('、')}）`)
+    }
+    const currentText = current.has(id) ? current.get(id) : null
+    if (currentText === null) problems.push(`当前取不到 ${id} 的文本`)
+    else if (before !== currentText) problems.push('before 与当前文本不一致（可能已改过；请重新取 refs）')
+    if (after.trim() === '' && stage !== 'script') problems.push('after 为空')
+    return { id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' }
+  })
+  return { stage, selected, results, ok: results.every((item) => item.ok) }
+}
+
+/**
+ * 受影响下游（站 id）：与 core/chat.js 的 STAGE_DOWNSTREAM 逐字一致——
+ * 只列真正要重做的站，不整棵依赖树全列（口播改字 = 6 站）。
+ */
+const MOCK_STAGE_DOWNSTREAM = Object.freeze({
+  script: ['S06-voice', 'S07-timeline', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  storyboard: ['S08-shots', 'S09-review', 'S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+  preview: ['S10-render', 'S11-mix', 'S12-qc', 'S14-archive'],
+})
+
+function mockChatDownstream(stage) {
+  return [...(MOCK_STAGE_DOWNSTREAM[stage] ?? [])]
+}
+
+/** 应用补丁（同 core.applyPatches）：校验通过才落盘，生成新版本。 */
+async function mockApplyChatPatches(slug, input = {}) {
+  const preview = mockPreviewChatPatches(slug, input)
+  if (!preview.ok) {
+    const bad = preview.results.filter((item) => !item.ok)
+    throw new Error(
+      `补丁校验未通过：${bad.map((item) => `${item.id}(${item.problems.join('，')})`).join('；')}`,
+    )
+  }
+  const stage = preview.stage
+  const byId = new Map(preview.results.map((item) => [item.id, item]))
+  const note = `对话坞补丁（${byId.size} 处）`
+  let version = null
+  if (stage === 'script' && preview.firstDraft) {
+    const lines = preview.results.map((item) => ({ key: item.id, text: item.after, silent: null }))
+    const saved = mockSaveCopy(slug, lines, `AI 第一版口播稿（${lines.length} 句）`)
+    version = saved?.copy?.version ?? null
+  } else if (stage === 'script') {
+    const copy = mockGetCopy(slug).copy
+    const lines = (copy?.lines ?? []).map((line) =>
+      byId.has(line.key) ? { ...line, text: byId.get(line.key).after } : line,
+    )
+    const saved = mockSaveCopy(slug, lines, note)
+    version = saved?.copy?.version ?? null
+  } else if (stage === 'storyboard' && preview.firstDraft) {
+    const rows = preview.results.map((item) => ({ scene: item.id, picture: item.after }))
+    const saved = mockSaveStoryboard(slug, rows, `AI 第一版分镜（${rows.length} 镜）`)
+    version = saved?.storyboard?.version ?? null
+  } else {
+    const board = mockGetStoryboard(slug).storyboard
+    const rows = (board?.rows ?? []).map((row, index) => {
+      const id = String(row.scene ?? row.key ?? '').trim() || `shot-${index + 1}`
+      const patch = byId.get(id)
+      if (!patch) return row
+      return { ...row, picture: patch.after }
+    })
+    const saved = mockSaveStoryboard(slug, rows, note)
+    version = saved?.storyboard?.version ?? null
+  }
+  const downstream = mockChatDownstream(stage)
+  // 同 core.affectedShotIds：只列和改动 id 直接对齐的镜（口播改句 → 引用该句的镜；分镜改镜 → 该镜）。
+  const wanted = new Set(byId.keys())
+  const affectedShots = (() => {
+    const board = mockGetStoryboard(slug).storyboard
+    const keys = (board?.rows ?? [])
+      .map((row) => String(row.scene ?? row.key ?? '').trim())
+      .filter((key) => key && key !== 'tag' && wanted.has(key))
+    return [...new Set(keys)]
+  })()
+  const runtime = mockChatStateOf(slug)
+  runtime.selected = []
+  runtime.lastPatch = {
+    stage,
+    at: new Date().toISOString(),
+    version,
+    count: byId.size,
+    downstream,
+    affectedShots,
+  }
+  // 同 core.appendChatMessage：采用成功即落一条 patch-adopted，刷新后靠它恢复「已采用」。
+  mockAppendChatMessage(slug, {
+    stage,
+    role: 'system',
+    kind: 'patch-adopted',
+    text: `已采用 ${byId.size} 处补丁（${version ?? '新版本'}）`,
+    meta: { version, ids: [...byId.keys()], downstream, affectedShots },
+  })
+  try {
+    const detail = findInternalDetail(slug)
+    detail.history.unshift({
+      at: new Date().toISOString(),
+      atLabel: shanghaiLabel(),
+      action: 'chat-patch',
+      stage: stage === 'script' ? 'S02-script' : 'S03-storyboard',
+      version,
+      note: `对话坞应用 ${byId.size} 处补丁`,
+      by: '工作台',
+    })
+  } catch {
+    // 写历史失败不影响补丁结果
+  }
+  return { stage, version, applied: preview.results, downstream, affectedShots, state: clone(runtime) }
+}
+
+/** mock 里「再改」的确定性改写：保证 after ≠ before，且不破坏 | ^ 标记。 */
+function mockChatRewrite(text, stage) {
+  const source = String(text ?? '')
+  if (stage === 'script') {
+    let after = source
+      .replace('先别慌，', '先别急，')
+      .replace('多数时候', '大多数时候')
+      .replace(/——/g, '，')
+      .replace('研究表明，', '有不少人反馈，')
+    if (after === source) after = `${source.replace(/[。！？]$/, '')}，这么说更顺一点。`
+    return after
+  }
+  if (source.includes('特写') || source.includes('近景')) return `${source}，动作再清楚一点`
+  return `${source}（近景特写，动作与角度更清楚）`
+}
+
+function mockChatModel(slug, input = {}) {
+  const state = mockState()
+  const status = state.model
+  if (!status || !status.available) {
+    const error = new Error(status?.reason || '模型暂不可用：宿主没有配置可用的模型。')
+    error.code = 'model-unavailable'
+    throw error
+  }
+  const action = String(input.action ?? '')
+  if (!(status.actions ?? []).some((item) => item.id === action)) {
+    throw new Error(`未知的模型动作：${action}`)
+  }
+  const stage = CHAT_STAGE_KEYS.includes(String(input.stage ?? '')) ? String(input.stage) : 'script'
+  const refs = mockChatRefs(slug, stage)
+  const selected = Array.isArray(input.selected) ? input.selected.map(String) : []
+  const prompt = String(input.text ?? input.prompt ?? '').trim()
+  const tags = selected.length > 0 ? selected.map((id) => `@${id}`).join('、') : '（没选具体对象）'
+  const stageLabel = CHAT_STAGE_LABEL[stage] ?? stage
+  const touches = refs.items.filter((item) => selected.includes(item.id))
+  let text = ''
+
+  if (stage === 'topic' && /选题|定题|卡片|标题|聊/.test(prompt)) {
+    const fallback = {
+      title: mockState().projects.find((item) => item.slug === slug)?.title ?? slug,
+      audience: '还没定（等开哥补）',
+      hook: '（等开哥给一句能停住手指的开头）',
+      claim: '（等开哥给核心论点）',
+      structure: '钩子 → 怎么做 → 为什么 → 用在哪些动作 → 要点/练法 → 收尾',
+      app: '片尾挂「跟练助手」',
+      assets: [{ id: '待定', status: '待确认动作库素材' }],
+      questions: ['这一期的目标受众要不要再收窄？'],
+    }
+    const card = clone(mockState().chatData?.cards?.[slug] ?? fallback)
+    text = [
+      `按「${stageLabel}」阶段的技能过了一遍：题目能立住，钩子够具体，动作库也有对应素材。`,
+      '',
+      '我把选题卡整理在下面。**定题只能你点**——AI 不能替你过关卡；点了才会进「口播稿」。',
+      '',
+      '```vwb-card',
+      JSON.stringify(card, null, 2),
+      '```',
+    ].join('\n')
+  } else if (CHAT_PATCHABLE_STAGES.includes(stage) && /改|口语|紧凑|补丁|这句|这镜|换|修/.test(prompt)) {
+    const targets = (touches.length > 0 ? touches : refs.items.slice(0, 1)).slice(0, 2)
+    const bad = /坏补丁|对不上|失败|before/i.test(prompt)
+    if (targets.length === 0) {
+      text = '画布上还没有可改的卡片：先让上游产出内容（或去「高级」里的旧页补）。'
+    } else {
+      const patches = targets.map((item) => ({
+        id: item.id,
+        before: bad ? `【旧文本】${item.text}` : item.text,
+        after: mockChatRewrite(item.text, stage),
+        why:
+          stage === 'script'
+            ? '按开哥意见改得更口语，意思不变（只动这一句）'
+            : '画面描述改具体一点，方便生成预览（只动这一镜的 picture）',
+      }))
+      text = [
+        `只改你引用的 ${tags}，其它对象不动。`,
+        '',
+        '下面这组补丁先走服务端校验（before 必须和当前文本一致、只允许改选中的 id）。',
+        '校验通过后点「采用」才真正落盘并生成新版本；失败会原样列出 problems。',
+        '',
+        '```vwb-patch',
+        JSON.stringify({ patches }, null, 2),
+        '```',
+        '',
+        '采用后下游站会标成需要重跑（黄条里能看到）。',
+      ].join('\n')
+    }
+  } else {
+    text = [
+      `收到，${stageLabel}阶段，引用：${tags}。`,
+      '',
+      prompt ? `你的要求：「${prompt}」` : '你还没写要求，可以直接说想改哪里。',
+      '我只会改被 @ 到的对象；关卡按钮都在你手上，AI 不能点通过。',
+    ].join('\n')
+  }
+
+  return {
+    ok: true,
+    action,
+    stage,
+    text,
+    usage: { promptTokens: 680, completionTokens: Math.max(48, text.length), totalTokens: 680 + text.length },
+    model: status.model,
+    saved: false,
+  }
+}
+
+// ── UI v2 · P1 导出的 API（与 host/routes.js 一一对应）──────────────────────
+
+/** GET /projects/<slug>/chat?stage= → { stage, refs, selection, gates, stages } */
+export async function getChat(slug, stage = 'script') {
+  if (isMockMode()) return offline(() => mockGetChat(slug, stage))
+  const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/chat${query}`)
+}
+
+/** POST /projects/<slug>/chat/state → { state } */
+export async function saveChatState(slug, patch = {}) {
+  if (isMockMode()) return offline(() => mockSaveChatState(slug, patch))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/state`, {
+    method: 'POST',
+    body: patch,
+  })
+}
+
+/** POST /projects/<slug>/chat/preview → { ok, results }（服务端校验，不落盘） */
+export async function previewChatPatches(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockPreviewChatPatches(slug, body))
+  const payload = await request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
+    method: 'POST',
+    body,
+  })
+  return typeof payload?.passed === 'boolean' ? { ...payload, ok: payload.passed } : payload
+}
+
+/** POST /projects/<slug>/chat/apply → { version, downstream, applied } */
+export async function applyChatPatches(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockApplyChatPatches(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/apply`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/**
+ * POST /projects/<slug>/model → { ok, action, text, usage }
+ * UI v2 的对话坞：把「阶段 + 选中 @id + 用户要求」一起带过去；
+ * `comment` 兼容 Host 现有 write-copy 的改动意见字段，其余阶段忽略即可。
+ */
+export async function runChatModel(slug, input = {}) {
+  if (isMockMode()) return offline(() => mockChatModel(slug, input))
+  // 对话坞：走 /chat/ai（服务端会拼阶段技能 + 选中 refs，要求回 vwb-card / vwb-patch）
+  try {
+    return await request(`/projects/${encodeURIComponent(slug)}/chat/ai`, {
+      method: 'POST',
+      body: {
+        stage: input.stage,
+        requirement: input.text ?? input.prompt ?? '',
+        selected: Array.isArray(input.selected) ? input.selected : undefined,
+        currentCard: input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : undefined,
+        focusFields: Array.isArray(input.focusFields) ? input.focusFields : undefined,
+      },
+      timeoutMs: 300_000, // 服务端自己 150 秒（选了高推理等级时 290 秒）报超时
+    })
+  } catch (error) {
+    // 老 host 没有 /chat/ai：只有明确 404 才回退到 /model（草稿，无阶段技能）；其余错误一律显示，不再悄悄改走 /model
+    if (error?.status !== 404) throw error
+    return request(`/projects/${encodeURIComponent(slug)}/model`, { method: 'POST', body: input })
+  }
+}
+
+// ── UI v2 · P1.1 追加接口（与 host/routes.js 一一对应；只加不改）──────────────
+
+/**
+ * GET /projects/<slug>/chat/progress → { total, passed, allPassed, shots }
+ * ④分镜预览的逐镜进度；「预览通过」按钮只认 allPassed === true。
+ */
+export async function getChatProgress(slug) {
+  if (isMockMode()) return offline(() => mockPreviewProgress(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/progress`)
+}
+
+/**
+ * POST /projects/<slug>/chat/preview-shot { key, ok, note } → progress
+ * 开哥在④点逐镜通过 / 要改；`{withdraw:true}` 是「已通过卡撤回」→ 回到待看。
+ */
+export async function markChatPreviewShot(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockMarkPreviewShot(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/preview-shot`, {
+    method: 'POST',
+    body,
+  })
+}
+
+/**
+ * POST /projects/<slug>/preview-frame { key } → { key, frameRel, mode, message, queued? }
+ * 「生成样帧」：Host 先试逐镜引擎（render-shots.mjs），再用已渲成片 ffmpeg 抽一帧，
+ * 都没有才入现有渲染队列（整片渲一帧，后续可逐镜）。
+ */
+export async function renderPreviewFrame(slug, key) {
+  if (isMockMode()) return offline(() => mockRenderPreviewFrame(slug, { key }))
+  return request(`/projects/${encodeURIComponent(slug)}/preview-frame`, {
+    method: 'POST',
+    body: { key },
+  })
+}
+
+/**
+ * GET /projects/<slug>/materials?key= → { list, markdown }
+ * 分镜素材清单：每镜要什么素材、放哪（materials/inbox）、叫什么、现在什么状态。
+ */
+export async function getMaterials(slug, key = '') {
+  if (isMockMode()) return offline(() => mockMaterials(slug, key))
+  const query = key ? `?key=${encodeURIComponent(key)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/materials${query}`)
+}
+
+/**
+ * POST /projects/<slug>/materials/refresh { key? } → { results, imported, frames, message }
+ * 扫投放目录导入新素材；该镜已有草稿样帧时顺手重出。
+ */
+export async function refreshMaterials(slug, key = '') {
+  if (isMockMode()) return offline(() => mockRefreshMaterials(slug, key))
+  return request(`/projects/${encodeURIComponent(slug)}/materials/refresh`, {
+    method: 'POST',
+    body: key ? { key } : {},
+  })
+}
+
+/**
+ * GET /projects/<slug>/chat/history?stage= → { stage, messages }
+ * messages: [{ id, at, role, text, kind, meta }]；kind='patch-adopted' 是补丁采用记录。
+ */
+export async function getChatHistory(slug, stage = 'script') {
+  if (isMockMode()) {
+    return offline(() => {
+      const value = CHAT_STAGE_KEYS.includes(String(stage ?? '')) ? String(stage) : 'script'
+      return { stage: value, messages: clone(mockChatHistoryOf(slug, value)) }
+    })
+  }
+  const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/chat/history${query}`)
+}
+
+/**
+ * POST /projects/<slug>/chat/message { stage, role, text, kind, meta } → { message }
+ * 对话消息落盘（刷新 / 重启后仍在）。
+ */
+export async function appendChatMessage(slug, body = {}) {
+  if (isMockMode()) return offline(() => mockAppendChatMessage(slug, body))
+  return request(`/projects/${encodeURIComponent(slug)}/chat/message`, {
+    method: 'POST',
+    body,
+  })
+}
+
+
+/** P4-B 合成计划：服务端算复用/重跑；mock 给演示计划（混音复用） */
+export async function getProducePlan(slug) {
+  if (isMockMode()) return { plan: mockProduceFlow(slug).mix.plan }
+  return request(`/projects/${encodeURIComponent(slug)}/produce-plan`)
+}
+
+/** 耗时任务前自检（只读、秒回）：action = mix / render / shot / all（开哥 2026-12-09 23:29） */
+export async function getPreflight(slug, action = 'mix') {
+  if (isMockMode()) return { ok: true, action, items: [], blockers: [], slow: [] }
+  return request(`/projects/${encodeURIComponent(slug)}/preflight?action=${encodeURIComponent(action)}`)
+}
+
+/** P4-B 启动合成成片（一个重任务）；options.steps 可只跑部分步（一键出片的「画面」= mix,render） */
+export async function startProduce(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockStartFlowJob(slug, 'mix'))
+  return request(`/projects/${encodeURIComponent(slug)}/produce`, { method: 'POST', body: options })
+}
+
+// ── 视频模板库（Hark 2026-12-09）──────────────────────────────────────────
+
+const MOCK_TPL_BUILTIN = {
+  id: 'breaking-science',
+  name: 'Breaking 科普 · 黑底',
+  description: '黑底霓虹、四角取景框、大字幕；EP.01–EP.06 一直在用的科普观感。',
+  kind: 'mature',
+  builtin: true,
+  style: {
+    palette: { white: '#F6F3EE', teal: '#4FF0D8', coral: '#FF6B4A', red: '#FF3B3B', grey: '#8E949E', green: '#7CF06A', yellow: '#FFD23F' },
+    bg: '#060708',
+    fonts: { cn: 'WP', en: 'AN' },
+  },
+  guidance: '适合：动作讲解、原因科普、错误/正确对比这类「一个点讲透」的竖屏短片，60–90 秒。\n版式：黑底 + 四角取景框，页头放系列名、集号与本期标题；画面中段放 3D 人体动作，大字幕压在下三分之一。',
+  guidanceSummary: '适合：动作讲解、原因科普、错误/正确对比这类「一个点讲透」的竖屏短片，60–90 秒。',
+  createdAtLabel: '2026-12-01 00:00',
+  createdBy: '内置',
+  previewRel: 'breaking-science/preview.jpg',
+  mockImage: './mock-tpl/breaking.jpg',
+}
+const MOCK_TPL_AI = {
+  name: '霓虹紫 · 训练笔记',
+  description: '深紫底、粉紫霓虹、思源黑体 + 等宽英文，圆角 chip，偏实验室笔记感。',
+  style: {
+    palette: { white: '#F5F0FF', teal: '#B388FF', coral: '#FF4FA3', red: '#FF5370', grey: '#9A93B5', green: '#69F0AE', yellow: '#FFE45C' },
+    bg: '#0D0820',
+    fonts: { cn: 'noto-sans', en: 'mono' },
+  },
+  guidance: '适合：偏理性拆解的动作讲解，一期一个结论。\n版式：页头写「LAB NOTES」，关键数字和动作名用黄色强调，圆角 chip 只放关键词。\n口播：像记实验笔记，先结论后原因，句子短。',
+}
+const MOCK_TPL_FONTS = {
+  cn: [{ id: 'WP', label: '模板黑体（粗）' }, { id: 'noto-sans', label: '思源黑体' }, { id: 'noto-serif', label: '思源宋体' }, { id: 'kai', label: '楷体' }],
+  en: [{ id: 'AN', label: 'Anton 窄粗' }, { id: 'WP', label: '同中文字体' }, { id: 'sans', label: '无衬线' }, { id: 'serif', label: '衬线' }, { id: 'mono', label: '等宽' }],
+}
+const MOCK_TPL_TRIAL = { hook: './mock-tpl/neon-hook.jpg', ex1: './mock-tpl/neon-ex1.jpg', dose: './mock-tpl/neon-dose.jpg' }
+
+function mockTplRuntime() {
+  const state = mockState()
+  if (!state.templates) {
+    state.templates = {
+      list: [
+        clone(MOCK_TPL_BUILTIN),
+        { ...clone(MOCK_TPL_AI), id: 'ai-20261208-221500-k3p9', kind: 'ai', createdBy: 'AI（deepseek-v4）· EP.06', createdAtLabel: '2026-12-08 22:15', guidanceSummary: '适合：偏理性拆解的动作讲解，一期一个结论。', previewRel: 'ai-20261208-221500-k3p9/preview.jpg', mockImage: './mock-tpl/neon-ex1.jpg' },
+      ],
+      current: {},
+      drafts: {},
+    }
+  }
+  return state.templates
+}
+
+function mockTplView(slug) {
+  const rt = mockTplRuntime()
+  const currentId = rt.current[slug] ?? 'breaking-science'
+  const current = rt.list.find((tpl) => tpl.id === currentId) ?? rt.list[0]
+  return { templates: clone(rt.list), currentId: current.id, current: clone(current), staleKeys: clone(rt.stale?.[slug] ?? []), storyboardLocked: false, fonts: MOCK_TPL_FONTS }
+}
+
+/** 模板预览图地址（mock 用本地示例图）。 */
+export function templateImageUrl(tpl) {
+  if (!tpl) return ''
+  if (isMockMode()) return tpl.mockImage ?? ''
+  return tpl.previewRel ? `${PREFIX}/media?project=${encodeURIComponent('@templates')}&rel=${encodeURIComponent(tpl.previewRel)}` : ''
+}
+
+/** GET /projects/<slug>/templates → { templates, currentId, current, staleKeys, storyboardLocked, fonts } */
+export async function listVideoTemplates(slug) {
+  if (isMockMode()) return offline(() => mockTplView(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/templates`)
+}
+
+/** POST templates/select { templateId, confirm? } → { changed, needsConfirm?, staleKeys, message, ...列表 } */
+export async function selectVideoTemplate(slug, templateId, { confirm = false } = {}) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const tpl = rt.list.find((entry) => entry.id === templateId)
+      if (!tpl) throw new Error(`找不到模板「${templateId}」`)
+      const changed = (rt.current[slug] ?? 'breaking-science') !== templateId
+      rt.current[slug] = templateId
+      rt.stale = rt.stale ?? {}
+      if (changed) rt.stale[slug] = ['hook', 'ex1']
+      return { changed, staleKeys: rt.stale[slug] ?? [], message: changed ? `已换成「${tpl.name}」，2 镜样帧过期了，可以用新模板重出。` : `本期已经在用「${tpl.name}」。`, ...mockTplView(slug) }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/select`, { method: 'POST', body: { templateId, confirm } })
+}
+
+/** POST templates/generate { description, refImage?, previousId? } → { draft, fixes, trialKeys, message } */
+export async function generateVideoTemplate(slug, { description = '', refImage = '', previousId = null } = {}) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const draftId = 'd-mock' + Math.random().toString(36).slice(2, 6)
+      const draft = { ...clone(MOCK_TPL_AI), draftId, prompt: description, previousId, trial: {} }
+      rt.drafts[draftId] = draft
+      return { draft, fixes: ['字幕强调色（yellow #FFE45C）对比度够，没改', '英文字体 mono 在可用字体里'].slice(0, previousId ? 0 : 1), trialKeys: ['hook', 'ex1', 'dose'], fonts: MOCK_TPL_FONTS, message: '生成好了。' }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: 'POST', body: { description, refImage, previousId }, timeoutMs: 180000 })
+}
+
+/** POST templates/trial { key, draftId | templateId } → { key, frameRel, error? } */
+export async function renderTemplateTrial(slug, { key, draftId = null, templateId = null }) {
+  if (isMockMode()) {
+    return offline(() => ({ key, frameRel: `render/template-trial/${draftId ?? templateId}/${key}.png`, url: MOCK_TPL_TRIAL[key] ?? MOCK_TPL_TRIAL.ex1 }))
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/trial`, { method: 'POST', body: { key, draftId, templateId } })
+}
+
+/** POST templates/save { draftId, name?, select?, confirm? } → { template, selected, needsConfirm?, message, ...列表 } */
+export async function saveVideoTemplate(slug, { draftId, name, select = true, confirm = false }) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const draft = rt.drafts[draftId]
+      if (!draft) throw new Error('模板草稿不存在，请重新生成')
+      const id = 'ai-20261209-' + Math.random().toString(36).slice(2, 8)
+      const tpl = { ...clone(draft), id, kind: 'ai', name: name || draft.name, createdBy: 'AI · 本期', createdAtLabel: '刚刚', guidanceSummary: String(draft.guidance).split('\n')[0], previewRel: `${id}/preview.png`, mockImage: MOCK_TPL_TRIAL.ex1 }
+      rt.list.push(tpl)
+      if (select) rt.current[slug] = id
+      return { template: tpl, selected: select ? { changed: true } : null, message: `「${tpl.name}」已存进模板库${select ? '并选用' : ''}。`, ...mockTplView(slug) }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/save`, { method: 'POST', body: { draftId, name, select, confirm } })
+}
+
+/** POST templates/discard { draftId } */
+export async function discardTemplateDraft(slug, draftId) {
+  if (isMockMode()) return offline(() => ({ draftId, discarded: true }))
+  return request(`/projects/${encodeURIComponent(slug)}/templates/discard`, { method: 'POST', body: { draftId } })
+}
+/**
+ * GET /projects/<slug>/produce-flow → { voice, timeline, picture, mix, active }
+ * ⑤ 一键出片四步的现状（谁完成、谁过期、计数），前端据此排串行计划（lib/produce.js planOneClick）。
+ */
+export async function getProduceFlow(slug) {
+  if (isMockMode()) return offline(() => mockProduceFlow(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/produce-flow`)
+}
+
+/**
+ * POST /projects/<slug>/picture-render → { queued, via: 'produce'|'template', job }
+ * ⑤「渲染画面」：有项目画面源走 produce --steps mix,render；没有就用默认 TEMPLATE 模板渲染。
+ */
+export async function startPictureRender(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockStartFlowJob(slug, 'render'))
+  return request(`/projects/${encodeURIComponent(slug)}/picture-render`, { method: 'POST', body: options })
+}
+
+// ── ⑤ 一键出片 mock：四步现状 + 画面/合成任务 ─────────────────────────────
+
+function mockFlowFlags(slug) {
+  const state = mockState()
+  if (!state.produceFlow || typeof state.produceFlow !== 'object') state.produceFlow = {}
+  if (!state.produceFlow[slug]) {
+    const empty = typeof window !== 'undefined' && window.__VWB_MOCK_PRODUCE_EMPTY__ === true
+    if (empty) {
+      // 演示「刚进⑤什么都没跑」：把配音重置成全部待配
+      const entry = mockVoiceEntry(slug)
+      const reset = (line) => (line.silent ? line : { ...line, status: 'pending', needRender: true, fileExists: false, durationSeconds: null, url: null })
+      entry.doc = { ...entry.doc, version: null, complete: false, lines: (entry.doc.lines ?? []).map(reset) }
+      entry.plan = { ...entry.plan, lines: (entry.plan.lines ?? entry.doc.lines ?? []).map(reset) }
+      entry.plan.todo = entry.plan.lines.filter((line) => !line.silent)
+    }
+    state.produceFlow[slug] = { timeline: !empty, picture: !empty, final: !empty, qcOk: empty ? null : true, failOnce: window.__VWB_MOCK_FLOW_FAIL__ ?? '' }
+  }
+  return state.produceFlow[slug]
+}
+
+function mockProduceFlow(slug) {
+  const flags = mockFlowFlags(slug)
+  const entry = mockVoiceEntry(slug)
+  const lines = (entry.plan?.lines?.length ? entry.plan.lines : entry.doc?.lines ?? []).filter((line) => !line.silent && String(line.text ?? '').trim() !== '')
+  const docByKey = new Map((entry.doc?.lines ?? []).map((line) => [line.key, line]))
+  const todo = lines.filter((line) => docByKey.get(line.key)?.status !== 'ready').length
+  return {
+    voice: { total: lines.length, todo, version: entry.doc?.version ?? null, complete: lines.length > 0 && todo === 0, stale: false },
+    timeline: { version: flags.timeline ? 'v002' : null, stale: false, staleReason: '' },
+    picture: { source: 'none', done: flags.picture, reason: flags.picture ? '模板渲染的画面对应当前时间线' : '还没有画面成片（会用默认模板渲染）' },
+    mix: {
+      plan: [
+        { key: 'mix', label: '混音', action: flags.picture ? 'skip' : 'run', reason: flags.picture ? '画面已由模板渲染（含混音），复用' : '还没有混音文件，必须混音' },
+        { key: 'render', label: '渲染', action: flags.picture ? 'skip' : 'run', reason: flags.picture ? '画面已由模板渲染（含混音），复用' : '还没有成片文件，必须渲染' },
+        { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
+      ],
+      finalExists: flags.final || flags.picture,
+      qcOk: flags.qcOk,
+    },
+    active: [],
+  }
+}
+
+/** mock 画面 / 合成任务：入 mock 队列，跑完翻 flags（__VWB_MOCK_FLOW_FAIL__='render' 可演示失败一次）。 */
+function mockStartFlowJob(slug, kind) {
+  const flags = mockFlowFlags(slug)
+  const queue = mockQueueState()
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-flow-${kind}-${seq}`,
+    seq,
+    label: kind === 'render' ? `渲染画面 ${slug}` : `合成成片 ${slug}（混音复用 → 渲染复用 → QC跑）`,
+    stage: kind === 'render' ? 'render' : 'produce',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    exitSummary: null,
+    _steps: kind === 'render' ? ['混音…', 'Chromium 逐帧渲 3D 画面…', 'ffmpeg 编码…'] : ['混音复用', '渲染复用', 'QC 质检…'],
+    _durationMs: kind === 'render' ? 6000 : 3500,
+    _flowSlug: slug,
+    _flowKind: kind,
+    _flowFail: flags.failOnce === kind,
+  }
+  if (job._flowFail) flags.failOnce = ''
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, via: kind === 'render' ? 'template' : 'produce', job: clone(mockJobView(job)) }
+}
+
+/** mock 队列跑完一个一键出片任务：翻 flags 或演示失败。 */
+function mockFinishFlowJob(job) {
+  const flags = mockFlowFlags(job._flowSlug)
+  if (job._flowFail) {
+    job.status = 'failed'
+    job.error = '（演示）模板渲染失败：Chromium 起不来（Target closed）'
+    return
+  }
+  if (job._flowKind === 'render') {
+    flags.picture = true
+    flags.final = true
+  } else {
+    flags.final = true
+    flags.qcOk = true
+  }
+}
+
+
+// ── 画面草稿批注 / 成片导演 / 制作包 / 终稿（Hark 2026-12-09）────────────────
+
+const MOCK_DIRECTOR = { version: 'v001', model: 'rules', templateId: 'breaking-science', fixes: [], shots: [
+  { key: 'hook', layout: 'poster', note: '开场抓眼：大字报，缓拉，淡入，静态字幕，「撑得住吗」放大；硬切到下一镜' },
+  { key: 'ex1', layout: 'full-bleed', note: '动作演示：满屏，缓推，淡入，静态字幕；缩放溶解到下一镜' },
+] }
+function mockHints() {
+  const state = mockState()
+  if (!state.shotHints) state.shotHints = {}
+  return state.shotHints
+}
+
+/** POST storyboard/hints { key, notes?, intent? } → 批注/意图提示（不出新版、不动关卡） */
+export async function updateShotHints(slug, { key, notes, intent }) {
+  if (isMockMode()) {
+    return offline(() => {
+      const hints = mockHints()
+      const cur = hints[`${slug}:${key}`] ?? { notes: '', intent: '' }
+      const next = { notes: notes !== undefined ? String(notes) : cur.notes, intent: intent !== undefined ? String(intent) : cur.intent }
+      hints[`${slug}:${key}`] = next
+      const entry = mockStoryboardEntry(slug)
+      for (const row of entry.doc?.rows ?? []) if (row.scene === key) Object.assign(row, next)
+      return { key, ...next, changed: true, message: '批注已存；成片导演会按新批注重新导演。' }
+    })
+  }
+  const body = { key }
+  if (notes !== undefined) body.notes = notes
+  if (intent !== undefined) body.intent = intent
+  return request(`/projects/${encodeURIComponent(slug)}/storyboard/hints`, { method: 'POST', body })
+}
+/** mock 里读批注（卡片显示 ✎ 用）。 */
+export function mockShotHint(slug, key) {
+  if (!isMockMode()) return null
+  return mockHints()[`${slug}:${key}`] ?? null
+}
+
+/** POST director { mode:'get' } → 当前导演稿 + 批注 + 是否过期 */
+export async function getDirector(slug) {
+  if (isMockMode()) return offline(() => ({ director: clone(MOCK_DIRECTOR), notes: {}, stale: null, staleMessage: '' }))
+  return request(`/projects/${encodeURIComponent(slug)}/director`, { method: 'POST', body: { mode: 'get' } })
+}
+/** POST director { key? } → 重新导演整片 / 一镜 */
+export async function redirectFilm(slug, key = '') {
+  if (isMockMode()) return offline(() => ({ director: clone(MOCK_DIRECTOR), notes: {}, stale: null, message: key ? `已重新导演 ${key}` : '已重新导演整片' }))
+  return request(`/projects/${encodeURIComponent(slug)}/director`, { method: 'POST', body: { mode: 'run', key } })
+}
+/** POST brief/export → stages/picture/<v>/brief/{brief.md, manifest.json} */
+export async function exportFilmBrief(slug) {
+  if (isMockMode()) return offline(() => ({ version: 'v001', dirRel: 'stages/picture/v001/brief', message: '成片制作包已导出：stages/picture/v001/brief（brief.md + manifest.json）' }))
+  return request(`/projects/${encodeURIComponent(slug)}/brief/export`, { method: 'POST', body: {} })
+}
+/** POST final-cut { mode:'get' } → 最新导入终稿 + QC */
+export async function getFinalCut(slug) {
+  if (isMockMode()) return offline(() => ({ final: null, versions: [], brief: null }))
+  return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'get' } })
+}
+/** POST final-cut { mode:'import', path } → 导入终稿 + 自动 QC */
+export async function importFinalCut(slug, path) {
+  if (isMockMode()) return offline(() => ({ final: { version: 'v001', rel: 'stages/final/v001/final.mp4', qc: { ok: true, exists: true, checks: [], passed: 0, total: 0 } }, message: '终稿已导入 v001（演示）' }))
+  return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'import', path } })
 }

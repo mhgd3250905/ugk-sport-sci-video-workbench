@@ -48,6 +48,11 @@ export async function tightenVoice(project, options = {}) {
 
   let savedSeconds = 0
   for (const line of voice.lines) {
+    if (line.status === 'empty') {
+      // 空骨架行（正文未填）：不配音、不进时间线，混音时也不当缺口
+      results.set(line.key, { file: '', durationSeconds: 0, tightened: false, originalSeconds: 0 })
+      continue
+    }
     if (line.silent) {
       results.set(line.key, {
         file: '',
@@ -134,7 +139,8 @@ export async function tightenVoice(project, options = {}) {
  */
 export async function buildMix(project, options = {}) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
-  const tighten = options.tighten !== false
+  // timeline.py 排的时间线：收紧停顿已在建时间线前做过（见 Host buildTimelineDoc），混音不再改配音，否则时间线立刻过期
+  const tighten = options.tighten !== false && readTimeline(project).builder !== 'timeline.py'
   const outDir = join(project.dir, 'out')
   mkdirSync(outDir, { recursive: true })
 
@@ -148,7 +154,19 @@ export async function buildMix(project, options = {}) {
 
   /** 2) 时间线必须跟着配音走：重建并存成新版本（配音变了时长就变了）。 */
   const timelineBefore = readTimeline(project)
-  const rebuilt = await saveTimeline(project, buildTimeline(project).scenes, { note: '混音前按配音重建' })
+  // 开哥 23:12/23:29：时间线页用 timeline.py 排的（含首尾留白/节拍），以前混音这里又用老口径 buildTimeline 覆盖一遍，
+  // 画面按前者渲、质检按后者比，必然「画面 57.03s / 时间线 58.34s」。
+  // 现在：时间线记了配音版本且与当前配音一致 → 原样沿用（尊重时间线页与拖动结果）；
+  // 时间线由 timeline.py 排但配音已换 → 直接报错让人先重建时间线（不偷偷换口径）；只有老项目才回退老口径重建。
+  const voiceNow = String(readVoice(project).version ?? '')
+  let rebuilt = { version: timelineBefore.version }
+  if (timelineBefore.version && timelineBefore.voiceVersion && String(timelineBefore.voiceVersion) === voiceNow) {
+    // 沿用
+  } else if (timelineBefore.version && timelineBefore.builder === 'timeline.py') {
+    throw new Error(`时间线是按旧配音（${timelineBefore.voiceVersion || '未知'}）排的，当前配音 ${voiceNow}：先到「时间线」页按配音重建，再混音/合成。`)
+  } else {
+    rebuilt = await saveTimeline(project, buildTimeline(project).scenes, { note: '混音前按配音重建', voiceVersion: voiceNow, builder: 'core' })
+  }
   const timeline = readTimeline(project)
 
   /** 3) 把每句贴到时间线位置，拼成一条干声。 */
@@ -206,6 +224,8 @@ export async function buildMix(project, options = {}) {
     (dir) => writeJson(join(dir, 'mix.json'), meta),
     { note: `混音 ${round3(assembled.durationSeconds)}s` },
   )
+  // 混音版本号写回 meta：渲染器把它记进 final.meta.mix.version，合成计划才能判断「混音未变 → 渲染复用」
+  writeJson(join(outDir, 'mix-zh.meta.json'), { ...meta, version: version.id })
   project.recordHistory({ action: 'run', stage: 'mux', version: version.id, note: `混音 ${round3(assembled.durationSeconds)}s` })
   project.save()
 
@@ -243,6 +263,18 @@ export function readMix(project) {
     url: '/video-workbench/media?project=' + encodeURIComponent(project.slug) + '&rel=' + encodeURIComponent('out/mix-zh.wav'),
     stale: meta.timelineVersion !== timeline.version || meta.durationSeconds !== timeline.totalSeconds,
   }
+}
+
+/**
+ * 混音身份：有版本号用版本号；旧 meta 没写版本号时用 timelineVersion@createdAt 兜底（同一份混音文件身份稳定）。
+ * 渲染器写 final.meta.mix.version 与合成计划比较都用它，两边口径一致。
+ * @param {any} mix
+ */
+export function mixIdentity(mix) {
+  if (!mix || mix.exists === false) return ''
+  if (mix.version) return String(mix.version)
+  if (mix.createdAt || mix.timelineVersion) return `${mix.timelineVersion ?? ''}@${mix.createdAt ?? ''}`
+  return ''
 }
 
 function round3(value) {

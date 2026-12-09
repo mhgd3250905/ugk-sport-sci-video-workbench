@@ -29,18 +29,37 @@ export {
   writeVersionNote,
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
-export { buildAssetSpec, latestAssetSpecDir, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
+export { extractTemplateScenes, readTemplateScenes, validateCopyScenes } from './template-scenes.js'
+export { buildDraftShots, estimateSeconds, pickDraftAsset, prepareDraftShotRoot, prepareShotRoot, withFontFallback, writeShotStyle } from './shot-root.js'
+export { APP_ASSETS, importAppClips, keyFrameAlpha } from './app-assets.js'
+export { POSEHUB, POSEHUB_CHANNELS, downloadVerified, findAction, importPoseHubAction, loadCatalog, parseActionRef, readChannel, searchCatalog } from './posehub.js'
+export { computeHands, handsOfFrame } from './import-assets.js'
+export { ASSET_IMPORT, computeAlphaBox, convertKeypoints, dirSizeBytes, gitShowToFile, importDeliveryClips, importRgbAlphaClip, importWebpSequence, linkPoseAliases, linkSlots, poseFrameFile, renderImportReport, sha256OfFile, updatePoseManifest, verifyAgainstIndex } from './import-assets.js'
+export { EN_PRESET, EN_TITLE_MAX_WIDTH, applySwaps, buildEn, buildEnMix, checkEnLines, countMarks, estimateWidth, prepareEnWorkspace, saveEnCopy } from './en.js'
+export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArchive } from './archive.js'
+export { MATERIAL_STATUS_LABEL, SHOT_MATERIALS, buildMaterialList, estimateShotSeconds, findInboxMaterial, materialPaths, materialSha, materialSlotId, materialStatus, readMaterialState, refreshMaterials, renderMaterialListMarkdown } from './shot-materials.js'
+export { buildAssetSpec, latestAssetSpecDir, listSampleFrames, readSampleReview, recordSampleReview, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
 export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
-export { buildContactSheet, defaultSampleTimes } from './contact-sheet.js'
+export { buildContactSheet, buildContactSheetFromVideo, defaultSampleTimes, readContactSheet, sceneSampleTimes } from './contact-sheet.js'
 export {
   RENDER_ENV,
   encodeFramesToVideo,
   inspectTemplate,
   prepareTemplateWorkspace,
+  defaultTemplateRoot,
+  missingHint,
+  planFilmRoute,
+  runFilmContactSheet,
+  renderFilmWithShotEngine,
   renderFilmWithTemplate,
   renderTemplateFrames,
+  resolveFilmTemplate,
+  ensureFilmDirector,
+  exportFilmBrief,
 } from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
+export { planProduce, produceFilm, limitPlan, pickPictureSource, PRODUCE_STEP_KEYS } from './produce.js'
+export { projectV2View, V2_STAGES } from './project-v2.js'
 export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {
   BANNED,
@@ -111,6 +130,7 @@ export {
   complete,
   getModelStatus,
   registerModelAdapter,
+  listModelCatalog,
   resolveModelConfig,
 } from './llm.js'
 export {
@@ -134,4 +154,104 @@ export {
   readStoryboardVersion,
   renderStoryboardMarkdown,
   saveStoryboard as saveStoryboardVersion,
+  updateShotHints,
+  SHOT_INTENTS,
+  INTENT_LABELS,
 } from './storyboard.js'
+
+export {
+  CHAT_STAGES,
+  STAGE_STATION,
+  readChatState,
+  writeChatState,
+  stageStates,
+  gates,
+  buildStageRefs,
+  previewPatches,
+  applyPatches,
+  affectedDownstream,
+  describeGates,
+  readPreviewState,
+  writePreviewState,
+  previewShots,
+  markPreviewShot,
+  previewProgress,
+  requirePreviewPassed,
+  withdrawPreviewShot,
+  isChatProject,
+  appendChatMessage,
+  readChatHistory,
+  affectedShotIds,
+  readStageSkill,
+  buildChatPrompt,
+  readCopySections,
+  setCopySection,
+} from './chat.js'
+export {
+  DEFAULT_STYLE as TEMPLATE_DEFAULT_STYLE,
+  DEFAULT_TEMPLATE_ID,
+  FONT_OPTIONS,
+  MOCK_AI_TEMPLATE,
+  PALETTE_NAMES,
+  STYLE_SCHEMA_TEXT,
+  buildTemplatePrompt,
+  builtinTemplateDir,
+  builtinTemplates,
+  clearTemplateStale,
+  contrastRatio,
+  deleteTemplate,
+  findBannedWords as findTemplateBannedWords,
+  isValidTemplateId,
+  listDraftFrameKeys,
+  listTemplates,
+  newTemplateId,
+  normalizeTemplate,
+  parseTemplateReply,
+  pickTrialKeys,
+  projectStyleTargets,
+  projectTemplateId,
+  readTemplate,
+  sanitizeGuidance,
+  saveTemplate,
+  setProjectTemplate,
+  templateDraftFromReply,
+  templatesRoot,
+  validateStyle,
+  writeStyleAsset,
+  LOOK_OPTIONS,
+  LOOK_LABELS,
+  DEFAULT_LOOK,
+  LOOK_SCHEMA_TEXT,
+  validateLook,
+  templateSummary,
+  checkGuidanceClaims,
+} from './video-templates.js'
+export {
+  DIRECTOR_LAYOUTS,
+  DIRECTOR_CAMERAS,
+  DIRECTOR_ENTERS,
+  DIRECTOR_EXITS,
+  DIRECTOR_CAPTIONS,
+  DIRECTOR_EMPHASIS,
+  DIRECTOR_TRANSITIONS,
+  DIRECTOR_DECOR,
+  DIRECTOR_INTENTS,
+  LABELS as DIRECTOR_LABELS,
+  MAX_SAME_LAYOUT_RUN,
+  inferIntent,
+  shotPoint,
+  enforceLayoutRuns,
+  directorNote,
+  ruleDirector,
+  validateDirector,
+  buildDirectorPrompt,
+  parseDirectorReply,
+  listDirectorVersions,
+  readDirector,
+  saveDirector,
+  runDirector,
+  resolveDirectorShot,
+  directorDir,
+} from './director.js'
+
+export { importFinalCut, readImportedFinal, listFinalVersions, detectBlackAndSilence, finalDir } from './final-import.js'

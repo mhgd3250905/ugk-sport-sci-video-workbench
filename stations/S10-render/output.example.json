@@ -1,0 +1,22 @@
+{
+ "lang": "zh",
+ "timelineVersion": "v007",
+ "shotsVersion": "v004",
+ "duration": 84.667,
+ "frames": 2540,
+ "partSize": 300,
+ "parts": [
+  {"p": 0, "a": 0, "b": 300, "frames": 300, "renderSec": 52.3, "tries": 1},
+  {"p": 1, "a": 300, "b": 600, "frames": 300, "renderSec": 48.6, "tries": 1},
+  {"p": 8, "a": 2400, "b": 2540, "frames": 140, "renderSec": 17.1, "tries": 1}
+ ],
+ "encoder": {"codec": "libx264", "preset": "medium", "crf": 18, "bf": 0, "pixFmt": "yuv420p", "profile": "high", "level": "4.1", "colorRange": "tv", "colorSpace": "bt709", "format": "h264"},
+ "keyProbe": [
+  {"key": "hook", "t": 2.6, "subjectRatio": 0.14, "ok": true},
+  {"key": "wrong", "t": 62.4, "subjectRatio": 0.11, "ok": true}
+ ],
+ "output": "out/video-zh.h264",
+ "sha256": "1a2b3c4d…(64 位)",
+ "elapsed": "13:05",
+ "note": "示例数值取自 EP.03 zh v1（2540 帧 9 段，日志 examples/ep03-run-full-v1.log）；keyProbe 数值为示意，阈值 ≥0.02，EP.05 实测 0.10–0.20"
+}

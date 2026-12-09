@@ -1,20 +1,23 @@
 /**
- * 新建一期 · 3 步向导
+ * 新建一期 · 4 步向导
  *   1) 期号 + 中文题目
- *   2) 选题三件套四问（受众必填，其余可后补）
- *   3) 汇总预览 → POST /projects（带 brief、fromTemplate: true）→ 成功后由 App 切到看板
+ *   2) 选模板（默认 workbench/TEMPLATE/src）：显示模板段落（GET /template），创建时按模板播种文案骨架
+ *   3) 选题三件套四问（受众必填，其余可后补）
+ *   4) 汇总预览 → POST /projects（带 brief、templateSrc）→ 成功后由 App 切到看板
  *
  * 交互约定：提交中禁用按钮；出错用中文显示在表单里，不吞异常；回车=下一步/提交。
+ * 模板路径清空 = 走空项目（文案为空，到「文案」页手动新建）；模板读不出来只警告不拦创建。
  */
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import { Field } from '../components/FormField.jsx'
 
 const STEPS = [
   { key: 1, label: '期号与标题' },
-  { key: 2, label: '选题三件套' },
-  { key: 3, label: '确认创建' },
+  { key: 2, label: '选模板' },
+  { key: 3, label: '选题三件套' },
+  { key: 4, label: '确认创建' },
 ]
 
 const APP_OPTIONS = [
@@ -40,12 +43,51 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
   const [showErrors, setShowErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  /** 选模板（Hark 2026-12-08）：空字符串 = 建空项目；其余 = 按模板新建骨架。 */
+  const [templateSrc, setTemplateSrc] = useState('')
+  const [template, setTemplate] = useState({
+    status: 'loading',
+    src: '',
+    scenes: [],
+    keys: [],
+    error: '',
+  })
+
+  const loadTemplate = useCallback(async (src = '') => {
+    setTemplate((current) => ({ ...current, status: 'loading', error: '' }))
+    try {
+      const data = await api.getTemplate(src)
+      const scenes = Array.isArray(data?.scenes) ? data.scenes : []
+      setTemplate({
+        status: 'ready',
+        src: String(data?.src ?? ''),
+        scenes,
+        keys: Array.isArray(data?.keys) ? data.keys : scenes.map((scene) => scene.key),
+        error: '',
+      })
+      // 首次打开：把 Host 解析出来的默认模板路径填进输入框。
+      if (String(src).trim() === '' && data?.src) setTemplateSrc(String(data.src))
+      return data
+    } catch (cause) {
+      setTemplate((current) => ({
+        ...current,
+        status: 'error',
+        error: cause instanceof Error ? cause.message : String(cause),
+      }))
+      return null
+    }
+  }, [])
+
+  useEffect(() => {
+    loadTemplate('')
+  }, [loadTemplate])
 
   useEffect(() => {
     headingRef.current?.focus()
   }, [step])
 
   const app = appChoice === '其他' ? appOther.trim() : appChoice
+  const hasBriefDraft = Boolean(audience.trim() || thesis.trim() || hook.trim() || app)
   const episodeValue = episode.trim()
   const usedEpisodes = new Set(
     (projects ?? []).map((project) => String(project.episode ?? '').trim()).filter(Boolean),
@@ -82,7 +124,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
           : '',
   }
 
-  const currentErrors = step === 1 ? stepOneErrors : step === 2 ? stepTwoErrors : {}
+  const currentErrors = step === 1 ? stepOneErrors : step === 3 ? stepTwoErrors : {}
   const hasError = Object.values(currentErrors).some(Boolean)
 
   const focusFirstInvalid = () => {
@@ -107,7 +149,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
       return
     }
     setShowErrors(false)
-    setStep((value) => Math.min(3, value + 1))
+    setStep((value) => Math.min(STEPS.length, value + 1))
   }
 
   const goBack = () => {
@@ -132,12 +174,16 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
     setSubmitting(true)
     setSubmitError('')
     try {
-      const result = await api.createProject({
+      const payload = {
         title: title.trim(),
         episode: episodeValue,
         fromTemplate: true,
         brief,
-      })
+      }
+      // 按模板新建（Hark 2026-12-08）：带 templateSrc 时 Host 会生成「段落键 + 中文段名、正文为空」的骨架。
+      // 清空模板路径 → 不带 templateSrc，走空项目。
+      if (templateSrc.trim() !== '') payload.templateSrc = templateSrc.trim()
+      const result = await api.createProject(payload)
       onCreated?.(result)
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : String(error))
@@ -148,9 +194,16 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
   const onSubmit = (event) => {
     event.preventDefault()
     if (submitting) return
-    if (step < 3) goNext()
+    if (step < STEPS.length) goNext()
     else submit()
   }
+
+  const templateChosen = templateSrc.trim() !== ''
+  const templateSummary = !templateChosen
+    ? '空项目：文案为空，到「文案」页手动新建'
+    : template.status === 'ready' && template.scenes.length > 0
+      ? `按模板新建：文案骨架 ${template.scenes.length} 段（${template.keys.slice(0, 3).join(' / ')} …）`
+      : '按模板新建（模板段落还没读出来，创建后到文案页手动补）'
 
   const summaryRows = [
     ['期号', episodeValue || '（空）'],
@@ -159,8 +212,9 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
     ['核心论点', thesis.trim() || '（未填）'],
     ['钩子', hook.trim() || '（未填）'],
     ['片尾 App', app || '（未填）'],
+    ['文案起点', templateSummary],
     ['工程来源', '从 TEMPLATE 复制（fromTemplate: true）'],
-    ['初始状态', '选题三件套 = 待开哥确认'],
+    ['初始状态', hasBriefDraft ? '选题三件套 = 待开哥确认' : '选题三件套 = 未填（可直接进看板补登）'],
   ]
 
   return (
@@ -169,7 +223,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
         <div>
           <h2 className="vwb-page-title">新建一期</h2>
           <p className="vwb-page-sub">
-            三步建好目录与选题三件套，创建后直接进看板。项目会建在{' '}
+            四步建好目录与选题三件套，创建后直接进看板。项目会建在{' '}
             <span className="vwb-mono">{defaults?.projectsRoot ?? '项目根目录'}</span>
           </p>
         </div>
@@ -207,8 +261,10 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
               {step === 1
                 ? '期号默认取现有最大期号 +1，可以改。题目用开哥给的原话，别自己加戏。'
                 : step === 2
-                  ? '受众、核心论点、钩子、片尾 App：这四项决定后面整稿方向，能填就填清楚。'
-                  : '确认无误后点「创建并进入看板」。创建后选题三件套自动进入「待开哥确认」。'}
+                  ? '模板决定文案骨架：默认用工作台的 TEMPLATE/src，读出来的段落就是文案页的骨架行。清空路径 = 建空项目。'
+                  : step === 3
+                    ? '受众、核心论点、钩子、片尾 App：这四项决定后面整稿方向，能填就填清楚。'
+                    : '确认无误后点「创建并进入看板」。创建后选题三件套自动进入「待开哥确认」。'}
             </p>
           </div>
 
@@ -256,6 +312,86 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
           ) : null}
 
           {step === 2 ? (
+            <div className="vwb-field-grid">
+              <Field
+                id={`${uid}-template-src`}
+                label="TEMPLATE src（按模板新建）"
+                wide
+                hint="默认用工作台的 TEMPLATE/src。创建后会按模板段落生成文案骨架（段落键 + 中文段名、正文为空）；清空这段路径 → 建空项目（文案为空）。"
+              >
+                <div className="vwb-tpl-src-row">
+                  <input
+                    id={`${uid}-template-src`}
+                    className="vwb-input vwb-input--mono"
+                    value={templateSrc}
+                    onChange={(event) => setTemplateSrc(event.target.value)}
+                    placeholder="E:\\AII-DeepSeek-Harness\\DS-Pose-Video-Worker\\workbench\\TEMPLATE\\src"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={submitting}
+                  />
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm"
+                    onClick={() => loadTemplate(templateSrc)}
+                    disabled={submitting || template.status === 'loading'}
+                  >
+                    <Icon name="refresh" size={12} className={template.status === 'loading' ? 'vwb-spin' : ''} />
+                    读取段落
+                  </button>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--sm vwb-btn--ghost"
+                    onClick={() => {
+                      setTemplateSrc('')
+                      setTemplate((current) => ({ ...current, status: 'idle', error: '' }))
+                    }}
+                    disabled={submitting}
+                    title="清空模板路径：创建空项目（文案为空，到文案页手动新建）"
+                  >
+                    清空（建空项目）
+                  </button>
+                </div>
+              </Field>
+
+              {!templateChosen ? (
+                <div className="vwb-tpl-preview vwb-tpl-preview--empty" role="status">
+                  <Icon name="film" size={14} />
+                  <span>
+                    已清空模板路径 → 创建的是<strong>空项目</strong>：文案为空，创建后到「文案」页手动新建。
+                  </span>
+                </div>
+              ) : template.status === 'loading' ? (
+                <div className="vwb-tpl-preview" role="status">
+                  <Icon name="refresh" size={13} className="vwb-spin" />
+                  <span>正在读模板段落…</span>
+                </div>
+              ) : template.status === 'error' ? (
+                <div className="vwb-form-error" role="alert">
+                  <Icon name="alert" size={14} />
+                  <span>
+                    模板段落没读出来：{template.error}
+                    。改对路径再点「读取段落」；也可以先建空项目，到文案页手动新建。
+                  </span>
+                </div>
+              ) : (
+                <div className="vwb-tpl-preview" role="status" aria-label="模板段落预览">
+                  <p className="vwb-tpl-summary">
+                    <strong>模板段落 {template.scenes.length} 段：</strong>
+                    <span className="vwb-tpl-inline">
+                      {template.scenes.map((scene) => `${scene.key} ${scene.name}`).join(' · ')}
+                    </span>
+                  </p>
+                  <p className="vwb-tpl-note">
+                    创建后文案页会按这 {template.scenes.length} 段生成「段落键 + 中文段名、正文为空」的骨架；
+                    只填你要用的段落即可，没填的不进成片。
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {step === 3 ? (
             <div className="vwb-field-grid">
               <Field
                 id={`${uid}-audience`}
@@ -357,7 +493,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
             </div>
           ) : null}
 
-          {step === 3 ? (
+          {step === 4 ? (
             <>
               <div className="vwb-summary" role="group" aria-label="新建一期汇总">
                 {summaryRows.map(([key, value]) => (
@@ -377,8 +513,10 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
                 ))}
               </div>
               <div className="vwb-note-box">
-                创建动作会做三件事：建项目目录并写 project.json；从 TEMPLATE 复制工程骨架；
-                把上面填的选题三件套写成 brief v001 并置为「待开哥确认」。旧版本一律不覆盖。
+                创建动作会做三件事：建项目目录并写 project.json；{templateChosen
+                  ? '按所选模板生成文案骨架（段落键 + 中文段名、正文为空）；'
+                  : '不播种模板内容（文案为空，之后手动新建）；'}
+                把上面填的选题三件套写成 brief v001。旧版本一律不覆盖。
               </div>
             </>
           ) : null}
@@ -415,7 +553,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
                   <Icon name="refresh" size={13} className="vwb-spin" />
                   创建中…
                 </>
-              ) : step < 3 ? (
+              ) : step < STEPS.length ? (
                 <>
                   下一步
                   <Icon name="right" size={13} />

@@ -1,0 +1,25 @@
+{
+ "id": "S13-english",
+ "name": "英文版",
+ "kind": "model",
+ "confirm": false,
+ "deps": [
+  "S12-qc"
+ ],
+ "downstream": [],
+ "inputs": [
+  "script.json（中文定稿）",
+  "shots.json"
+ ],
+ "outputs": [
+  "script-en.json",
+  "text-en.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S13-english.js",
+ "needsStyleBlock": true,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

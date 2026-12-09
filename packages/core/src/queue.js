@@ -500,7 +500,7 @@ export class Queue {
     return this.private_finish(job.id, {
       status: JOB_STATUS.FAILED,
       exitCode: result.code,
-      error: `退出码 ${result.code}${result.stderr ? `：${tail(result.stderr, 300)}` : ''}`,
+      error: `退出码 ${result.code}${result.stderr ? `：${tail(result.stderr, 300)}` : result.stdout ? `：${tail(String(result.stdout).trim().split(/\r?\n/).filter((line) => !line.trim().startsWith('{')).slice(-3).join(' '), 300)}` : ''}`,
       exitSummary,
     })
   }
@@ -515,11 +515,26 @@ export class Queue {
   trackOutput(id, chunk, stream) {
     const state = this.live.get(id) ?? { percent: null, line: '' }
     const lines = chunk.split(/\r?\n/).filter(Boolean)
-    if (lines.length) state.line = lines[lines.length - 1].slice(0, 200)
+    for (const line of lines) {
+      // P4-B：产线进度用 JSON 行 {"step":"render","status":"running","percent":67}，不解析中文文本
+      if (line.trim().startsWith('{')) {
+        try {
+          const info = JSON.parse(line)
+          if (info && typeof info === 'object' && ('step' in info || 'percent' in info)) {
+            if (info.percent !== undefined && info.percent !== null) state.percent = Math.min(100, Math.max(0, Number(info.percent)))
+            state.line = [info.step, info.status].filter(Boolean).join(' ') || line.slice(0, 200)
+            state.json = info
+            continue
+          }
+        } catch {
+          /* 非 JSON 行，退回文本解析 */
+        }
+      }
+      state.line = line.slice(0, 200)
+    }
     const percentMatch = [...chunk.matchAll(/(\d{1,3})\s*%/g)].pop()
-    if (percentMatch) {
-      const value = Math.min(100, Math.max(0, Number(percentMatch[1])))
-      state.percent = value
+    if (percentMatch && state.percent === null) {
+      state.percent = Math.min(100, Math.max(0, Number(percentMatch[1])))
     }
     this.live.set(id, state)
     void stream

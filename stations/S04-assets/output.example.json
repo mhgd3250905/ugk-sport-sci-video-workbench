@@ -1,0 +1,196 @@
+{
+ "assets": [
+  {
+   "id": "pushup-plus-q34-A",
+   "source": "posehub:s-pushup-plus@r2-v44",
+   "status": "reuse",
+   "crop": {
+    "start": 0,
+    "count": 120,
+    "step": 1
+   },
+   "keys": [
+    "how"
+   ],
+   "keypoints": [
+    "rightShoulder",
+    "rightWrist"
+   ],
+   "reuseCheck": {
+    "activePassive": "主动：手臂伸直后肩胛前推，口播「再把地往下推」一致",
+    "direction": "无方向词",
+    "contact": "双手撑地，口播「撑到顶端」一致",
+    "state": "顶端完成态，口播要的就是做到顶",
+    "ok": true
+   }
+  },
+  {
+   "id": "pushup-plus-right-side-B",
+   "source": "new",
+   "status": "checked",
+   "keys": [
+    "how"
+   ],
+   "keypoints": [
+    "rightShoulder",
+    "rightWrist",
+    "rightHip"
+   ],
+   "spec": "asset-spec.md#N1",
+   "new": {
+    "kind": "body",
+    "camera": "side",
+    "shot": "B",
+    "seconds": 5.5,
+    "frames": 165,
+    "loop": true,
+    "sections": [
+     {
+      "phase": "首静",
+      "startFrame": 0,
+      "endFrame": 14
+     },
+     {
+      "phase": "推",
+      "startFrame": 15,
+      "endFrame": 74
+     },
+     {
+      "phase": "停",
+      "startFrame": 75,
+      "endFrame": 89
+     },
+     {
+      "phase": "回",
+      "startFrame": 90,
+      "endFrame": 149
+     },
+     {
+      "phase": "尾静",
+      "startFrame": 150,
+      "endFrame": 164
+     }
+    ],
+    "pairWith": "pushup-plus-wrong-side-B",
+    "onlyDiff": "顶端上背：对 = 两肩胛之间抬高 8–10 cm；错 = 胸口往地面塌 8 cm、耸肩"
+   },
+   "samples": {
+    "files": [
+     "samples/pushup-plus-right-side-B-side-top.png",
+     "samples/pushup-plus-wrong-side-B-side-top.png"
+    ],
+    "rounds": 1,
+    "approvedBy": "开哥",
+    "approvedAt": "2026-12-09 23:10 CST",
+    "quote": "可以"
+   },
+   "arrival": {
+    "sha256": "<交付 index.json 中的 64 位 sha256>",
+    "size": [
+     720,
+     1440
+    ],
+    "fps": 30,
+    "frames": 165,
+    "sheet": "arrival/pushup-plus-right-side-B-sheet.jpg",
+    "direction": "side 机位人物头朝画面左；f75 上背明显高于 f0",
+    "renamedFrom": "pushup-plus-right-side-B.kp.json → .keypoints.json"
+   }
+  },
+  {
+   "id": "pushup-plus-wrong-side-B",
+   "source": "new",
+   "status": "checked",
+   "keys": [
+    "how"
+   ],
+   "keypoints": [
+    "rightShoulder",
+    "rightWrist",
+    "rightHip"
+   ],
+   "spec": "asset-spec.md#N2",
+   "new": {
+    "kind": "body",
+    "camera": "side",
+    "shot": "B",
+    "seconds": 5.5,
+    "frames": 165,
+    "loop": true,
+    "sections": [
+     {
+      "phase": "首静",
+      "startFrame": 0,
+      "endFrame": 14
+     },
+     {
+      "phase": "推",
+      "startFrame": 15,
+      "endFrame": 74
+     },
+     {
+      "phase": "停",
+      "startFrame": 75,
+      "endFrame": 89
+     },
+     {
+      "phase": "回",
+      "startFrame": 90,
+      "endFrame": 149
+     },
+     {
+      "phase": "尾静",
+      "startFrame": 150,
+      "endFrame": 164
+     }
+    ],
+    "pairWith": "pushup-plus-right-side-B",
+    "onlyDiff": "同上"
+   },
+   "samples": {
+    "files": [
+     "samples/pushup-plus-wrong-side-B-side-top.png"
+    ],
+    "rounds": 1,
+    "approvedBy": "开哥",
+    "approvedAt": "2026-12-09 23:10 CST",
+    "quote": "可以"
+   },
+   "arrival": {
+    "sha256": "<交付 index.json 中的 64 位 sha256>",
+    "size": [
+     720,
+     1440
+    ],
+    "fps": 30,
+    "frames": 165,
+    "sheet": "arrival/pushup-plus-wrong-side-B-sheet.jpg",
+    "direction": "f75 胸口低于肩、耸肩，与 right 并排差异一眼可见"
+   }
+  },
+  {
+   "id": "airflare-loop-q34",
+   "source": "local:media/ep05/vid-d-airflare-loop-q34.mp4@6f55b985",
+   "status": "reuse",
+   "crop": {
+    "start": 0,
+    "count": 124,
+    "step": 1
+   },
+   "keys": [
+    "hook"
+   ],
+   "keypoints": [
+    "rightWrist"
+   ],
+   "reuseCheck": {
+    "activePassive": "不涉及",
+    "direction": "不涉及",
+    "contact": "单手撑地，口播「撑地」一致",
+    "state": "完整 Air Flare 循环",
+    "ok": true
+   }
+  }
+ ],
+ "_note": "示例题材「俯卧撑+」为工作台验收题材，数值仅示范写法；sha256 用占位符表示必须填交付值。EP 真实值见 examples/。"
+}

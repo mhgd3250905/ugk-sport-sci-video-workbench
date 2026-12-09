@@ -8,6 +8,15 @@ import Icon from '../components/Icons.jsx'
 import { Field } from '../components/FormField.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
 import { SettingsSkeleton } from '../components/Skeleton.jsx'
+import ModelPicker from '../components/ModelPicker.jsx'
+
+const AI_STAGES = [
+  ['topic', '选题', '聊方向、出选题卡、@ 改字段'],
+  ['script', '口播稿', '写口播、审文案、逐句改'],
+  ['storyboard', '分镜', '写分镜表、素材单'],
+  ['preview', '分镜预览', '看关键帧、逐镜改'],
+  ['produce', '出片', '看出片进度、QC 摘要'],
+]
 
 const PATH_FIELDS = [
   {
@@ -294,6 +303,26 @@ export default function SettingsPage({ pushToast }) {
             <span>{saveError}</span>
           </div>
         ) : null}
+
+        <section className="vwb-section" aria-labelledby={`${uid}-ai`}>
+          <div className="vwb-section-head">
+            <h3 className="vwb-section-title" id={`${uid}-ai`}>
+              各环节 AI
+            </h3>
+            <p className="vwb-section-desc">
+              每一步用哪个模型、什么推理等级。没单独选的跟随 DSH 默认；在各环节 AI 助手底部也能改，改了立即生效。
+            </p>
+          </div>
+          <div className="vwb-ai-stage-table">
+            {AI_STAGES.map(([key, label, hint]) => (
+              <div className="vwb-ai-stage-row" key={key}>
+                <span className="vwb-ai-stage-name">{label}</span>
+                <span className="vwb-ai-stage-hint">{hint}</span>
+                <ModelPicker stage={key} stageLabel={label} placement="down" />
+              </div>
+            ))}
+          </div>
+        </section>
 
         <section className="vwb-section" aria-labelledby={`${uid}-paths`}>
           <div className="vwb-section-head">

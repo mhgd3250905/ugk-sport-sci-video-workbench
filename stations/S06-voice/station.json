@@ -1,0 +1,26 @@
+{
+ "id": "S06-voice",
+ "name": "配音",
+ "kind": "auto",
+ "confirm": false,
+ "deps": [
+  "S02-script",
+  "S05-import"
+ ],
+ "downstream": [
+  "S07-timeline"
+ ],
+ "inputs": [
+  "script.json（已定稿）"
+ ],
+ "outputs": [
+  "voice/zh/NN-key.wav + .words.json"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S06-voice.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

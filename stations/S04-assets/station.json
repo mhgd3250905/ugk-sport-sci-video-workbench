@@ -1,0 +1,27 @@
+{
+ "id": "S04-assets",
+ "name": "素材选取与新做单",
+ "kind": "model",
+ "confirm": "only-if-new",
+ "deps": [
+  "S03-storyboard"
+ ],
+ "downstream": [
+  "S05-import"
+ ],
+ "inputs": [
+  "storyboard.json",
+  "PoseHub catalog（带版本）"
+ ],
+ "outputs": [
+  "assets.json",
+  "asset-spec.md"
+ ],
+ "checksSpec": "STATION.md 合格标准一节（机器检查项=检查器逐条实现）",
+ "checker": "packages/core/src/stations/checks/S04-assets.js",
+ "needsStyleBlock": false,
+ "attach": [
+  "output.example.json",
+  "examples/"
+ ]
+}

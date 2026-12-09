@@ -1,0 +1,30 @@
+c5e396e5113d9f9c6bff397b28b2f8636635a6ca
+Breaking 科普 EP.05 手腕训练 zh v2.2 + en v1.1：ex3 删「重的一头朝前」改「手腕慢慢往前压下去」（只重配 ex3），A 全景静止缩到 ~1.7–2 s、B 同帧切入即动；zh 78.600 s / 2358 帧 −14.4 LUFS，en 73.567 s / 2207 帧 −14.0 LUFS，待本机出 1080 成片
+
+ breaking-sci/README.md                             |  13 ++
+ breaking-sci/ep05-wrist/audio/en.m4a               | Bin 1836034 -> 1826449 bytes
+ breaking-sci/ep05-wrist/audio/zh.m4a               | Bin 1973095 -> 1944151 bytes
+ breaking-sci/ep05-wrist/src-en/README.md           |   5 +
+ breaking-sci/ep05-wrist/src-en/assets/tl-en.json   | 161 ++++++++++----------
+ breaking-sci/ep05-wrist/src-en/en-swaps.json       |   4 -
+ breaking-sci/ep05-wrist/src-en/index.html          |  17 ++-
+ breaking-sci/ep05-wrist/src-en/lines/en.json       |   2 +-
+ breaking-sci/ep05-wrist/src-en/make.sh             |   2 +-
+ breaking-sci/ep05-wrist/src-en/storyboard.md       |   2 +-
+ breaking-sci/ep05-wrist/src-en/timeline.py         |   2 +-
+ .../ep05-wrist/src-en/voice/en-raw/07-ex3.mp3      | Bin 41616 -> 35424 bytes
+ .../src-en/voice/en-raw/07-ex3.words.json          |   2 +-
+ breaking-sci/ep05-wrist/src-en/voice/en/07-ex3.wav | Bin 315660 -> 267554 bytes
+ .../ep05-wrist/src-en/voice/en/07-ex3.words.json   |   2 +-
+ breaking-sci/ep05-wrist/src/README.md              |   5 +
+ breaking-sci/ep05-wrist/src/assets/tl-zh.json      | 167 ++++++++++-----------
+ breaking-sci/ep05-wrist/src/index.html             |  17 ++-
+ breaking-sci/ep05-wrist/src/lines/zh.json          |   2 +-
+ breaking-sci/ep05-wrist/src/make.sh                |   2 +-
+ breaking-sci/ep05-wrist/src/storyboard.md          |   2 +-
+ breaking-sci/ep05-wrist/src/timeline.py            |   2 +-
+ .../ep05-wrist/src/voice/zh-raw/07-ex3.mp3         | Bin 46080 -> 39888 bytes
+ .../ep05-wrist/src/voice/zh-raw/07-ex3.words.json  |   2 +-
+ breaking-sci/ep05-wrist/src/voice/zh/07-ex3.wav    | Bin 347704 -> 295352 bytes
+ .../ep05-wrist/src/voice/zh/07-ex3.words.json      |   2 +-
+ 26 files changed, 210 insertions(+), 203 deletions(-)

@@ -1,0 +1,89 @@
+{
+ "_about": "EP.04 世界最伟大拉伸 zh v1（2026-12-02 16:40 出片）的 wrong（错/对分屏）和 demo（13 步跟练，q34/侧面按拍切换）反推成 shots.json。源：breaking-sci/ep04-wgs/src/index.html sceneWrong / sceneDemo / demoFrame。EP.04 是米色主题——主题不归 S08 管，配方照用、颜色由引擎深色主题出。",
+ "_partial": true,
+ "episode": "EP.04",
+ "lang": "zh",
+ "keys": [
+  {
+   "key": "wrong",
+   "_beats": "b0 但是注意了朋友们！ | b1 转体是胸口在转 | b2 不是屁股翻过去！ | b3 骨盆一翻 ^ b4 人就侧躺了 | b5 胸椎啥也没练到",
+   "_why": "r6 P4 一对素材：同侧面机位、同 201 帧、只差骨盆。两半都不让它自己循环：「对」在 b1 用 1.1 s 从 P3(i30) 转到 P4 定格(i99)，「错」在 b2 用 1.0 s 重放同一段；之后两边停在 i99。叠加点全从 i99 的 keypoints 读，所以定格后箭头/章才出来（b1+1.1）。",
+   "shots": [
+    { "type": "clip", "asset": "wgs-q34", "from": "start", "to": "b1", "place": "full", "scale": 0.755, "dy": 35,
+      "play": { "mode": "hold", "frame": 205 },
+      "overlays": [
+       { "type": "chip", "text": "注意 · 别做错", "at": "start", "pos": "section", "color": "red" },
+       { "type": "title", "text": "⚠ 注意", "at": "b0", "pos": "top", "color": "yellow" }
+      ] },
+    { "type": "compare", "wrong": "wgs-wrong", "right": "wgs-right", "layout": "side", "from": "b1", "to": "end",
+      "placeWrong": { "dy": 55 }, "placeRight": { "dy": 55 },
+      "playRight": { "mode": "drive", "keys": [["b1", 30], ["b1+1.1", 99]] }, "rightFrom": "b1",
+      "playWrong": { "mode": "drive", "keys": [["b2", 30], ["b2+1.0", 99]] }, "wrongFrom": "b2", "before": "hidden",
+      "_⊕": "playWrong/playRight：两半各自按口播驱动；wrongFrom/rightFrom：该半边从这拍才出现，before hidden = 之前不画（EP.03 用 dim = 灰着停在起始帧）",
+      "overlays": [
+       { "type": "chip", "text": "注意 · 别做错", "at": "b1", "pos": "section", "color": "red" },
+       { "type": "stamp", "text": "对", "on": "right", "icon": "check", "at": "b1+0.35", "color": "green" },
+       { "type": "arc-arrow", "joint": "chest", "on": "right", "frame": 99, "dir": "turn", "at": "b1+1.1", "color": "green", "_⊕": "frame 99：点取定格帧；dir turn = 绕胸口的扁旋转弧（squash 0.5）" },
+       { "type": "title", "text": "胸口在转", "on": "right", "pos": "low", "at": "b1+1.1", "color": "green" },
+       { "type": "title", "text": "屁股翻过去 ✗", "on": "wrong", "pos": "low", "at": "b2", "until": "b3", "color": "red" },
+       { "type": "title", "text": "骨盆一翻", "on": "wrong", "pos": "low", "at": "b3", "until": "b4", "color": "red" },
+       { "type": "muscle", "joint": "pelvis", "on": "wrong", "frame": 99, "at": "b3", "color": "red", "_⊕": "muscle 用 joint 定位（亮斑），pelvis = 两髋中点" },
+       { "type": "arc-arrow", "joint": "pelvis", "on": "wrong", "frame": 99, "dir": "turn", "at": "b3", "color": "red" },
+       { "type": "title", "text": "人就侧躺了", "on": "wrong", "pos": "low", "at": "b4", "until": "b5", "color": "red" },
+       { "type": "stamp", "text": "侧躺了", "on": "wrong", "icon": "x", "at": "b4", "color": "red" },
+       { "type": "title", "text": "胸椎：没练到 ✗", "on": "wrong", "pos": "low", "at": "b5", "color": "red" },
+       { "type": "mark", "mark": "x", "joint": "chest", "on": "wrong", "frame": 99, "at": "b5", "_⊕": "mark：关节上打 ✗ / ✓" }
+      ] }
+   ]
+  },
+  {
+   "key": "demo",
+   "_beats": "b0 看好了！ | b1 高平板起手 | b2 右脚跨到右手外侧 | b3 后腿伸直 ^ b4 髋往下沉 | b5 右肘往脚内侧沉一沉 | b6 右手抬起来 | b7 胸口打开 ^ b8 手指天 ^ b9 眼睛跟着手 | b10 手放回来 | b11 屁股往后坐 | b12 前腿伸直 ^ b13 脚尖勾起来",
+   "_why": "一条 drive 曲线管 13 步（源帧 0→300），每说一步画面就到那一相；q34 / 侧面两台机同帧同步，按拍切视角（b3–b4、b11–b13 侧面看腿，其余 q34）。四个 clip 镜头抄同一组 keys，切视角时动作不跳。每个叠加只在自己那一拍亮（until 下一拍）。",
+   "_keys": "同一组 drive keys 抄进下面 4 个镜头，一个字都不能改，否则切视角会跳帧。",
+   "shots": [
+    { "type": "clip", "asset": "wgs-q34", "from": "start", "to": "b3", "place": "full", "scale": 0.755, "dy": 35,
+      "play": { "mode": "drive", "keys": [["start", 0], ["b1", 5], ["b2", 15], ["b2+1.1", 50], ["b5", 70], ["b5+0.9", 110], ["b6", 125], ["b6+0.9", 172], ["b7+0.6", 190], ["b8", 200], ["b10", 236], ["b10+0.7", 255], ["b11+0.8", 272], ["b12", 280], ["end", 300]] },
+      "overlays": [
+       { "type": "chip", "text": "跟练 · 世界最伟大拉伸", "at": "start", "pos": "section", "color": "teal" },
+       { "type": "view", "text": "斜前", "at": "start" },
+       { "type": "chip", "text": "看好了！", "at": "b0", "until": "b1", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "1/5 高平板", "at": "b1", "until": "b2", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "2/5 弓步", "at": "b2", "pos": "top", "color": "yellow" },
+       { "type": "line-arrow", "from": { "joint": "rightAnkle", "frame": 15 }, "to": { "joint": "rightAnkle", "frame": 50 }, "label": "右脚→右手外侧", "at": "b2", "color": "red" }
+      ] },
+    { "type": "clip", "asset": "wgs-side", "from": "b3", "to": "b5", "place": "full", "scale": 0.816, "dy": 45,
+      "play": { "mode": "drive", "keys": [["start", 0], ["b1", 5], ["b2", 15], ["b2+1.1", 50], ["b5", 70], ["b5+0.9", 110], ["b6", 125], ["b6+0.9", 172], ["b7+0.6", 190], ["b8", 200], ["b10", 236], ["b10+0.7", 255], ["b11+0.8", 272], ["b12", 280], ["end", 300]] },
+      "overlays": [
+       { "type": "chip", "text": "跟练 · 世界最伟大拉伸", "at": "b3", "pos": "section", "color": "teal" },
+       { "type": "view", "text": "侧面", "at": "b3" },
+       { "type": "chip", "text": "2/5 弓步", "at": "b3", "pos": "top", "color": "yellow" },
+       { "type": "joint-line", "joints": ["leftHip", "leftKnee", "leftAnkle"], "label": "后腿伸直", "at": "b3", "until": "b4", "color": "green", "_⊕": "joint-line：沿关节连线发光（腿伸直/背挺直），可 bend 成弧" },
+       { "type": "line-arrow", "from": "leftHip", "to": "leftHip", "offset": [0, -170, 0, -50], "label": "髋往下沉", "at": "b4", "color": "red" }
+      ] },
+    { "type": "clip", "asset": "wgs-q34", "from": "b5", "to": "b11", "place": "full", "scale": 0.755, "dy": 35,
+      "play": { "mode": "drive", "keys": [["start", 0], ["b1", 5], ["b2", 15], ["b2+1.1", 50], ["b5", 70], ["b5+0.9", 110], ["b6", 125], ["b6+0.9", 172], ["b7+0.6", 190], ["b8", 200], ["b10", 236], ["b10+0.7", 255], ["b11+0.8", 272], ["b12", 280], ["end", 300]] },
+      "overlays": [
+       { "type": "chip", "text": "跟练 · 世界最伟大拉伸", "at": "b5", "pos": "section", "color": "teal" },
+       { "type": "view", "text": "斜前", "at": "b5" },
+       { "type": "chip", "text": "3/5 沉肘", "at": "b5", "until": "b6", "pos": "top", "color": "yellow" },
+       { "type": "chip", "text": "4/5 转体指天", "at": "b6", "until": "b10", "pos": "top", "color": "red" },
+       { "type": "muscle", "joint": "chest", "label": "胸口打开", "at": "b7", "until": "b8", "color": "teal" },
+       { "type": "arc-arrow", "joint": "chest", "dir": "turn", "at": "b7", "until": "b8", "color": "teal" },
+       { "type": "title", "text": "手指天 ↑", "at": "b8", "until": "b9", "pos": "mid", "color": "red", "_real": "原片字在 rightWrist 右侧 +190 px" },
+       { "type": "chip", "text": "5/5 后坐", "at": "b10", "pos": "top", "color": "yellow" }
+      ] },
+    { "type": "clip", "asset": "wgs-side", "from": "b11", "to": "end", "place": "full", "scale": 0.816, "dy": 45,
+      "play": { "mode": "drive", "keys": [["start", 0], ["b1", 5], ["b2", 15], ["b2+1.1", 50], ["b5", 70], ["b5+0.9", 110], ["b6", 125], ["b6+0.9", 172], ["b7+0.6", 190], ["b8", 200], ["b10", 236], ["b10+0.7", 255], ["b11+0.8", 272], ["b12", 280], ["end", 300]] },
+      "overlays": [
+       { "type": "chip", "text": "跟练 · 世界最伟大拉伸", "at": "b11", "pos": "section", "color": "teal" },
+       { "type": "view", "text": "侧面", "at": "b11" },
+       { "type": "chip", "text": "5/5 后坐", "at": "b11", "pos": "top", "color": "yellow" },
+       { "type": "line-arrow", "from": "rightHip", "to": "rightHip", "offset": [90, -140, -110, -140], "label": "屁股往后坐", "at": "b11", "until": "b12", "color": "red" },
+       { "type": "joint-line", "joints": ["rightHip", "rightKnee", "rightAnkle"], "label": "前腿伸直", "at": "b12", "until": "b13", "color": "green" },
+       { "type": "arc-arrow", "joint": "rightAnkle", "dir": "up", "label": "脚尖勾起来", "at": "b13", "color": "red" }
+      ] }
+   ]
+  }
+ ]
+}
