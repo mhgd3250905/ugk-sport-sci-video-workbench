@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseFramePblack, isBlankFramePblack } from '../host/frame-stats.js'
+import { parseFramePblack, isBlankFramePblack, frameVerdict } from '../host/frame-stats.js'
 
 test('实测坏帧 pblack=99 → 判黑场', () => {
   assert.equal(isBlankFramePblack(99), true)
@@ -21,4 +21,12 @@ test('取不到 pblack 时不判黑场', () => {
   assert.equal(parseFramePblack('no stats'), null)
   assert.equal(isBlankFramePblack(null), false)
   assert.equal(isBlankFramePblack(undefined), false)
+})
+
+test('已有黑帧（pblack=99）→ 判定丢弃重抽；好帧 91 → 保留；解析不到 → unknown 告警', () => {
+  assert.equal(frameVerdict(99).action, 'blank')
+  assert.equal(frameVerdict(91).action, 'keep')
+  const unknown = frameVerdict(null)
+  assert.equal(unknown.action, 'unknown')
+  assert.match(unknown.warning, /无法判断黑场/)
 })

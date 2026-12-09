@@ -5,6 +5,7 @@
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
+import { isBlankFramePblack, parseFramePblack, frameVerdict } from './frame-stats.js'
 import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
@@ -477,7 +478,17 @@ export function createService({ config = {}, logger = console } = {}) {
       const item = (core.buildStageRefs(project, 'preview').items ?? []).find((entry) => entry.id === key) ?? { id: key }
       const existing = frameRelOf(project, item)
       if (existing) {
-        return { key, frameRel: existing, generated: false, mode: 'existing', message: '这一镜已经有样帧了，直接刷新卡片即可。' }
+        const absExisting = join(project.dir, ...existing.split('/'))
+        const probe = inspectFrame(absExisting, settings.ffmpegPath || 'ffmpeg')
+        if (probe.action === 'keep') {
+          return { key, frameRel: existing, generated: false, mode: 'existing', pblack: probe.pblack, message: '这一镜已经有样帧了，直接刷新卡片即可。' }
+        }
+        if (probe.action === 'unknown') logger.warn?.('video-workbench: 已有样帧无法判断黑场（' + existing + '）：' + probe.warning)
+        try {
+          fsUnlinkSync(absExisting)
+        } catch {
+          /* ignore */
+        }
       }
       const midpoint = shotMidSeconds(project, key, item)
       const seconds = midpoint.seconds
@@ -496,10 +507,13 @@ export function createService({ config = {}, logger = console } = {}) {
         }
       }
       const films = filmCandidates(project)
+      const warnings = []
       for (const film of films) {
         const frameRel = extractFilmFrame(project, key, seconds, film, settings.ffmpegPath || 'ffmpeg')
         const abs = join(project.dir, ...frameRel.split('/'))
-        if (frameIsBlank(abs, settings.ffmpegPath || 'ffmpeg')) {
+        const probe = inspectFrame(abs, settings.ffmpegPath || 'ffmpeg')
+        if (probe.action !== 'keep') {
+          if (probe.warning) warnings.push(film.split(/[\\/]/).pop() + '：' + probe.warning)
           try {
             fsUnlinkSync(abs)
           } catch {
@@ -514,11 +528,13 @@ export function createService({ config = {}, logger = console } = {}) {
           mode: 'film',
           source: film.split(/[\\/]/).pop(),
           estimated: midpoint.estimated,
-          message: `整片渲一帧（从已渲成片 ${formatSeconds(seconds)} s 抽帧${midpoint.estimated ? '，估算位置' : '，时间线中点'}）；后续可逐镜。`,
+          pblack: probe.pblack,
+          warnings: warnings.length > 0 ? warnings : undefined,
+          message: '整片渲一帧（从已渲成片 ' + formatSeconds(seconds) + ' s 抽帧' + (midpoint.estimated ? '，估算位置' : '，时间线中点') + '）；后续可逐镜。' + (warnings.length > 0 ? '（跳过 ' + warnings.length + ' 个无法判断的候选）' : ''),
         }
       }
       if (films.length > 0) {
-        throw new Error(`成片抽帧全是黑场/空底（候选 ${films.length} 个），请确认成片文件或重渲后再试。`)
+        throw new Error(`成片抽帧全是黑场/空底或无法判断（候选 ${films.length} 个）：${warnings.join('；') || '候选均被判黑场'}。请确认成片文件或重渲后再试。`)
       }
       const job = enqueueWholeFilmRender(project)
       return {
@@ -1703,7 +1719,7 @@ function filmCandidates(project) {
   if (existsSync(outDir)) {
     try {
       const videos = readdirSync(outDir, { withFileTypes: true })
-        .filter((entry) => entry.isFile() && /\\.mp4$/i.test(entry.name))
+        .filter((entry) => entry.isFile() && /\.mp4$/i.test(entry.name))
         .map((entry) => {
           const file = join(outDir, entry.name)
           return { file, size: statSync(file).size }
@@ -1718,7 +1734,22 @@ function filmCandidates(project) {
   return result
 }
 
-/** 一帧是不是黑场/空底：读灰度 YMIN/YMAX/YAVG（ffmpeg signalstats）。 */
+/** 读一帧的 blackframe pblack 并给三态判定（供已有帧复用与新帧兜底共用）。 */
+function inspectFrame(file, ffmpegPath) {
+  try {
+    const result = spawnSync(
+      ffmpegPath || 'ffmpeg',
+      ['-hide_banner', '-i', file, '-vf', 'format=gray,blackframe=amount=0:threshold=32', '-frames:v', '1', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'],
+      { encoding: 'utf8', timeout: 30000 },
+    )
+    const text = String(result.stdout ?? '') + String(result.stderr ?? '')
+    return { pblack: parseFramePblack(text), ...frameVerdict(parseFramePblack(text)) }
+  } catch (error) {
+    return { pblack: null, ...frameVerdict(null), warning: 'ffmpeg 执行失败：' + (error instanceof Error ? error.message : String(error)) }
+  }
+}
+
+/** 一帧是不是黑场/空底（兼容旧调用）。 */
 function frameIsBlank(file, ffmpegPath) {
   try {
     const result = spawnSync(

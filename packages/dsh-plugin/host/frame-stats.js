@@ -16,3 +16,20 @@ export function isBlankFramePblack(pblack, threshold = 95) {
   if (!Number.isFinite(value)) return false
   return value >= threshold
 }
+
+/**
+ * 抽帧判定三态：blank（黑场，应丢弃重抽）、unknown（解析不到 pblack，必须告警且不静默放过）、keep。
+ * @param {number|null|undefined} pblack
+ * @param {number} [threshold]
+ */
+export function frameVerdict(pblack, threshold = 95) {
+  if (pblack === null || pblack === undefined || pblack === '') {
+    return { action: 'unknown', blank: false, warning: '解析不到 ffmpeg pblack，无法判断黑场，已跳过该候选' }
+  }
+  const value = Number(pblack)
+  if (!Number.isFinite(value)) {
+    return { action: 'unknown', blank: false, warning: '解析不到 ffmpeg pblack，无法判断黑场，已跳过该候选' }
+  }
+  if (value >= threshold) return { action: 'blank', blank: true, warning: '' }
+  return { action: 'keep', blank: false, warning: '', pblack: value }
+}
