@@ -3,14 +3,79 @@
  * 门控：④「预览通过」未点 → 只显示提示，不进入任务。
  */
 /** @jsx h */
-import { createElement as h, useCallback, useEffect, useMemo, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
-import { PRODUCE_TABS, canEnterProduce, canStartTask, hasActiveJob, tabStatus } from '../lib/produce.js'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import {
+  PRODUCE_TABS,
+  FLOW_RUNNING_LABEL,
+  canEnterProduce,
+  canStartTask,
+  hasActiveJob,
+  tabStatus,
+  planOneClick,
+  oneClickSummary,
+  stepGate,
+  materialStats,
+  jobFinished,
+  jobFailure,
+} from '../lib/produce.js'
 import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, cutLeftPercent } from '../lib/timeline.js'
 import { planMixSteps, qcProblemCard, MIX_STEPS } from '../lib/mix.js'
 
 function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause ?? '未知错误')
+}
+
+const HEAVY_STAGES = ['voice', 'render', 'mux', 'produce']
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 子页签 chip：一键出片进度 > 失败 > 出片现状 > 阶段记录兜底。 */
+function flowChip({ key, flow, flowRun, stepErrors, project, stage }) {
+  if (flowRun?.key === key) {
+    return { label: `${FLOW_RUNNING_LABEL[key]} ${Math.round(Number(flowRun.percent) || 0)}%`, tone: 'run' }
+  }
+  if (stepErrors?.[key]) return { label: '出错', tone: 'error' }
+  if (flow) {
+    if (key === 'voice') {
+      if (flow.voice?.complete && !flow.voice?.stale) return { label: '已完成', tone: 'ok' }
+      if (Number(flow.voice?.total) > 0) return { label: `待配 ${Number(flow.voice.todo) || 0} 句`, tone: 'idle' }
+    }
+    if (key === 'timeline' && flow.timeline?.version) {
+      return flow.timeline.stale ? { label: '过期', tone: 'warn' } : { label: '已完成', tone: 'ok' }
+    }
+    if (key === 'render' && flow.picture?.done) return { label: '已完成', tone: 'ok' }
+    if (key === 'mix') {
+      if (flow.mix?.qcOk === false) return { label: 'QC 没过', tone: 'error' }
+      if (flow.mix?.finalExists && flow.mix?.qcOk === true) return { label: '已完成', tone: 'ok' }
+    }
+    return { label: '待跑', tone: 'idle' }
+  }
+  return tabStatus(project, stage)
+}
+
+/** 每页签空状态 / 头部：一句说明 + 自己的开始按钮（前置不满足置灰写原因）+ 失败原因与重试。 */
+function StepStart({ stepKey, title, text, label, gate, running, disabled, error, onStart, extra }) {
+  return (
+    <div className="vwb-produce-start" data-step={stepKey} data-error={error ? 'true' : 'false'}>
+      <div className="vwb-produce-start-copy">
+        <strong>{title}</strong>
+        <span className="vwb-muted">{text}</span>
+        {extra ? <span className="vwb-produce-start-note">{extra}</span> : null}
+        {!gate.ok ? <span className="vwb-produce-start-note">{gate.reason}</span> : null}
+        {error ? <code className="vwb-inline-error">失败原因：{error}</code> : null}
+      </div>
+      <button
+        type="button"
+        className={`vwb-btn vwb-btn--sm${error ? '' : ' vwb-btn--primary'}`}
+        disabled={!gate.ok || disabled}
+        title={!gate.ok ? gate.reason : ''}
+        onClick={onStart}
+      >
+        {running ? `${FLOW_RUNNING_LABEL[stepKey] ?? '进行中'}…` : error ? '重试这一步' : label}
+      </button>
+    </div>
+  )
 }
 
 function PlayButton({ url, label }) {
@@ -40,19 +105,30 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const [producePlan, setProducePlan] = useState([])
   const [mixRun, setMixRun] = useState(null)
   const [qcCard, setQcCard] = useState(null)
+  const [flow, setFlow] = useState(null)
+  const [materials, setMaterials] = useState(null)
+  const [flowRun, setFlowRun] = useState(null)
+  const [stepErrors, setStepErrors] = useState({})
+  const [runningAll, setRunningAll] = useState(false)
+  const [confirmMissing, setConfirmMissing] = useState(null)
+  const runningRef = useRef(false)
 
   const load = useCallback(async () => {
     if (!slug) return
     setLoading(true)
     setError('')
     try {
-      const [voiceData, previewChat, queue, timelineResult, planResult] = await Promise.all([
+      const [voiceData, previewChat, queue, timelineResult, planResult, flowResult, materialsResult] = await Promise.all([
         api.getVoice(slug),
         api.getChat(slug, 'preview'),
         api.getQueue().catch(() => ({ jobs: [] })),
         api.getTimeline(slug).catch(() => null),
         api.getProducePlan(slug).catch(() => null),
+        api.getProduceFlow(slug).catch(() => null),
+        api.getMaterials(slug).catch(() => null),
       ])
+      setFlow(flowResult ?? null)
+      setMaterials(materialsResult?.list ?? null)
       setVoice(voiceData ?? null)
       setPreview(previewChat ?? null)
       setJobs(Array.isArray(queue?.jobs) ? queue.jobs : [])
@@ -71,7 +147,10 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
 
   // 进⑤以自己刚拉的 preview 阶段数据为准（父级 chat 可能是切页前的旧值）；没拉到前一律按锁定处理
   const allowed = preview ? canEnterProduce(preview) : false
-  const voiceLines = voice?.voice?.lines ?? []
+  // 还没配过音时 voice.lines 为空：用配音计划的句子列出来（标「待配」），别显示一片空白
+  const voiceLines = (voice?.voice?.lines?.length ? voice.voice.lines : voice?.plan?.lines ?? []).filter(
+    (line) => line.status !== 'empty',
+  )
   const renderRows = preview?.refs?.items ?? []
   const voiceJobs = jobs.filter((job) => String(job.stage ?? '') === 'voice')
   const renderStage = tabStatus(project, 'render')
@@ -146,6 +225,163 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     [busy, load, pushToast, slug],
   )
 
+  // ── ⑤ 一键出片 / 单步开始 ───────────────────────────────────────────
+  const oneClickPlan = useMemo(() => planOneClick(flow), [flow])
+  const oneClick = useMemo(() => oneClickSummary(oneClickPlan), [oneClickPlan])
+  const matStats = useMemo(() => materialStats(materials), [materials])
+  const heavyBusy = jobs.some(
+    (job) => HEAVY_STAGES.includes(String(job?.stage ?? '')) && ['queued', 'running'].includes(String(job?.status ?? '')),
+  )
+  // 别的重任务在跑时按钮置灰：每 3 秒看一眼队列，它结束了按钮自己亮（不用刷新页面）
+  useEffect(() => {
+    if (!heavyBusy || runningAll) return undefined
+    const timer = setInterval(async () => {
+      const queue = await api.getQueue().catch(() => null)
+      if (Array.isArray(queue?.jobs)) setJobs(queue.jobs)
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [heavyBusy, runningAll])
+  const stepLabel = (key) => PRODUCE_TABS.find((item) => item.key === key)?.label ?? key
+
+  /** 入队（或同步跑）一步；返回队列任务（同步步骤返回 null）。 */
+  const startStep = useCallback(
+    async (key) => {
+      if (key === 'voice') {
+        const result = await api.startVoice(slug, {})
+        return result?.queued ? result.job ?? null : null
+      }
+      if (key === 'timeline') {
+        setFlowRun({ key, percent: 30, line: '按配音重排时间线…' })
+        await api.buildTimeline(slug)
+        return null
+      }
+      if (key === 'render') return (await api.startPictureRender(slug, {}))?.job ?? null
+      if (key === 'mix') return (await api.startProduce(slug, {}))?.job ?? null
+      throw new Error(`未知步骤 ${key}`)
+    },
+    [slug],
+  )
+
+  /** 轮询队列直到这个任务结束（最多约 2 小时），进度写到页签 chip。 */
+  const waitJob = useCallback(async (key, job) => {
+    let latest = job
+    for (let attempt = 0; attempt < 4800; attempt += 1) {
+      if (jobFinished(latest)) return latest
+      await sleep(1500)
+      const queue = await api.getQueue().catch(() => null)
+      if (Array.isArray(queue?.jobs)) setJobs(queue.jobs)
+      const found = (queue?.jobs ?? []).find((item) => item.id === job.id)
+      if (found) {
+        latest = found
+        const percent = Number(found.progress?.percent)
+        setFlowRun({ key, percent: Number.isFinite(percent) ? percent : 0, line: String(found.progress?.line ?? found.label ?? '') })
+      }
+    }
+    throw new Error('等了 2 小时任务还没结束，去渲染队列看看')
+  }, [])
+
+  /** 跑一步：成功 true；失败停下、toast、页签标红并记原因。 */
+  const runStep = useCallback(
+    async (key) => {
+      setStepErrors((previous) => ({ ...previous, [key]: '' }))
+      setFlowRun({ key, percent: 0, line: '已入队' })
+      if (key === 'mix') setQcCard(null)
+      try {
+        const job = await startStep(key)
+        if (job?.id) {
+          const latest = await waitJob(key, job)
+          if (latest.status !== 'completed') {
+            const failure = jobFailure(latest)
+            if (key === 'mix' && failure.report) setQcCard(qcProblemCard(failure.report))
+            throw new Error(failure.message)
+          }
+        }
+        return true
+      } catch (cause) {
+        const message = messageOf(cause)
+        setStepErrors((previous) => ({ ...previous, [key]: message }))
+        setTab(key)
+        pushToast?.(`${stepLabel(key)}失败：${message}`, 'bad')
+        return false
+      } finally {
+        setFlowRun(null)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pushToast, startStep, waitJob],
+  )
+
+  /** 按计划串行跑；keys 不给 = 一键出片（重新读现状排计划），给了 = 只跑这几步。 */
+  const runSteps = useCallback(
+    async (keys = null) => {
+      if (runningRef.current) return
+      if (heavyBusy) {
+        pushToast?.('已有一个重任务在跑（一次只跑一个），等它结束再点。', 'warn')
+        return
+      }
+      runningRef.current = true
+      setRunningAll(true)
+      let allOk = true
+      try {
+        let order = keys
+        if (!order) {
+          const fresh = await api.getProduceFlow(slug)
+          setFlow(fresh)
+          const plan = planOneClick(fresh)
+          const summary = oneClickSummary(plan)
+          if (!summary.ok) {
+            pushToast?.(`一键出片没开始：${summary.reason}`, 'warn')
+            return
+          }
+          order = plan.filter((step) => step.action === 'run').map((step) => step.key)
+          if (order.length === 0) {
+            pushToast?.('四步都已完成，没有要重跑的。去⑥成片确认看片吧。', 'info')
+            return
+          }
+        }
+        for (const key of order) {
+          setTab(key)
+          const ok = await runStep(key)
+          await load()
+          if (!ok) {
+            allOk = false
+            break
+          }
+        }
+        if (allOk && !keys) pushToast?.('出片完成：去⑥成片确认看片，通过要你来点。', 'ok')
+      } catch (cause) {
+        allOk = false
+        pushToast?.(`一键出片失败：${messageOf(cause)}`, 'bad')
+      } finally {
+        runningRef.current = false
+        setRunningAll(false)
+      }
+    },
+    [heavyBusy, load, pushToast, runStep, slug],
+  )
+
+  /** 一键出片入口：要渲画面且有缺素材 → 先弹一次普通确认。 */
+  const startOneClick = useCallback(() => {
+    const willRender = oneClickPlan.some((step) => step.key === 'render' && step.action === 'run')
+    if (willRender && matStats.missing > 0) {
+      setConfirmMissing({ count: matStats.missing, keys: null })
+      return
+    }
+    runSteps(null)
+  }, [matStats.missing, oneClickPlan, runSteps])
+
+  /** 单步开始（页签里的按钮 / 重试这一步）。 */
+  const startSingle = useCallback(
+    (key) => {
+      if (key === 'mix') {
+        runSteps(['mix'])
+        return
+      }
+      runSteps([key])
+    },
+    [runSteps],
+  )
+
   const runMix = useCallback(async () => {
     if (mixRun?.running) return
     setQcCard(null)
@@ -216,13 +452,13 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const tabs = useMemo(
     () =>
       PRODUCE_TABS.map((item) => {
-        let status = tabStatus(project, item.stage)
+        let status = flowChip({ key: item.key, flow, flowRun, stepErrors, project, stage: item.stage })
         if (item.key === 'mix' && mixRun?.running) {
-          status = { state: 'running', label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: 'running' }
+          status = { state: 'running', label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: 'run' }
         }
         return { ...item, status }
       }),
-    [project, mixRun],
+    [project, mixRun, flow, flowRun, stepErrors],
   )
 
   if (!preview && !error) {
@@ -244,6 +480,44 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
 
   return (
     <div className="vwb-produce">
+      <header className="vwb-produce-head">
+        <div className="vwb-produce-head-copy">
+          <strong>出片</strong>
+          <span className="vwb-muted">
+            {runningAll && flowRun
+              ? `正在跑：${stepLabel(flowRun.key)} ${Math.round(Number(flowRun.percent) || 0)}%${flowRun.line ? ` · ${flowRun.line}` : ''}`
+              : `配音 → 时间线 → 画面 → 合成+QC，跑完的会复用。${oneClick.reason}`}
+          </span>
+          {!runningAll && matStats.missing > 0 ? (
+            <span className="vwb-produce-start-note">{matStats.missing} 镜还缺素材，会用占位框出片</span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className="vwb-btn vwb-btn--primary"
+          data-testid="produce-one-click"
+          disabled={runningAll || !oneClick.ok || heavyBusy || Boolean(mixRun?.running)}
+          title={!oneClick.ok ? oneClick.reason : heavyBusy ? '已有重任务在跑' : ''}
+          onClick={startOneClick}
+        >
+          {runningAll ? '出片中…' : '一键出片'}
+        </button>
+      </header>
+      {confirmMissing ? (
+        <ConfirmDialog
+          title="还缺素材，继续出片吗？"
+          description={`${confirmMissing.count} 镜还缺素材，会用占位框出片，继续吗？`}
+          confirmLabel="继续出片"
+          cancelLabel="先去补素材"
+          tone="primary"
+          onClose={() => setConfirmMissing(null)}
+          onConfirm={() => {
+            const keys = confirmMissing.keys
+            setConfirmMissing(null)
+            runSteps(keys)
+          }}
+        />
+      ) : null}
       <nav className="vwb-produce-tabs" role="tablist" aria-label="出片子页">
         {tabs.map((item) => (
           <button
@@ -266,6 +540,63 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         <p className="vwb-muted">
           已引用（@）：{selected.map((id) => `@${id}`).join('、')}
         </p>
+      ) : null}
+
+      {tab === 'voice' && (!flow?.voice?.complete || stepErrors.voice || flowRun?.key === 'voice') ? (
+        <StepStart
+          stepKey="voice"
+          title={flow?.voice?.complete ? '配音已完成' : '还没配音'}
+          text="整批合成口播（edge-tts），每句量出真实时长。"
+          label={`开始配音（${Number(flow?.voice?.todo) || Number(flow?.voice?.total) || 0} 句）`}
+          gate={stepGate(flow, 'voice')}
+          running={flowRun?.key === 'voice'}
+          disabled={runningAll || heavyBusy}
+          error={stepErrors.voice}
+          onStart={() => startSingle('voice')}
+        />
+      ) : null}
+      {tab === 'timeline' && (!flow?.timeline?.version || flow?.timeline?.stale || stepErrors.timeline || flowRun?.key === 'timeline') ? (
+        <StepStart
+          stepKey="timeline"
+          title={flow?.timeline?.stale ? '时间线过期了' : '还没有时间线'}
+          text="按配音排每段起止、字幕和切点。"
+          label="生成时间线"
+          gate={stepGate(flow, 'timeline')}
+          running={flowRun?.key === 'timeline'}
+          disabled={runningAll}
+          error={stepErrors.timeline}
+          onStart={() => startSingle('timeline')}
+        />
+      ) : null}
+      {tab === 'render' && (!flow?.picture?.done || stepErrors.render || flowRun?.key === 'render') ? (
+        <StepStart
+          stepKey="render"
+          title="还没渲画面"
+          text="先混音，再逐帧渲 3D 画面、烧字幕（整片要几分钟以上）。"
+          label="渲染画面"
+          gate={stepGate(flow, 'render')}
+          running={flowRun?.key === 'render'}
+          disabled={runningAll || heavyBusy}
+          error={stepErrors.render}
+          extra={matStats.missing > 0 ? `${matStats.missing} 镜缺素材，会用占位框渲染` : ''}
+          onStart={() => {
+            if (matStats.missing > 0) setConfirmMissing({ count: matStats.missing, keys: ['render'] })
+            else startSingle('render')
+          }}
+        />
+      ) : null}
+      {tab === 'mix' && stepErrors.mix ? (
+        <StepStart
+          stepKey="mix"
+          title="合成没过"
+          text="混音 → 渲染 → QC，上游没变的复用。"
+          label="合成成片"
+          gate={stepGate(flow, 'mix')}
+          running={flowRun?.key === 'mix'}
+          disabled={runningAll || heavyBusy}
+          error={stepErrors.mix}
+          onStart={() => startSingle('mix')}
+        />
       ) : null}
 
       {tab === 'voice' ? (
@@ -309,7 +640,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
               )}
             </article>
           ))}
-          {voiceLines.length === 0 && !loading ? <p className="vwb-muted">还没有配音数据。</p> : null}
+          {voiceLines.length === 0 && !loading ? <p className="vwb-muted">文案里还没有要配的句子：回②口播定稿补上。</p> : null}
           {hasActiveJob(voiceJobs, 'voice') ? <p className="vwb-muted">配音任务在跑/排队中（一次一个重任务）。</p> : null}
         </div>
       ) : null}
@@ -437,11 +768,13 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           <button
             type="button"
             className="vwb-btn vwb-btn--primary"
-            disabled={Boolean(mixRun?.running)}
-            onClick={() => runMix()}
+            disabled={Boolean(mixRun?.running) || runningAll || heavyBusy || !stepGate(flow, 'mix').ok}
+            title={stepGate(flow, 'mix').ok ? '' : stepGate(flow, 'mix').reason}
+            onClick={() => (flow ? startSingle('mix') : runMix())}
           >
-            {mixRun?.running ? '合成中…' : '合成成片'}
+            {mixRun?.running || flowRun?.key === 'mix' ? '合成中…' : '合成成片'}
           </button>
+          {flow && !stepGate(flow, 'mix').ok ? <p className="vwb-produce-start-note">{stepGate(flow, 'mix').reason}</p> : null}
           {mixRun ? (
             <div className="vwb-mix-progress" role="progressbar" aria-valuenow={mixRun.percent} aria-valuemin={0} aria-valuemax={100}>
               <div className="vwb-mix-progress-bar" style={{ width: `${mixRun.percent}%` }} />

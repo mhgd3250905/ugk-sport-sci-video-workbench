@@ -57,3 +57,157 @@ export function produceRefs(input = {}) {
     ...shots.map((shot) => ({ kind: 'render', id: String(shot.id ?? ''), text: String(shot.text ?? ''), frameRel: shot.frameRel ?? null })),
   ]
 }
+
+// ── ⑤ 一键出片：四步串行计划（配音 → 时间线 → 画面 → 合成+QC）────────────────
+
+/** 一键出片的四步（key 与子页签一致）。 */
+export const FLOW_STEPS = Object.freeze([
+  { key: 'voice', label: '配音' },
+  { key: 'timeline', label: '时间线' },
+  { key: 'render', label: '画面' },
+  { key: 'mix', label: '合成' },
+])
+
+/** 进行中的文案：配音中 / 生成中 / 渲染中 / 合成中。 */
+export const FLOW_RUNNING_LABEL = Object.freeze({ voice: '配音中', timeline: '生成中', render: '渲染中', mix: '合成中' })
+
+/**
+ * GET /materials 的 list → 计数（missing / inbox / ready / stale）。
+ * @param {{shots?: {status?: string}[]}|null} list
+ */
+export function materialStats(list) {
+  const shots = Array.isArray(list?.shots) ? list.shots : Array.isArray(list) ? list : []
+  const stats = { total: shots.length, missing: 0, inbox: 0, ready: 0, stale: 0 }
+  for (const shot of shots) {
+    const status = String(shot?.status ?? '')
+    if (status in stats && status !== 'total') stats[status] += 1
+  }
+  return stats
+}
+
+/**
+ * 每步的「能不能单独开始」：前置不满足时给置灰原因（一句口语）。
+ * @param {any} flow GET /produce-flow
+ * @param {string} key
+ */
+export function stepGate(flow, key) {
+  const voice = flow?.voice ?? {}
+  const timeline = flow?.timeline ?? {}
+  const picture = flow?.picture ?? {}
+  if (!flow) return { ok: false, reason: '还在读出片现状…' }
+  if (key === 'voice') {
+    return Number(voice.total) > 0 ? { ok: true, reason: '' } : { ok: false, reason: '文案里还没有要配的句子' }
+  }
+  if (key === 'timeline') {
+    if (!(Number(voice.total) > 0)) return { ok: false, reason: '文案里还没有要配的句子' }
+    if (!voice.complete) return { ok: false, reason: `配音还没完成（还差 ${Number(voice.todo) || 0} 句），先配音` }
+    return { ok: true, reason: '' }
+  }
+  if (key === 'render') {
+    const gate = stepGate(flow, 'timeline')
+    if (!gate.ok) return gate
+    if (!timeline.version) return { ok: false, reason: '还没有时间线，先生成时间线' }
+    if (timeline.stale) return { ok: false, reason: `时间线过期了（${timeline.staleReason || '上游改过'}），先重新生成` }
+    return { ok: true, reason: '' }
+  }
+  if (key === 'mix') {
+    const gate = stepGate(flow, 'render')
+    if (!gate.ok) return gate
+    if (!picture.done && !flow?.mix?.finalExists) return { ok: false, reason: '画面还没渲，先渲染画面' }
+    return { ok: true, reason: '' }
+  }
+  return { ok: false, reason: `未知步骤 ${key}` }
+}
+
+/**
+ * 一键出片计划：已完成且未过期的复用（skip），其余按依赖顺序跑（run）；
+ * 上游一旦要跑，下游一律跟着跑；前置跑不了的标 blocked（原因写明）。
+ * @param {any} flow GET /produce-flow
+ * @returns {{key: string, label: string, action: 'run'|'skip'|'blocked', reason: string}[]}
+ */
+export function planOneClick(flow) {
+  const voice = flow?.voice ?? {}
+  const timeline = flow?.timeline ?? {}
+  const picture = flow?.picture ?? {}
+  const mix = flow?.mix ?? {}
+  const steps = []
+  let upstreamRuns = false
+  let blocked = ''
+  const push = (key, action, reason) => {
+    const label = FLOW_STEPS.find((step) => step.key === key)?.label ?? key
+    if (blocked) {
+      steps.push({ key, label, action: 'blocked', reason: blocked })
+      return
+    }
+    if (action === 'blocked') blocked = `${label}跑不了：${reason}`
+    if (action === 'run') upstreamRuns = true
+    steps.push({ key, label, action, reason })
+  }
+
+  if (!flow) {
+    return FLOW_STEPS.map((step) => ({ ...step, action: 'blocked', reason: '还在读出片现状…' }))
+  }
+  // 配音
+  if (!(Number(voice.total) > 0)) push('voice', 'blocked', '文案里还没有要配的句子')
+  else if (Number(voice.todo) > 0) push('voice', 'run', `${Number(voice.todo)} 句待配`)
+  else if (voice.stale) push('voice', 'run', '文案改过，配音过期')
+  else push('voice', 'skip', `已配好 ${Number(voice.total)} 句，复用`)
+  // 时间线
+  if (upstreamRuns) push('timeline', 'run', '配音更新后重排')
+  else if (!timeline.version) push('timeline', 'run', '还没有时间线')
+  else if (timeline.stale) push('timeline', 'run', timeline.staleReason || '时间线过期')
+  else push('timeline', 'skip', `时间线 ${timeline.version} 对应当前配音，复用`)
+  // 画面
+  if (upstreamRuns) push('render', 'run', '时间线更新后重渲')
+  else if (picture.done) push('render', 'skip', picture.reason || '画面未变，复用')
+  else push('render', 'run', picture.reason || '还没有画面')
+  // 合成 + QC
+  const reusableMix = Array.isArray(mix.plan) && mix.plan.filter((step) => step.key !== 'qc').every((step) => step.action === 'skip')
+  if (upstreamRuns) push('mix', 'run', '画面更新后合成 + QC')
+  else if (mix.finalExists && mix.qcOk === true && reusableMix) push('mix', 'skip', '成片已出且 QC 通过，复用')
+  else push('mix', 'run', mix.qcOk === false ? '上次 QC 没过，重跑' : '合成 + QC')
+  return steps
+}
+
+/** 一键出片按钮的整体状态：有 blocked → 不能点；全 skip → 已出片。 */
+export function oneClickSummary(plan) {
+  const list = Array.isArray(plan) ? plan : []
+  const blocked = list.find((step) => step.action === 'blocked') ?? null
+  const runs = list.filter((step) => step.action === 'run')
+  if (blocked) return { ok: false, runs: runs.length, reason: blocked.reason }
+  if (runs.length === 0) return { ok: true, runs: 0, reason: '四步都已完成，没有要重跑的' }
+  return { ok: true, runs: runs.length, reason: `要跑：${runs.map((step) => step.label).join(' → ')}` }
+}
+
+/** 队列任务是否已结束。 */
+export function jobFinished(job) {
+  return ['completed', 'failed', 'cancelled', 'interrupted'].includes(String(job?.status ?? ''))
+}
+
+/**
+ * 失败任务 → 原因（队列 error / CLI 最后一条 JSON 的 error / stderr 尾巴）+ QC 报告（若有）。
+ * @param {any} job
+ */
+export function jobFailure(job) {
+  const tail = String(job?.exitSummary?.stdoutTail ?? '')
+  const parsed = tail
+    .split(/\r?\n/)
+    .filter((line) => line.trim().startsWith('{'))
+    .map((line) => {
+      try {
+        return JSON.parse(line)
+      } catch {
+        return null
+      }
+    })
+    .filter(Boolean)
+    .reverse()
+  const failure = parsed.find((item) => item.report || item.error) ?? null
+  const stderr = String(job?.exitSummary?.stderrTail ?? '').trim().split(/\r?\n/).slice(-3).join(' ')
+  const message =
+    String(job?.error ?? '').trim() ||
+    String(failure?.error ?? '').trim() ||
+    stderr ||
+    (job?.status === 'cancelled' ? '任务被取消了' : job?.status === 'interrupted' ? '任务被中断了' : '任务失败（没给原因）')
+  return { message, report: failure?.report ?? null }
+}

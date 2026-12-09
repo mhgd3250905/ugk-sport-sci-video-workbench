@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { planSteps, produceFilm, renderProject, pickPictureSource, PRODUCE_STEP_KEYS } from '../src/produce.js'
+import { planSteps, produceFilm, renderProject, pickPictureSource, limitPlan, PRODUCE_STEP_KEYS } from '../src/produce.js'
 
 const basePlan = [
   { key: 'mix', label: '混音', action: 'skip', reason: '复用' },
@@ -204,4 +204,19 @@ test('renderProject：force 透传给导入 run 渲染器（produce --force 可�
   const seen = []
   await renderProject(project, { force: true, renderers: { run: async (_p, input) => { seen.push(input.force); return {} } } })
   assert.equal(seen[0], true)
+})
+
+test('limitPlan：只跑 mix+render 时 QC 改 skip；原本复用的步仍复用；空/非法 steps 原样返回', () => {
+  const plan = [
+    { key: 'mix', label: '混音', action: 'skip', reason: '复用' },
+    { key: 'render', label: '渲染', action: 'run', reason: '画面有变' },
+    { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑' },
+  ]
+  const limited = limitPlan(plan, 'mix,render')
+  assert.deepEqual(limited.map((step) => step.action), ['skip', 'run', 'skip'])
+  assert.match(limited[2].reason, /不跑/)
+  assert.equal(limited[0].reason, '复用')
+  assert.equal(limitPlan(plan, ''), plan)
+  assert.equal(limitPlan(plan, ['bogus']), plan)
+  assert.deepEqual(limitPlan(plan, ['qc']).map((step) => step.action), ['skip', 'skip', 'run'])
 })

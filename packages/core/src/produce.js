@@ -168,6 +168,22 @@ export function planProduce(project, { force = false } = {}) {
 }
 
 /**
+ * 只跑计划里的部分步骤（一键出片把「画面」= 混音+渲染 和「合成」= 复用+QC 分开排队）。
+ * 不在 steps 里的步一律 skip（原因写明），在里面的保持原计划（原本复用的仍复用）。
+ * @param {any[]} plan
+ * @param {string[]|string|null|undefined} steps
+ */
+export function limitPlan(plan, steps) {
+  const list = (Array.isArray(steps) ? steps : String(steps ?? '').split(','))
+    .map((item) => String(item).trim())
+    .filter((item) => PRODUCE_STEP_KEYS.includes(item))
+  if (list.length === 0) return plan
+  return plan.map((step) =>
+    list.includes(step.key) ? step : { ...step, action: 'skip', reason: '本次只跑' + list.join('+') + '，这一步不跑' },
+  )
+}
+
+/**
  * 执行合成计划；actions 可注入用于测试。
  * @param {{dir?: string}} project
  * @param {{plan?: any[], force?: boolean, actions?: Record<string, Function>, onStep?: Function}} options
