@@ -4093,10 +4093,11 @@ export async function saveChatState(slug, patch = {}) {
 /** POST /projects/<slug>/chat/preview → { ok, results }（服务端校验，不落盘） */
 export async function previewChatPatches(slug, body = {}) {
   if (isMockMode()) return offline(() => mockPreviewChatPatches(slug, body))
-  return request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
+  const payload = await request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
     method: 'POST',
     body,
   })
+  return typeof payload?.passed === 'boolean' ? { ...payload, ok: payload.passed } : payload
 }
 
 /** POST /projects/<slug>/chat/apply → { version, downstream, applied } */

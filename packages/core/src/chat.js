@@ -568,13 +568,26 @@ export function previewPatches(project, input) {
     const insert = stage === 'script' ? insertAnchorOf(patch, { ids, selected, before }) : null
     if (insert) {
       const problems = []
+      // 新段 id 撞了已有句（开哥 EP.947 21:52：拆段时 AI 起名 cause2，稿里已有 cause2）→ 自动换成 cause2b/cause2c…，不报错
+      let newId = id
+      let renamedFrom = ''
+      if (/^[a-z][a-z0-9_-]{0,23}$/i.test(id) && (ids.has(id) || seen.has(id))) {
+        const base = id.slice(0, 22)
+        for (const suffix of 'bcdefghijklmnopqrstuvwxyz') {
+          if (!ids.has(base + suffix) && !seen.has(base + suffix)) {
+            newId = base + suffix
+            break
+          }
+        }
+        if (newId !== id) renamedFrom = id
+      }
       if (!/^[a-z][a-z0-9_-]{0,23}$/i.test(id)) problems.push(`新段 id 只能用字母数字（如 intro、bridge），不认 ${id || '空'}`)
-      else if (ids.has(id) || seen.has(id)) problems.push(`新段 id ${id} 已存在，换一个`)
+      else if (ids.has(newId) || seen.has(newId)) problems.push(`新段 id ${id} 已存在，换一个`)
       if (!ids.has(insert.anchor)) problems.push(`插入位置 ${insert.anchor} 不存在`)
       if (selected.length > 0 && !selected.includes(insert.anchor)) problems.push(`插入位置不在选中范围（选中：${selected.join('、')}）`)
       if (after.trim() === '') problems.push('新段 after 为空')
-      seen.add(id)
-      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', insert, section: String(patch?.section ?? '').trim().slice(0, 16) })
+      seen.add(newId)
+      results.push({ id: newId, ...(renamedFrom ? { renamedFrom } : {}), ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', insert, section: String(patch?.section ?? '').trim().slice(0, 16) })
       continue
     }
     const current = currentTextOf(project, stage, id)

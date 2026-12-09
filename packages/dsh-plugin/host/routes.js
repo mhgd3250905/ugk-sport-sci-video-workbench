@@ -385,7 +385,11 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'templates/discard') return sendJson(res, 200, { ok: true, ...service.discardTemplateDraft(body) })
         if (action === 'templates/delete') return sendJson(res, 200, { ok: true, ...service.deleteVideoTemplate(body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
-        if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
+        if (action === 'chat/preview') {
+          // 校验没过不是请求失败：ok 留给传输层，校验结论放 passed（开哥 21:52 看到「校验请求失败 HTTP 200」）
+          const out = service.previewChatPatches(slug, body)
+          return sendJson(res, 200, { ...out, ok: true, passed: out.ok })
+        }
         if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })
         if (action === 'copy') {
           return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note, { review: body.review === true })) })

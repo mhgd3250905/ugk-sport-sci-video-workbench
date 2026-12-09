@@ -3599,10 +3599,11 @@ async function saveChatState(slug, patch = {}) {
 }
 async function previewChatPatches(slug, body = {}) {
   if (isMockMode()) return offline(() => mockPreviewChatPatches(slug, body));
-  return request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
+  const payload = await request(`/projects/${encodeURIComponent(slug)}/chat/preview`, {
     method: "POST",
     body
   });
+  return typeof payload?.passed === "boolean" ? { ...payload, ok: payload.passed } : payload;
 }
 async function applyChatPatches(slug, body = {}) {
   if (isMockMode()) return offline(() => mockApplyChatPatches(slug, body));

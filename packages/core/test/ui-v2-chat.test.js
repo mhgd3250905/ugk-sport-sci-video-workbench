@@ -244,7 +244,8 @@ test('第一版分镜：after 写成对象也能落盘（画面拍平、asset/�
 test('口播插段：insertBefore 新 id 插在选中段前；没写锚点只选中一段也插在前面；旧 key 不漂移（开哥 EP.947 21:28）', async () => {
   const project = await makeProjectWithCopy()
   const bad = previewPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'hook', before: '', after: 'x', insertBefore: 'how' }] })
-  assert.equal(bad.ok, false)
+  assert.equal(bad.ok, true) // 撞名自动改名（21:52 起）
+  assert.equal(bad.results[0].id, 'hookb')
   const outside = previewPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'intro', before: '', after: 'x', insertBefore: 'hook' }] })
   assert.match(outside.results[0].problems.join('，'), /不在选中范围/)
   await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'intro', before: '', after: '先说为什么。|再看动作。', insertBefore: 'how' }] })
@@ -291,4 +292,17 @@ test('样片回填：分镜 refs 每镜带上样片里导演实际做的画面�
   assert.equal(items[0].text, '粗稿')
   assert.ok(items[0].actual.text.length > 0)
   assert.match(items[1].actual.text, /到下一镜/)
+})
+
+test('拆段：新段 id 撞了已有句自动改名，不报错（EP.947 21:52 cause2）', async () => {
+  const project = await makeProjectWithCopy()
+  const { readCopy } = await import('../src/copy.js')
+  const keys = readCopy(project).lines.map((line) => line.key)
+  const taken = keys[1]
+  const preview = previewPatches(project, { stage: 'script', selected: [keys[0]], patches: [{ id: taken, before: '', after: '新的一段。', insertAfter: keys[0] }] })
+  assert.equal(preview.ok, true)
+  assert.equal(preview.results[0].id, taken + 'b')
+  assert.equal(preview.results[0].renamedFrom, taken)
+  await applyPatches(project, { stage: 'script', selected: [keys[0]], patches: [{ id: taken, before: '', after: '新的一段。', insertAfter: keys[0] }] })
+  assert.deepEqual(readCopy(project).lines.map((line) => line.key).slice(0, 3), [keys[0], taken + 'b', taken])
 })
