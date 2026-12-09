@@ -17,6 +17,7 @@ import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
 import ProducePage from './ProducePage.jsx'
+import FinalConfirm from './FinalConfirm.jsx'
 import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
 import { countNeedsReview, shotSayLabel } from '../lib/shot-flags.js'
 import SelectionHint from '../components/SelectionHint.jsx'
@@ -1334,14 +1335,14 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               pushToast={pushToast}
             />
           ) : uiStage === 'final' ? (
-            <FinalPanel
-              items={items}
+            <FinalConfirm
+              slug={slug}
               project={project}
-              busy={gateBusy === 'film'}
-              onApprove={(stage) =>
-                approveGate({ id: 'film', label: '成片通过', stateId: stage.id })
-              }
+              chat={chat}
+              pushToast={pushToast}
+              onApprove={() => approveGate({ id: 'film', label: '成片通过', stateId: 'qc' })}
               onRefresh={refresh}
+              onGoProduce={() => switchStage('produce')}
             />
           ) : items.length === 0 ? (
             <div className="vwb-v2-empty">

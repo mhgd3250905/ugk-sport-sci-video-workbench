@@ -280,3 +280,8 @@ S01/S02/S03 已按卡 §6.1 逐条实现（`packages/core/src/stations/checks/S0
 - 需求：⑤画面子页要能「单镜重渲」。
 - 现状：core/render.js 与 vwb render 只支持整片渲染，没有按镜参数；P3 的样帧是「从成片抽帧」。
 - P4-A 处置：按钮「重抽样帧」走 preview-frame（成片抽帧，名副其实）；另一个「单镜重渲」置灰，悬停写「待 core 支持按镜渲染（--shots）」。等 core 增加按镜渲染后再接 startRender(keys)。
+
+## 2026-12-09 · ⑥ 成片通过后归档：分支推送逻辑未做
+
+- P4-C：「成片通过」人点后调用现有归档工位 S14-archive；若归档/推送失败，界面如实显示未归档原因。
+- 「通过后推 branch（如 release/EP.xx）」的分支推送逻辑当前未实现（仓库无 push 脚本/凭据约定），未假装成功，记在此。

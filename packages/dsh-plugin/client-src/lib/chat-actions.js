@@ -25,7 +25,7 @@ export const CHAT_ACTIONS = Object.freeze([
   // ④分镜预览
   { id: 'keyframe', label: '看关键帧', hint: '逐镜看关键帧 / 样帧；要改就 @ 那一镜，别整篇重跑' },
   // ⑤出片
-  { id: 'produce-status', label: '看出片进度', hint: '后段 8 步跑到哪一步、哪一步失败、失败原因' },
+  { id: 'produce-status', label: '看出片进度', hint: '合成跑到哪一步、哪一步失败、失败原因' },
   { id: 'produce-qc', label: '看 QC 摘要', hint: '成片质检摘要与失败项（不改上游，只定位）' },
 ])
 

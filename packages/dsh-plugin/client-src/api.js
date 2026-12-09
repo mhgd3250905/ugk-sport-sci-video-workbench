@@ -1466,7 +1466,46 @@ const EMPTY_FINAL_BUNDLE = {
 }
 
 /** GET /final 的 mock：没有成片的项目（ep06/ep07）给一套空态。 */
+const P4C_DEMO_FINAL = {
+  final: {
+    exists: true,
+    file: 'out/breaking-sci-demo-zh-1080x1920.mp4',
+    name: 'breaking-sci-demo-zh-1080x1920.mp4',
+    url: '/video-workbench/media?project=ep05-wrist&rel=out%2Fdemo.mp4',
+    mode: 'imported-run-video',
+    durationSeconds: 68.08,
+    picture: { source: 'imported-run', version: 'run:1796572931630' },
+    mix: { version: 'v020@2026-12-09 10:15', timelineVersion: 'v020' },
+  },
+  mix: { version: 'v020@2026-12-09 10:15', timelineVersion: 'v020', lufs: -14.2, truePeak: -1.5 },
+  qc: {
+    exists: true,
+    ok: true,
+    passed: 22,
+    total: 22,
+    errors: [],
+    warnings: [],
+    checks: [
+      { id: 'duration-timeline', label: '时长与时间线一致', ok: true, level: 'error', expected: '68.08s', actual: '68.08s' },
+      { id: 'loudness', label: '整体响度', ok: true, level: 'error', expected: '−14 ±0.5 LUFS', actual: '-14.2 LUFS' },
+      { id: 'true-peak', label: '真峰', ok: true, level: 'error', expected: '≤ −1.0 dBTP', actual: '-4.2 dBTP' },
+      { id: 'audio-bitrate', label: '音频码率', ok: true, level: 'warn', expected: '≥ 160 kbps', actual: '172 kbps' },
+    ],
+  },
+  placeholder: false,
+}
+
 function mockGetFinal(slug) {
+  const demoFlag = typeof window !== 'undefined' && window.__VWB_MOCK_FINAL_DEMO__
+  if (slug === 'ep05-wrist' && (demoFlag || !mockState().final?.[slug])) {
+    const demo = clone(P4C_DEMO_FINAL)
+    if (typeof window !== 'undefined' && window.__VWB_MOCK_FINAL_QC_FAIL__) {
+      demo.qc.ok = false
+      demo.qc.errors = ['loudness']
+      demo.qc.checks = demo.qc.checks.map((item) => (item.id === 'loudness' ? { ...item, ok: false, actual: '-9.2 LUFS' } : item))
+    }
+    return demo
+  }
   const state = mockState()
   const bundle = state.final?.[slug] ?? null
   if (!bundle) return { ...clone(EMPTY_FINAL_BUNDLE), placeholder: true }
