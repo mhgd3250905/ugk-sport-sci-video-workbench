@@ -151,3 +151,14 @@ test('getFinal 带 placeholders；QC 报告记占位框镜', async () => {
   assert.deepEqual(final.placeholders, ['hook', 'dose'])
   assert.ok(existsSync(join(dir, 'out', 'final.meta.json')))
 })
+
+test('逐镜引擎成片（shots-engine）算画面已渲：合成只跑 QC，不再报「没有画面源」（Hark 2026-12-09 21:30，开哥 EP.947）', async () => {
+  const { dir, slug, service } = await setup()
+  const timeline = core.readTimeline(core.Project.load(dir))
+  mkdirSync(join(dir, 'out'), { recursive: true })
+  writeFileSync(join(dir, 'out', 'fake.mp4'), 'x')
+  writeFileSync(join(dir, 'out', 'final.meta.json'), JSON.stringify({ file: 'out/fake.mp4', name: 'fake.mp4', mode: 'shots-engine', picture: { source: 'shots-engine' }, mix: { timelineVersion: String(timeline?.version ?? '') } }))
+  const flow = await service.getProduceFlow(slug)
+  assert.equal(flow.picture.done, true, JSON.stringify(flow.picture))
+  assert.deepEqual(flow.mix.plan.filter((step) => step.action !== 'skip').map((step) => step.key), ['qc'])
+})

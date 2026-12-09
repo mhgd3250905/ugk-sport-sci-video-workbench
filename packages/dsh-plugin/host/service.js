@@ -2674,7 +2674,8 @@ function producePlanOf(project, { force = false } = {}) {
     }
   }
   const meta = final?.exists ? final : null
-  const templated = Boolean(meta) && /template/i.test(String(meta?.picture?.source ?? meta?.mode ?? ''))
+  // 模板渲染（template）与逐镜引擎（shots-engine，template-v2 后的默认出片路径）都自带混音+字幕，算「画面已渲」
+  const templated = Boolean(meta) && /template|shots-engine/i.test(String(meta?.picture?.source ?? meta?.mode ?? ''))
   const metaTimeline = String(meta?.mix?.timelineVersion ?? '')
   const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '')
   if (!templated) {
