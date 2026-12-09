@@ -207,10 +207,18 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         </div>
       ) : kind === 'shot' ? (
         <>
-          <p className="vwb-ref-card-say">
-            <span className="vwb-ref-card-tag">口播</span>
-            {item.say || <span className="vwb-muted">（这一镜没有口播句）</span>}
-          </p>
+          {item.sayChanged ? (
+            <p className="vwb-ref-card-say vwb-ref-card-say--changed">
+              <span className="vwb-ref-card-tag">口播已变</span>
+              <s className="vwb-muted">{item.sayOld}</s>
+              <span> → {item.say}</span>
+            </p>
+          ) : (
+            <p className="vwb-ref-card-say">
+              <span className="vwb-ref-card-tag">口播</span>
+              {item.say || <span className="vwb-muted">（这一镜没有口播句）</span>}
+            </p>
+          )}
           <p className="vwb-ref-card-text">
             <span className="vwb-ref-card-tag">画面</span>
             <span className="vwb-ref-card-picture">
