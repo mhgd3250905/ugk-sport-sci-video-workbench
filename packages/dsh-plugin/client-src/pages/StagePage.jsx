@@ -30,7 +30,7 @@ const UI_STAGES = [
   { key: 'script', chat: 'script', label: '口播稿', hint: '每句一张卡；选中 @ 给 AI，只改这几句' },
   { key: 'storyboard', chat: 'storyboard', label: '分镜', hint: '每镜一张卡；画面 = picture，口播 = say，素材缺失标「新画面」' },
   { key: 'preview', chat: 'preview', label: '分镜预览', hint: '逐镜卡：样帧 / 口播 / 字幕 / 时长' },
-  { key: 'produce', chat: 'produce', label: '出片', hint: '后段 8 步：失败红条 + 去修；成功 ✓ + 成片路径' },
+  { key: 'produce', chat: 'produce', label: '出片', hint: '配音 → 时间线 → 画面 → 合成' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
 ]
 
@@ -534,7 +534,7 @@ function FinalPanel({ items, project, busy, onApprove, onRefresh }) {
           </p>
         ) : (
           <p className="vwb-final-wait">
-            还没有成片：去「出片」页把后段 8 步跑完（哪步失败会在红条里写原因）。
+            还没有成片：去「出片」页按 配音 → 时间线 → 画面 → 合成 跑完（失败会停在当期步并写原因）。
           </p>
         )}
         <div className="vwb-final-actions">

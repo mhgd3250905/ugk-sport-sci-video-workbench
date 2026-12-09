@@ -5736,11 +5736,14 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     }
   }, [mixRun, producePlan, pushToast, slug]);
   const tabs = (0, import_react18.useMemo)(
-    () => PRODUCE_TABS.map((item) => ({
-      ...item,
-      status: tabStatus(project, item.stage)
-    })),
-    [project]
+    () => PRODUCE_TABS.map((item) => {
+      let status = tabStatus(project, item.stage);
+      if (item.key === "mix" && mixRun?.running) {
+        status = { state: "running", label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: "running" };
+      }
+      return { ...item, status };
+    }),
+    [project, mixRun]
   );
   if (!allowed) {
     return /* @__PURE__ */ (0, import_react18.createElement)("div", { className: "vwb-produce vwb-produce--locked" }, /* @__PURE__ */ (0, import_react18.createElement)("p", null, "⑤ 出片要等 ④「预览通过」后才开。"), /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "回到「分镜预览」把每一镜都通过，再由开哥点「预览通过」。"));
@@ -5956,7 +5959,7 @@ var UI_STAGES = [
   { key: "script", chat: "script", label: "口播稿", hint: "每句一张卡；选中 @ 给 AI，只改这几句" },
   { key: "storyboard", chat: "storyboard", label: "分镜", hint: "每镜一张卡；画面 = picture，口播 = say，素材缺失标「新画面」" },
   { key: "preview", chat: "preview", label: "分镜预览", hint: "逐镜卡：样帧 / 口播 / 字幕 / 时长" },
-  { key: "produce", chat: "produce", label: "出片", hint: "后段 8 步：失败红条 + 去修；成功 ✓ + 成片路径" },
+  { key: "produce", chat: "produce", label: "出片", hint: "配音 → 时间线 → 画面 → 合成" },
   { key: "final", chat: "produce", label: "成片确认", hint: "成片通过 → 归档；只有人点才生效" }
 ];
 var GATE_DEFS = [
@@ -6211,7 +6214,7 @@ function FinalPanel({ items, project, busy, onApprove, onRefresh }) {
   const qcStage = (project?.stages ?? []).find((stage) => stage.id === "qc") ?? null;
   const checks = Array.isArray(qcItem?.checks) ? qcItem.checks : [];
   const canApprove = qcStage?.state === "needs_review";
-  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "vwb-final" }, /* @__PURE__ */ import_react21.default.createElement("section", { className: "vwb-final-card" }, /* @__PURE__ */ import_react21.default.createElement("h4", { className: "vwb-final-card-title" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "film", size: 13 }), "成片"), finalItem ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-ok" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "check", size: 13 }), /* @__PURE__ */ import_react21.default.createElement("code", null, finalItem.text || "（接口没给路径）")) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-wait" }, "还没有成片：去「出片」页把后段 8 步跑完（哪步失败会在红条里写原因）。"), /* @__PURE__ */ import_react21.default.createElement("div", { className: "vwb-final-actions" }, /* @__PURE__ */ import_react21.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", onClick: onRefresh }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "refresh", size: 12 }), "刷新"))), /* @__PURE__ */ import_react21.default.createElement("section", { className: "vwb-final-card" }, /* @__PURE__ */ import_react21.default.createElement("h4", { className: "vwb-final-card-title" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "shield", size: 13 }), "质检摘要"), qcItem ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-qc" }, "QC ", qcItem.text, checks.length > 0 ? ` · ${checks.length} 项检查` : "") : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-wait" }, "还没跑质检：出片页最后一步「QC」。"), canApprove ? /* @__PURE__ */ import_react21.default.createElement(
+  return /* @__PURE__ */ import_react21.default.createElement("div", { className: "vwb-final" }, /* @__PURE__ */ import_react21.default.createElement("section", { className: "vwb-final-card" }, /* @__PURE__ */ import_react21.default.createElement("h4", { className: "vwb-final-card-title" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "film", size: 13 }), "成片"), finalItem ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-ok" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "check", size: 13 }), /* @__PURE__ */ import_react21.default.createElement("code", null, finalItem.text || "（接口没给路径）")) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-wait" }, "还没有成片：去「出片」页按 配音 → 时间线 → 画面 → 合成 跑完（失败会停在当期步并写原因）。"), /* @__PURE__ */ import_react21.default.createElement("div", { className: "vwb-final-actions" }, /* @__PURE__ */ import_react21.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", onClick: onRefresh }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "refresh", size: 12 }), "刷新"))), /* @__PURE__ */ import_react21.default.createElement("section", { className: "vwb-final-card" }, /* @__PURE__ */ import_react21.default.createElement("h4", { className: "vwb-final-card-title" }, /* @__PURE__ */ import_react21.default.createElement(Icon, { name: "shield", size: 13 }), "质检摘要"), qcItem ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-qc" }, "QC ", qcItem.text, checks.length > 0 ? ` · ${checks.length} 项检查` : "") : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-final-wait" }, "还没跑质检：出片页最后一步「QC」。"), canApprove ? /* @__PURE__ */ import_react21.default.createElement(
     "button",
     {
       type: "button",

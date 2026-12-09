@@ -214,11 +214,14 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
 
   const tabs = useMemo(
     () =>
-      PRODUCE_TABS.map((item) => ({
-        ...item,
-        status: tabStatus(project, item.stage),
-      })),
-    [project],
+      PRODUCE_TABS.map((item) => {
+        let status = tabStatus(project, item.stage)
+        if (item.key === 'mix' && mixRun?.running) {
+          status = { state: 'running', label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: 'running' }
+        }
+        return { ...item, status }
+      }),
+    [project, mixRun],
   )
 
   if (!allowed) {
