@@ -254,4 +254,8 @@ test('口播插段：insertBefore 新 id 插在选中段前；没写锚点只选
   assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'intro', 'how', 'fix', 'tag'])
   await applyPatches(project, { stage: 'script', selected: ['hook'], patches: [{ id: 'more', before: '', after: '补一句。', insertAfter: 'hook' }] })
   assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'more', 'intro', 'how', 'fix', 'tag'])
+  // AI 把选中段原文塞进 before（EP.947 21:35）：仍按插段处理
+  const howText = readCopy(project).lines.find((line) => line.key === 'how').text
+  await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'lead', before: howText, after: '先垫一句。' }] })
+  assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'more', 'intro', 'lead', 'how', 'fix', 'tag'])
 })

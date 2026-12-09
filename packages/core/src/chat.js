@@ -531,7 +531,8 @@ function insertAnchorOf(patch, { ids, selected, before }) {
   const afterKey = String(patch?.insertAfter ?? '').trim()
   if (beforeKey) return { anchor: beforeKey, position: 'before' }
   if (afterKey) return { anchor: afterKey, position: 'after' }
-  if (id && !ids.has(id) && before.trim() === '' && selected.length === 1) return { anchor: selected[0], position: 'before', inferred: true }
+  // AI 常把锚点段原文塞进 before（EP.947 21:35 实测 intro 仍报「id 不存在」）→ 新 id + 只选中一段，不论 before 写了什么都按插段处理。
+  if (id && !ids.has(id) && selected.length === 1) return { anchor: selected[0], position: 'before', inferred: true }
   return null
 }
 
