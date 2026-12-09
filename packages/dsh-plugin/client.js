@@ -6688,6 +6688,9 @@ function SelectionHint({ selected = [], onAsk, onClear }) {
   const pos = useAnchoredPosition(anchorId, hintRef, count > 0);
   if (count === 0) return null;
   const preview = selected.slice(0, 4);
+  const anchorEl = count === 1 ? findAnchor(anchorId) : null;
+  const canEdit = anchorEl?.dataset?.editable === "true";
+  const editLabel = (anchorEl?.dataset?.editLabel || "✎ 改").replace(/^✎\s*/, "");
   const anchored = pos && !pos.hidden;
   const style = anchored ? { position: "fixed", top: `${pos.top}px`, left: `${pos.left}px`, bottom: "auto", margin: 0 } : pos?.hidden ? { visibility: "hidden" } : void 0;
   return /* @__PURE__ */ import_react19.default.createElement(
@@ -6704,7 +6707,20 @@ function SelectionHint({ selected = [], onAsk, onClear }) {
     /* @__PURE__ */ import_react19.default.createElement("span", { className: "vwb-sel-hint-count" }, "已选 ", /* @__PURE__ */ import_react19.default.createElement("strong", null, count), " 项"),
     /* @__PURE__ */ import_react19.default.createElement("span", { className: "vwb-sel-hint-ids", title: selected.join("、") }, preview.map((id) => /* @__PURE__ */ import_react19.default.createElement("code", { key: id }, "@", id)), count > preview.length ? /* @__PURE__ */ import_react19.default.createElement("span", null, "…") : null),
     /* @__PURE__ */ import_react19.default.createElement("span", { className: "vwb-sel-hint-tip" }, "AI 只改选中的对象"),
-    /* @__PURE__ */ import_react19.default.createElement("span", { className: "vwb-sel-hint-actions" }, /* @__PURE__ */ import_react19.default.createElement(
+    /* @__PURE__ */ import_react19.default.createElement("span", { className: "vwb-sel-hint-actions" }, canEdit ? /* @__PURE__ */ import_react19.default.createElement(
+      "button",
+      {
+        type: "button",
+        className: "vwb-btn vwb-btn--xs",
+        onClick: () => {
+          anchorEl.dispatchEvent(new CustomEvent("vwb-edit"));
+          onClear?.();
+        },
+        title: "自己动手改这一项（不经 AI）；也可以双击卡片"
+      },
+      "✎ ",
+      editLabel
+    ) : null, /* @__PURE__ */ import_react19.default.createElement(
       "button",
       {
         type: "button",
@@ -6799,6 +6815,14 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   const assetText = String(item.asset ?? "").trim();
   const needsNewAsset = kind === "shot" && (assetText === "" || /^(demo-|new-)/i.test(assetText));
   const shotSeconds = Number(item.seconds);
+  const cardRef = import_react21.default.useRef(null);
+  import_react21.default.useEffect(() => {
+    const el = cardRef.current;
+    if (!el || !kindAllowsEdit) return void 0;
+    const open = () => setEditing(true);
+    el.addEventListener("vwb-edit", open);
+    return () => el.removeEventListener("vwb-edit", open);
+  }, [kindAllowsEdit]);
   const commit = async () => {
     setSaving(true);
     setSaveError("");
@@ -6816,8 +6840,11 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   return /* @__PURE__ */ import_react21.default.createElement(
     "article",
     {
+      ref: cardRef,
       className: "vwb-ref-card",
       "data-vwb-ref": item.id,
+      "data-editable": kindAllowsEdit && !editing ? "true" : "false",
+      "data-edit-label": editLabel,
       "data-kind": kind,
       "data-selected": selected ? "true" : "false",
       "data-stage": stage,
@@ -6876,20 +6903,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         disabled: saving
       },
       "取消"
-    ), saveError ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-inline-error" }, saveError) : null), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted vwb-inline-note" }, kind === "field" ? "只改这一项，其余不动；Ctrl+Enter 保存，Esc 取消。" : "保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。")) : kind === "shot" ? /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, item.sayChanged ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-say vwb-ref-card-say--changed" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播已变"), /* @__PURE__ */ import_react21.default.createElement("s", { className: "vwb-muted" }, item.sayOld), /* @__PURE__ */ import_react21.default.createElement("span", null, " → ", item.say)) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（这一镜没有口播句）")), /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-picture" }, item.text || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（还没有画面描述）"))), /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), assetText ? /* @__PURE__ */ import_react21.default.createElement("code", null, assetText) : /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（缺，需新做）"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "时长"), Number.isFinite(shotSeconds) && shotSeconds > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-mono" }, shotSeconds, " s") : /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（接口没给）"))) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" && silent <= 0 && Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-est", title: "服务端 core S02 checkCopy 的逐句估时（前端不自算）" }, " ", "≈ ", Number(item.seconds).toFixed(1), " s") : null, lineProblems.length > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-inline-error" }, " ", lineProblems.join("；")) : null),
-    kindAllowsEdit && !editing ? /* @__PURE__ */ import_react21.default.createElement("div", { className: "vwb-inline-open" }, /* @__PURE__ */ import_react21.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        onClick: (event) => {
-          event.stopPropagation();
-          setEditing(true);
-        },
-        title: kind === "shot" ? "直接改这一镜的画面描述，保存走 /chat/apply（服务端再校验一次）" : "直接改这一句，保存走 /chat/apply（服务端再校验一次）"
-      },
-      editLabel
-    )) : null
+    ), saveError ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-inline-error" }, saveError) : null), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted vwb-inline-note" }, kind === "field" ? "只改这一项，其余不动；Ctrl+Enter 保存，Esc 取消。" : "保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。")) : kind === "shot" ? /* @__PURE__ */ import_react21.default.createElement(import_react21.default.Fragment, null, item.sayChanged ? /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-say vwb-ref-card-say--changed" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播已变"), /* @__PURE__ */ import_react21.default.createElement("s", { className: "vwb-muted" }, item.sayOld), /* @__PURE__ */ import_react21.default.createElement("span", null, " → ", item.say)) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（这一镜没有口播句）")), /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-picture" }, item.text || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（还没有画面描述）"))), /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), assetText ? /* @__PURE__ */ import_react21.default.createElement("code", null, assetText) : /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（缺，需新做）"), /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-tag" }, "时长"), Number.isFinite(shotSeconds) && shotSeconds > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-mono" }, shotSeconds, " s") : /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（接口没给）"))) : /* @__PURE__ */ import_react21.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" && silent <= 0 && Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-ref-card-est", title: "服务端 core S02 checkCopy 的逐句估时（前端不自算）" }, " ", "≈ ", Number(item.seconds).toFixed(1), " s") : null, lineProblems.length > 0 ? /* @__PURE__ */ import_react21.default.createElement("span", { className: "vwb-inline-error" }, " ", lineProblems.join("；")) : null)
   );
 }
 function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {

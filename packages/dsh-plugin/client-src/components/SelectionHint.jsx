@@ -79,6 +79,10 @@ export default function SelectionHint({ selected = [], onAsk, onClear }) {
   const pos = useAnchoredPosition(anchorId, hintRef, count > 0)
   if (count === 0) return null
   const preview = selected.slice(0, 4)
+  // 只选中一张、且这张卡能直接改时，浮条里给「改」按钮（原来在卡片里）
+  const anchorEl = count === 1 ? findAnchor(anchorId) : null
+  const canEdit = anchorEl?.dataset?.editable === 'true'
+  const editLabel = (anchorEl?.dataset?.editLabel || '✎ 改').replace(/^✎\s*/, '')
   const anchored = pos && !pos.hidden
   const style = anchored
     ? { position: 'fixed', top: `${pos.top}px`, left: `${pos.left}px`, bottom: 'auto', margin: 0 }
@@ -106,6 +110,19 @@ export default function SelectionHint({ selected = [], onAsk, onClear }) {
       </span>
       <span className="vwb-sel-hint-tip">AI 只改选中的对象</span>
       <span className="vwb-sel-hint-actions">
+        {canEdit ? (
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--xs"
+            onClick={() => {
+              anchorEl.dispatchEvent(new CustomEvent('vwb-edit'))
+              onClear?.()
+            }}
+            title="自己动手改这一项（不经 AI）；也可以双击卡片"
+          >
+            ✎ {editLabel}
+          </button>
+        ) : null}
         <button
           type="button"
           className="vwb-btn vwb-btn--primary vwb-btn--xs"

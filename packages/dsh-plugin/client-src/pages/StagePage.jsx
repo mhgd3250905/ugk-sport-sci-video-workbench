@@ -131,6 +131,15 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   const assetText = String(item.asset ?? '').trim()
   const needsNewAsset = kind === 'shot' && (assetText === '' || /^(demo-|new-)/i.test(assetText))
   const shotSeconds = Number(item.seconds)
+  // 「改」按钮放在选中浮条里（SelectionHint），点它会往这张卡派发 vwb-edit 事件
+  const cardRef = React.useRef(null)
+  React.useEffect(() => {
+    const el = cardRef.current
+    if (!el || !kindAllowsEdit) return undefined
+    const open = () => setEditing(true)
+    el.addEventListener('vwb-edit', open)
+    return () => el.removeEventListener('vwb-edit', open)
+  }, [kindAllowsEdit])
   const commit = async () => {
     setSaving(true)
     setSaveError('')
@@ -147,8 +156,11 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   }
   return (
     <article
+      ref={cardRef}
       className="vwb-ref-card"
       data-vwb-ref={item.id}
+      data-editable={kindAllowsEdit && !editing ? 'true' : 'false'}
+      data-edit-label={editLabel}
       data-kind={kind}
       data-selected={selected ? 'true' : 'false'}
       data-stage={stage}
@@ -289,25 +301,6 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           ) : null}
         </p>
       )}
-      {kindAllowsEdit && !editing ? (
-        <div className="vwb-inline-open">
-          <button
-            type="button"
-            className="vwb-btn vwb-btn--xs"
-            onClick={(event) => {
-              event.stopPropagation()
-              setEditing(true)
-            }}
-            title={
-              kind === 'shot'
-                ? '直接改这一镜的画面描述，保存走 /chat/apply（服务端再校验一次）'
-                : '直接改这一句，保存走 /chat/apply（服务端再校验一次）'
-            }
-          >
-            {editLabel}
-          </button>
-        </div>
-      ) : null}
     </article>
   )
 }
