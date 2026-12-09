@@ -1031,6 +1031,7 @@ function mockVoiceEntry(slug) {
 }
 
 function mockGetVoice(slug) {
+  mockFlowFlags(slug)
   const entry = mockVoiceEntry(slug)
   return { voice: clone(entry.doc), plan: clone(entry.plan) }
 }
@@ -1166,6 +1167,12 @@ function mockTickQueue(queue) {
       job.status = 'completed'
       job.finishedAt = new Date(now).toISOString()
       job.finishedAtLabel = shanghaiLabel(new Date(now))
+      if (job._flowSlug) {
+        job.progress = { percent: 100, line: job._flowKind === 'render' ? '完成：画面已渲好' : '完成：QC 通过' }
+        job.exitSummary = { code: 0, durationMs: now - job.startedAtMs, stdoutTail: '', stderrTail: '' }
+        mockFinishFlowJob(job)
+        continue
+      }
       if (steps) {
         const kind = job._w5Kind === 'mix' ? '混音' : '成片'
         job.progress = { percent: 100, line: `完成：${kind}已产出` }
@@ -2612,7 +2619,13 @@ export async function getTimeline(slug, options = {}) {
 
 /** POST /projects/<slug>/timeline { mode: 'build' } → { built, timeline } */
 export async function buildTimeline(slug) {
-  if (isMockMode()) return offline(() => mockBuildTimeline(slug))
+  if (isMockMode()) {
+    return offline(() => {
+      const result = mockBuildTimeline(slug)
+      mockFlowFlags(slug).timeline = true
+      return result
+    })
+  }
   return request(`/projects/${encodeURIComponent(slug)}/timeline`, {
     method: 'POST',
     body: { mode: 'build' },
@@ -3482,7 +3495,10 @@ function mockChatGates(slug) {
     script: state('copy'),
     storyboard: state('storyboard'),
     // 预览通过：逐镜全过 + 人点过（同 core.gates），不因 allPassed 自动算过
-    preview: (previewStage || mockState().chatRuntime?.[slug]?.previewConfirmed === true) && progress.allPassed,
+    preview:
+      ((previewStage || mockState().chatRuntime?.[slug]?.previewConfirmed === true) && progress.allPassed) ||
+      // 截图/演示用：预览页直接视为④已通过（只在 mock 生效）
+      (typeof window !== 'undefined' && window.__VWB_MOCK_PREVIEW_PASSED__ === true),
     film: state('qc'),
   }
 }
@@ -4174,23 +4190,13 @@ export async function appendChatMessage(slug, body = {}) {
 
 /** P4-B 合成计划：服务端算复用/重跑；mock 给演示计划（混音复用） */
 export async function getProducePlan(slug) {
-  if (isMockMode()) {
-    return {
-      plan: [
-        { key: 'mix', label: '混音', action: 'skip', reason: 'timelineVersion v003 未变，复用不重跑' },
-        { key: 'render', label: '渲染', action: 'run', reason: '混音或画面版本有变，重跑' },
-        { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
-      ],
-    }
-  }
+  if (isMockMode()) return { plan: mockProduceFlow(slug).mix.plan }
   return request(`/projects/${encodeURIComponent(slug)}/produce-plan`)
 }
 
-/** P4-B 启动合成成片（一个重任务） */
+/** P4-B 启动合成成片（一个重任务）；options.steps 可只跑部分步（一键出片的「画面」= mix,render） */
 export async function startProduce(slug, options = {}) {
-  if (isMockMode()) {
-    return { queued: true, mock: true, job: { id: 'j-produce-mock', status: 'queued', progress: { percent: 5, line: '已入队' } } }
-  }
+  if (isMockMode()) return offline(() => mockStartFlowJob(slug, 'mix'))
   return request(`/projects/${encodeURIComponent(slug)}/produce`, { method: 'POST', body: options })
 }
 
@@ -4325,4 +4331,108 @@ export async function saveVideoTemplate(slug, { draftId, name, select = true, co
 export async function discardTemplateDraft(slug, draftId) {
   if (isMockMode()) return offline(() => ({ draftId, discarded: true }))
   return request(`/projects/${encodeURIComponent(slug)}/templates/discard`, { method: 'POST', body: { draftId } })
+}
+/**
+ * GET /projects/<slug>/produce-flow → { voice, timeline, picture, mix, active }
+ * ⑤ 一键出片四步的现状（谁完成、谁过期、计数），前端据此排串行计划（lib/produce.js planOneClick）。
+ */
+export async function getProduceFlow(slug) {
+  if (isMockMode()) return offline(() => mockProduceFlow(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/produce-flow`)
+}
+
+/**
+ * POST /projects/<slug>/picture-render → { queued, via: 'produce'|'template', job }
+ * ⑤「渲染画面」：有项目画面源走 produce --steps mix,render；没有就用默认 TEMPLATE 模板渲染。
+ */
+export async function startPictureRender(slug, options = {}) {
+  if (isMockMode()) return offline(() => mockStartFlowJob(slug, 'render'))
+  return request(`/projects/${encodeURIComponent(slug)}/picture-render`, { method: 'POST', body: options })
+}
+
+// ── ⑤ 一键出片 mock：四步现状 + 画面/合成任务 ─────────────────────────────
+
+function mockFlowFlags(slug) {
+  const state = mockState()
+  if (!state.produceFlow || typeof state.produceFlow !== 'object') state.produceFlow = {}
+  if (!state.produceFlow[slug]) {
+    const empty = typeof window !== 'undefined' && window.__VWB_MOCK_PRODUCE_EMPTY__ === true
+    if (empty) {
+      // 演示「刚进⑤什么都没跑」：把配音重置成全部待配
+      const entry = mockVoiceEntry(slug)
+      const reset = (line) => (line.silent ? line : { ...line, status: 'pending', needRender: true, fileExists: false, durationSeconds: null, url: null })
+      entry.doc = { ...entry.doc, version: null, complete: false, lines: (entry.doc.lines ?? []).map(reset) }
+      entry.plan = { ...entry.plan, lines: (entry.plan.lines ?? entry.doc.lines ?? []).map(reset) }
+      entry.plan.todo = entry.plan.lines.filter((line) => !line.silent)
+    }
+    state.produceFlow[slug] = { timeline: !empty, picture: !empty, final: !empty, qcOk: empty ? null : true, failOnce: window.__VWB_MOCK_FLOW_FAIL__ ?? '' }
+  }
+  return state.produceFlow[slug]
+}
+
+function mockProduceFlow(slug) {
+  const flags = mockFlowFlags(slug)
+  const entry = mockVoiceEntry(slug)
+  const lines = (entry.plan?.lines?.length ? entry.plan.lines : entry.doc?.lines ?? []).filter((line) => !line.silent && String(line.text ?? '').trim() !== '')
+  const docByKey = new Map((entry.doc?.lines ?? []).map((line) => [line.key, line]))
+  const todo = lines.filter((line) => docByKey.get(line.key)?.status !== 'ready').length
+  return {
+    voice: { total: lines.length, todo, version: entry.doc?.version ?? null, complete: lines.length > 0 && todo === 0, stale: false },
+    timeline: { version: flags.timeline ? 'v002' : null, stale: false, staleReason: '' },
+    picture: { source: 'none', done: flags.picture, reason: flags.picture ? '模板渲染的画面对应当前时间线' : '还没有画面成片（会用默认模板渲染）' },
+    mix: {
+      plan: [
+        { key: 'mix', label: '混音', action: flags.picture ? 'skip' : 'run', reason: flags.picture ? '画面已由模板渲染（含混音），复用' : '还没有混音文件，必须混音' },
+        { key: 'render', label: '渲染', action: flags.picture ? 'skip' : 'run', reason: flags.picture ? '画面已由模板渲染（含混音），复用' : '还没有成片文件，必须渲染' },
+        { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
+      ],
+      finalExists: flags.final || flags.picture,
+      qcOk: flags.qcOk,
+    },
+    active: [],
+  }
+}
+
+/** mock 画面 / 合成任务：入 mock 队列，跑完翻 flags（__VWB_MOCK_FLOW_FAIL__='render' 可演示失败一次）。 */
+function mockStartFlowJob(slug, kind) {
+  const flags = mockFlowFlags(slug)
+  const queue = mockQueueState()
+  const seq = queue.jobs.reduce((max, job) => Math.max(max, Number(job.seq) || 0), 0) + 1
+  const job = {
+    id: `j-flow-${kind}-${seq}`,
+    seq,
+    label: kind === 'render' ? `渲染画面 ${slug}` : `合成成片 ${slug}（混音复用 → 渲染复用 → QC跑）`,
+    stage: kind === 'render' ? 'render' : 'produce',
+    kind: 'stage',
+    status: 'queued',
+    attempts: 0,
+    progress: { percent: 0, line: '已入队，等待执行…' },
+    exitSummary: null,
+    _steps: kind === 'render' ? ['混音…', 'Chromium 逐帧渲 3D 画面…', 'ffmpeg 编码…'] : ['混音复用', '渲染复用', 'QC 质检…'],
+    _durationMs: kind === 'render' ? 6000 : 3500,
+    _flowSlug: slug,
+    _flowKind: kind,
+    _flowFail: flags.failOnce === kind,
+  }
+  if (job._flowFail) flags.failOnce = ''
+  queue.jobs.unshift(job)
+  queue.summary = mockQueueSummary(queue)
+  return { queued: true, via: kind === 'render' ? 'template' : 'produce', job: clone(mockJobView(job)) }
+}
+
+/** mock 队列跑完一个一键出片任务：翻 flags 或演示失败。 */
+function mockFinishFlowJob(job) {
+  const flags = mockFlowFlags(job._flowSlug)
+  if (job._flowFail) {
+    job.status = 'failed'
+    job.error = '（演示）模板渲染失败：Chromium 起不来（Target closed）'
+    return
+  }
+  if (job._flowKind === 'render') {
+    flags.picture = true
+    flags.final = true
+  } else {
+    flags.final = true
+    flags.qcOk = true
+  }
 }

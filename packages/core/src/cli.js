@@ -2066,9 +2066,10 @@ function slimQcReport(report) {
 }
 
 async function cmdProduce(positionals, flags, roots, { out, json }) {
-  const { planProduce, produceFilm } = await import('./produce.js')
+  const { planProduce, produceFilm, limitPlan } = await import('./produce.js')
   const project = resolveProject(positionals[0], roots)
-  const plan = planProduce(project, { force: Boolean(flags.force) })
+  // --steps mix,render：一键出片的「画面」步只混音+渲染，QC 留给「合成」步
+  const plan = limitPlan(planProduce(project, { force: Boolean(flags.force) }), typeof flags.steps === 'string' ? flags.steps : null)
   out(JSON.stringify({ step: 'plan', status: 'planned', percent: 0, plan }))
   const total = Math.max(1, plan.length)
   try {

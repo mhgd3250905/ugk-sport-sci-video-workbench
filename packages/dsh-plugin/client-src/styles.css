@@ -9977,3 +9977,34 @@
 .vwb-tpl-ai-input { display: flex; gap: 8px; }
 .vwb-tpl-ai-input .vwb-input { flex: 1; min-width: 0; }
 .vwb-tpl-ai-text { width: 100%; resize: vertical; }
+/* ===== ⑤ 一键出片：页头主按钮 + 每步开始块（无阴影，沿用发丝线/表面色） ===== */
+.vwb-produce-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vwb-space-3, 12px);
+  padding: 10px 12px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface);
+}
+.vwb-produce-head-copy,
+.vwb-produce-start-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vwb-produce-head-copy strong { font-size: var(--vwb-fs-14, 14px); }
+.vwb-produce-head-copy .vwb-muted,
+.vwb-produce-start-copy .vwb-muted { font-size: var(--vwb-fs-12); }
+.vwb-produce-head .vwb-btn { flex: none; }
+.vwb-produce-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vwb-space-3, 12px);
+  padding: 12px;
+  border: 1px dashed var(--vwb-hairline);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-surface-2);
+}
+.vwb-produce-start[data-error='true'] { border-style: solid; border-color: var(--vwb-bad); }
+.vwb-produce-start .vwb-btn { flex: none; }
+.vwb-produce-start-note { color: var(--vwb-warn); font-size: var(--vwb-fs-12); }
+.vwb-produce-start .vwb-inline-error { white-space: pre-wrap; word-break: break-all; }

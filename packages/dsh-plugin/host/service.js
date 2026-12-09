@@ -4,7 +4,7 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isBlankFramePblack, parseFramePblack, frameVerdict } from './frame-stats.js'
 import { join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -1351,7 +1351,68 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 合成计划（混音/渲染/QC 谁复用、谁跑）——前端步骤列表只读这个，不在前端算。 */
     getProducePlan(slug) {
       const project = resolveProject(slug)
-      return { plan: core.planProduce(project) }
+      return { plan: producePlanOf(project).plan }
+    },
+
+    /**
+     * ⑤ 一键出片的四步现状（配音 → 时间线 → 画面 → 合成+QC）：只读，前端据此排计划。
+     * 每步给 done / stale / 关键计数，判断口径和各自的「开始」接口一致。
+     */
+    getProduceFlow(slug) {
+      const project = resolveProject(slug)
+      const vplan = core.planVoice(project)
+      const voice = core.readVoice(project)
+      const spoken = vplan.lines.filter((line) => !line.silent && line.status !== 'empty')
+      const timeline = core.readTimeline(project)
+      const voiceAt = Date.parse(project.stage('voice').updatedAt || '') || 0
+      const timelineAt = Date.parse(project.stage('timeline').updatedAt || '') || 0
+      const timelineStaleMark = project.staleOf('timeline')
+      const timelineOlder = Boolean(timeline?.version) && Boolean(voice.version) && voiceAt > timelineAt
+      const { plan, source, final, picture } = producePlanOf(project)
+      const qc = readQcReport(project, final)
+      const active = queueOf(roots)
+        .list()
+        .filter((job) => job.projectSlug === project.slug && ['queued', 'running'].includes(String(job.status ?? '')))
+        .map(jobView)
+      return {
+        voice: {
+          total: spoken.length,
+          todo: vplan.todo.length,
+          version: voice.version ?? null,
+          complete: spoken.length > 0 && vplan.todo.length === 0,
+          stale: project.staleOf('voice').stale === true,
+        },
+        timeline: {
+          version: timeline?.version ?? null,
+          stale: timelineStaleMark.stale === true || timelineOlder,
+          staleReason: timelineOlder ? '配音比时间线新' : timelineStaleMark.reason || '',
+        },
+        picture: { source: source.kind, ...picture },
+        mix: {
+          plan,
+          finalExists: final?.exists === true,
+          qcOk: qc.exists ? qc.ok === true : null,
+        },
+        active,
+      }
+    },
+
+    /**
+     * ⑤「渲染画面」：有项目画面源（src 模板 / 导入 run）→ 入队 `vwb produce --steps mix,render`
+     * （带画面版本，之后「合成」能复用）；没有 → 用默认 TEMPLATE src 模板渲染（与成片页同一入口）。
+     */
+    startPictureRender(slug, options = {}) {
+      this.ensureOutStage(slug)
+      const project = resolveProject(slug)
+      const source = core.pickPictureSource(project)
+      if (source.kind === 'none') {
+        const src = String(options?.src ?? '').trim() || join(core.defaultTemplateDir(), 'src')
+        if (!existsSync(join(src, 'index.html'))) {
+          throw new Error(`没有画面源：项目里没有 src 模板、也没导入 run，默认模板 ${src} 也找不到 index.html。先到素材页准备画面。`)
+        }
+        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true }) }
+      }
+      return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true }) }
     },
 
     /** 合成成片：一个重任务按计划跑 混音 → 渲染 → QC（跳过的不跑，失败停在当期步）。 */
@@ -1359,11 +1420,24 @@ export function createService({ config = {}, logger = console } = {}) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
       ensureNoHeavyJob(queueOf(roots), project, 'startProduce')
-      const plan = core.planProduce(project, { force: options?.force === true })
+      const requested = Array.isArray(options?.steps)
+        ? options.steps.map(String)
+        : typeof options?.steps === 'string' && options.steps.trim() !== ''
+          ? options.steps.split(',').map((item) => item.trim())
+          : null
+      const base = producePlanOf(project, { force: options?.force === true })
+      // 没有项目画面源但画面已由模板渲好：合成只跑 QC（混音/渲染都在模板渲染里做过了）
+      let steps = requested ?? base.steps
+      if (!requested && base.source.kind === 'none' && !base.final?.exists) {
+        throw new Error('还没有画面：先在「画面」页点「渲染画面」，再合成。')
+      }
+      const plan = steps ? core.limitPlan(base.full, steps) : base.full
       const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
       if (options?.force === true) args.push('--force')
+      if (steps) args.push('--steps', steps.join(','))
+      const pictureOnly = Array.isArray(steps) && !steps.includes('qc')
       const job = queueOf(roots).enqueue({
-        label: `合成成片 ${project.slug}（${plan.map((step) => step.label + (step.action === 'skip' ? '复用' : '跑')).join(' → ')}）`,
+        label: `${pictureOnly ? '渲染画面' : '合成成片'} ${project.slug}（${plan.map((step) => step.label + (step.action === 'skip' ? '复用' : '跑')).join(' → ')}）`,
         kind: 'stage',
         stage: 'produce',
         projectSlug: project.slug,
@@ -1611,6 +1685,8 @@ export function createService({ config = {}, logger = console } = {}) {
       const project = resolveProject(slug)
       const srcDir = join(project.dir, 'src')
       const voiceDir = join(srcDir, 'voice', 'zh')
+      // ⑤ 一键出片：工作台「配音」产物在 stages/voice/<版本>/voice/zh，timeline.py 读 src/voice/zh —— 先同步过去
+      syncVoiceToSrc(project, srcDir)
       let audioFiles = []
       try {
         audioFiles = readdirSync(voiceDir)
@@ -2400,6 +2476,109 @@ function jobView(job) {
     // 队列自己在 error 里写的原因（超时/被中止/心跳中断/取消）
     error: job.error ?? null,
     canResume: [core.JOB_STATUS.FAILED, core.JOB_STATUS.INTERRUPTED, core.JOB_STATUS.CANCELLED].includes(job.status),
+  }
+}
+
+/**
+ * 把工作台配音（当前版本）同步到 src/voice/zh，并在缺 src/lines/zh.json 时按当前文案写一份。
+ * 用 src/voice/zh/.vwb-voice-version 记来源版本：版本没变不重复拷；src/voice/zh 已有别处（工位 S06）
+ * 产出的音频且没有这个记号时不覆盖。
+ * @returns {{synced: number, version: string|null}}
+ */
+function syncVoiceToSrc(project, srcDir) {
+  const voice = core.readVoice(project)
+  if (!voice.version || !voice.dir) return { synced: 0, version: null }
+  const from = join(voice.dir, 'voice', 'zh')
+  if (!existsSync(from)) return { synced: 0, version: voice.version }
+  const target = join(srcDir, 'voice', 'zh')
+  const marker = join(target, '.vwb-voice-version')
+  let existing = []
+  try {
+    existing = readdirSync(target).filter((name) => VOICE_AUDIO_RE.test(name) || name.endsWith('.words.json'))
+  } catch {
+    existing = []
+  }
+  const markerText = existsSync(marker) ? readFileSync(marker, 'utf8').trim() : null
+  if (existing.length > 0 && markerText === null) return { synced: 0, version: voice.version }
+  if (markerText === String(voice.version) && existing.length > 0) return { synced: 0, version: voice.version }
+  mkdirSync(target, { recursive: true })
+  if (existing.length > 0) {
+    // 软删：旧版音频挪进 src/voice/.trash/<时间>/，不直接删
+    const trash = join(srcDir, 'voice', '.trash', new Date().toISOString().replace(/[:.]/g, '-'))
+    mkdirSync(trash, { recursive: true })
+    for (const name of existing) renameSync(join(target, name), join(trash, name))
+  }
+  // timeline.py 的口径：lines/zh.json 第 i 行（0 起）配 voice/zh/<i:02d>-<key>.*；空骨架行不进
+  const copyByKey = new Map((core.readCopy(project)?.lines ?? []).map((line) => [String(line.key), line]))
+  const lines = []
+  let synced = 0
+  for (const line of voice.lines) {
+    if (line.status === 'empty') continue
+    const index = lines.length
+    const original = copyByKey.get(String(line.key)) ?? {}
+    if (line.silent) {
+      lines.push({ key: line.key, text: '', silent: line.silent })
+      continue
+    }
+    if (!line.file || !line.fileExists) continue
+    const sourceFile = join(voice.dir, line.file)
+    const ext = sourceFile.slice(sourceFile.lastIndexOf('.'))
+    const base = `${String(index).padStart(2, '0')}-${line.key}`
+    copyFileSync(sourceFile, join(target, base + ext))
+    const words = sourceFile.replace(/\.[^.]+$/, '.words.json')
+    if (existsSync(words)) copyFileSync(words, join(target, base + '.words.json'))
+    lines.push({ key: line.key, text: String(original.text ?? line.text ?? '') })
+    synced += 1
+  }
+  const linesFile = join(srcDir, 'lines', 'zh.json')
+  mkdirSync(join(srcDir, 'lines'), { recursive: true })
+  if (existsSync(linesFile)) {
+    const trash = join(srcDir, 'lines', '.trash')
+    mkdirSync(trash, { recursive: true })
+    renameSync(linesFile, join(trash, `zh-${new Date().toISOString().replace(/[:.]/g, '-')}.json`))
+  }
+  writeFileSync(linesFile, JSON.stringify(lines, null, 2), 'utf8')
+  writeFileSync(marker, String(voice.version), 'utf8')
+  return { synced, version: voice.version }
+}
+
+/**
+ * 合成计划 + 画面现状（⑤ 页、一键出片共用）。
+ * 项目自带画面源（src 模板 / 导入 run）→ 原计划；没有但已有模板渲染成片 → 只跑 QC（steps=['qc']）。
+ */
+function producePlanOf(project, { force = false } = {}) {
+  const full = core.planProduce(project, { force })
+  const source = core.pickPictureSource(project)
+  const final = core.readFinal(project)
+  const timeline = core.readTimeline(project)
+  const renderStep = full.find((step) => step.key === 'render') ?? null
+  if (source.kind !== 'none') {
+    return {
+      full,
+      plan: full,
+      steps: null,
+      source,
+      final,
+      picture: { done: renderStep?.action === 'skip', reason: renderStep?.reason ?? '' },
+    }
+  }
+  const meta = final?.exists ? final : null
+  const templated = Boolean(meta) && /template/i.test(String(meta?.picture?.source ?? meta?.mode ?? ''))
+  const metaTimeline = String(meta?.mix?.timelineVersion ?? '')
+  const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '')
+  if (!templated) {
+    return { full, plan: full, steps: null, source, final, picture: { done: false, reason: '还没有画面成片（会用默认模板渲染）' } }
+  }
+  const plan = core.limitPlan(full, ['qc']).map((step) =>
+    step.key === 'qc' ? step : { ...step, reason: '画面已由模板渲染（含混音），复用' },
+  )
+  return {
+    full,
+    plan,
+    steps: ['qc'],
+    source,
+    final,
+    picture: fresh ? { done: true, reason: '模板渲染的画面对应当前时间线' } : { done: false, reason: '时间线变了，画面要重渲' },
   }
 }
 
