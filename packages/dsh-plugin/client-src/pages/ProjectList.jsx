@@ -54,6 +54,8 @@ function ProjectCard({ project, selected, onOpen }) {
   )
 }
 
+const TODO_VISIBLE = 5
+
 export default function ProjectListPage({
   projects = [],
   loading = false,
@@ -63,6 +65,7 @@ export default function ProjectListPage({
   onOpenProject,
   onNewProject,
 }) {
+  const [todoOpen, setTodoOpen] = React.useState(false)
   const pending = projects.filter((project) => Boolean(project.v2?.waitingGate) || (project.progress?.counts?.needs_review ?? 0) > 0)
   const inProgress = projects.filter((project) => {
     const v2 = project.v2 ?? null
@@ -88,7 +91,7 @@ export default function ProjectListPage({
         <div className="vwb-todo-row" role="status">
           <span className="vwb-todo-label">等你确认 {pending.length}</span>
           <div className="vwb-todo-list">
-            {pending.map((project) => (
+            {(todoOpen ? pending : pending.slice(0, TODO_VISIBLE)).map((project) => (
               <button
                 key={project.slug}
                 type="button"
@@ -100,6 +103,16 @@ export default function ProjectListPage({
                 <span>{project.v2?.waitingGate || `${project.progress?.counts?.needs_review ?? 0} 个阶段`}</span>
               </button>
             ))}
+            {pending.length > TODO_VISIBLE ? (
+              <button
+                type="button"
+                className="vwb-todo-link vwb-todo-more"
+                aria-expanded={todoOpen}
+                onClick={() => setTodoOpen((open) => !open)}
+              >
+                {todoOpen ? '收起' : `还有 ${pending.length - TODO_VISIBLE} 项`}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -9446,3 +9446,88 @@
 .vwb-card-meter .vwb-segbar { display: flex; width: 100%; }
 .vwb-project-card { align-items: stretch; }
 .vwb-project-card > .vwb-card-next, .vwb-project-card > .vwb-card-foot { width: 100%; box-sizing: border-box; }
+
+/* ── V4-R3 阶段页框架：紧凑 stepper、画布色 AI 坞、待办条折叠 ─────────── */
+
+.vwb-todo-more {
+  color: var(--vwb-brand);
+  font-weight: 500;
+}
+
+.vwb-stagebar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.vwb-stagebar-track {
+  gap: var(--vwb-space-1);
+  padding: var(--vwb-space-1);
+  border-radius: var(--vwb-radius);
+  background: var(--vwb-layer-canvas);
+}
+
+.vwb-stagebar-item {
+  flex: 1 1 0;
+}
+
+.vwb-stagebar-step {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  gap: var(--vwb-space-2);
+  padding: var(--vwb-space-1) var(--vwb-space-3);
+  min-height: 36px;
+  border-radius: var(--vwb-radius-xs);
+  color: var(--vwb-text-dim);
+}
+
+.vwb-stagebar-step:hover {
+  background: var(--vwb-layer-card);
+}
+
+.vwb-stagebar-step[data-current='true'] {
+  border-color: transparent;
+  background: var(--vwb-layer-card);
+  box-shadow: var(--vwb-shadow-card), inset 0 -2px 0 var(--vwb-brand);
+  color: var(--vwb-text);
+}
+
+.vwb-stagebar-no {
+  width: 20px;
+  height: 20px;
+}
+
+.vwb-stagebar-name {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--vwb-space-2);
+}
+
+.vwb-stagebar-name strong {
+  color: inherit;
+  font-weight: 500;
+}
+
+.vwb-stagebar-step[data-current='true'] .vwb-stagebar-name strong {
+  font-weight: 600;
+}
+
+/* 状态靠左侧编号圆点的颜色表达；文字只在当前步或「等你点」时露出 */
+.vwb-stagebar-status {
+  display: none;
+}
+
+.vwb-stagebar-step[data-current='true'] .vwb-stagebar-status,
+.vwb-stagebar-status[data-tone='warn'] {
+  display: inline;
+}
+
+.vwb-dock {
+  border-color: transparent;
+  background: var(--vwb-layer-canvas);
+}
+
+.vwb-dock-log {
+  min-height: 0;
+}
