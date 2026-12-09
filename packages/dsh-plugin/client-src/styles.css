@@ -9593,3 +9593,79 @@
 .vwb-preview-card[data-state='reject']::before { background: var(--vwb-warn); }
 .vwb-preview-card .vwb-ref-card-head .vwb-chip { margin-left: 0; }
 .vwb-preview-card .vwb-inline-actions { justify-content: flex-end; }
+
+/* ===== V4-R6 出片/成片：子页签统一、时间线中性配色、QC 结论优先 ===== */
+.vwb-produce-tab .vwb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vwb-space-1);
+  padding: 0;
+  background: transparent;
+  color: var(--vwb-text-dim);
+  font-size: var(--vwb-fs-12);
+  font-weight: 500;
+}
+.vwb-produce-tab .vwb-chip::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vwb-text-dim);
+  opacity: 0.5;
+}
+.vwb-produce-tab .vwb-chip--ok::before,
+.vwb-produce-tab .vwb-chip--good::before,
+.vwb-produce-tab .vwb-chip--success::before { background: var(--vwb-ok); opacity: 1; }
+.vwb-produce-tab .vwb-chip--warn::before,
+.vwb-produce-tab .vwb-chip--need::before { background: var(--vwb-warn); opacity: 1; }
+.vwb-produce-tab .vwb-chip--bad::before,
+.vwb-produce-tab .vwb-chip--error::before { background: var(--vwb-bad); opacity: 1; }
+.vwb-produce-tab .vwb-chip--brand::before,
+.vwb-produce-tab .vwb-chip--run::before { background: var(--vwb-brand); opacity: 1; }
+
+.vwb-timeline-label { color: var(--vwb-text-dim); }
+.vwb-timeline-lane {
+  background: var(--vwb-surface-2);
+  border-color: var(--vwb-hairline);
+}
+.vwb-timeline-seg {
+  border-right-color: var(--vwb-hairline);
+  background: var(--vwb-surface);
+  color: var(--vwb-text);
+}
+.vwb-timeline-seg:hover { background: var(--vwb-surface-3); }
+.vwb-timeline-lane[data-track='voice'] .vwb-timeline-seg,
+.vwb-timeline-lane[data-track='shot'] .vwb-timeline-seg { background: var(--vwb-surface); }
+.vwb-timeline-lane[data-track='voice'] .vwb-timeline-seg:hover,
+.vwb-timeline-lane[data-track='shot'] .vwb-timeline-seg:hover { background: var(--vwb-surface-3); }
+.vwb-timeline-seg[data-selected='true'] {
+  outline: 2px solid var(--vwb-brand);
+  background: var(--vwb-brand-soft);
+}
+.vwb-timeline-cut { background: var(--vwb-bad); }
+
+.vwb-mix-steps li[data-active='true'] { color: var(--vwb-brand); }
+.vwb-mix-steps li[data-done='true'] { color: var(--vwb-ok); }
+.vwb-mix-progress {
+  background: var(--vwb-surface-2);
+  border-color: var(--vwb-hairline);
+}
+.vwb-mix-progress-bar { background: color-mix(in srgb, var(--vwb-brand) 40%, transparent); }
+
+/* QC：结论放大放最前，表格次之 */
+.vwb-qc .vwb-panel-head { align-items: center; }
+.vwb-qc-verdict {
+  padding: var(--vwb-space-1) var(--vwb-space-3);
+  border-radius: var(--vwb-radius-xs);
+  font-size: var(--vwb-fs-14);
+}
+.vwb-qc-summary strong { font-size: var(--vwb-fs-20); }
+.vwb-qc-table th { font-size: var(--vwb-fs-12); font-weight: 500; color: var(--vwb-text-dim); }
+.vwb-qc-row[data-tone='ok'] .vwb-qc-meta,
+.vwb-qc-row:not([data-tone]) .vwb-qc-meta { opacity: 0.7; }
+.vwb-qc-card {
+  border-color: var(--vwb-bad);
+  background: var(--vwb-bad-soft);
+  border-radius: var(--vwb-radius-sm);
+}
+.vwb-qc-title { color: var(--vwb-bad); }
