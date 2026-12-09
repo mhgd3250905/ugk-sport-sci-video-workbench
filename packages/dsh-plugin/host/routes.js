@@ -388,8 +388,9 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
         if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })
         if (action === 'copy') {
-          return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note)) })
+          return sendJson(res, 200, { ok: true, ...(await service.saveCopyDoc(slug, body.lines, body.note, { review: body.review === true })) })
         }
+        if (action === 'copy/sections') return sendJson(res, 200, { ok: true, ...service.setCopySection(slug, body) })
         if (action === 'copy/analyze') {
           return sendJson(res, 200, { ok: true, ...service.analyzeCopyDraft(body.lines) })
         }

@@ -184,6 +184,8 @@ export {
   affectedShotIds,
   readStageSkill,
   buildChatPrompt,
+  readCopySections,
+  setCopySection,
 } from './chat.js'
 export {
   DEFAULT_STYLE as TEMPLATE_DEFAULT_STYLE,

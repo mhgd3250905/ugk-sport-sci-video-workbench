@@ -508,6 +508,12 @@ export function createService({ config = {}, logger = console } = {}) {
       return { state: next }
     },
 
+    /** 口播段头（只管分组显示）：{key, name} 设/改/删，或 {breaks} 整体替换。 */
+    setCopySection(slug, body = {}) {
+      const project = resolveProject(slug)
+      return core.setCopySection(project, body)
+    },
+
     /** 校验 vwb-patch（不落盘）。 */
     previewChatPatches(slug, body = {}) {
       const project = resolveProject(slug)
@@ -1254,9 +1260,10 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     /** 保存成新版本（永不覆盖）。 */
-    async saveCopyDoc(slug, lines, note) {
+    async saveCopyDoc(slug, lines, note, options = {}) {
       const project = resolveProject(slug)
-      await core.saveCopyVersion(project, lines ?? [], { note: note ?? '工作台保存文案' })
+      // review：界面结构性改动（挪句、加空句）只进「待确认」，关卡只由开哥点
+      await core.saveCopyVersion(project, lines ?? [], { note: note ?? '工作台保存文案', ...(options.review === true ? { review: true } : {}) })
       const fresh = core.Project.load(project.dir)
       return { copy: copyDoc(fresh), versions: core.listCopyVersions(fresh) }
     },

@@ -2528,11 +2528,18 @@ export async function getCopy(slug) {
 }
 
 /** POST /projects/<slug>/copy → { copy, versions }（新版本，永不覆盖） */
-export async function saveCopy(slug, lines, note) {
+export async function saveCopy(slug, lines, note, options = {}) {
   if (isMockMode()) return offline(() => mockSaveCopy(slug, lines, note))
   const body = { lines }
+  if (options.review === true) body.review = true
   if (typeof note === 'string' && note.trim() !== '') body.note = note.trim()
   return request(`/projects/${encodeURIComponent(slug)}/copy`, { method: 'POST', body })
+}
+
+/** POST /projects/<slug>/copy/sections {key,name} → { breaks, sections }（只改分组显示，不出新版） */
+export async function setCopySection(slug, body = {}) {
+  if (isMockMode()) return offline(() => ({ breaks: {}, sections: [] }))
+  return request(`/projects/${encodeURIComponent(slug)}/copy/sections`, { method: 'POST', body })
 }
 
 /** POST /projects/<slug>/copy/analyze → { metrics, problems }（不落盘） */

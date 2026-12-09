@@ -259,3 +259,20 @@ test('口播插段：insertBefore 新 id 插在选中段前；没写锚点只选
   await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'lead', before: howText, after: '先垫一句。' }] })
   assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'more', 'intro', 'lead', 'how', 'fix', 'tag'])
 })
+
+test('口播段头：开哥手动加「过渡」段，只改分组不出新版；AI 插段带 section 直接成段（EP.947 21:42）', async () => {
+  const { setCopySection, readCopySections, buildStageRefs: refsOf } = await import('../src/chat.js')
+  const project = await makeProjectWithCopy()
+  const before = project.stage('copy').version
+  const out = setCopySection(project, { key: 'how', name: '过渡' })
+  assert.equal(project.stage('copy').version, before)
+  assert.deepEqual(out.breaks, { how: '过渡' })
+  const names = out.sections.map((segment) => segment.name)
+  assert.ok(names.includes('过渡'))
+  assert.equal(out.sections.find((segment) => segment.name === '过渡').custom, true)
+  setCopySection(project, { key: 'how', name: '' })
+  assert.deepEqual(readCopySections(project), {})
+  assert.throws(() => setCopySection(project, { key: 'nope', name: 'x' }), /不在当前口播里/)
+  await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'bridge', before: '', after: '先垫一句。', insertBefore: 'how', section: '过渡' }] })
+  assert.deepEqual(readCopySections(project), { bridge: '过渡' })
+})

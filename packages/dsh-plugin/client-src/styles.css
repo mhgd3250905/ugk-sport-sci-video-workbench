@@ -10099,3 +10099,21 @@
 /* ⑤ 样片·合成：样片播放器 */
 .vwb-sample { margin-bottom: 12px; }
 .vwb-sample .vwb-finalcut-video { max-width: 320px; max-height: 60vh; }
+
+/* 口播段落：段头工具（改名/取消）+ 段间「＋ 加段落」（Hark 2026-12-09） */
+.vwb-seg-row { display: flex; align-items: center; gap: 6px; }
+.vwb-seg-row > .vwb-seg-head { flex: 1; min-width: 0; }
+.vwb-seg-tools { display: inline-flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.vwb-segment:hover .vwb-seg-tools, .vwb-seg-tools:focus-within { opacity: 1; }
+.vwb-seg-tool { border: 0; background: transparent; color: var(--vwb-text-dim); cursor: pointer; padding: 2px 6px; border-radius: 6px; font-size: var(--vwb-fs-12); }
+.vwb-seg-tool:hover { background: var(--vwb-hairline); color: var(--vwb-text); }
+.vwb-seg-rename { display: flex; align-items: center; gap: 6px; flex: 1; }
+.vwb-seg-input { width: 9em; padding: 3px 8px; border: 1px solid var(--vwb-hairline); border-radius: 6px; font: inherit; font-size: var(--vwb-fs-12); background: transparent; color: var(--vwb-text); }
+.vwb-seg-divider { display: flex; align-items: center; justify-content: center; gap: 8px; height: 22px; margin: -6px 0; position: relative; }
+.vwb-seg-divider::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed transparent; transition: border-color .12s; }
+.vwb-seg-divider:hover::before { border-top-color: var(--vwb-hairline); }
+.vwb-seg-add { position: relative; z-index: 1; border: 1px solid transparent; background: var(--vwb-bg, #fff); color: var(--vwb-text-dim); font-size: var(--vwb-fs-12); padding: 1px 10px; border-radius: 999px; cursor: pointer; opacity: 0; transition: opacity .12s; }
+.vwb-seg-divider:hover .vwb-seg-add, .vwb-seg-add:focus-visible { opacity: 1; border-color: var(--vwb-hairline); }
+.vwb-seg-add:hover { color: var(--vwb-text); }
+.vwb-seg-divider-open { height: auto; margin: 4px 0; justify-content: flex-start; font-size: var(--vwb-fs-12); }
+.vwb-seg-divider-open::before { display: none; }

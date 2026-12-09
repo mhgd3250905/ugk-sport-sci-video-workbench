@@ -48,7 +48,7 @@ export function buildChatPrompt(project, input = {}) {
     stage === 'topic'
       ? topicFormat
       : stage === 'script' || stage === 'storyboard'
-        ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。' + (stage === 'script' ? '要在某段前/后加一整段新口播时，用新 id（字母数字，如 intro）、before 写空串、加 "insertBefore":"选中段 key"（或 "insertAfter"），after 写新段全文。' : '') + '不要改未选中的项，不要替人通过关卡。'
+        ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。' + (stage === 'script' ? '要在某段前/后加一整段新口播时，用新 id（字母数字，如 intro）、before 写空串、加 "insertBefore":"选中段 key"（或 "insertAfter"），after 写新段全文；开哥要它单独成一段时再加 "section":"段名"（如 过渡）。' : '') + '不要改未选中的项，不要替人通过关卡。'
         : '输出建议文本，不改文件。'
   // 从无到有（Hark 2026-12-09 开哥）：画布还空时要的是第一版整版，before 一律空串，服务端按第一版整版新建。
   const emptyCanvas = (stage === 'script' || stage === 'storyboard') && (refs.items ?? []).every((item) => String(item.text ?? '').trim() === '')
@@ -324,11 +324,12 @@ function scriptRefs(project) {
       kind: 'line',
     }
   })
-  const sectionNames = sectionNamesFor(items)
+  const breaks = readCopySections(project)
+  const sectionNames = sectionNamesFor(items, breaks)
   items.forEach((item, index) => {
     item.section = sectionNames[index]
   })
-  const sections = buildSections(items)
+  const sections = buildSections(items, breaks)
   const metrics = {
     chars: checked.totals.chars,
     lines: checked.totals.spokenLines,
@@ -346,13 +347,18 @@ function scriptRefs(project) {
   return { stage: 'script', items, sections, metrics, source: copy?.version ?? null }
 }
 
-/** 段落名：**按原顺序连续切段**——第一句归开场；exN 开「动作N」并延续到下一个段头；tag/最后一句归结尾。 */
+/**
+ * 段落名：**按原顺序连续切段**——第一句归开场；exN 开「动作N」并延续到下一个段头；tag/最后一句归结尾。
+ * 开哥手动加的段头（copy-sections.json 的 breaks：{key: 段名}）优先：从那句起换段名，延续到下一个段头（开哥 EP.947 21:42：开场与动作一之间加「过渡」）。
+ */
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
-function sectionNamesFor(items) {
+function sectionNamesFor(items, breaks = {}) {
   const list = Array.isArray(items) ? items : []
   let current = '开场钩子'
   return list.map((item, index) => {
-    const key = String(item?.id ?? '').toLowerCase()
+    const rawKey = String(item?.id ?? '')
+    if (Object.prototype.hasOwnProperty.call(breaks, rawKey) && String(breaks[rawKey]).trim() !== '') return (current = String(breaks[rawKey]).trim())
+    const key = rawKey.toLowerCase()
     if (index === 0) return (current = '开场钩子')
     if (index === list.length - 1 || /^(tag|end|outro|close|ending|app)/.test(key)) return (current = '结尾')
     const action = /^ex(\d+)/.exec(key)
@@ -363,22 +369,59 @@ function sectionNamesFor(items) {
   })
 }
 
-/** 连续同名段合并；只有一段时返回空数组（界面按“全稿”展示）。 */
-function buildSections(items) {
+/** 连续同名段合并；只有一段时返回空数组（界面按“全稿”展示）。每段带 start（首句 key）与 custom（段头是开哥手动加的）。 */
+function buildSections(items, breaks = {}) {
   const list = Array.isArray(items) ? items : []
-  const names = sectionNamesFor(list)
+  const names = sectionNamesFor(list, breaks)
   const out = []
   for (let index = 0; index < list.length; index += 1) {
     const name = names[index]
     const last = out[out.length - 1]
-    if (last && last.name === name) {
-      last.ids.push(list[index].id)
+    const id = list[index].id
+    if (last && last.name === name && !Object.prototype.hasOwnProperty.call(breaks, String(id))) {
+      last.ids.push(id)
       last.seconds = Math.round((last.seconds + Number(list[index].seconds || 0)) * 10) / 10
     } else {
-      out.push({ name, ids: [list[index].id], seconds: Math.round(Number(list[index].seconds || 0) * 10) / 10 })
+      out.push({ name, ids: [id], start: id, custom: Object.prototype.hasOwnProperty.call(breaks, String(id)), seconds: Math.round(Number(list[index].seconds || 0) * 10) / 10 })
     }
   }
-  return out.length > 1 ? out : []
+  return out.length > 1 || out.some((segment) => segment.custom) ? out : []
+}
+
+// ── 口播段落头（只管分组显示，不改台词、不出新版、不让配音过期）──────────────
+function copySectionsPath(project) {
+  return join(project.dir, 'copy-sections.json')
+}
+
+/** 读段头：{key: 段名}。 */
+export function readCopySections(project) {
+  const doc = readJson(copySectionsPath(project), null)
+  const breaks = doc && typeof doc.breaks === 'object' && doc.breaks ? doc.breaks : {}
+  const out = {}
+  for (const [key, name] of Object.entries(breaks)) if (String(name ?? '').trim() !== '') out[String(key)] = String(name).trim().slice(0, 16)
+  return out
+}
+
+/**
+ * 设/改/删一个段头：{key, name}（name 空 = 删掉这个手动段头）。
+ * 也可一次给 {breaks:{...}} 整体替换。key 必须是当前口播里的句子。
+ */
+export function setCopySection(project, input = {}) {
+  const keys = new Set((readCopy(project)?.lines ?? []).map((line) => line.key))
+  let breaks = readCopySections(project)
+  if (input.breaks && typeof input.breaks === 'object') breaks = {}
+  const entries = input.breaks && typeof input.breaks === 'object' ? Object.entries(input.breaks) : [[input.key, input.name]]
+  for (const [rawKey, rawName] of entries) {
+    const key = String(rawKey ?? '').trim()
+    if (!keys.has(key)) throw new Error(`段头位置 ${key || '空'} 不在当前口播里`)
+    const name = String(rawName ?? '').trim()
+    if (name === '') delete breaks[key]
+    else breaks[key] = name.slice(0, 16)
+  }
+  // 清掉已不存在的句子上的段头
+  for (const key of Object.keys(breaks)) if (!keys.has(key)) delete breaks[key]
+  writeJson(copySectionsPath(project), { breaks, updatedAt: new Date().toISOString() })
+  return { breaks, sections: scriptRefs(project).sections }
 }
 
 function storyboardRefs(project, stage) {
@@ -509,7 +552,7 @@ export function previewPatches(project, input) {
       if (selected.length > 0 && !selected.includes(insert.anchor)) problems.push(`插入位置不在选中范围（选中：${selected.join('、')}）`)
       if (after.trim() === '') problems.push('新段 after 为空')
       seen.add(id)
-      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', insert })
+      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', insert, section: String(patch?.section ?? '').trim().slice(0, 16) })
       continue
     }
     const current = currentTextOf(project, stage, id)
@@ -653,6 +696,12 @@ export async function applyPatches(project, input) {
     }
     const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）`, review: true })
     version = saved.version
+    const named = inserts.filter((item) => item.section)
+    if (named.length > 0) {
+      const breaks = readCopySections(project)
+      for (const item of named) breaks[item.id] = item.section
+      setCopySection(project, { breaks })
+    }
   } else if (stage === 'storyboard' && preview.firstDraft) {
     // 一段口播一镜、按口播顺序；AI 漏写的段也建一行（画面留空，界面上点它 @ 我补），口播句直接带上
     const rows = storyboardSourceLines(project).map((line) => {

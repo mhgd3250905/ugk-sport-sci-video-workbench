@@ -738,6 +738,49 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
 }
 
 
+/** 段落之间的「＋ 加段落」：起名后把选中的句子放进新段，没选就加一句空的（开哥 EP.947 21:42）。 */
+function SectionDivider({ selectedCount, busy, onCreate }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('过渡')
+  if (!open) {
+    return (
+      <div className="vwb-seg-divider">
+        <button type="button" className="vwb-seg-add" disabled={busy} onClick={() => setOpen(true)} title="在这两段之间加一个段落">
+          ＋ 加段落
+        </button>
+      </div>
+    )
+  }
+  const submit = async (event) => {
+    event?.preventDefault?.()
+    const clean = name.trim()
+    if (!clean) return
+    const ok = await onCreate(clean)
+    if (ok) setOpen(false)
+  }
+  return (
+    <form className="vwb-seg-divider vwb-seg-divider-open" onSubmit={submit}>
+      <span className="vwb-muted">新段落名</span>
+      <input
+        className="vwb-seg-input"
+        value={name}
+        maxLength={16}
+        autoFocus
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }}
+      />
+      <button type="submit" className="vwb-btn vwb-btn--xs vwb-btn--primary" disabled={busy || !name.trim()}>
+        {selectedCount > 0 ? `把选中的 ${selectedCount} 句放进来` : '加一句空的'}
+      </button>
+      <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--xs" onClick={() => setOpen(false)}>
+        取消
+      </button>
+    </form>
+  )
+}
+
 function EstimateBar({ metrics }) {
   const total = Number(metrics?.estimatedSeconds ?? 0)
   const maxSec = Number(metrics?.maxSec ?? 90)
@@ -905,6 +948,87 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const toggleSegment = useCallback((name) => {
     setCollapsedSegments((previous) => ({ ...previous, [name]: !previous[name] }))
   }, [])
+
+  const [sectionBusy, setSectionBusy] = useState(false)
+  const [renaming, setRenaming] = useState({ start: '', name: '' })
+
+  /** 改段名 / 取消手动段头：只动 copy-sections.json，不出新版、不让配音过期。 */
+  const saveSectionName = useCallback(
+    async (start, name) => {
+      if (!slug || !start) return false
+      setSectionBusy(true)
+      try {
+        await api.setCopySection(slug, { key: start, name })
+        await loadStageData(uiStage, { silent: true, keepSelection: true })
+        pushToast?.(name ? `段名已改为「${name}」` : '已取消这个段头', 'ok')
+        return true
+      } catch (cause) {
+        pushToast?.(messageOf(cause), 'err')
+        return false
+      } finally {
+        setSectionBusy(false)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug, uiStage, pushToast],
+  )
+
+  /**
+   * 在第 index 段前面加一个新段落：
+   *  - 选中的句子正好贴着这条分界（前一段末尾 / 后一段开头）→ 只加段头，不改台词；
+   *  - 选中的在别处 → 挪到分界处（台词顺序变了，出新版）；
+   *  - 没选 → 在分界处加一句空的（出新版），再起段头。
+   */
+  const createSectionAt = useCallback(
+    async (index, name) => {
+      const segments = renderSegments
+      const next = segments[index]
+      const prev = segments[index - 1]
+      if (!slug || !next || !prev) return false
+      const order = items.map((item) => item.id)
+      const picked = order.filter((id) => selected.includes(id))
+      const pos = (id) => order.indexOf(id)
+      const contiguous = picked.length > 0 && pos(picked[picked.length - 1]) - pos(picked[0]) === picked.length - 1
+      setSectionBusy(true)
+      try {
+        if (contiguous && picked[picked.length - 1] === prev.ids[prev.ids.length - 1]) {
+          await api.setCopySection(slug, { key: picked[0], name })
+        } else if (contiguous && picked[0] === next.ids[0]) {
+          const after = order[pos(picked[picked.length - 1]) + 1]
+          await api.setCopySection(slug, { key: picked[0], name })
+          if (after && next.ids.includes(after)) await api.setCopySection(slug, { key: after, name: next.name })
+        } else {
+          const data = await api.getCopy(slug)
+          const lines = Array.isArray(data?.copy?.lines) ? data.copy.lines : []
+          let moved = lines.filter((line) => picked.includes(line.key))
+          let rest = lines.filter((line) => !picked.includes(line.key))
+          let firstKey = moved[0]?.key
+          if (moved.length === 0) {
+            const used = new Set(lines.map((line) => line.key))
+            let key = 'bridge'
+            for (let n = 2; used.has(key); n += 1) key = `bridge${n}`
+            moved = [{ key, text: '', silent: null }]
+            firstKey = key
+          }
+          const at = rest.findIndex((line) => line.key === next.ids[0])
+          rest.splice(at < 0 ? rest.length : at, 0, ...moved)
+          await api.saveCopy(slug, rest, picked.length > 0 ? `新段落「${name}」：挪入 ${picked.join('、')}` : `新段落「${name}」：加一句空的`, { review: true })
+          await api.setCopySection(slug, { key: firstKey, name })
+        }
+        setSelected([])
+        await loadStageData(uiStage, { silent: true })
+        pushToast?.(`已加段落「${name}」`, 'ok')
+        return true
+      } catch (cause) {
+        pushToast?.(messageOf(cause), 'err')
+        return false
+      } finally {
+        setSectionBusy(false)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug, uiStage, items, selected, renderSegments, pushToast],
+  )
 
   useEffect(() => {
     const fit = () => {
@@ -1709,13 +1833,51 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                   estimatedSeconds / maxSec，前端不自算。
                 </p>
               )}
-              {renderSegments.map((segment) => {
+              {renderSegments.map((segment, segIndex) => {
                 const collapsed = Boolean(collapsedSegments[segment.name])
                 const segmentItems = segment.ids
                   .map((id) => items.find((item) => item.id === id))
                   .filter(Boolean)
+                const start = segment.start ?? segment.ids[0]
+                const isRenaming = renaming.start !== '' && renaming.start === start
                 return (
-                  <section className="vwb-segment" key={segment.name} data-collapsed={collapsed ? 'true' : 'false'}>
+                  <React.Fragment key={`${start}-${segment.name}`}>
+                  {segIndex > 0 && renderSegments.length > 1 ? (
+                    <SectionDivider
+                      selectedCount={selected.length}
+                      busy={sectionBusy}
+                      onCreate={(name) => createSectionAt(segIndex, name)}
+                    />
+                  ) : null}
+                  <section className="vwb-segment" data-collapsed={collapsed ? 'true' : 'false'}>
+                    <div className="vwb-seg-row">
+                    {isRenaming ? (
+                      <form
+                        className="vwb-seg-rename"
+                        onSubmit={async (event) => {
+                          event.preventDefault()
+                          const ok = await saveSectionName(start, renaming.name.trim())
+                          if (ok) setRenaming({ start: '', name: '' })
+                        }}
+                      >
+                        <input
+                          className="vwb-seg-input"
+                          value={renaming.name}
+                          maxLength={16}
+                          autoFocus
+                          onChange={(event) => setRenaming({ start, name: event.target.value })}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') setRenaming({ start: '', name: '' })
+                          }}
+                        />
+                        <button type="submit" className="vwb-btn vwb-btn--xs vwb-btn--primary" disabled={sectionBusy || !renaming.name.trim()}>
+                          保存
+                        </button>
+                        <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--xs" onClick={() => setRenaming({ start: '', name: '' })}>
+                          取消
+                        </button>
+                      </form>
+                    ) : (
                     <button
                       type="button"
                       className="vwb-seg-head"
@@ -1733,6 +1895,32 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                       </span>
                       <span className="vwb-seg-keys vwb-mono">{segment.ids.join(' · ')}</span>
                     </button>
+                    )}
+                    {isRenaming || segment.name === '全稿' ? null : (
+                      <span className="vwb-seg-tools">
+                        <button
+                          type="button"
+                          className="vwb-seg-tool"
+                          disabled={sectionBusy}
+                          title="改段名"
+                          onClick={() => setRenaming({ start, name: segment.name })}
+                        >
+                          ✎
+                        </button>
+                        {segment.custom ? (
+                          <button
+                            type="button"
+                            className="vwb-seg-tool"
+                            disabled={sectionBusy}
+                            title="取消这个段头（句子并回上一段，台词不变）"
+                            onClick={() => saveSectionName(start, '')}
+                          >
+                            ×
+                          </button>
+                        ) : null}
+                      </span>
+                    )}
+                    </div>
                     {collapsed ? null : (
                       <div
                         className="vwb-v2-grid"
@@ -1758,6 +1946,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                       </div>
                     )}
                   </section>
+                  </React.Fragment>
                 )
               })}
             </div>
