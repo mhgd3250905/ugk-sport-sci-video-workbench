@@ -2449,6 +2449,37 @@ export async function saveSettings(patch) {
   return request('/settings', { method: 'POST', body: patch })
 }
 
+/** GET /stage-models → { catalog: {default, providers}, stageModels: {[stage]: {provider, model, effort}} } */
+export async function getStageModels() {
+  if (isMockMode()) {
+    return offline(() => ({
+      catalog: {
+        default: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', effort: null },
+        providers: [
+          { id: 'opencode-go', name: 'opencode-go', models: [{ id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash', efforts: [{ id: 'low', name: 'Low' }, { id: 'max', name: 'Max' }] }] },
+        ],
+      },
+      stageModels: clone(mockState().stageModels ?? {}),
+    }))
+  }
+  return request('/stage-models')
+}
+
+/** POST /stage-models {stage, provider, model, effort} | {stage, clear:true} → { stageModels } */
+export async function setStageModel(stage, selection) {
+  const body = selection ? { stage, provider: selection.provider, model: selection.model, effort: selection.effort ?? null } : { stage, clear: true }
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      state.stageModels = { ...(state.stageModels ?? {}) }
+      if (selection) state.stageModels[stage] = { provider: selection.provider, model: selection.model, effort: selection.effort ?? null }
+      else delete state.stageModels[stage]
+      return { stageModels: clone(state.stageModels) }
+    })
+  }
+  return request('/stage-models', { method: 'POST', body })
+}
+
 /** GET /doctor → { checks: { name, ok, detail, fix }[] } */
 export async function runDoctor() {
   if (isMockMode()) return offline(() => clone(mockState().doctor))
@@ -3977,7 +4008,7 @@ export async function runChatModel(slug, input = {}) {
         currentCard: input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : undefined,
         focusFields: Array.isArray(input.focusFields) ? input.focusFields : undefined,
       },
-      timeoutMs: 165_000,
+      timeoutMs: 300_000, // 服务端自己 150 秒（选了高推理等级时 290 秒）报超时
     })
   } catch (error) {
     // 老 host 没有 /chat/ai：只有明确 404 才回退到 /model（草稿，无阶段技能）；其余错误一律显示，不再悄悄改走 /model

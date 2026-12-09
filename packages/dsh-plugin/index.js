@@ -52,21 +52,85 @@ export function installModelAdapter(ctx, logger) {
     logger.info?.('video-workbench: 宿主没有 llm 服务，模型阶段只在有环境变量 key 时可用。')
     return () => {}
   }
-  let selection = null
-  try {
-    selection = ctx.get?.('agentDefaultModel')?.currentSelection?.() ?? null
-  } catch {
-    selection = null
+  const readDefault = () => {
+    try {
+      return ctx.get?.('agentDefaultModel')?.currentSelection?.() ?? null
+    } catch {
+      return null
+    }
   }
-  if (!selection?.provider || !selection?.model) {
+  const startSelection = readDefault()
+  if (!startSelection?.provider || !startSelection?.model) {
     logger.info?.('video-workbench: 读不到默认模型选择，模型阶段回退到环境变量 key。')
     return () => {}
   }
 
+  const effortsOf = (info) => {
+    const list = info?.reasoning?.efforts ?? info?.efforts ?? []
+    return (Array.isArray(list) ? list : [])
+      .map((e) => (typeof e === 'string' ? { id: e, name: e } : { id: String(e?.id ?? e?.value ?? ''), name: String(e?.label ?? e?.name ?? e?.id ?? '') }))
+      .filter((e) => e.id !== '')
+  }
+  const withTimeout = (promise, ms) =>
+    Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))])
+
   return core.registerModelAdapter({
     name: 'dsh',
-    model: selection.model,
-    async complete({ messages, system, maxTokens, signal, sessionId: requestedSessionId }) {
+    model: startSelection.model,
+    /** 各环节选 AI：列出 DSH 里所有提供方的模型与推理等级（与 DSH 自己的模型选择器同源）。 */
+    async catalog() {
+      const def = readDefault() ?? startSelection
+      /** @type {any[]} */
+      let providers = []
+      try {
+        providers = (await llm.listProviders?.()) ?? []
+      } catch {
+        providers = []
+      }
+      const out = []
+      for (const p of Array.isArray(providers) ? providers : []) {
+        const id = String(typeof p === 'string' ? p : p?.id ?? p?.name ?? '')
+        if (!id) continue
+        /** @type {any[]} */
+        let models = []
+        try {
+          models = (await withTimeout(llm.listModels?.(id), 5000)) ?? []
+        } catch {
+          models = []
+        }
+        const list = []
+        for (const m of Array.isArray(models) ? models : []) {
+          const mid = String(typeof m === 'string' ? m : m?.id ?? m?.model ?? m?.name ?? '')
+          if (!mid) continue
+          let efforts = effortsOf(m)
+          if (efforts.length === 0 && typeof llm.resolveModelInfo === 'function') {
+            try {
+              efforts = effortsOf(await withTimeout(llm.resolveModelInfo(id, mid), 3000))
+            } catch {
+              /* ignore */
+            }
+          }
+          list.push({ id: mid, name: String((typeof m === 'object' && (m?.displayName ?? m?.label ?? m?.name)) || mid), efforts })
+        }
+        if (list.length > 0) out.push({ id, name: String((typeof p === 'object' && (p?.displayName ?? p?.label ?? p?.name)) || id), models: list })
+      }
+      try {
+        appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'catalog', providers: out.map((p) => `${p.id}:${p.models.length}`), rawProviderSample: JSON.stringify(providers?.[0] ?? null).slice(0, 300) }) + '\n', 'utf8')
+      } catch {
+        /* ignore */
+      }
+      return {
+        default: { provider: def?.provider ?? null, model: def?.model ?? null, effort: def?.reasoningEffort ?? null },
+        providers: out,
+      }
+    },
+    async complete({ messages, system, maxTokens, signal, sessionId: requestedSessionId, route }) {
+      // 各环节可单独指定 AI（route），没指定就用 DSH 当前默认模型（每次现读，开哥在 DSH 里切了默认也跟着走）
+      const def = readDefault() ?? startSelection
+      const selection =
+        route && route.provider && route.model
+          ? { provider: String(route.provider), model: String(route.model), reasoningEffort: route.effort ?? null }
+          : { provider: def.provider, model: def.model, reasoningEffort: null } // 默认仍取最快一档（与原行为一致，避免 150 秒超时）
       // 完全照抄 DSH 会话标题（dsh-session-title-llm/lib/index.js:180-220）：
       //   prepareCall + reasoningEffort（取 model.reasoning.efforts[0]）+ purpose:'session-title' + 小预算
       const toBlocks = (content) =>
@@ -101,7 +165,10 @@ export function installModelAdapter(ctx, logger) {
             { provider: selection.provider, model: selection.model, maxTokens: budget },
             signal,
             (controls, model) => {
-              const effort = model?.reasoning?.efforts?.[0]?.id
+              const supported = model?.reasoning?.efforts ?? []
+              const wanted = selection.reasoningEffort
+              const ok = wanted && supported.some((e) => (e?.id ?? e) === wanted)
+              const effort = ok ? wanted : supported?.[0]?.id
               usedEffort = effort ?? null
               return effort === undefined ? controls : { ...controls, reasoningEffort: effort }
             },
@@ -183,7 +250,7 @@ export function installModelAdapter(ctx, logger) {
       if (result.text.trim() === '') {
         throw new Error('模型返回为空（' + selection.provider + '/' + selection.model + '），finish=' + (result.finishRaw || '{}') + '，usage=' + (result.usageRaw || '{}') + '，chunks=' + JSON.stringify(result.counts))
       }
-      return { text: result.text, model: selection.model }
+      return { text: result.text, model: selection.model, provider: selection.provider, effort: result.effort ?? null }
     },
   })
 }

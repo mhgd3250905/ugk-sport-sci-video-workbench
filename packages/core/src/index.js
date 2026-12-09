@@ -120,6 +120,7 @@ export {
   complete,
   getModelStatus,
   registerModelAdapter,
+  listModelCatalog,
   resolveModelConfig,
 } from './llm.js'
 export {

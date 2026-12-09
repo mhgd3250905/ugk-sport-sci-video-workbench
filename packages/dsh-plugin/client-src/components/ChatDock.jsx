@@ -21,6 +21,7 @@ import * as api from '../api.js'
 import Icon from './Icons.jsx'
 import PatchDiffCard from './PatchDiffCard.jsx'
 // 动作条按阶段过滤：动作目录 / 每阶段可用动作抽在 lib/chat-actions.js（纯 JS，可单测）。
+import ModelPicker from './ModelPicker.jsx'
 import { ACTION_BY_ID, actionsForStage, defaultActionForStage } from '../lib/chat-actions.js'
 
 const STAGE_SHORT = {
@@ -576,11 +577,12 @@ export default function ChatDock({
   // 画布空状态的大按钮（如「生成第一版口播稿」）：切到对应动作并直接发出
   const lastRunToken = useRef(0)
   const sendRef = useRef(null)
+  const adoptRef = useRef(null)
   useEffect(() => {
     if (!runRequest || !runRequest.token || runRequest.token === lastRunToken.current) return
     lastRunToken.current = runRequest.token
     if (runRequest.action) setAction(runRequest.action)
-    sendRef.current?.({ text: runRequest.text, action: runRequest.action })
+    sendRef.current?.({ text: runRequest.text, action: runRequest.action, autoAdopt: Boolean(runRequest.autoAdopt) })
   }, [runRequest])
 
   // 新消息 / 补丁状态变化后滚到最新：vwb-card 的「定题」、补丁按钮要能直接看到。
@@ -807,6 +809,12 @@ export default function ChatDock({
         // 页面兜底：AI 只在正文里贴 ```vwb-patch 时，这里抽出来先送服务端 preview。
         if (block.type === 'patch') previewPatch(stageKey, aiId, index, block, snapshot)
       })
+      // 空稿「生成第一版」：没有可对比的旧稿，写完直接落画布（之后再改仍走采用/不要）
+      if (ov?.autoAdopt) {
+        blocks.forEach((block, index) => {
+          if (block.type === 'patch') adoptRef.current?.(stageKey, aiId, index, block)
+        })
+      }
     } catch (cause) {
       const reason = messageOf(cause)
       patchMessage(stageKey, aiId, { state: 'error', error: reason })
@@ -871,6 +879,7 @@ export default function ChatDock({
     },
     [onApplied, patchBlock, pushToast, slug],
   )
+  adoptRef.current = adopt
 
   const discard = useCallback(
     (stageKey, messageId, index, flag) => {
@@ -1198,6 +1207,7 @@ export default function ChatDock({
                 </button>
               ))}
             </div>
+            <ModelPicker stage={stage} stageLabel={stageShort} placement="up" disabled={busy} />
             <button
               type="button"
               className="vwb-btn vwb-btn--primary vwb-dock-send-btn"

@@ -129,8 +129,16 @@ function tailLines(text, max = 500) {
 
 /** 配音文件扩展名（timeline.py 认的那几种）。 */
 const VOICE_AUDIO_RE = /\.(wav|mp3|m4a|aac|flac|ogg)$/i
+/** 旧「模型动作」按钮 → 所属环节（各环节 AI 用）。 */
+const ACTION_STAGE = Object.freeze({ 'write-copy': 'script', 'review-copy': 'script', storyboard: 'storyboard', 'asset-spec': 'storyboard' })
+
 export function createService({ config = {}, logger = console } = {}) {
   let settings = loadSettings(config)
+  /** 这个环节指定的 AI（没指定 = null，跟随 DSH 默认）。 */
+  const stageRoute = (stage) => {
+    const sel = settings?.stageModels?.[String(stage ?? '')]
+    return sel && sel.provider && sel.model ? { provider: sel.provider, model: sel.model, effort: sel.effort ?? null } : null
+  }
   let roots = rootsOf(settings)
 
   /** 界面最近打开的项目（DSH 系统提示/工具用；只存 slug，不缓存项目对象）。 */
@@ -631,7 +639,9 @@ export function createService({ config = {}, logger = console } = {}) {
       const prompt = core.buildChatPrompt(project, { ...body, catalogSummary })
       // Hark 2026-12-09：DS 实测第 3 轮「臀大肌」90 秒无回复也无报错——模型调用没有超时，挂住就永远不回。
       // 给 150 秒上限：到点报错，界面显示「AI 没回，再发一次」，不再无声卡住。
-      const CHAT_AI_TIMEOUT_MS = 150_000
+      // 各环节指定了较高推理等级时放宽到 290 秒（Max 档会慢）
+      const route = stageRoute(stageNow)
+      const CHAT_AI_TIMEOUT_MS = route?.effort ? 290_000 : 150_000
       const controller = new AbortController()
       let timer
       const timeout = new Promise((_, reject) => {
@@ -655,7 +665,7 @@ export function createService({ config = {}, logger = console } = {}) {
       let result
       try {
         result = await Promise.race([
-          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage }),
+          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
         ])
         chatDiag('chat-ai-done', { ms: Date.now() - chatStarted })
@@ -666,7 +676,7 @@ export function createService({ config = {}, logger = console } = {}) {
         clearTimeout(timer)
       }
       const text = ensureModelText(result, status.provider ?? '')
-      return { stage: prompt.stage, selected: prompt.selected, text }
+      return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null }
     },
 
     listProjects() {
@@ -1060,6 +1070,7 @@ export function createService({ config = {}, logger = console } = {}) {
         messages: [{ role: 'user', content: request.prompt }],
         maxTokens: Math.max(Number(request.maxTokens) || 0, 4096),
         sessionId: 'vwb-' + project.slug + '-' + action,
+        route: stageRoute(ACTION_STAGE[action] ?? ''),
       })
       const modelText = ensureModelText(result, status.provider ?? '')
 
@@ -1673,6 +1684,28 @@ export function createService({ config = {}, logger = console } = {}) {
 
     getSettings() {
       return { settings }
+    },
+
+    /** 各环节 AI：可选模型目录 + 每个环节当前选的（空 = 跟随 DSH 默认）。 */
+    async stageModels() {
+      const catalog = await core.listModelCatalog()
+      return { catalog, stageModels: settings.stageModels ?? {} }
+    },
+
+    /** 设某个环节的 AI；clear=true 或没给 model 就恢复跟随默认。 */
+    setStageModel(body = {}) {
+      const stage = String(body.stage ?? '').trim()
+      if (!/^[a-z][a-z0-9-]{0,31}$/.test(stage)) {
+        const error = new Error('环节名不对')
+        // @ts-expect-error 业务码
+        error.code = 'bad-request'
+        throw error
+      }
+      const next = { ...(settings.stageModels ?? {}) }
+      if (body.clear || !body.provider || !body.model) delete next[stage]
+      else next[stage] = { provider: String(body.provider), model: String(body.model), effort: body.effort ? String(body.effort) : null }
+      const saved = setSettings({ stageModels: next })
+      return { stageModels: saved.stageModels ?? {} }
     },
 
     updateSettings(patch) {

@@ -23,6 +23,7 @@ const EDITABLE = new Set([
   'width',
   'height',
   'fps',
+  'stageModels',
 ])
 
 /**
@@ -94,6 +95,7 @@ function defaults(baseRoots) {
     width: 1080,
     height: 1920,
     fps: 30,
+    stageModels: {},
   }
 }
 
@@ -126,5 +128,26 @@ function normalize(settings, baseRoots) {
     width: num('width', 320, 4096),
     height: num('height', 320, 4096),
     fps: num('fps', 1, 120),
+    stageModels: normalizeStageModels(settings.stageModels),
   }
+}
+
+/**
+ * 各环节用哪个 AI：{ [stage]: {provider, model, effort|null} }；空/不合法的环节 = 跟随 DSH 默认。
+ * @param {unknown} value
+ */
+export function normalizeStageModels(value) {
+  /** @type {Record<string, {provider: string, model: string, effort: string|null}>} */
+  const out = {}
+  if (!value || typeof value !== 'object') return out
+  for (const [stage, sel] of Object.entries(value)) {
+    if (!/^[a-z][a-z0-9-]{0,31}$/.test(stage)) continue
+    const s = /** @type {any} */ (sel)
+    const provider = typeof s?.provider === 'string' ? s.provider.trim() : ''
+    const model = typeof s?.model === 'string' ? s.model.trim() : ''
+    if (!provider || !model) continue
+    const effort = typeof s?.effort === 'string' && s.effort.trim() !== '' ? s.effort.trim() : null
+    out[stage] = { provider, model, effort }
+  }
+  return out
 }

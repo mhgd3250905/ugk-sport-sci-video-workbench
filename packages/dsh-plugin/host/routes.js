@@ -44,6 +44,7 @@ export const ROUTES = Object.freeze({
   settings: `${PREFIX}/settings`,
   doctor: `${PREFIX}/doctor`,
   model: `${PREFIX}/model`,
+  stageModels: `${PREFIX}/stage-models`,
   queue: `${PREFIX}/queue`,
   media: `${PREFIX}/media`,
 })
@@ -193,6 +194,16 @@ function registerOn(ctx, webServer, { service, logger }) {
   register('exact', ROUTES.doctor, endpoint({ GET: () => service.doctor() }), 'GET doctor')
 
   register('exact', ROUTES.model, endpoint({ GET: () => service.modelStatus() }), 'GET model')
+
+  register(
+    'exact',
+    ROUTES.stageModels,
+    endpoint({
+      GET: () => service.stageModels(),
+      POST: (body) => service.setStageModel(body),
+    }),
+    'GET/POST stage-models',
+  )
 
   register(
     'exact',

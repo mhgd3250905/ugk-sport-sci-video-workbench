@@ -73,6 +73,20 @@ export function resolveModelConfig(env = process.env) {
 }
 
 /**
+ * 可选模型目录（各环节选 AI 用）。只有宿主适配器能列；CLI/HTTP 模式只有环境变量那一个。
+ * @returns {Promise<{default: {provider: string|null, model: string|null, effort: string|null}, providers: Array<{id: string, name: string, models: Array<{id: string, name: string, efforts: Array<{id: string, name: string}>}>}>}>}
+ */
+export async function listModelCatalog(env = process.env) {
+  if (adapter && typeof adapter.catalog === 'function') return adapter.catalog()
+  const status = getModelStatus(env)
+  if (!status.available) return { default: { provider: null, model: null, effort: null }, providers: [] }
+  return {
+    default: { provider: status.provider, model: status.model, effort: null },
+    providers: [{ id: String(status.provider), name: String(status.provider), models: [{ id: String(status.model), name: String(status.model), efforts: [] }] }],
+  }
+}
+
+/**
  * 模型是否可用（给界面显示）。
  * @param {Record<string, string|undefined>} [env]
  */
@@ -108,7 +122,7 @@ export async function complete(request) {
   const fullMessages = system ? [{ role: 'system', content: system }, ...messages] : messages
 
   if (adapter) {
-    return adapter.complete({ messages: fullMessages, maxTokens, temperature, signal, sessionId: request.sessionId, purpose: request.purpose })
+    return adapter.complete({ messages: fullMessages, maxTokens, temperature, signal, sessionId: request.sessionId, purpose: request.purpose, route: request.route ?? null })
   }
 
   const config = resolveModelConfig(env ?? process.env)

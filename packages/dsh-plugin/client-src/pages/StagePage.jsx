@@ -1453,6 +1453,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                       token: Date.now(),
                       action: 'write-copy',
                       text: '按已定的选题写第一版完整口播稿。',
+                      autoAdopt: true,
                     })
                   }}
                 >
