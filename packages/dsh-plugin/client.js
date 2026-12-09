@@ -5200,6 +5200,20 @@ var TOPIC_CARD_FIELDS = [
   ["structure", "结构"],
   ["app", "片尾 App"]
 ];
+function aiHeadLabel(message) {
+  const blocks = Array.isArray(message?.blocks) ? message.blocks : [];
+  const changed = [];
+  for (const block of blocks) {
+    if (block?.type === "card" && Array.isArray(block.changed)) {
+      for (const key of block.changed) {
+        const label = TOPIC_CARD_FIELDS.find(([k]) => k === key)?.[1];
+        if (label && !changed.includes(label)) changed.push(label);
+      }
+    }
+  }
+  if (changed.length > 0) return `改 ${changed.join("、")}`;
+  return ACTION_BY_ID[message?.action]?.label ?? "回复";
+}
 var norm = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 function cardFieldsText(card, keys) {
   const out = {};
@@ -5274,7 +5288,7 @@ function TopicCard({ block, busy, canvas, onMention, onAdopt, onDismiss }) {
       },
       /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "check", size: 12 }),
       adopting ? "同步中…" : suggestion ? "同意" : "采用到卡片"
-    ), suggestion ? /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--ghost vwb-btn--sm", onClick: () => onDismiss?.(), disabled: adopting }, "不要") : null, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-note" }, suggestion ? "同意后只改左边这几项，其余不动。" : "采用后会覆盖左边卡片的这几项。"))),
+    ), suggestion ? /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--ghost vwb-btn--sm", onClick: () => onDismiss?.(), disabled: adopting }, "不要") : null, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-note" }, suggestion ? `同意后只改左边的${changedKeys.length === 1 ? "这一项" : "这几项"}，其余不动。` : "采用后会覆盖左边卡片的这几项。"))),
     error ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-topic-card-error", role: "alert" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), "同步失败：", error) : null
   );
 }
@@ -5735,7 +5749,7 @@ function ChatDock({
       return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "user", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "user" }, message.tags?.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-msg-tags" }, message.tags.map((id) => /* @__PURE__ */ import_react16.default.createElement("code", { key: id }, "@", id))) : null, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text" }, message.text)));
     }
     const streaming = message.state === "streaming";
-    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, message.action === "manual-edit" ? "你 · 手改" : `AI · ${ACTION_BY_ID[message.action]?.label ?? "回复"}`, message.restored ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-restored" }, " · 已恢复") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…", /* @__PURE__ */ import_react16.default.createElement(ElapsedSeconds, { since: message.startedAt })) : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(AiBlocks, { message, stage, busy, handlers, canvas: topicCanvas })));
+    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, message.action === "manual-edit" ? "你 · 手改" : `AI · ${aiHeadLabel(message)}`), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…", /* @__PURE__ */ import_react16.default.createElement(ElapsedSeconds, { since: message.startedAt })) : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(AiBlocks, { message, stage, busy, handlers, canvas: topicCanvas })));
   }), /* @__PURE__ */ import_react16.default.createElement("div", { ref: logEndRef })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-suggestions" }, /* @__PURE__ */ import_react16.default.createElement("span", null, "试一句："), suggestions.map((suggestion) => /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {

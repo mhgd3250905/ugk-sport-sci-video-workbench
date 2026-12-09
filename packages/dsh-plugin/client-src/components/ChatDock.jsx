@@ -287,6 +287,22 @@ const TOPIC_CARD_FIELDS = [
   ['app', '片尾 App'],
 ]
 
+/** AI 消息标题：@ 改字段的回复叫「改 受众」，不再沿用快捷按钮名「给我一张选题卡」。 */
+function aiHeadLabel(message) {
+  const blocks = Array.isArray(message?.blocks) ? message.blocks : []
+  const changed = []
+  for (const block of blocks) {
+    if (block?.type === 'card' && Array.isArray(block.changed)) {
+      for (const key of block.changed) {
+        const label = TOPIC_CARD_FIELDS.find(([k]) => k === key)?.[1]
+        if (label && !changed.includes(label)) changed.push(label)
+      }
+    }
+  }
+  if (changed.length > 0) return `改 ${changed.join('、')}`
+  return ACTION_BY_ID[message?.action]?.label ?? '回复'
+}
+
 const norm = (value) => String(value ?? '').replace(/\s+/g, ' ').trim()
 
 /** 选题卡里能同步到画布的字段 → 文本（画布 brief 按字符串存）。 */
@@ -435,7 +451,7 @@ function TopicCard({ block, busy, canvas, onMention, onAdopt, onDismiss }) {
               </button>
             ) : null}
             <span className="vwb-topic-card-note">
-              {suggestion ? '同意后只改左边这几项，其余不动。' : '采用后会覆盖左边卡片的这几项。'}
+              {suggestion ? `同意后只改左边的${changedKeys.length === 1 ? '这一项' : '这几项'}，其余不动。` : '采用后会覆盖左边卡片的这几项。'}
             </span>
           </>
         )}
@@ -1049,8 +1065,7 @@ export default function ChatDock({
                       <Icon name="spark" size={11} />
                     </span>
                     <span className="vwb-dock-msg-name">
-                      {message.action === 'manual-edit' ? '你 · 手改' : `AI · ${ACTION_BY_ID[message.action]?.label ?? '回复'}`}
-                      {message.restored ? <span className="vwb-dock-restored"> · 已恢复</span> : null}
+                      {message.action === 'manual-edit' ? '你 · 手改' : `AI · ${aiHeadLabel(message)}`}
                     </span>
                     {streaming ? <span className="vwb-dock-live">正在写…<ElapsedSeconds since={message.startedAt} /></span> : null}
                     {message.state === 'error' ? <span className="vwb-dock-live">失败</span> : null}
