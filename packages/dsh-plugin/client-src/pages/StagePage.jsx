@@ -1257,7 +1257,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 {uiStage === 'preview'
                   ? '逐镜看样帧，全部通过后点「预览通过」'
                   : uiStage === 'produce'
-                    ? '后段进度 · 8 步：失败红条 + 去修；成功 ✓ + 成片路径'
+                    ? ''
                     : uiStage === 'final'
                       ? '成片确认 · 只读摘要 + 「成片通过」（人点 approve）'
                       : `画布 · ${items.length} 项；点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选${
