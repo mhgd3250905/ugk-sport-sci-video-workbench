@@ -7,16 +7,36 @@
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { core } from './core.js'
 
 /** 口播字数估秒数（中文配音约 4.5 字/秒），至少 2 秒。 */
 export function estimateSeconds(text) {
-  const count = String(text ?? '').replace(/[|^\s，。！？、,.!?：:；;“”"「」『』（）()…—-]/g, '').length
-  return Math.max(2, Math.round((count / 4.5) * 10) / 10)
+  return core.estimateShotSeconds(text)
 }
 
 function clip(text, max) {
   const chars = [...String(text ?? '').trim()]
   return chars.length > max ? chars.slice(0, max).join('') : chars.join('')
+}
+
+/**
+ * 这一镜草稿用哪个素材（Hark 2026-12-09 素材清单）：
+ *  - 分镜填的动作 id 在 pose.json 里有 → 用它；
+ *  - 否则投放导入的 `shot-<key>` 有 → 用它（不挂 chip）；
+ *  - 否则 `draft-<key>` + 「缺素材」。
+ * available 不传（老调用）时保持旧口径：填了 asset 就用 asset。
+ * @param {string} key
+ * @param {string} asset
+ * @param {Set<string>} [available]
+ */
+export function pickDraftAsset(key, asset, available) {
+  if (!(available instanceof Set)) {
+    return { asset: asset || `draft-${key}`, chip: { text: asset || '缺素材', color: asset ? 'yellow' : 'grey' }, material: null }
+  }
+  if (asset && available.has(asset)) return { asset, chip: { text: asset, color: 'yellow' }, material: null }
+  const slot = core.materialSlotId(key)
+  if (available.has(slot)) return { asset: slot, chip: null, material: slot }
+  return { asset: `draft-${key}`, chip: { text: '缺素材', color: 'grey' }, material: null }
 }
 
 /**
@@ -40,20 +60,22 @@ export function buildDraftShots(rows, copyLines = new Map(), meta = {}) {
     const end = Math.round(offset * 1000) / 1000
     scenes.push({ key, start, end, speechStart: start, text: voice, silent: voice.trim() === '' })
     const asset = String(row?.asset ?? '').trim()
+    const pick = pickDraftAsset(key, asset, meta.available)
     keys.push({
       key,
       _draft: String(row?.picture ?? '').slice(0, 200),
       shots: [
         {
           type: 'clip',
-          asset: asset || `draft-${key}`,
+          asset: pick.asset,
           from: 'start',
           to: 'end',
           place: 'full',
           play: { mode: 'loop' },
-          overlays: [{ type: 'chip', text: clip(asset || '缺素材', 8), at: 'start', until: 'end', pos: 'top', color: asset ? 'yellow' : 'grey' }],
+          overlays: pick.chip ? [{ type: 'chip', text: clip(pick.chip.text, 8), at: 'start', until: 'end', pos: 'top', color: pick.chip.color }] : [],
         },
       ],
+      ...(pick.material ? { _material: pick.material } : {}),
     })
   }
   const timeline = { totalSeconds: Math.round(offset * 1000) / 1000, scenes }
@@ -78,7 +100,20 @@ export function prepareDraftShotRoot({ project, rows, copyLines, templateDir, bu
   const srcDir = join(templateDir, 'src')
   if (!existsSync(join(engineDir, 'render-shots.mjs')) || !existsSync(srcDir)) return null
   const data = project?.data ?? {}
-  const { timeline, shots, copyLines: lines } = buildDraftShots(rows, copyLines, { episode: data.episode })
+  // 动作素材：模板副本、项目 assets（投放导入落这里）、src/assets 里有帧的都算
+  const poseRoots = [join(project.dir, 'render', 'template', 'assets'), join(project.dir, 'assets'), join(project.dir, 'src', 'assets')]
+  /** @type {Map<string, {root: string, entry: any}>} */
+  const library = new Map()
+  let poseBase = null
+  for (const dir of poseRoots) {
+    const doc = existsSync(join(dir, 'pose.json')) ? readJson(join(dir, 'pose.json'), null) : null
+    if (!doc?.actions) continue
+    if (!poseBase) poseBase = doc
+    for (const [id, entry] of Object.entries(doc.actions)) {
+      if (!library.has(id) && existsSync(join(dir, 'pose', id))) library.set(id, { root: dir, entry })
+    }
+  }
+  const { timeline, shots, copyLines: lines } = buildDraftShots(rows, copyLines, { episode: data.episode, available: new Set(library.keys()) })
   if (timeline.scenes.length === 0) return null
 
   const root = join(project.dir, 'render', 'shot-draft')
@@ -104,23 +139,17 @@ export function prepareDraftShotRoot({ project, rows, copyLines, templateDir, bu
   if (data.episode) episode.ep = data.episode
   writeFileSync(join(root, 'src', 'episode.json'), JSON.stringify(episode, null, 1), 'utf8')
 
-  // 动作素材：项目已有 pose 库就只拷用到的
-  const poseRoots = [join(project.dir, 'render', 'template', 'assets'), join(project.dir, 'assets'), join(project.dir, 'src', 'assets')]
-  const poseRoot = poseRoots.find((dir) => existsSync(join(dir, 'pose.json')))
-  const poseDoc = poseRoot ? readJson(join(poseRoot, 'pose.json'), null) : null
   const used = new Set(shots.keys.map((row) => row.shots[0].asset))
   const actions = {}
-  if (poseDoc?.actions) {
-    for (const id of used) {
-      if (!poseDoc.actions[id]) continue
-      actions[id] = poseDoc.actions[id]
-      const frames = join(poseRoot, 'pose', id)
-      if (existsSync(frames)) cpSync(frames, join(assetsOut, 'pose', id), { recursive: true, force: true })
-      const kp = join(poseRoot, `kp-${id}.json`)
-      if (existsSync(kp)) cpSync(kp, join(assetsOut, `kp-${id}.json`), { force: true })
-    }
+  for (const id of used) {
+    const hit = library.get(id)
+    if (!hit) continue
+    actions[id] = hit.entry
+    cpSync(join(hit.root, 'pose', id), join(assetsOut, 'pose', id), { recursive: true, force: true })
+    const kp = join(hit.root, `kp-${id}.json`)
+    if (existsSync(kp)) cpSync(kp, join(assetsOut, `kp-${id}.json`), { force: true })
   }
-  writeFileSync(join(assetsOut, 'pose.json'), JSON.stringify({ ...(poseDoc ?? {}), actions }), 'utf8')
+  writeFileSync(join(assetsOut, 'pose.json'), JSON.stringify({ ...(poseBase ?? {}), actions }), 'utf8')
 
   const tl = buildTimelineAsset(timeline, lines, {}, new Map())
   const tlFile = join(assetsOut, 'tl-zh.json')

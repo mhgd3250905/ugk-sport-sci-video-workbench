@@ -24,6 +24,7 @@ import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
 import { PageLoading } from '../components/Skeleton.jsx'
+import Modal from '../components/Modal.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
@@ -311,6 +312,91 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
  * 进度条宽度 = estimatedSeconds / maxSec；≤ maxSec 绿、> maxSec 红。
  */
 /** P3 分镜预览：逐镜卡（样帧 / 口播 / 字幕 / 时长）+ 逐镜通过/要改 + 进度条。 */
+/** 素材状态 → chip 文案与色调（缺素材 / 已投放待刷新 / 已到素材）。 */
+const MATERIAL_CHIP = {
+  missing: { text: '缺素材', tone: '' },
+  inbox: { text: '已投放待刷新', tone: 'vwb-chip--warn' },
+  stale: { text: '有更新待刷新', tone: 'vwb-chip--warn' },
+  ready: { text: '已到素材', tone: 'vwb-chip--ok' },
+}
+
+async function copyText(text) {
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* 退回老办法 */
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
+
+function downloadText(name, text) {
+  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** 素材清单弹窗：Markdown 原文 + 复制 / 下载 + 投放路径。 */
+function MaterialListModal({ data, onClose, pushToast }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    const ok = await copyText(data.markdown)
+    setCopied(ok)
+    pushToast?.(ok ? '清单已复制，可以直接发给别的 agent' : '复制没成功，手动全选复制一下', ok ? 'ok' : 'warn')
+  }
+  return (
+    <Modal
+      title={data.title}
+      description="做好按这个命名放进投放目录，回来点「刷新素材」就会导入。"
+      onClose={onClose}
+      footer={
+        <>
+          {data.download ? (
+            <button type="button" className="vwb-btn vwb-btn--sm" onClick={() => downloadText(data.download, data.markdown)}>
+              下载 .md
+            </button>
+          ) : null}
+          <button type="button" className="vwb-btn vwb-btn--sm" onClick={onClose}>
+            关闭
+          </button>
+          <button type="button" className="vwb-btn vwb-btn--sm vwb-btn--primary" data-autofocus onClick={copy}>
+            {copied ? '已复制 ✓' : '复制'}
+          </button>
+        </>
+      }
+    >
+      <div className="vwb-materials-modal">
+        <p className="vwb-materials-path">
+          <span className="vwb-ref-card-tag">投放到</span>
+          <code className="vwb-mono">{data.inboxDir}</code>
+        </p>
+        <textarea className="vwb-textarea vwb-materials-md" readOnly value={data.markdown} rows={16} onFocus={(event) => event.target.select()} />
+      </div>
+    </Modal>
+  )
+}
+
 function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
   const derived = derivePreviewProgress(progress)
   const [rejecting, setRejecting] = useState('')
@@ -319,6 +405,74 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [frameError, setFrameError] = useState({})
   const [frameNote, setFrameNote] = useState({})
   const [frameEstimated, setFrameEstimated] = useState({})
+  const [materials, setMaterials] = useState({})
+  const [materialsError, setMaterialsError] = useState('')
+  const [materialBusy, setMaterialBusy] = useState('')
+  const [materialModal, setMaterialModal] = useState(null)
+  const [frameTick, setFrameTick] = useState({})
+
+  /** 素材状态（每镜一个槽，按 materials/inbox 与已导入记录算）。 */
+  const loadMaterials = useCallback(async () => {
+    if (!slug) return
+    try {
+      const result = await api.getMaterials(slug)
+      const next = {}
+      for (const shot of result?.list?.shots ?? []) next[shot.key] = shot
+      setMaterials(next)
+      setMaterialsError('')
+    } catch (cause) {
+      setMaterialsError(messageOf(cause))
+    }
+  }, [slug])
+
+  useEffect(() => {
+    loadMaterials()
+  }, [loadMaterials, items.length])
+
+  const openMaterialList = useCallback(
+    async (key = '') => {
+      if (!slug || materialBusy) return
+      setMaterialBusy(key ? 'list:' + key : 'list:*')
+      try {
+        const result = await api.getMaterials(slug, key)
+        setMaterialModal({
+          title: key ? `@${key} 素材制作清单` : '全部素材制作清单',
+          markdown: String(result?.markdown ?? ''),
+          inboxDir: String(result?.list?.inboxDir ?? ''),
+          download: key ? '' : `素材清单-${slug}.md`,
+        })
+      } catch (cause) {
+        pushToast?.('清单没拿到：' + messageOf(cause), 'bad')
+      } finally {
+        setMaterialBusy('')
+      }
+    },
+    [materialBusy, pushToast, slug],
+  )
+
+  const refreshMaterialsFor = useCallback(
+    async (key = '') => {
+      if (!slug || materialBusy) return
+      setMaterialBusy(key ? 'refresh:' + key : 'refresh:*')
+      try {
+        const result = await api.refreshMaterials(slug, key)
+        const redone = (result?.frames ?? []).filter((entry) => entry.frameRel).map((entry) => entry.key)
+        if (redone.length) {
+          const now = Date.now()
+          setFrameTick((previous) => ({ ...previous, ...Object.fromEntries(redone.map((k) => [k, now])) }))
+        }
+        const failed = (result?.results ?? []).some((entry) => entry.result === 'error')
+        pushToast?.((key ? `@${key} ` : '') + (result?.message ?? '刷新完了'), failed ? 'warn' : 'ok')
+        await loadMaterials()
+        onFrameReady?.(result)
+      } catch (cause) {
+        pushToast?.('刷新素材失败：' + messageOf(cause), 'bad')
+      } finally {
+        setMaterialBusy('')
+      }
+    },
+    [loadMaterials, materialBusy, onFrameReady, pushToast, slug],
+  )
 
   /** 生成样帧：Host 逐镜引擎 → 成片抽帧 → 现有渲染队列；成功由父级刷新卡片。 */
   const generateFrame = useCallback(
@@ -345,6 +499,12 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     },
     [frameBusy, onFrameReady, pushToast, slug],
   )
+
+  const frameSrc = (item) => {
+    const url = api.mediaUrl(slug, item.frameRel)
+    const tick = frameTick[item.id]
+    return tick && url.includes('?') ? `${url}&t=${tick}` : url
+  }
 
   const submitReject = useCallback(
     async (item) => {
@@ -376,6 +536,26 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           />
         </div>
       </div>
+      <div className="vwb-materials-bar" aria-label="分镜素材">
+        <span className="vwb-materials-bar-label">素材</span>
+        <span className="vwb-muted vwb-materials-bar-sum">
+          {materialsError
+            ? '素材状态没读到：' + materialsError
+            : (() => {
+                const all = Object.values(materials)
+                const ready = all.filter((shot) => shot.status === 'ready').length
+                const waiting = all.filter((shot) => shot.status === 'inbox' || shot.status === 'stale').length
+                return all.length ? `已到 ${ready}/${all.length}${waiting ? ` · ${waiting} 镜待刷新` : ''}` : '还没有分镜'
+              })()}
+        </span>
+        <button type="button" className="vwb-btn vwb-btn--xs" disabled={Boolean(materialBusy)} onClick={() => openMaterialList('')} title="每镜要什么素材、放哪、叫什么；可复制发给别的 agent，或下载 .md">
+          {materialBusy === 'list:*' ? '整理中…' : '导出全部素材清单'}
+        </button>
+        <button type="button" className="vwb-btn vwb-btn--xs" disabled={Boolean(materialBusy)} onClick={() => refreshMaterialsFor('')} title="扫投放目录，把新放的素材导入">
+          {materialBusy === 'refresh:*' ? '刷新中…' : '全部刷新'}
+        </button>
+      </div>
+      {materialModal ? <MaterialListModal data={materialModal} onClose={() => setMaterialModal(null)} pushToast={pushToast} /> : null}
       <div className="vwb-v2-grid" role="list" aria-label="逐镜检查">
         {items.map((item, index) => {
           const shot = progress?.shots?.[item.id] ?? null
@@ -383,6 +563,8 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           const reason = state === 'reject' ? String(shot?.note ?? '').trim() : ''
           const caption = shotSayLabel(item).silent ? '（静音）' : String(item.say ?? '').replace(/[|^]/g, '').trim()
           const busy = busyKey === item.id
+          const material = materials[item.id] ?? null
+          const materialChip = MATERIAL_CHIP[material?.status] ?? null
           return (
             <article className="vwb-ref-card vwb-preview-card" data-state={state} data-vwb-ref={item.id} key={item.id}>
               <header className="vwb-ref-card-head">
@@ -399,10 +581,10 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
               {item.frameRel ? (
                 <>
                   <figure className="vwb-preview-frame" data-has-frame="true">
-                    <a className="vwb-preview-frame-link" href={api.mediaUrl(slug, item.frameRel)} target="_blank" rel="noreferrer" title="点开看原图">
+                    <a className="vwb-preview-frame-link" href={frameSrc(item)} target="_blank" rel="noreferrer" title="点开看原图">
                       <img
                         className="vwb-preview-frame-img"
-                        src={api.mediaUrl(slug, item.frameRel)}
+                        src={frameSrc(item)}
                         alt={`${item.id} 的关键帧 / 样帧`}
                         loading="lazy"
                       />
@@ -438,6 +620,33 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                 <span className="vwb-ref-card-tag">画面</span>
                 {item.text || '（无画面描述）'}
               </p>
+              <div className="vwb-material-row" data-status={material?.status ?? 'unknown'}>
+                <span className="vwb-ref-card-tag">素材</span>
+                {materialChip ? <span className={'vwb-chip ' + materialChip.tone}>{materialChip.text}</span> : <span className="vwb-muted">—</span>}
+                {material?.delivered && material.status !== 'ready' ? (
+                  <span className="vwb-muted vwb-material-file" title={material.delivered.name}>{material.delivered.name}</span>
+                ) : null}
+                <span className="vwb-material-actions">
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--xs"
+                    disabled={Boolean(materialBusy)}
+                    onClick={() => openMaterialList(item.id)}
+                    aria-label={`@${item.id} 素材制作清单`}
+                  >
+                    {materialBusy === 'list:' + item.id ? '整理中…' : '制作清单'}
+                  </button>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--xs"
+                    disabled={Boolean(materialBusy)}
+                    onClick={() => refreshMaterialsFor(item.id)}
+                    aria-label={`刷新 @${item.id} 的素材`}
+                  >
+                    {materialBusy === 'refresh:' + item.id ? '刷新中…' : '刷新素材'}
+                  </button>
+                </span>
+              </div>
               {caption && caption !== String(shotSayLabel(item).text ?? '').trim() ? (
                 <p className="vwb-ref-card-meta">
                   <span className="vwb-ref-card-tag">字幕</span>

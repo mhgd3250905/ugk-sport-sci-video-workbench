@@ -314,6 +314,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           if (action === 'final') return sendJson(res, 200, { ok: true, ...service.getFinal(slug) })
           if (action === 'template') return sendJson(res, 200, { ok: true, ...service.getTemplateInfo(Object.fromEntries(new URL(req.url, 'http://x').searchParams).src) })
           if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
+          if (action === 'materials') return sendJson(res, 200, { ok: true, ...service.getMaterials(slug, { key: url.searchParams.get('key') ?? '' }) })
           if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...service.getImportedAssets(slug) })
           if (action === 'posehub') return sendJson(res, 200, { ok: true, ...(await service.getPoseHubCatalog(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams))) })
           if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
@@ -370,6 +371,8 @@ function registerOn(ctx, webServer, { service, logger }) {
           return sendJson(res, 200, { ok: true, ...service.markPreviewShot(slug, body) })
         }
         // P3：给一镜生成样帧（逐镜引擎 → 成片抽帧 → 现有渲染队列，见 service.previewFrame）。
+        // 分镜素材：扫 materials/inbox 导入（见 service.refreshMaterials）
+        if (action === 'materials/refresh') return sendJson(res, 200, { ok: true, ...(await service.refreshMaterials(slug, body)) })
         if (action === 'preview-frame') return sendJson(res, 200, { ok: true, ...service.previewFrame(slug, body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
         if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })

@@ -3549,6 +3549,53 @@ function mockRenderPreviewFrame(slug, input = {}) {
   return { key, frameRel, generated: !existing, mode: 'shot', message: '演示环境：样帧替身（真实 Host 走逐镜渲染 / 成片抽帧）。' }
 }
 
+/** mock 的素材清单（演示环境：按分镜 key 列出，状态全是缺素材，刷新后演示一镜已到）。 */
+function mockMaterials(slug, key = '') {
+  const runtime = mockChatStateOf(slug)
+  const ready = runtime.materialsReady && typeof runtime.materialsReady === 'object' ? runtime.materialsReady : {}
+  const keys = mockPreviewShotKeys(slug)
+  if (key && !keys.includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const inboxDir = `E:\\VWB\\projects\\${slug}\\materials\\inbox`
+  const shots = keys
+    .map((k, i) => ({
+      key: k,
+      index: i + 1,
+      slot: `shot-${k}`,
+      seconds: 4,
+      secondsEstimated: true,
+      frames: 120,
+      picture: '（演示）按分镜画面做',
+      voice: '',
+      asset: '',
+      poseHubHint: '',
+      inboxDir,
+      files: { rgbAlpha: `${k}.rgb-alpha.mp4`, keypoints: `${k}.kp.json`, sequence: `${k}/000.webp`, video: `${k}.mp4`, still: `${k}.png` },
+      recommended: `${inboxDir}\\${k}.rgb-alpha.mp4`,
+      status: ready[k] ? 'ready' : 'missing',
+      statusLabel: ready[k] ? '已到素材' : '缺素材',
+      delivered: null,
+      imported: null,
+    }))
+    .filter((shot) => !key || shot.key === key)
+  const list = { project: { dir: '', episode: '', title: '' }, inboxDir, inboxRel: 'materials/inbox', fps: 30, only: key || null, shots }
+  const markdown = [
+    '# 素材制作清单（演示）',
+    '',
+    `- 放到这个文件夹：\`${inboxDir}\``,
+    '',
+    ...shots.flatMap((shot) => [`## ${String(shot.index).padStart(2, '0')} @${shot.key} · 约 4.0 s · 120 帧`, '', `- 叫什么：\`${shot.files.rgbAlpha}\``, `- 现在状态：${shot.statusLabel}`, '']),
+  ].join('\n')
+  return { list, markdown }
+}
+
+function mockRefreshMaterials(slug, key = '') {
+  const runtime = mockChatStateOf(slug)
+  if (!runtime.materialsReady || typeof runtime.materialsReady !== 'object') runtime.materialsReady = {}
+  const keys = key ? [key] : mockPreviewShotKeys(slug)
+  const results = keys.map((k) => ({ key: k, slot: `shot-${k}`, result: 'missing' }))
+  return { results, imported: [], frames: [], message: `演示环境：${keys.length} 镜还没放素材` }
+}
+
 /** mock 的对话历史：优先用运行时（本页新发的消息），首次读时从 chatData.history 播种。 */
 function mockChatHistoryOf(slug, stage) {
   const runtime = mockChatStateOf(slug)
@@ -4072,6 +4119,28 @@ export async function renderPreviewFrame(slug, key) {
   return request(`/projects/${encodeURIComponent(slug)}/preview-frame`, {
     method: 'POST',
     body: { key },
+  })
+}
+
+/**
+ * GET /projects/<slug>/materials?key= → { list, markdown }
+ * 分镜素材清单：每镜要什么素材、放哪（materials/inbox）、叫什么、现在什么状态。
+ */
+export async function getMaterials(slug, key = '') {
+  if (isMockMode()) return offline(() => mockMaterials(slug, key))
+  const query = key ? `?key=${encodeURIComponent(key)}` : ''
+  return request(`/projects/${encodeURIComponent(slug)}/materials${query}`)
+}
+
+/**
+ * POST /projects/<slug>/materials/refresh { key? } → { results, imported, frames, message }
+ * 扫投放目录导入新素材；该镜已有草稿样帧时顺手重出。
+ */
+export async function refreshMaterials(slug, key = '') {
+  if (isMockMode()) return offline(() => mockRefreshMaterials(slug, key))
+  return request(`/projects/${encodeURIComponent(slug)}/materials/refresh`, {
+    method: 'POST',
+    body: key ? { key } : {},
   })
 }
 

@@ -9896,3 +9896,31 @@
 .vwb-dock-foot .vwb-dock-actions { flex-wrap: nowrap; }
 .vwb-dock-foot .vwb-model-picker { flex: 0 1 auto; min-width: 0; }
 .vwb-dock-foot .vwb-model-chip { max-width: 160px; }
+
+/* ④分镜预览 · 素材（Hark 2026-12-09：每镜一个素材槽，清单可复制给别的 agent，投放后刷新导入） */
+.vwb-materials-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--vwb-hairline);
+  border-radius: var(--vwb-radius-xs);
+}
+.vwb-materials-bar-label { font-size: var(--vwb-fs-12); font-weight: 600; }
+.vwb-materials-bar-sum { font-size: var(--vwb-fs-12); margin-right: auto; }
+.vwb-material-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--vwb-hairline);
+  font-size: var(--vwb-fs-12);
+}
+.vwb-material-file { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--vwb-mono); }
+.vwb-material-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.vwb-materials-modal { display: flex; flex-direction: column; gap: 8px; min-width: min(640px, 80vw); }
+.vwb-materials-path { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: var(--vwb-fs-12); word-break: break-all; }
+.vwb-materials-md { width: 100%; min-height: 320px; font-family: var(--vwb-mono); font-size: var(--vwb-fs-12); line-height: 1.5; resize: vertical; }
