@@ -628,7 +628,29 @@ export function createService({ config = {}, logger = console } = {}) {
       const stageNow = body.stage ?? core.readChatState(project).stage
       const catalogSummary = stageNow === 'topic' || stageNow === 'storyboard' ? await chatCatalogSummary() : ''
       const prompt = core.buildChatPrompt(project, { ...body, catalogSummary })
-      const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, sessionId: 'vwb-' + project.slug + '-' + prompt.stage })
+      // Hark 2026-12-09：DS 实测第 3 轮「臀大肌」90 秒无回复也无报错——模型调用没有超时，挂住就永远不回。
+      // 给 150 秒上限：到点报错，界面显示「AI 没回，再发一次」，不再无声卡住。
+      const CHAT_AI_TIMEOUT_MS = 150_000
+      const controller = new AbortController()
+      let timer
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort()
+          const error = new Error(`AI ${Math.round(CHAT_AI_TIMEOUT_MS / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
+          // @ts-expect-error 业务码
+          error.code = 'model-timeout'
+          reject(error)
+        }, CHAT_AI_TIMEOUT_MS)
+      })
+      let result
+      try {
+        result = await Promise.race([
+          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage }),
+          timeout,
+        ])
+      } finally {
+        clearTimeout(timer)
+      }
       const text = ensureModelText(result, status.provider ?? '')
       return { stage: prompt.stage, selected: prompt.selected, text }
     },
