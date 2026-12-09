@@ -9066,3 +9066,18 @@
 .vwb-dock > * { flex: 0 0 auto; }
 .vwb-dock > .vwb-dock-log { flex: 1 1 auto; min-height: 0; }
 .vwb-v2-canvas .vwb-sel-hint { position: sticky; bottom: 0; }
+
+/* P4-F 矮视口：对话坞说明折叠成一行 */
+.vwb-dock-intro-collapsed { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 1px dashed var(--vwb-hairline); border-radius: var(--vwb-radius-sm); background: transparent; color: var(--vwb-text-dim); font: inherit; font-size: 12px; cursor: pointer; }
+.vwb-dock-intro-toggle { margin-left: auto; border: 0; background: transparent; color: var(--vwb-text-dim); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; }
+
+/* P4-F 矮视口压缩对话坞：隐藏建议/提示行，画布至少比坞高 */
+@media (max-height: 899px) {
+  .vwb-dock { padding: 6px 10px; gap: 6px; max-height: 36vh; }
+  .vwb-dock-suggestions,
+  .vwb-dock-refs-hint,
+  .vwb-dock-action-hint,
+  .vwb-dock-send-hint { display: none; }
+  .vwb-dock-actions { gap: 4px; }
+  .vwb-dock-intro-collapsed { padding: 2px 8px; font-size: 11px; }
+}

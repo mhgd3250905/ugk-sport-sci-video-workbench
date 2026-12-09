@@ -662,12 +662,12 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
 
   useEffect(() => {
     const fit = () => {
-      // 先把外层（DSH 容器）滚动归 0，再量 page 顶部；否则 top 是负的，高度会算大
-      for (const node of document.querySelectorAll('*')) {
-        if (node instanceof HTMLElement && node.scrollTop > 0) node.scrollTop = 0
-      }
       const page = v2PageRef.current
       if (!page) return
+      // 只归零 page 的祖先滚动（DSH 外层容器）；画布/日志/侧栏自己的滚动保持不动
+      for (let node = page.parentElement; node; node = node.parentElement) {
+        if (node.scrollTop > 0) node.scrollTop = 0
+      }
       const top = Math.max(0, page.getBoundingClientRect().top)
       const height = Math.max(420, window.innerHeight - top - 12)
       page.style.height = `${height}px`

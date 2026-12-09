@@ -43,3 +43,10 @@ test('⑥ 成片确认不再用 200px 底部留白', () => {
   assert.doesNotMatch(final2, /200px/)
   assert.doesNotMatch(css, /padding-bottom: 200px/)
 })
+
+test('fit 只归零 page 祖先滚动，不清画布/日志的滚动位置', () => {
+  const source = readFileSync(new URL('../client-src/pages/StagePage.jsx', import.meta.url), 'utf8')
+  assert.match(source, /page\.parentElement/)
+  assert.match(source, /node\.scrollTop = 0|node\.scrollTop > 0/)
+  assert.doesNotMatch(source, /document\.querySelectorAll\('\*'\)/)
+})

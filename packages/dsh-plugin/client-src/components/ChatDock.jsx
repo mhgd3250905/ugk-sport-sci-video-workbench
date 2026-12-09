@@ -402,6 +402,15 @@ export default function ChatDock({
   onAdvanceStage,
   focusToken = 0,
 }) {
+  // P4-F：视口矮时对话坞说明折叠成一行（点开再展开）
+  const [introOpen, setIntroOpen] = useState(false)
+  const [shortViewport, setShortViewport] = useState(() => typeof window !== 'undefined' && window.innerHeight < 900)
+  useEffect(() => {
+    const onResize = () => setShortViewport(typeof window !== 'undefined' && window.innerHeight < 900)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const introCollapsed = shortViewport && !introOpen
   const [messagesByStage, setMessagesByStage] = useState({})
   const [historyState, setHistoryState] = useState({})
   const [input, setInput] = useState('')
@@ -790,20 +799,38 @@ export default function ChatDock({
             正在读取「{stageShort}」的对话记录（GET /chat/history?stage={stage}）…
           </p>
         ) : messages.length === 0 ? (
-          <div className="vwb-dock-intro">
-            <p className="vwb-dock-intro-title">
-              <Icon name="spark" size={13} />
-              {stageShort} · 对话坞
-            </p>
-            <p>
-              {STAGE_SKILL[stage] ?? '按当前阶段和 AI 对话'}。说要求就行；选中哪里 @ 哪里，
-              AI 只改引用到的对象（以补丁形式返回，先服务端校验再给你采用）。
-            </p>
-            <p className="vwb-dock-intro-rule">
-              <Icon name="shield" size={12} />
-              关卡按钮只有人点才生效，AI 不能替你过关卡。
-            </p>
-          </div>
+          introCollapsed ? (
+            <button
+              type="button"
+              className="vwb-dock-intro-collapsed"
+              onClick={() => setIntroOpen(true)}
+              aria-label="展开对话坞说明"
+            >
+              <Icon name="spark" size={12} />
+              {stageShort} · 对话坞说明
+              <span className="vwb-muted">点开</span>
+            </button>
+          ) : (
+            <div className="vwb-dock-intro">
+              <p className="vwb-dock-intro-title">
+                <Icon name="spark" size={13} />
+                {stageShort} · 对话坞
+                {shortViewport ? (
+                  <button type="button" className="vwb-dock-intro-toggle" onClick={() => setIntroOpen(false)}>
+                    收起
+                  </button>
+                ) : null}
+              </p>
+              <p>
+                {STAGE_SKILL[stage] ?? '按当前阶段和 AI 对话'}。说要求就行；选中哪里 @ 哪里，
+                AI 只改引用到的对象（以补丁形式返回，先服务端校验再给你采用）。
+              </p>
+              <p className="vwb-dock-intro-rule">
+                <Icon name="shield" size={12} />
+                关卡按钮只有人点才生效，AI 不能替你过关卡。
+              </p>
+            </div>
+          )
         ) : (
           messages.map((message) => {
             if (message.role === 'user') {
