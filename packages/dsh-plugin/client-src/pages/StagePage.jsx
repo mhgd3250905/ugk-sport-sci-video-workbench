@@ -25,6 +25,7 @@ import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
 import { PageLoading } from '../components/Skeleton.jsx'
 import Modal from '../components/Modal.jsx'
+import { TemplateChip } from '../components/TemplatePicker.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
@@ -907,10 +908,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         if (node.scrollTop > 0) node.scrollTop = 0
       }
       const top = Math.max(0, page.getBoundingClientRect().top)
-      // 插件根 .vwb-app 自己滚（DSH 外层定高裁切）：阶段页按插件根的可视底边设高，不按整窗
-      const app = page.closest('.vwb-app')
-      const bottom = app ? Math.min(window.innerHeight, app.getBoundingClientRect().bottom) : window.innerHeight
-      const height = Math.max(420, bottom - top - 12)
+      const height = Math.max(420, window.innerHeight - top - 12)
       page.style.height = `${height}px`
     }
     fit()
@@ -1568,6 +1566,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               </p>
             </div>
             <div className="vwb-v2-canvas-tools">
+              <TemplateChip slug={slug} pushToast={pushToast} onChanged={() => uiStage === 'preview' && refresh()} />
               {isRefStage && currentVersion ? (
                 <span className="vwb-chip vwb-mono" title="当前阶段版本（来自 refs.source）">
                   当前 {currentVersion}

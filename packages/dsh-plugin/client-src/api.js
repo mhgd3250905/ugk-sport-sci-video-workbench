@@ -4193,3 +4193,136 @@ export async function startProduce(slug, options = {}) {
   }
   return request(`/projects/${encodeURIComponent(slug)}/produce`, { method: 'POST', body: options })
 }
+
+// ── 视频模板库（Hark 2026-12-09）──────────────────────────────────────────
+
+const MOCK_TPL_BUILTIN = {
+  id: 'breaking-science',
+  name: 'Breaking 科普 · 黑底',
+  description: '黑底霓虹、四角取景框、大字幕；EP.01–EP.06 一直在用的科普观感。',
+  kind: 'mature',
+  builtin: true,
+  style: {
+    palette: { white: '#F6F3EE', teal: '#4FF0D8', coral: '#FF6B4A', red: '#FF3B3B', grey: '#8E949E', green: '#7CF06A', yellow: '#FFD23F' },
+    bg: '#060708',
+    fonts: { cn: 'WP', en: 'AN' },
+  },
+  guidance: '适合：动作讲解、原因科普、错误/正确对比这类「一个点讲透」的竖屏短片，60–90 秒。\n版式：黑底 + 四角取景框，页头放系列名、集号与本期标题；画面中段放 3D 人体动作，大字幕压在下三分之一。',
+  guidanceSummary: '适合：动作讲解、原因科普、错误/正确对比这类「一个点讲透」的竖屏短片，60–90 秒。',
+  createdAtLabel: '2026-12-01 00:00',
+  createdBy: '内置',
+  previewRel: 'breaking-science/preview.jpg',
+  mockImage: './mock-tpl/breaking.jpg',
+}
+const MOCK_TPL_AI = {
+  name: '霓虹紫 · 训练笔记',
+  description: '深紫底、粉紫霓虹、思源黑体 + 等宽英文，圆角 chip，偏实验室笔记感。',
+  style: {
+    palette: { white: '#F5F0FF', teal: '#B388FF', coral: '#FF4FA3', red: '#FF5370', grey: '#9A93B5', green: '#69F0AE', yellow: '#FFE45C' },
+    bg: '#0D0820',
+    fonts: { cn: 'noto-sans', en: 'mono' },
+  },
+  guidance: '适合：偏理性拆解的动作讲解，一期一个结论。\n版式：页头写「LAB NOTES」，关键数字和动作名用黄色强调，圆角 chip 只放关键词。\n口播：像记实验笔记，先结论后原因，句子短。',
+}
+const MOCK_TPL_FONTS = {
+  cn: [{ id: 'WP', label: '模板黑体（粗）' }, { id: 'noto-sans', label: '思源黑体' }, { id: 'noto-serif', label: '思源宋体' }, { id: 'kai', label: '楷体' }],
+  en: [{ id: 'AN', label: 'Anton 窄粗' }, { id: 'WP', label: '同中文字体' }, { id: 'sans', label: '无衬线' }, { id: 'serif', label: '衬线' }, { id: 'mono', label: '等宽' }],
+}
+const MOCK_TPL_TRIAL = { hook: './mock-tpl/neon-hook.jpg', ex1: './mock-tpl/neon-ex1.jpg', dose: './mock-tpl/neon-dose.jpg' }
+
+function mockTplRuntime() {
+  const state = mockState()
+  if (!state.templates) {
+    state.templates = {
+      list: [
+        clone(MOCK_TPL_BUILTIN),
+        { ...clone(MOCK_TPL_AI), id: 'ai-20261208-221500-k3p9', kind: 'ai', createdBy: 'AI（deepseek-v4）· EP.06', createdAtLabel: '2026-12-08 22:15', guidanceSummary: '适合：偏理性拆解的动作讲解，一期一个结论。', previewRel: 'ai-20261208-221500-k3p9/preview.jpg', mockImage: './mock-tpl/neon-ex1.jpg' },
+      ],
+      current: {},
+      drafts: {},
+    }
+  }
+  return state.templates
+}
+
+function mockTplView(slug) {
+  const rt = mockTplRuntime()
+  const currentId = rt.current[slug] ?? 'breaking-science'
+  const current = rt.list.find((tpl) => tpl.id === currentId) ?? rt.list[0]
+  return { templates: clone(rt.list), currentId: current.id, current: clone(current), staleKeys: clone(rt.stale?.[slug] ?? []), storyboardLocked: false, fonts: MOCK_TPL_FONTS }
+}
+
+/** 模板预览图地址（mock 用本地示例图）。 */
+export function templateImageUrl(tpl) {
+  if (!tpl) return ''
+  if (isMockMode()) return tpl.mockImage ?? ''
+  return tpl.previewRel ? `${PREFIX}/media?project=${encodeURIComponent('@templates')}&rel=${encodeURIComponent(tpl.previewRel)}` : ''
+}
+
+/** GET /projects/<slug>/templates → { templates, currentId, current, staleKeys, storyboardLocked, fonts } */
+export async function listVideoTemplates(slug) {
+  if (isMockMode()) return offline(() => mockTplView(slug))
+  return request(`/projects/${encodeURIComponent(slug)}/templates`)
+}
+
+/** POST templates/select { templateId, confirm? } → { changed, needsConfirm?, staleKeys, message, ...列表 } */
+export async function selectVideoTemplate(slug, templateId, { confirm = false } = {}) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const tpl = rt.list.find((entry) => entry.id === templateId)
+      if (!tpl) throw new Error(`找不到模板「${templateId}」`)
+      const changed = (rt.current[slug] ?? 'breaking-science') !== templateId
+      rt.current[slug] = templateId
+      rt.stale = rt.stale ?? {}
+      if (changed) rt.stale[slug] = ['hook', 'ex1']
+      return { changed, staleKeys: rt.stale[slug] ?? [], message: changed ? `已换成「${tpl.name}」，2 镜样帧过期了，可以用新模板重出。` : `本期已经在用「${tpl.name}」。`, ...mockTplView(slug) }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/select`, { method: 'POST', body: { templateId, confirm } })
+}
+
+/** POST templates/generate { description, refImage?, previousId? } → { draft, fixes, trialKeys, message } */
+export async function generateVideoTemplate(slug, { description = '', refImage = '', previousId = null } = {}) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const draftId = 'd-mock' + Math.random().toString(36).slice(2, 6)
+      const draft = { ...clone(MOCK_TPL_AI), draftId, prompt: description, previousId, trial: {} }
+      rt.drafts[draftId] = draft
+      return { draft, fixes: ['字幕强调色（yellow #FFE45C）对比度够，没改', '英文字体 mono 在可用字体里'].slice(0, previousId ? 0 : 1), trialKeys: ['hook', 'ex1', 'dose'], fonts: MOCK_TPL_FONTS, message: '生成好了。' }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: 'POST', body: { description, refImage, previousId }, timeoutMs: 180000 })
+}
+
+/** POST templates/trial { key, draftId | templateId } → { key, frameRel, error? } */
+export async function renderTemplateTrial(slug, { key, draftId = null, templateId = null }) {
+  if (isMockMode()) {
+    return offline(() => ({ key, frameRel: `render/template-trial/${draftId ?? templateId}/${key}.png`, url: MOCK_TPL_TRIAL[key] ?? MOCK_TPL_TRIAL.ex1 }))
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/trial`, { method: 'POST', body: { key, draftId, templateId } })
+}
+
+/** POST templates/save { draftId, name?, select?, confirm? } → { template, selected, needsConfirm?, message, ...列表 } */
+export async function saveVideoTemplate(slug, { draftId, name, select = true, confirm = false }) {
+  if (isMockMode()) {
+    return offline(() => {
+      const rt = mockTplRuntime()
+      const draft = rt.drafts[draftId]
+      if (!draft) throw new Error('模板草稿不存在，请重新生成')
+      const id = 'ai-20261209-' + Math.random().toString(36).slice(2, 8)
+      const tpl = { ...clone(draft), id, kind: 'ai', name: name || draft.name, createdBy: 'AI · 本期', createdAtLabel: '刚刚', guidanceSummary: String(draft.guidance).split('\n')[0], previewRel: `${id}/preview.png`, mockImage: MOCK_TPL_TRIAL.ex1 }
+      rt.list.push(tpl)
+      if (select) rt.current[slug] = id
+      return { template: tpl, selected: select ? { changed: true } : null, message: `「${tpl.name}」已存进模板库${select ? '并选用' : ''}。`, ...mockTplView(slug) }
+    })
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/templates/save`, { method: 'POST', body: { draftId, name, select, confirm } })
+}
+
+/** POST templates/discard { draftId } */
+export async function discardTemplateDraft(slug, draftId) {
+  if (isMockMode()) return offline(() => ({ draftId, discarded: true }))
+  return request(`/projects/${encodeURIComponent(slug)}/templates/discard`, { method: 'POST', body: { draftId } })
+}
