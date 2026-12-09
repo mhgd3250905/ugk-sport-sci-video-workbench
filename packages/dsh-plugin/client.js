@@ -53,8 +53,18 @@ var MOCK_KEY = "__VWB_MOCK__";
 function isMockMode() {
   return typeof window !== "undefined" && Boolean(window[MOCK_KEY]);
 }
-async function request(path, { method = "GET", body } = {}) {
+async function request(path, { method = "GET", body, timeoutMs } = {}) {
   const init = { method, headers: { accept: "application/json" } };
+  let timer;
+  let timedOut = false;
+  if (timeoutMs) {
+    const controller = new AbortController();
+    init.signal = controller.signal;
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
   if (body !== void 0) {
     init.headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
@@ -63,6 +73,13 @@ async function request(path, { method = "GET", body } = {}) {
   try {
     response = await fetch(PREFIX + path, init);
   } catch {
+    clearTimeout(timer);
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1e3)} 秒没有回复（模型可能卡住了），请再发一次`);
+      error.code = "model-timeout";
+      error.status = 0;
+      throw error;
+    }
     throw new Error(
       "连不上工作台服务（网络请求失败）。请确认「出片工作台」插件已启用，然后刷新页面再试。"
     );
@@ -71,8 +88,16 @@ async function request(path, { method = "GET", body } = {}) {
   try {
     payload = await response.json();
   } catch {
+    clearTimeout(timer);
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1e3)} 秒没有回复（模型可能卡住了），请再发一次`);
+      error.code = "model-timeout";
+      error.status = 0;
+      throw error;
+    }
     throw new Error(`工作台服务返回了无法解析的内容（HTTP ${response.status}）。请刷新页面后重试。`);
   }
+  clearTimeout(timer);
   if (!payload || payload.ok !== true) {
     const message = payload && typeof payload.message === "string" && payload.message.trim() !== "" ? payload.message : `工作台服务返回错误（HTTP ${response.status}）。`;
     const error = new Error(message);
@@ -3237,10 +3262,11 @@ async function runChatModel(slug, input = {}) {
         selected: Array.isArray(input.selected) ? input.selected : void 0,
         currentCard: input.currentCard && typeof input.currentCard === "object" ? input.currentCard : void 0,
         focusFields: Array.isArray(input.focusFields) ? input.focusFields : void 0
-      }
+      },
+      timeoutMs: 165e3
     });
   } catch (error) {
-    if (String(error?.status ?? "") !== "404" && error?.status !== void 0) throw error;
+    if (error?.status !== 404) throw error;
     return request(`/projects/${encodeURIComponent(slug)}/model`, { method: "POST", body: input });
   }
 }
@@ -5040,6 +5066,17 @@ function AiBlocks({ message, stage, busy, handlers }) {
     return null;
   }));
 }
+function ElapsedSeconds({ since }) {
+  const [now, setNow] = (0, import_react16.useState)(() => Date.now());
+  (0, import_react16.useEffect)(() => {
+    if (!since) return void 0;
+    const timer = setInterval(() => setNow(Date.now()), 1e3);
+    return () => clearInterval(timer);
+  }, [since]);
+  if (!since) return null;
+  const seconds = Math.max(0, Math.floor((now - since) / 1e3));
+  return seconds >= 3 ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, " ", seconds, " 秒") : null;
+}
 function ChatDock({
   slug,
   stage = "script",
@@ -5199,17 +5236,21 @@ function ChatDock({
           stage: stageKey,
           action: actionId,
           state: "streaming",
+          startedAt: Date.now(),
           blocks: [],
           raw: ""
         }
       ]
     }));
-    await persistMessage(stageKey, {
-      role: "user",
-      text,
-      kind: "text",
-      meta: { tags: snapshot, action: actionId }
-    });
+    await Promise.race([
+      persistMessage(stageKey, {
+        role: "user",
+        text,
+        kind: "text",
+        meta: { tags: snapshot, action: actionId }
+      }),
+      new Promise((resolve) => setTimeout(resolve, 8e3))
+    ]);
     try {
       const result = await runChatModel(slug, {
         stage: stageKey,
@@ -5402,7 +5443,7 @@ function ChatDock({
       return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "user", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "user" }, message.tags?.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-msg-tags" }, message.tags.map((id) => /* @__PURE__ */ import_react16.default.createElement("code", { key: id }, "@", id))) : null, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text" }, message.text)));
     }
     const streaming = message.state === "streaming";
-    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, "AI · ", ACTION_BY_ID[message.action]?.label ?? "回复", message.restored ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-restored" }, " · 已恢复") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…") : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(AiBlocks, { message, stage, busy, handlers })));
+    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, "AI · ", ACTION_BY_ID[message.action]?.label ?? "回复", message.restored ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-restored" }, " · 已恢复") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…", /* @__PURE__ */ import_react16.default.createElement(ElapsedSeconds, { since: message.startedAt })) : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(AiBlocks, { message, stage, busy, handlers })));
   }), /* @__PURE__ */ import_react16.default.createElement("div", { ref: logEndRef })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-suggestions" }, /* @__PURE__ */ import_react16.default.createElement("span", null, "试一句："), suggestions.map((suggestion) => /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {

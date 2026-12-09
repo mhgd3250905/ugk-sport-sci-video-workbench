@@ -18,8 +18,19 @@ export function isMockMode() {
 
 // ── 真实请求 ────────────────────────────────────────────────────────────────
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, timeoutMs } = {}) {
   const init = { method, headers: { accept: 'application/json' } }
+  // Hark 2026-12-09：对话坞 AI 请求给前端兜底超时——服务端 150 秒超时没回显时，浏览器自己到点报错。
+  let timer
+  let timedOut = false
+  if (timeoutMs) {
+    const controller = new AbortController()
+    init.signal = controller.signal
+    timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
   if (body !== undefined) {
     init.headers['content-type'] = 'application/json'
     init.body = JSON.stringify(body)
@@ -28,6 +39,13 @@ async function request(path, { method = 'GET', body } = {}) {
   try {
     response = await fetch(PREFIX + path, init)
   } catch {
+    clearTimeout(timer)
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
+      error.code = 'model-timeout'
+      error.status = 0
+      throw error
+    }
     throw new Error(
       '连不上工作台服务（网络请求失败）。请确认「出片工作台」插件已启用，然后刷新页面再试。',
     )
@@ -36,8 +54,16 @@ async function request(path, { method = 'GET', body } = {}) {
   try {
     payload = await response.json()
   } catch {
+    clearTimeout(timer)
+    if (timedOut) {
+      const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
+      error.code = 'model-timeout'
+      error.status = 0
+      throw error
+    }
     throw new Error(`工作台服务返回了无法解析的内容（HTTP ${response.status}）。请刷新页面后重试。`)
   }
+  clearTimeout(timer)
   if (!payload || payload.ok !== true) {
     const message =
       payload && typeof payload.message === 'string' && payload.message.trim() !== ''
@@ -3903,10 +3929,11 @@ export async function runChatModel(slug, input = {}) {
         currentCard: input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : undefined,
         focusFields: Array.isArray(input.focusFields) ? input.focusFields : undefined,
       },
+      timeoutMs: 165_000,
     })
   } catch (error) {
-    // 老 host 没有 /chat/ai：回退到 /model（草稿，无阶段技能）
-    if (String(error?.status ?? '') !== '404' && error?.status !== undefined) throw error
+    // 老 host 没有 /chat/ai：只有明确 404 才回退到 /model（草稿，无阶段技能）；其余错误一律显示，不再悄悄改走 /model
+    if (error?.status !== 404) throw error
     return request(`/projects/${encodeURIComponent(slug)}/model`, { method: 'POST', body: input })
   }
 }

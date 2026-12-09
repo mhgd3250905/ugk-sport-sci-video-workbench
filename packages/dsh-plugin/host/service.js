@@ -4,9 +4,10 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
 import { isBlankFramePblack, parseFramePblack, frameVerdict } from './frame-stats.js'
 import { join, sep } from 'node:path'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { core } from './core.js'
@@ -642,12 +643,25 @@ export function createService({ config = {}, logger = console } = {}) {
           reject(error)
         }, CHAT_AI_TIMEOUT_MS)
       })
+      const chatDiag = (kind, extra = {}) => {
+        try {
+          appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind, slug: project.slug, stage: prompt.stage, ...extra }) + '\n', 'utf8')
+        } catch {
+          /* ignore */
+        }
+      }
+      const chatStarted = Date.now()
+      chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null })
       let result
       try {
         result = await Promise.race([
           core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage }),
           timeout,
         ])
+        chatDiag('chat-ai-done', { ms: Date.now() - chatStarted })
+      } catch (error) {
+        chatDiag('chat-ai-error', { ms: Date.now() - chatStarted, code: error?.code ?? '', message: String(error?.message ?? error).slice(0, 200) })
+        throw error
       } finally {
         clearTimeout(timer)
       }

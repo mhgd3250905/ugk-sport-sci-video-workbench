@@ -168,6 +168,11 @@ export function installModelAdapter(ctx, logger) {
       }
       // 正式路径预算（Hark 2026-12-09）：至少 4096，1024 只用于诊断
       let result = await runOnce(Math.max(Number(maxTokens) || 0, 4096))
+      // 超时/被中止就不再重试：对话坞 150 秒已报错，再跑一次 8192 只会白白占模型（Hark 2026-12-09）
+      if (!result.text.trim() && (signal?.aborted || /timeout|abort/i.test(result.failure))) {
+        diag({ ...result, attempt: 1, aborted: Boolean(signal?.aborted), sample: '' })
+        throw new Error('模型调用失败：' + (result.failure || '已中止'))
+      }
       if (!result.text.trim()) {
         diag({ ...result, attempt: 1, sample: result.text.slice(0, 120) })
         const retry = await runOnce(8192)

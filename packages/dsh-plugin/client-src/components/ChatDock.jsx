@@ -418,6 +418,20 @@ function AiBlocks({ message, stage, busy, handlers }) {
   )
 }
 
+
+/** 等待计时：让「正在写…」看得出在动，挂住时也知道等了多久（Hark 2026-12-09）。 */
+function ElapsedSeconds({ since }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!since) return undefined
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [since])
+  if (!since) return null
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
+  return seconds >= 3 ? <> {seconds} 秒</> : null
+}
+
 export default function ChatDock({
   slug,
   stage = 'script',
@@ -607,18 +621,23 @@ export default function ChatDock({
           stage: stageKey,
           action: actionId,
           state: 'streaming',
+          startedAt: Date.now(),
           blocks: [],
           raw: '',
         },
       ],
     }))
     // 用户消息落盘（role:'user'）；先写历史再调模型，保证 assistant 回复排在这条后面。
-    await persistMessage(stageKey, {
-      role: 'user',
-      text,
-      kind: 'text',
-      meta: { tags: snapshot, action: actionId },
-    })
+    // 最多等 8 秒：落盘接口挂住也不能把模型调用一起卡死（Hark 2026-12-09）。
+    await Promise.race([
+      persistMessage(stageKey, {
+        role: 'user',
+        text,
+        kind: 'text',
+        meta: { tags: snapshot, action: actionId },
+      }),
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ])
 
     try {
       const result = await api.runChatModel(slug, {
@@ -903,7 +922,7 @@ export default function ChatDock({
                       AI · {ACTION_BY_ID[message.action]?.label ?? '回复'}
                       {message.restored ? <span className="vwb-dock-restored"> · 已恢复</span> : null}
                     </span>
-                    {streaming ? <span className="vwb-dock-live">正在写…</span> : null}
+                    {streaming ? <span className="vwb-dock-live">正在写…<ElapsedSeconds since={message.startedAt} /></span> : null}
                     {message.state === 'error' ? <span className="vwb-dock-live">失败</span> : null}
                   </header>
                   {streaming ? (
