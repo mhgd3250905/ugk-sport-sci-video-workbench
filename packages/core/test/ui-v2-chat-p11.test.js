@@ -22,6 +22,7 @@ import {
   applyPatches,
   writeChatState,
   readChatState,
+  briefFieldText,
 } from '../src/chat.js'
 
 function tempProject() {
@@ -54,6 +55,28 @@ test('界面关卡以项目阶段为准：口播待确认 → 关卡可点；点
   project.approve('copy', { note: '测试', by: '开哥' })
   assert.equal(stageStates(project).script.status, 'passed')
   assert.equal(gates(project).script, true)
+})
+
+test('步骤条 ④ 随预览进度：逐镜部分→进行中，全过→待开哥确认，点预览通过→已定', async () => {
+  const project = await projectWithCopyAndBoard([
+    { key: 'hook', text: '一|二。' },
+    { key: 'how', text: '三|四。' },
+  ])
+  writeChatState(project, { stage: 'preview' })
+  markPreviewShot(project, 'hook', true)
+  assert.equal(stageStates(project).preview.status, 'active')
+  markPreviewShot(project, 'how', true)
+  assert.equal(stageStates(project).preview.status, 'awaiting_confirm')
+  writeChatState(project, { previewConfirmed: true })
+  assert.equal(stageStates(project).preview.status, 'passed')
+  assert.equal(gates(project).preview, true)
+})
+
+test('选题字段对象/数组转可读文字，不出现 [object Object]', () => {
+  assert.equal(briefFieldText({ name: 'Flare', store: 'App Store' }), 'Flare（App Store）')
+  assert.equal(briefFieldText(['钩子', '论点']), '钩子、论点')
+  assert.equal(briefFieldText(null), '')
+  assert.ok(!briefFieldText({ icon: 'a.png', name: 'HipLab' }).includes('[object'))
 })
 
 test('预览逐镜：全过才 allPassed；requirePreviewPassed 拒绝未过；v2 项目才拦', async () => {

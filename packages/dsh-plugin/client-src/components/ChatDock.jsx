@@ -260,6 +260,21 @@ function Inline({ text }) {
   )
 }
 
+/** 字段值转可读文字：对象取名称类字段，数组逐项拼接——不让卡片出现 [object Object]。 */
+export function fieldText(value) {
+  if (value == null) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(fieldText).filter(Boolean).join('、')
+  if (typeof value === 'object') {
+    const name = value.name ?? value.title ?? value.label ?? value.id ?? ''
+    const extra = [value.store, value.platform, value.note].map(fieldText).filter(Boolean)
+    if (name) return extra.length ? `${fieldText(name)}（${extra.join(' · ')}）` : fieldText(name)
+    return Object.values(value).map(fieldText).filter(Boolean).join(' · ')
+  }
+  return String(value)
+}
+
 /** 选题卡（```vwb-card）：字段 + 「定题」按钮（人点才调 approve）。 */
 function TopicCard({ block, busy, onApprove }) {
   const card = block.value && typeof block.value === 'object' ? block.value : {}
@@ -293,7 +308,7 @@ function TopicCard({ block, busy, onApprove }) {
           {fields.map(([key, label]) => (
             <div className="vwb-topic-card-field" key={key}>
               <dt>{label}</dt>
-              <dd>{String(card[key] ?? '') || <span className="vwb-muted">（空）</span>}</dd>
+              <dd>{fieldText(card[key]) || <span className="vwb-muted">（空）</span>}</dd>
             </div>
           ))}
         </dl>

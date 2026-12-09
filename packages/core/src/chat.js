@@ -104,6 +104,26 @@ function projectStageRecord(project, stageId) {
   }
 }
 
+const PRODUCE_PROJECT_STAGES = ['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'mux']
+
+/** 没有项目阶段记录的步骤（④预览、⑤出片未到 qc）按实际进度推状态，避免关卡已过步骤条还「待定」。 */
+function derivedStatus(project, stage) {
+  if (stage === 'preview') {
+    const progress = previewProgress(project)
+    if (progress.allPassed && readChatState(project).previewConfirmed === true) return 'passed'
+    if (progress.allPassed) return 'awaiting_confirm'
+    if (progress.passed > 0) return 'active'
+    return undefined
+  }
+  if (stage === 'produce') {
+    const records = PRODUCE_PROJECT_STAGES.map((id) => projectStageRecord(project, id)).filter(Boolean)
+    if (records.some((r) => r.state === 'failed')) return 'rejected'
+    if (records.some((r) => r.state === 'running' || r.state === 'done' || r.state === 'needs_review')) return 'active'
+    return undefined
+  }
+  return undefined
+}
+
 export function stageStates(project) {
   const state = readStationsState(project)
   const out = {}
@@ -114,7 +134,7 @@ export function stageStates(project) {
     const fromProject = projectRecord ? PROJECT_TO_STATION_STATUS[projectRecord.state] : undefined
     out[stage] = {
       station: stationId,
-      status: fromProject ?? record?.status ?? 'open',
+      status: fromProject ?? derivedStatus(project, stage) ?? record?.status ?? 'open',
       version: record?.version ?? projectRecord?.version ?? null,
       flagged: Boolean(record?.flagged),
       reason: record?.reason ?? '',
@@ -231,6 +251,21 @@ export function isChatProject(project) {
 }
 
 /** 选题卡（阶段 topic 的 refs）。 */
+/** 选题字段转可读文字（片尾 App 等可能是对象/数组）：对象取名称，数组用顿号拼。 */
+export function briefFieldText(value) {
+  if (value == null) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(briefFieldText).filter(Boolean).join('、')
+  if (typeof value === 'object') {
+    const name = value.name ?? value.title ?? value.label ?? value.id ?? ''
+    const extra = [value.store, value.platform, value.note].map(briefFieldText).filter(Boolean)
+    if (name) return extra.length ? `${briefFieldText(name)}（${extra.join(' · ')}）` : briefFieldText(name)
+    return Object.values(value).map(briefFieldText).filter(Boolean).join(' · ')
+  }
+  return String(value)
+}
+
 function topicRefs(project) {
   const version = project.stage('brief')?.version
   const brief = version
@@ -239,7 +274,7 @@ function topicRefs(project) {
   const fields = ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'style']
   const items = fields.map((id) => {
     const value = brief?.[id] ?? ''
-    return { id, label: id, text: typeof value === 'string' ? value : JSON.stringify(value ?? ''), kind: 'field' }
+    return { id, label: id, text: briefFieldText(value), kind: 'field' }
   })
   return { stage: 'topic', items, source: version ?? null }
 }

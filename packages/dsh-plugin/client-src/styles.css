@@ -9071,23 +9071,25 @@
 /* P4-A 出片页 */
 .vwb-produce { display: flex; flex-direction: column; gap: 12px; }
 .vwb-produce--locked { padding: 18px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: var(--vwb-radius-sm); }
-.vwb-produce-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.vwb-produce-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; font: inherit; }
-.vwb-produce-tab[data-active='true'] { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
+.vwb-produce-tabs { display: inline-flex; gap: var(--vwb-space-1); flex-wrap: wrap; padding: var(--vwb-space-1); border: 1px solid var(--vwb-hairline); border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); align-self: flex-start; }
+.vwb-produce-tab { display: inline-flex; align-items: center; gap: var(--vwb-space-2); padding: 6px 12px; border: 0; border-radius: calc(var(--vwb-radius-sm) - 4px); background: transparent; color: var(--vwb-text-dim); cursor: pointer; font: inherit; font-size: var(--vwb-fs-13); font-weight: 500; }
+.vwb-produce-tab:hover { color: var(--vwb-text); background: var(--vwb-surface-3); }
+.vwb-produce-tab[data-active='true'] { color: var(--vwb-text); background: var(--vwb-surface); font-weight: 600; box-shadow: 0 1px 2px color-mix(in srgb, var(--vwb-text) 12%, transparent); }
+.vwb-produce-tab:focus-visible { outline: 2px solid var(--vwb-brand); outline-offset: 1px; }
 .vwb-produce-list { display: flex; flex-direction: column; gap: 8px; }
-.vwb-produce-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--vwb-radius-sm); background: var(--dsw-alias-bg-layer-1); }
-.vwb-produce-row[data-selected='true'] { border-color: var(--dsw-alias-brand-primary); }
+.vwb-produce-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--vwb-border); border-radius: var(--vwb-radius-sm); background: var(--vwb-surface); }
+.vwb-produce-row[data-selected='true'] { border-color: var(--vwb-brand); }
 .vwb-produce-text { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--vwb-fs-13); }
-.vwb-produce-thumb { width: 72px; height: 128px; object-fit: cover; border-radius: var(--vwb-radius-xs); background: var(--dsw-alias-bg-base); }
-.vwb-produce-thumb--empty { display: inline-flex; align-items: center; justify-content: center; font-size: var(--vwb-fs-12); color: var(--dsw-alias-label-secondary); border: 1px dashed var(--dsw-alias-border-l2); }
-.vwb-produce-placeholder { padding: 16px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: var(--vwb-radius-sm); }
+.vwb-produce-thumb { width: 72px; height: 128px; object-fit: cover; border-radius: var(--vwb-radius-xs); background: var(--vwb-bg); }
+.vwb-produce-thumb--empty { display: inline-flex; align-items: center; justify-content: center; font-size: var(--vwb-fs-12); color: var(--vwb-text-dim); border: 1px dashed var(--vwb-border); }
+.vwb-produce-placeholder { padding: 16px; border: 1px dashed var(--vwb-border); border-radius: var(--vwb-radius-sm); }
 
 /* P4-A 画面子页紧凑行 */
 .vwb-produce-row--compact { padding: 4px 8px; gap: 8px; }
 .vwb-produce-row--compact .vwb-produce-id { min-width: 92px; }
 .vwb-produce-thumb--small { width: 40px; height: 71px; }
-.vwb-produce-stat { font-size: var(--vwb-fs-12); color: var(--dsw-alias-label-secondary); white-space: nowrap; }
-.vwb-produce-stat[data-ok='false'] { color: var(--dsw-alias-state-error-primary); }
+.vwb-produce-stat { font-size: var(--vwb-fs-12); color: var(--vwb-text-dim); white-space: nowrap; }
+.vwb-produce-stat[data-ok='false'] { color: var(--vwb-bad); }
 .vwb-produce-at { font-size: var(--vwb-fs-12); white-space: nowrap; }
 
 /* P4-B 时间线 / 合成 */
