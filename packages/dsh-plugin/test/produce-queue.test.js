@@ -40,3 +40,15 @@ test('重任务串行：渲染在跑时配音被拒', async () => {
   assert.equal(first.queued, true)
   assert.throws(() => service.startVoice(created.project.slug, { keys: ['hook'], force: true }), /已有重任务在跑：渲染/)
 })
+
+test('整机串行：配音在跑时模板渲染（2h 重任务）被拒', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-queue3-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  mkdirSync(join(root, 'cache'), { recursive: true })
+  const service = createService({ config: { projectsRoot: join(root, 'projects'), cacheRoot: join(root, 'cache') }, logger: silent })
+  const created = await service.createProject({ title: '整机串行', episode: 'EP.944', fromTemplate: false })
+  const project = core.Project.load(join(root, 'projects', created.project.slug))
+  await core.saveCopyVersion(project, [{ key: 'hook', text: '开场。', silent: null }])
+  service.startVoice(created.project.slug, { keys: ['hook'], force: true })
+  assert.throws(() => service.startTemplateRender(created.project.slug, {}), /已有重任务在跑：.*配音/)
+})

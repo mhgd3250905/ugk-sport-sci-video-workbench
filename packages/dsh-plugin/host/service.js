@@ -46,14 +46,13 @@ function ensureNoHeavyJob(queue, project, action) {
     .list()
     .find(
       (job) =>
-        job.projectSlug === project.slug &&
         HEAVY_STAGES.includes(String(job.stage ?? '')) &&
         ['queued', 'running'].includes(String(job.status ?? '')),
     )
   if (!active) return
   const name = active.stage === 'voice' ? '配音' : active.stage === 'render' ? '渲染' : '合成'
   throw new Error(
-    `已有重任务在跑：${name}（${active.label ?? active.stage}），一次只允许一个重任务（${action} 被拒绝），等它结束再试。`,
+    `已有重任务在跑：${active.projectSlug ?? '未知项目'} 的${name}（${active.label ?? active.stage}），整机一次只允许一个重任务（${action} 被拒绝），等它结束再试。`,
   )
 }
 
@@ -213,6 +212,7 @@ export function createService({ config = {}, logger = console } = {}) {
    * 入本项目现有渲染队列（同一个 Queue + core CLI），不新建渲染服务。
    */
   const enqueueWholeFilmRender = (project) => {
+    ensureNoHeavyJob(queueOf(roots), project, 'enqueueWholeFilmRender')
     const queue = queueOf(roots)
     const label = `预览帧整片渲染 ${project.slug}`
     const existing = queue.list().find((item) => item.label === label && ['queued', 'running'].includes(item.status))
@@ -1332,6 +1332,7 @@ export function createService({ config = {}, logger = console } = {}) {
     startTemplateRender(slug, options = {}) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
+      ensureNoHeavyJob(queueOf(roots), project, 'startTemplateRender')
       const src = String(options?.src ?? '').trim()
       if (!src) throw new Error('模板渲染需要 TEMPLATE src 路径（src）。')
       const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
