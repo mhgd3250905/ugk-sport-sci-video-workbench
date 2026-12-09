@@ -1705,6 +1705,12 @@ export function createService({ config = {}, logger = console } = {}) {
       if (body.clear || !body.provider || !body.model) delete next[stage]
       else next[stage] = { provider: String(body.provider), model: String(body.model), effort: body.effort ? String(body.effort) : null }
       const saved = setSettings({ stageModels: next })
+      try {
+        // 诊断（Hark 2026-12-09：DS 报换模型后 chip 仍是旧模型）：记下收到什么、存成什么
+        appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'set', body, saved: saved.stageModels?.[stage] ?? null }) + '\n', 'utf8')
+      } catch {
+        /* ignore */
+      }
       return { stageModels: saved.stageModels ?? {} }
     },
 

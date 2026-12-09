@@ -56,7 +56,7 @@ export function buildChatPrompt(project, input = {}) {
   const firstDraftFormat = !emptyCanvas
     ? ''
     : stage === 'script'
-      ? '【第一版】口播稿现在是空的：直接写出完整第一版，输出一个 ```vwb-patch，每句一个 patch：id 用段落 key（hook/cause/ex1…），before 一律写空串 ""，after 是这句口播（保留 | ^ 标记）。不要追问，拿不准按你的推荐写。卡外最多 2 句。'
+      ? '【第一版】口播稿现在是空的：直接写出完整第一版，输出一个 ```vwb-patch，每段一个 patch（不是每句一个）：id 用段落 key（hook/cause/ex1…），一个 key 只出现一次；before 一律写空串 ""，after 是这一段的整段口播，段内几句用 | 隔开（^ 标记照写）。最后一段固定 tag（after 空串）。不要追问，拿不准按你的推荐写。卡外最多 2 句。'
       : copyLines.length === 0
         ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
         : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 写这一段的画面描述：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加），动作尽量用动作库标准名。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
@@ -479,7 +479,9 @@ export function previewPatches(project, input) {
   const scriptKeys = firstDraft && stage === 'storyboard' ? new Set(storyboardSourceLines(project).map((line) => line.key)) : null
   const seen = new Set()
   const results = []
-  for (const patch of patches) {
+  // 口播第一版：AI 常把一段拆成几句、同 key 出几个补丁（开哥 EP.946 实测 26 条全报「重复」落不了画布）→ 同 key 按出现顺序合并成一段，句间用 | 连。
+  const draftPatches = firstDraft && stage === 'script' ? mergeSameKey(patches) : patches
+  for (const patch of draftPatches) {
     if (firstDraft) {
       const id = String(patch?.id ?? '').trim()
       const after = String(patch?.after ?? '')
@@ -504,6 +506,24 @@ export function previewPatches(project, input) {
     results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
   }
   return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+}
+
+/** 同 key 的第一版口播补丁合成一段：顺序取首次出现，正文用 | 连（去掉两头多余的 |）。 */
+function mergeSameKey(patches) {
+  const order = []
+  const byKey = new Map()
+  for (const patch of patches) {
+    const id = String(patch?.id ?? '').trim()
+    const text = String(patch?.after ?? '').trim().replace(/^\|+|\|+$/g, '').trim()
+    if (!byKey.has(id)) {
+      byKey.set(id, { ...patch, id, before: '', after: text, parts: text ? [text] : [] })
+      order.push(id)
+    } else if (text) byKey.get(id).parts.push(text)
+  }
+  return order.map((id) => {
+    const { parts, ...rest } = byKey.get(id)
+    return { ...rest, after: parts.join('|') }
+  })
 }
 
 /** 分镜拆镜的口播来源：有字的口播段，片尾 tag 不单独成镜（与 S03 coverage 一致）。 */

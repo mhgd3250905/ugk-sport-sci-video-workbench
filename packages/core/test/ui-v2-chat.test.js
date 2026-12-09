@@ -148,6 +148,27 @@ test('第一版：空口播稿 + 改前全空 → 整版新建落画布；有稿
   assert.equal(again.ok, false)
 })
 
+test('第一版口播：同 key 多句合成一段（EP.946：26 条全报重复）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-dupe', title: '第一版', episode: 'EP.913' })
+  const patches = [
+    { id: 'hook', before: '', after: '兄弟们，' },
+    { id: 'hook', before: '', after: '|先别急着压腿。' },
+    { id: 'cause', before: '', after: '久坐一天，' },
+    { id: 'cause', before: '', after: '髋前侧就紧了。' },
+    { id: 'hook', before: '', after: '真的。' },
+  ]
+  const preview = previewPatches(project, { stage: 'script', patches, selected: [] })
+  assert.equal(preview.ok, true)
+  assert.deepEqual(preview.results.map((item) => [item.id, item.after]), [
+    ['hook', '兄弟们，|先别急着压腿。|真的。'],
+    ['cause', '久坐一天，|髋前侧就紧了。'],
+  ])
+  await applyPatches(project, { stage: 'script', patches, selected: [] })
+  assert.deepEqual(buildStageRefs(project, 'script').items.map((item) => item.id), ['hook', 'cause'])
+})
+
 test('第一版：空分镜 + 改前全空 → 整版新建', async () => {
   const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
   mkdirSync(join(root, 'projects'), { recursive: true })
