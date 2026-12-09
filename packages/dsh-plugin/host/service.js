@@ -2688,7 +2688,11 @@ function producePlanOf(project, { force = false } = {}) {
   // 模板渲染（template）与逐镜引擎（shots-engine，template-v2 后的默认出片路径）都自带混音+字幕，算「画面已渲」
   const templated = Boolean(meta) && /template|shots-engine/i.test(String(meta?.picture?.source ?? meta?.mode ?? ''))
   const metaTimeline = String(meta?.mix?.timelineVersion ?? '')
-  const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '')
+  // 只比版本号不够：开哥 22:22 EP.947 画面 59.73s、时间线 55.07s 仍被当成「对应当前时间线」。时长差超 QC 容差（0.35s）一律算过期
+  const metaSeconds = Number(meta?.durationSeconds)
+  const tlSeconds = Number(timeline?.totalSeconds)
+  const lengthOk = !(Number.isFinite(metaSeconds) && metaSeconds > 0 && Number.isFinite(tlSeconds) && tlSeconds > 0) || Math.abs(metaSeconds - tlSeconds) <= 0.35
+  const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '') && lengthOk
   if (!templated) {
     return { full, plan: full, steps: null, source, final, picture: { done: false, reason: '还没有画面成片（会用默认模板渲染）' } }
   }
@@ -2701,7 +2705,9 @@ function producePlanOf(project, { force = false } = {}) {
     steps: ['qc'],
     source,
     final,
-    picture: fresh ? { done: true, reason: '模板渲染的画面对应当前时间线' } : { done: false, reason: '时间线变了，画面要重渲' },
+    picture: fresh
+      ? { done: true, reason: '模板渲染的画面对应当前时间线' }
+      : { done: false, reason: lengthOk ? '时间线变了，画面要重渲' : `画面 ${metaSeconds.toFixed(2)}s 与时间线 ${tlSeconds.toFixed(2)}s 对不上，画面要重渲` },
   }
 }
 
