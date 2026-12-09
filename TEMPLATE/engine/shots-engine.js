@@ -267,6 +267,10 @@ const HOT = /本钱|只动手腕|单头哑铃内旋|单头哑铃外旋|单头哑
 function captions(t) {
   for (const [raw, a, b] of TL.subs || []) {
     if (t < a || t > b + .12) continue;
+    captionPlain(raw, a, b, t);
+  }
+}
+function captionPlain(raw, a, b, t) {
     const out = 1 - prog(t, b, b + .12);
     const str = raw.replace(/[，。,.：:；;、…]+$/u, '');
     const CS = STYLE.caption || {}, CAP_Y = Number(CS.y ?? 1400);
@@ -279,7 +283,6 @@ function captions(t) {
     bg.addColorStop(0, rgba(BG_R, 0)); bg.addColorStop(.35, rgba(BG_R, 0.9)); bg.addColorStop(1, rgba(BG_R, 0.9));
     ctx.fillStyle = bg; ctx.fillRect(0, CAP_Y - s * 1.45, W, s * 2.05); ctx.restore();
     slam(str, CX, CAP_Y, a, t, { size: s, maxW: MAXW, color: hot ? colS(CS.hotColor, 'coral') : colS(CS.color, 'white'), alpha: out, ls: 4, glow: hot ? 20 : 0 });
-  }
 }
 
 // ============================ 基础绘图（index.html 原样） ============================
@@ -1135,9 +1138,300 @@ function prepareShots(shotsDoc, errors) {
       if (Math.abs(shots[shots.length - 1].toT - keyCtx.end) > tol) errors.push(`${row.key}: 最后一个主镜头到 ${shots[shots.length - 1].toT.toFixed(3)}s，场景到 ${keyCtx.end.toFixed(3)}s`);
       for (let i = 1; i < shots.length; i++) if (Math.abs(shots[i - 1].toT - shots[i].fromT) > tol) errors.push(`${row.key}: 主镜头 ${shots[i - 1].toT.toFixed(3)} 和 ${shots[i].fromT.toFixed(3)} 没接上`);
     } else errors.push(`${row.key}: 没有主镜头`);
-    rows.push({ key: row.key, shots, context: keyCtx });
+    rows.push({ key: row.key, shots, context: keyCtx, ...(row._dir && typeof row._dir === 'object' ? { dir: row._dir } : {}) });
   }
   return rows;
+}
+
+// ============================ 成片导演（director.json → shots 行 _dir，Hark 2026-12-09） ============================
+// 只有 shots.json 里有 `_dir` 的行才走这里；一行都没有 = 原画法（默认模板/旧项目像素不变）。
+// 运动原语（真实实现）：
+//   构图 layout：boxed-center 居中框 / full-bleed 满屏+字幕底条+角标页头 / split 上半关键词卡+下半素材 / poster 超大关键词+素材缩小偏右
+//   镜头 camera：push-in / pull-out（ken-burns 推拉）、pan-left / pan-right（平移）、drift-up（上移）；amount 0–0.3
+//   入场 enter：fade / pop（弹入）/ slide-up；退场 exit：fade
+//   字幕 captionAnim：static（原 slam）/ pop（逐字弹出）/ typewriter（打字+光标）/ punch（关键词放大高亮，在强调时刻再弹一下）
+//   强调 emphasis：zoom（画面放大回弹）/ shake（抖动）/ flash（闪白），时间点 = 配音里关键词的时刻
+//   转场 transition（到下一镜）：cut / slide（新镜从右推入、旧镜推出）/ zoom-dissolve（旧镜放大淡出、新镜缩放淡入）
+//   装饰 decor：sticker（斜贴圆角标签，文字=关键词）/ texture（程序纹理：noise / paper / concrete，look.texture 选）/ block（斜色块）/ outline（素材描边框+错位阴影）
+export const DIRECTOR_CAPS = {
+  layouts: ['boxed-center', 'full-bleed', 'split', 'poster'],
+  cameras: ['none', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'drift-up'],
+  enters: ['none', 'fade', 'pop', 'slide-up'], exits: ['none', 'fade'],
+  captions: ['static', 'pop', 'typewriter', 'punch'], emphasis: ['zoom', 'shake', 'flash'],
+  transitions: ['cut', 'slide', 'zoom-dissolve'], decor: ['sticker', 'texture', 'block', 'outline'],
+};
+let LOOK = {};
+let ANY_DIR = false;
+const TEXTURES = {};
+const LAYOUT_BOX = {
+  'boxed-center': { x: 540, y: 905, k: 1 },
+  'full-bleed': { x: 540, y: 930, k: 1.55 },
+  split: { x: 540, y: 1270, k: .62 },
+  poster: { x: 770, y: 1250, k: .52 },
+};
+const LAYOUT_CAP = {
+  'boxed-center': null,
+  'full-bleed': { y: 1650, k: 1, bar: true },
+  split: { y: 1730, k: .86, bar: false },
+  poster: { y: 1760, k: .8, bar: true },
+};
+function rowIndexAt(t) {
+  let idx = -1;
+  for (let i = 0; i < ROWS.length; i++) { const sp = S[ROWS[i].key]; if (Array.isArray(sp) && t >= sp[0] - 1e-6) idx = i; }
+  return idx;
+}
+const rowByKey = (k) => ROWS.find(r => r.key === k);
+function makeTexture(kind) {
+  if (TEXTURES[kind]) return TEXTURES[kind];
+  const w = 270, h = 480, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const o = c.getContext('2d'), d = o.createImageData(w, h);
+  // 值噪声（多倍频），只靠 hash，确定性
+  const vn = (x, y, sc, seed) => {
+    const xi = Math.floor(x / sc), yi = Math.floor(y / sc), fx = x / sc - xi, fy = y / sc - yi;
+    const r = (a, b) => hash(a * 57.3 + b * 131.7 + seed);
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    return lerp(lerp(r(xi, yi), r(xi + 1, yi), sx), lerp(r(xi, yi + 1), r(xi + 1, yi + 1), sx), sy);
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4; let v = 255, a = 0, r = 255, g = 255, b = 255;
+    if (kind === 'concrete') {
+      const n = vn(x, y, 40, 1) * .55 + vn(x, y, 12, 2) * .3 + vn(x, y, 3, 3) * .15;
+      const speck = hash(x * 13.1 + y * 7.7) > .985 ? .35 : 0;
+      a = clamp((n - .35) * .5 + speck); v = n > .55 ? 235 : 120;
+      if (n < .3) { v = 0; a = (.3 - n) * 1.2; }
+      r = g = b = v;
+    } else if (kind === 'paper') {
+      const n = vn(x, y, 60, 4) * .6 + vn(x, y, 6, 5) * .4;
+      const fiber = Math.abs(Math.sin((x * .9 + y * .35) * .7 + vn(x, y, 20, 6) * 9)) > .985 ? .22 : 0;
+      a = clamp(.04 + (n - .4) * .25 + fiber); r = 255; g = 236; b = 200;
+    } else {
+      const n = hash(x * 3.7 + y * 91.3);
+      a = n * .16; v = n > .5 ? 255 : 0; r = g = b = v;
+    }
+    d.data[i] = r; d.data[i + 1] = g; d.data[i + 2] = b; d.data[i + 3] = Math.round(clamp(a) * 255);
+  }
+  o.putImageData(d, 0, 0);
+  if (kind === 'concrete') {   // 几道裂纹
+    o.strokeStyle = 'rgba(0,0,0,0.45)'; o.lineWidth = 1;
+    for (let k = 0; k < 5; k++) { let x = hash(k * 9.1) * w, y = hash(k * 4.3) * h; o.beginPath(); o.moveTo(x, y); for (let j = 0; j < 12; j++) { x += (hash(k * 31 + j) - .5) * 30; y += hash(k * 17 + j) * 18; o.lineTo(x, y); } o.stroke(); }
+  }
+  TEXTURES[kind] = c; return c;
+}
+function drawTexture(alpha = 1) {
+  const kind = ['noise', 'paper', 'concrete'].includes(LOOK.texture) ? LOOK.texture : 'concrete';
+  ctx.save(); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(makeTexture(kind), 0, 0, W, H); ctx.restore();
+}
+function emphasisAt(d, t) {
+  let zoom = 0, sx = 0, sy = 0, flash = 0;
+  for (const e of (d && d.emphasis) || []) {
+    const x = t - e.t; if (x < 0 || x > .5) continue;
+    if (e.kind === 'zoom') zoom = Math.max(zoom, .14 * Math.sin(Math.PI * clamp(x / .45)) * (x < .45 ? 1 : 0));
+    else if (e.kind === 'shake') { const k = (1 - x / .5) * 22; sx += (hash(Math.floor(t * 60) * 3.1) - .5) * k * 2; sy += (hash(Math.floor(t * 60) * 7.9) - .5) * k * 2; }
+    else if (e.kind === 'flash') flash = Math.max(flash, .4 * (1 - clamp(x / .22)));
+  }
+  return { zoom, sx, sy, flash };
+}
+/** 一个导演镜头的画面层（构图 + 运动 + 入退场 + 装饰），不含字幕/页头。 */
+function drawDirectedRow(row, t, tx = {}) {
+  const d = row.dir || { layout: 'boxed-center', camera: { move: 'none' }, enter: 'none', exit: 'none', decor: [] };
+  const sp = S[row.key], s0 = sp[0], s1 = sp[1], dur = Math.max(.1, s1 - s0), lt = t - s0, p = clamp(lt / dur);
+  const layout = LAYOUT_BOX[d.layout] ? d.layout : 'boxed-center';
+  const M = LAYOUT_BOX[layout], decor = d.decor || [];
+  ctx.save();
+  ctx.globalAlpha *= tx.alpha == null ? 1 : tx.alpha;
+  if (tx.dx || tx.scale) { ctx.translate(540 + (tx.dx || 0), 960); ctx.scale(tx.scale || 1, tx.scale || 1); ctx.translate(-540, -960); }
+  // 入场 / 退场
+  let ea = 1, ek = 1, ey = 0;
+  if (d.enter === 'fade') ea = eOut(prog(lt, 0, .3));
+  else if (d.enter === 'pop') { ek = lerp(.55, 1, eOutBack(prog(lt, 0, .38))); ea = clamp(lt / .1); }
+  else if (d.enter === 'slide-up') { ey = (1 - eOut(prog(lt, 0, .38))) * 300; ea = eOut(prog(lt, 0, .25)); }
+  if (d.exit === 'fade') ea *= 1 - prog(t, s1 - .25, s1);
+  ctx.globalAlpha *= ea;
+  // 镜头运动（ken-burns / 平移）
+  const cam = d.camera || {}, am = Number(cam.amount || 0), ep = ease(p);
+  let kc = 1, px = 0, py = 0;
+  if (cam.move === 'push-in') kc = 1 + am * ep;
+  else if (cam.move === 'pull-out') kc = 1 + am * (1 - ep);
+  else if (cam.move === 'pan-left') px = am * 900 * (.5 - ep);
+  else if (cam.move === 'pan-right') px = am * 900 * (ep - .5);
+  else if (cam.move === 'drift-up') py = am * 700 * (.5 - ep);
+  const em = emphasisAt(d, t);
+  const accentR = colR(STYLE.header && STYLE.header.accent, 'coral');
+  // 背景装饰：色块
+  if (decor.includes('block')) {
+    const k = eOut(prog(lt, 0, .3));
+    ctx.save(); ctx.fillStyle = rgba(accentR, .88);
+    if (layout === 'poster') { ctx.translate(-40, 470); ctx.rotate(-.07); ctx.fillRect(-60, 0, (W + 200) * k, 420); }
+    else if (layout === 'split') { ctx.translate(0, 322); ctx.rotate(-.03); ctx.fillRect(-60, 0, (W + 160) * k, 22); ctx.fillRect(-60, 498, (W + 160) * k, 22); }
+    else { ctx.translate(-40, 1180); ctx.rotate(-.08); ctx.fillRect(-60, 0, (W + 200) * k, 230); }
+    ctx.restore();
+  }
+  // 分屏上半关键词卡
+  if (layout === 'split') {
+    const k = eOut(prog(lt, 0, .3));
+    ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - k) * -60);
+    ctx.fillStyle = rgba(BG_R, .72); ctx.beginPath(); ctx.roundRect(70, 330, 940, 470, 28); ctx.fill();
+    ctx.strokeStyle = rgba(accentR, .9); ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = rgba(accentR, 1); ctx.fillRect(70, 330, 14, 470);
+    ctx.restore();
+    label(EP.title || '', 540, 410, { size: 34, w: 700, color: C.dim, ls: 4, alpha: k });
+    const pt0 = d.point || '';
+    if (pt0) slam(pt0, 540, 640, s0 + .08, t, { size: 150, maxW: 840, color: colS(STYLE.caption && STYLE.caption.hotColor, 'coral'), glow: 18, ls: 6 });
+  }
+  // 素材层：构图 × 镜头运动 × 入场 × 强调
+  ctx.save();
+  ctx.translate(M.x + px + em.sx, M.y + py + ey + em.sy);
+  const kk = M.k * kc * ek * (1 + em.zoom);
+  ctx.scale(kk, kk); ctx.translate(-540, -905);
+  for (const sh of row.shots) {
+    const tt = clamp(t, sh.fromT, sh.toT);
+    if (tx.freeze ? true : (t >= sh.fromT - 1e-6 && t <= sh.toT + 1e-6)) drawShot(sh, tx.freeze ? Math.min(tt, s1 - 1e-3) : t, row);
+  }
+  if (decor.includes('outline')) {
+    const k = eOut(prog(lt, .05, .35));
+    ctx.save(); ctx.lineWidth = 10 / Math.max(.3, kk) * 1.2; const col = colR(STYLE.frame && STYLE.frame.color, 'teal');
+    ctx.strokeStyle = rgba(accentR, .9 * k); ctx.strokeRect(540 - 410 + 22, 905 - 440 + 22, 820, 880);
+    ctx.strokeStyle = rgba(col, k); ctx.strokeRect(540 - 410, 905 - 440, 820, 880); ctx.restore();
+  }
+  ctx.restore();
+  // 大字报：超大关键词（左上占半屏，逐行砸入）
+  if (layout === 'poster') {
+    const text = d.point || '';
+    const chars = [...text], nLines = Math.max(1, Math.ceil(chars.length / 4)), per = Math.max(1, Math.ceil(chars.length / nLines));
+    const lines = []; for (let i = 0; i < chars.length; i += per) lines.push(chars.slice(i, i + per).join(''));
+    const size = lines.length > 2 ? 170 : 220;
+    lines.slice(0, 3).forEach((ln, i) => {
+      const col = decor.includes('block') ? C.white : (i % 2 ? C.white : colS(STYLE.caption && STYLE.caption.hotColor, 'coral'));
+      slam(ln, 90, 700 + i * size * 1.02 - (lines.length > 1 ? size * .35 : 0), s0 + .06 + i * .1, t, { size, maxW: 920, color: col, align: 'left', ls: 2, glow: 0 });
+    });
+  }
+  // 贴纸标签
+  if (decor.includes('sticker') && d.point) {
+    const k = eOutBack(prog(lt, .15, .45));
+    if (k > 0) {
+      const sx = layout === 'poster' ? 300 : 790, sy = layout === 'split' ? 1010 : layout === 'poster' ? 1360 : 470;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(.13 + .02 * Math.sin(t * 3)); ctx.scale(k, k);
+      ctx.font = font(54, 900); ctx.letterSpacing = '3px';
+      const tw = ctx.measureText(d.point).width, w = tw + 70, h = 98;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.roundRect(-w / 2 + 10, -h / 2 + 12, w, h, 26); ctx.fill();
+      ctx.fillStyle = C.yellow; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 26); ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      ctx.fillStyle = STYLE.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.point, 0, 4);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+/** 导演字幕：按镜的 captionAnim / 构图画（行没有 _dir → 原画法）。 */
+function captionsDirected(t) {
+  for (const sub of TL.subs || []) {
+    const [raw, a, b, key] = sub;
+    if (t < a || t > b + .12) continue;
+    const row = key ? rowByKey(key) : ROWS[rowIndexAt(a + 1e-3)];
+    const d = row && row.dir;
+    if (!d) { captionPlain(raw, a, b, t); continue; }
+    const lay = LAYOUT_CAP[d.layout] || null;
+    const CS = STYLE.caption || {};
+    const out = 1 - prog(t, b, b + .12);
+    const str = raw.replace(/[，。,.：:；;、…]+$/u, '');
+    const capY = lay ? lay.y : Number(CS.y ?? 1400);
+    let size = Number(CS.size ?? 88) * (lay ? lay.k : 1);
+    ctx.save(); ctx.font = font(size); ctx.letterSpacing = '4px';
+    while (ctx.measureText(str).width > MAXW + 60 && size > 40) { size -= 3; ctx.font = font(size); }
+    ctx.restore();
+    // 底条
+    if (lay && lay.bar) {
+      ctx.save(); ctx.globalAlpha = out * clamp((t - a) / .08);
+      ctx.fillStyle = rgba(BG_R, .86); ctx.fillRect(0, capY - size * 1.15, W, size * 1.75);
+      ctx.fillStyle = colS(CS.hotColor, 'coral'); ctx.fillRect(0, capY - size * 1.15, 16, size * 1.75); ctx.restore();
+    } else {
+      ctx.save(); ctx.globalAlpha = Number(CS.band ?? .6) * out * clamp((t - a) / .08);
+      const bg = ctx.createLinearGradient(0, capY - size * 1.45, 0, capY + size * .6);
+      bg.addColorStop(0, rgba(BG_R, 0)); bg.addColorStop(.35, rgba(BG_R, 0.9)); bg.addColorStop(1, rgba(BG_R, 0.9));
+      ctx.fillStyle = bg; ctx.fillRect(0, capY - size * 1.45, W, size * 2.05); ctx.restore();
+    }
+    const color = colS(CS.color, 'white'), hotColor = colS(CS.hotColor, 'coral');
+    const anim = d.captionAnim || 'static';
+    if (anim === 'static') { slam(str, CX, capY, a, t, { size, maxW: MAXW + 60, color: HOT.test(str) ? hotColor : color, alpha: out, ls: 4 }); continue; }
+    const chars = [...str], n = Math.max(1, chars.length);
+    // 强调词所在字下标
+    const hotIdx = new Set(); let hotT = null;
+    for (const e of (d.emphasis || [])) { const w = e.word || ''; const at = w ? str.indexOf(w) : -1; if (at >= 0) { for (let i = 0; i < [...w].length; i++) hotIdx.add([...str.slice(0, at)].length + i); if (hotT == null) hotT = e.t; } }
+    if (!hotIdx.size && d.point) { const at = str.indexOf(d.point); if (at >= 0) for (let i = 0; i < [...d.point].length; i++) hotIdx.add([...str.slice(0, at)].length + i); }
+    const big = anim === 'punch' ? 1.32 : 1;
+    ctx.save(); ctx.letterSpacing = '0px';
+    const sizes = chars.map((_, i) => hotIdx.has(i) ? size * big : size);
+    const widths = chars.map((ch, i) => { ctx.font = font(sizes[i]); return ctx.measureText(ch).width + 4; });
+    const total = widths.reduce((x, y) => x + y, 0);
+    let x = CX - total / 2;
+    const step = anim === 'typewriter' ? Math.min(.08, (b - a) * .7 / n) : Math.min(.06, (b - a) * .5 / n);
+    let lastX = x;
+    for (let i = 0; i < n; i++) {
+      const ch = chars[i], w = widths[i], t0 = a + i * step, lt = t - t0;
+      const isHot = hotIdx.has(i);
+      let k = 1, al = out;
+      if (anim === 'pop') { if (lt < 0) { x += w; continue; } k = eOutBack(prog(lt, 0, .2)); al *= clamp(lt / .06); }
+      else if (anim === 'typewriter') { if (lt < 0) { x += w; continue; } }
+      else if (anim === 'punch') {
+        al *= clamp((t - a) / .1);
+        if (isHot) { const te = hotT != null && hotT >= a - .05 && hotT <= b ? hotT : a + .08; const x2 = t - te; k = x2 < 0 ? .9 : 1 + .35 * Math.max(0, 1 - x2 / .3) * Math.sin(Math.PI * clamp(x2 / .3)); }
+      }
+      ctx.save(); ctx.globalAlpha *= al; ctx.translate(x + w / 2, capY); ctx.scale(k, k);
+      ctx.font = font(sizes[i]); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      if (isHot) { ctx.shadowColor = hotColor; ctx.shadowBlur = 18; }
+      ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = rgba(BG_R, .85); ctx.strokeText(ch, 0, 0);
+      ctx.fillStyle = isHot ? hotColor : color; ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      x += w; lastX = x;
+    }
+    if (anim === 'typewriter' && t < b && Math.floor(t * 3) % 2 === 0) { ctx.fillStyle = hotColor; ctx.globalAlpha = out; ctx.fillRect(lastX + 6, capY - size * .8, 8, size * .9); }
+    ctx.restore();
+  }
+}
+/** 导演页头：居中框/分屏用原页头；满屏/大字报缩成左上角标。 */
+function headerDirected(t, a, row) {
+  const layout = row && row.dir && row.dir.layout;
+  if (!layout || layout === 'boxed-center' || layout === 'split') { header(t, a); return; }
+  if (a <= 0) return;
+  const HS = STYLE.header || {};
+  ctx.save(); ctx.globalAlpha = a; ctx.font = `800 26px ${FONT_CN}`; ctx.letterSpacing = '3px';
+  const series = HS.series || EP.series || '', ep = EP.ep || '';
+  const w1 = ctx.measureText(series).width; ctx.font = fontEN(28); const w2 = ctx.measureText(ep).width;
+  const w = w1 + w2 + 64;
+  ctx.fillStyle = rgba(BG_R, .7); ctx.beginPath(); ctx.roundRect(48, 70, w, 58, 29); ctx.fill();
+  ctx.fillStyle = colS(HS.seriesColor, 'teal'); ctx.font = `800 26px ${FONT_CN}`; ctx.textAlign = 'left'; ctx.fillText(series, 72, 108);
+  ctx.fillStyle = colS(HS.epColor, 'coral'); ctx.font = fontEN(28); ctx.fillText(ep, 72 + w1 + 16, 109);
+  ctx.restore();
+}
+/** 导演模式整帧。 */
+function renderDirected(t) {
+  background(t);
+  const i = rowIndexAt(t), row = ROWS[i];
+  if ((row && row.dir && (row.dir.decor || []).includes('texture')) || (LOOK.texture && LOOK.texture !== 'none' && row && row.dir)) drawTexture(1);
+  const im = impact(t);
+  ctx.save();
+  if (im > 0) { const a = im * 18; ctx.translate((hash(Math.floor(t * 60)) - .5) * a, (hash(Math.floor(t * 60) + 7) - .5) * a); }
+  fixedBrandIntro(t);
+  if (row && !(Array.isArray(S.tag) && row.key === 'tag')) {
+    const prev = ROWS[i - 1], sp = S[row.key], lt = t - sp[0];
+    const tr = prev && prev.dir ? prev.dir.transition : 'cut';
+    const D = tr === 'slide' ? .32 : tr === 'zoom-dissolve' ? .42 : 0;
+    if (prev && D > 0 && lt < D) {
+      const k = ease(lt / D);
+      if (tr === 'slide') { drawDirectedRow(prev, t, { dx: -k * W, freeze: true }); drawDirectedRow(row, t, { dx: (1 - k) * W }); }
+      else { drawDirectedRow(prev, t, { scale: 1 + .18 * k, alpha: 1 - k, freeze: true }); drawDirectedRow(row, t, { scale: .9 + .1 * k, alpha: k }); }
+    } else drawDirectedRow(row, t);
+  }
+  fixedTag(t);
+  captionsDirected(t);
+  ctx.restore();
+  headerDirected(t, Array.isArray(S.tag) ? (t < S.tag[0] ? 1 : 1 - prog(t, S.tag[0], S.tag[0] + .25)) : 1, row);
+  finish(t);
+  const em = row && row.dir ? emphasisAt(row.dir, t) : null;
+  if (em && em.flash > 0) { ctx.fillStyle = `rgba(255,250,240,${em.flash})`; ctx.fillRect(0, 0, W, H); }
+  const fo = prog(t, DURATION - .3, DURATION);
+  if (fo > 0) { ctx.fillStyle = `rgba(0,0,0,${fo})`; ctx.fillRect(0, 0, W, H); }
+  return CURRENT_BOXES;
 }
 
 // ============================ 每帧渲染 ============================
@@ -1207,6 +1501,7 @@ export function renderAt(t) {
   if (!ctx) throw new Error('shots-engine 未 boot()');
   CURRENT_BOXES = [];
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (ANY_DIR) return renderDirected(t);
   background(t);
   const im = impact(t);
   ctx.save();
@@ -1291,6 +1586,7 @@ export async function boot(opts = {}) {
   let styleDoc = null;
   try { styleDoc = await fetchJson(`${ASSET_ROOT}style.json`); } catch { styleDoc = null; }
   applyStyle(mergeStyle(mergeStyle(styleDoc && styleDoc.style ? styleDoc.style : (styleDoc || {}), SHOTS && SHOTS.style), opts.style));
+  LOOK = (styleDoc && styleDoc.look && typeof styleDoc.look === 'object') ? styleDoc.look : {};
 
   const poseUrl = abs(pick('pose') || 'assets/pose.json');
   const poseDoc = await fetchJson(poseUrl);
@@ -1352,6 +1648,7 @@ export async function boot(opts = {}) {
   const errors = [];
   // 时间线上的 key 必须都有镜头（tag 固定层除外；_partial 时只要求写了的那几段）
   ROWS = prepareShots(SHOTS, errors);
+  ANY_DIR = ROWS.some(r => r.dir);
   if (!SHOTS._partial) {
     for (const k of Object.keys(TL.scenes || {})) {
       if (k === 'tag') continue;
@@ -1360,7 +1657,7 @@ export async function boot(opts = {}) {
   }
   const api = {
     version: 1, renderAt, boxesAt, applyStyle, currentStyle, frameJPEG, framePNG, engineInfo, getWarnings, errors,
-    parseTimeExpr, resolveTimeExpr, expandNames, resolvePlace, PLACES,
+    parseTimeExpr, resolveTimeExpr, expandNames, resolvePlace, PLACES, DIRECTOR_CAPS, directed: () => ANY_DIR,
     rendererTime: 0,
   };
   window.__shotEngine = api;

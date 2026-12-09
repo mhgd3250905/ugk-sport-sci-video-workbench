@@ -40,6 +40,124 @@ export const DEFAULT_STYLE = Object.freeze({
 
 export const PALETTE_NAMES = Object.freeze(['white', 'teal', 'coral', 'red', 'grey', 'green', 'yellow'])
 
+/**
+ * 视觉语言里的「动效风格倾向」（Hark 2026-12-09 开哥：模板 = 视觉语言 + 动效倾向，给成片导演做约束，不规定逐镜构图）。
+ * 取值口径 = director.js / 逐镜引擎真能画的原语。
+ */
+export const LOOK_OPTIONS = Object.freeze({
+  layouts: ['boxed-center', 'full-bleed', 'split', 'poster'],
+  captionAnims: ['static', 'pop', 'typewriter', 'punch'],
+  cameras: ['none', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'drift-up'],
+  transitions: ['cut', 'slide', 'zoom-dissolve'],
+  decor: ['sticker', 'texture', 'block', 'outline'],
+  texture: ['none', 'noise', 'paper', 'concrete'],
+  pace: ['restrained', 'medium', 'fast'],
+})
+export const LOOK_LABELS = Object.freeze({
+  layouts: { 'boxed-center': '居中框', 'full-bleed': '满屏', split: '上下分屏', poster: '大字报' },
+  captionAnims: { static: '静态', pop: '逐字弹出', typewriter: '打字', punch: '关键词放大' },
+  cameras: { none: '不动', 'push-in': '推', 'pull-out': '拉', 'pan-left': '左摇', 'pan-right': '右摇', 'drift-up': '上移' },
+  transitions: { cut: '硬切', slide: '滑入', 'zoom-dissolve': '缩放溶解' },
+  decor: { sticker: '贴纸', texture: '纹理', block: '色块', outline: '描边框' },
+  texture: { none: '无', noise: '噪点', paper: '纸张', concrete: '水泥' },
+  pace: { restrained: '克制', medium: '适中', fast: '快' },
+})
+/** 默认（Breaking 科普）：克制推拉、静态字幕；四种构图都可用（导演按镜选）。 */
+export const DEFAULT_LOOK = Object.freeze({
+  layouts: ['boxed-center', 'full-bleed', 'split', 'poster'],
+  captionAnims: ['static', 'typewriter'],
+  cameras: ['none', 'push-in', 'pull-out', 'drift-up'],
+  transitions: ['cut', 'zoom-dissolve'],
+  decor: [],
+  texture: 'none',
+  pace: 'restrained',
+})
+
+/** 校验 look：未知值丢掉并记录，空列表回落默认。 */
+export function validateLook(input) {
+  const fixes = []
+  const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {}
+  const out = {}
+  for (const key of Object.keys(src)) if (!(key in LOOK_OPTIONS)) fixes.push(`look 里不认识的字段 ${key}，已忽略`)
+  for (const key of ['layouts', 'captionAnims', 'cameras', 'transitions', 'decor']) {
+    const all = LOOK_OPTIONS[key]
+    if (src[key] === undefined) { out[key] = [...DEFAULT_LOOK[key]]; continue }
+    const list = []
+    for (const v of Array.isArray(src[key]) ? src[key] : [src[key]]) {
+      if (all.includes(v)) { if (!list.includes(v)) list.push(v) } else fixes.push(`look.${key} 里的 ${JSON.stringify(v)} 引擎画不了，已去掉`)
+    }
+    if (!list.length && key !== 'decor') { fixes.push(`look.${key} 为空，回落默认`); out[key] = [...DEFAULT_LOOK[key]] } else out[key] = list
+  }
+  for (const key of ['texture', 'pace']) {
+    const v = src[key]
+    if (v === undefined) out[key] = DEFAULT_LOOK[key]
+    else if (LOOK_OPTIONS[key].includes(v)) out[key] = v
+    else { fixes.push(`look.${key} ${JSON.stringify(v)} 不支持，回落 ${DEFAULT_LOOK[key]}`); out[key] = DEFAULT_LOOK[key] }
+  }
+  if (out.texture !== 'none' && !out.decor.includes('texture')) out.decor.push('texture')
+  if (out.decor.includes('texture') && out.texture === 'none') out.texture = 'concrete'
+  return { look: out, fixes }
+}
+
+/** 模板卡片摘要：「可用构图 4 种 · 字幕逐字弹出 · 贴纸+纹理」。 */
+export function templateSummary(tpl) {
+  const look = validateLook(tpl?.look ?? {}).look
+  const decor = look.decor.map((d) => LOOK_LABELS.decor[d]).join('+')
+  return [`可用构图 ${look.layouts.length} 种`, `字幕${LOOK_LABELS.captionAnims[look.captionAnims[0]]}`, `节奏${LOOK_LABELS.pace[look.pace]}`, decor || '无装饰'].join(' · ')
+}
+
+export const LOOK_SCHEMA_TEXT = `look 对象（动效风格倾向，给成片导演做约束；每镜具体构图由导演按内容决定，模板不定死）：
+- layouts: 可用构图，从 ${LOOK_OPTIONS.layouts.join(' / ')} 里选 2–4 个（居中框 / 满屏 / 上下分屏 / 大字报）
+- captionAnims: 字幕动效倾向，从 ${LOOK_OPTIONS.captionAnims.join(' / ')} 里选，第一个是主用
+- cameras: 镜头运动倾向，从 ${LOOK_OPTIONS.cameras.join(' / ')} 里选
+- transitions: 转场倾向，从 ${LOOK_OPTIONS.transitions.join(' / ')} 里选
+- decor: 装饰，从 ${LOOK_OPTIONS.decor.join(' / ')} 里选（贴纸标签 / 程序纹理背景 / 斜色块 / 描边框），可空
+- texture: ${LOOK_OPTIONS.texture.join(' / ')}（decor 含 texture 时用哪种程序纹理）
+- pace: ${LOOK_OPTIONS.pace.join(' / ')}（克制 / 适中 / 快）`
+
+/** 引擎画不出来的能力词（经验说明里出现就删那一行）。 */
+const UNSUPPORTED_CLAIMS = [
+  [/手绘|涂鸦笔刷|喷漆笔触|笔刷/, '手绘/笔刷效果'],
+  [/实拍|真人视频|视频素材|动图|GIF/i, '实拍/视频素材'],
+  [/粒子|烟雾|火焰|爆炸特效/, '粒子/烟雾特效'],
+  [/3D ?文字|立体字/, '3D 文字'],
+  [/音效|BGM|背景音乐|配乐/, '音效/配乐'],
+  [/图表|柱状图|折线图|数据可视化/, '动态图表'],
+  [/滤镜|LUT|调色风格/, '滤镜/调色'],
+  [/故障风|glitch/i, '故障风特效'],
+]
+const CONDITIONAL_CLAIMS = [
+  [/贴纸/, (l) => l.decor.includes('sticker'), '贴纸'],
+  [/纹理|做旧|颗粒感|水泥|纸张/, (l) => l.decor.includes('texture'), '纹理'],
+  [/色块/, (l) => l.decor.includes('block'), '色块'],
+  [/描边框/, (l) => l.decor.includes('outline'), '描边框'],
+  [/逐字|弹字/, (l) => l.captionAnims.includes('pop'), '逐字弹出'],
+  [/打字机|打字/, (l) => l.captionAnims.includes('typewriter'), '打字字幕'],
+  [/关键词放大|重音放大/, (l) => l.captionAnims.includes('punch'), '关键词放大'],
+  [/大字报|超大字/, (l) => l.layouts.includes('poster'), '大字报构图'],
+  [/满屏/, (l) => l.layouts.includes('full-bleed'), '满屏构图'],
+  [/分屏|上下分/, (l) => l.layouts.includes('split'), '分屏构图'],
+  [/滑入|推入转场/, (l) => l.transitions.includes('slide'), '滑入转场'],
+  [/缩放溶解|溶解/, (l) => l.transitions.includes('zoom-dissolve'), '缩放溶解转场'],
+]
+/**
+ * 经验说明能力核对：写了引擎画不出来的东西（或本模板 look 没开的能力）→ 删掉那一行并记录。
+ * @returns {{guidance: string, removed: string[]}}
+ */
+export function checkGuidanceClaims(guidance, look) {
+  const l = validateLook(look ?? {}).look
+  const removed = []
+  const kept = []
+  for (const line of String(guidance ?? '').split(/\r?\n/)) {
+    let bad = ''
+    for (const [re, label] of UNSUPPORTED_CLAIMS) if (re.test(line)) { bad = `${label}（引擎没有这个能力）`; break }
+    if (!bad) for (const [re, ok, label] of CONDITIONAL_CLAIMS) if (re.test(line) && !ok(l)) { bad = `${label}（本模板没开）`; break }
+    if (bad) removed.push(`经验说明删掉一行：「${line.trim().slice(0, 30)}」——${bad}`)
+    else kept.push(line)
+  }
+  return { guidance: kept.join('\n').trim(), removed }
+}
+
 /** 可选字体（引擎 FONT_FAMILIES 同口径）。WP/AN 是模板自带字体文件，其余走系统字体。 */
 export const FONT_OPTIONS = Object.freeze({
   cn: [
@@ -73,7 +191,7 @@ export const STYLE_SCHEMA_TEXT = `style 对象字段（全部可选，没给的�
 - chip: { radius: 0–40, glow: 0–30 }
 （调色板名只能是 ${PALETTE_NAMES.join(' / ')}）`
 
-const BANNED_TEMPLATE_WORDS = Object.freeze([
+export const BANNED_TEMPLATE_WORDS = Object.freeze([
   '医疗', '医学', '治疗', '疗效', '治愈', '根治', '康复', '复健', '理疗', '缓解', '止痛', '镇痛', '消炎',
   '防伤', '预防受伤', '防止受伤', '避免受伤', '诊断', '处方', '药物', '保证有效', '横叉', '一字马',
 ])
@@ -87,23 +205,88 @@ export function findBannedWords(text) {
 const BUILTIN_GUIDANCE = [
   '适合：动作讲解、原因科普、错误/正确对比这类「一个点讲透」的竖屏短片，60–90 秒。',
   '版式：黑底 + 四角取景框，页头放系列名、集号与本期标题；画面中段放 3D 人体动作，大字幕压在下三分之一。',
+  '动效：克制推拉、静态字幕为主，段落之间偶尔缩放溶解；每镜构图由成片导演按镜头内容选，画面草稿仅供参考。',
   '口播：一句只说一件事，口语但不油；专业概念后面紧跟一句大白话。关键词（动作标准名）在字幕里用强调色。',
   '画面：全部是连续的 3D 动画，不用静图切换；对比镜同机位、只差一个部位，错的要夸张到一眼可见。',
   'chip/印章只放标题、关键词和方向提示，一屏不超过两处强调；片尾留约 2.6 秒给 App Tag。',
 ].join('\n')
 
-/** 内置成熟模板。 */
+const STREET_GUIDANCE = [
+  '适合：动作演示为主、节奏快的竖屏短片，45–75 秒。',
+  '构图：动作镜让人物满屏放大，开场和口号镜用大字报，原因/对比用上下分屏；页头缩成左上角标。',
+  '字幕：关键词放大为主、逐字弹出为辅；关键词再用黄色贴纸点一次题。',
+  '动效：快推快摇，转场以滑入为主，重音处抖动一下；背景是水泥纹理加斜色块，颜色偏脏。',
+  '口播：一句一个点，短句为主，口号句留给大字报镜。',
+].join('\n')
+const POSTER_GUIDANCE = [
+  '适合：观点型、反常识开场的短片，一期一个结论。',
+  '构图：大字报为主，关键词超大字占半屏，动作素材缩小放右下；需要看动作细节时换满屏。',
+  '字幕：关键词放大，重音处闪白；背景是纸张纹理加色块。',
+  '转场：硬切为主，段落之间用缩放溶解。',
+  '口播：先抛结论再解释，关键词控制在 4–6 字，方便上大字报。',
+].join('\n')
+
+/** 内置成熟模板（视觉语言 style + 动效倾向 look + 经验）。 */
 export function builtinTemplates() {
   return [
     {
       id: DEFAULT_TEMPLATE_ID,
       name: 'Breaking 科普 · 黑底',
-      description: '黑底霓虹、四角取景框、大字幕；EP.01–EP.06 一直在用的科普观感。',
+      description: '黑底霓虹、四角取景框、大字幕；EP.01–EP.06 一直在用的科普观感。克制推拉、静态字幕。',
       kind: 'mature',
       builtin: true,
       style: clone(DEFAULT_STYLE),
+      look: clone(DEFAULT_LOOK),
       guidance: BUILTIN_GUIDANCE,
-      createdAt: '2026-12-01T00:00:00+08:00',
+      createdAt: 'Tue 2026-12-01 12:00 AM CST (UTC+08:00)',
+      createdBy: '内置',
+      preview: 'preview.jpg',
+    },
+    {
+      id: 'street-fullbleed',
+      name: '街头满屏',
+      description: '水泥纹理、脏黄橙配色、人物满屏；快推快摇、滑入转场、关键词放大字幕和贴纸。',
+      kind: 'mature',
+      builtin: true,
+      style: {
+        palette: { white: '#F4F1EA', teal: '#C8FF3D', coral: '#FF5A1F', red: '#FF3B3B', grey: '#8A877F', green: '#7CF06A', yellow: '#FFE234' },
+        dimAlpha: 0.66, bg: '#151412', ink: '#141210',
+        fonts: { cn: 'WP', en: 'AN' },
+        glow: { on: true, strength: 0.5 }, grid: { on: false, color: '#C8FF3D', alpha: 0.05 },
+        grain: 0.14, scanlines: 0, sweep: { on: false, color: '#FFE234' }, vignette: 0.6,
+        frame: { on: false, color: 'yellow' },
+        header: { series: '', seriesColor: 'yellow', epColor: 'coral', timecode: false, titleBar: true, accent: 'coral' },
+        brand: { on: true, kicker: 'STREET', sub: '训练', color: 'yellow' },
+        caption: { y: 1400, size: 92, color: 'white', hotColor: 'yellow', band: 0.7 },
+        chip: { radius: 26, glow: 0 },
+      },
+      look: { layouts: ['full-bleed', 'poster', 'split', 'boxed-center'], captionAnims: ['punch', 'pop'], cameras: ['push-in', 'pan-right', 'pan-left', 'pull-out'], transitions: ['slide', 'cut', 'zoom-dissolve'], decor: ['sticker', 'texture', 'block'], texture: 'concrete', pace: 'fast' },
+      guidance: STREET_GUIDANCE,
+      createdAt: 'Wed 2026-12-09 08:00 PM CST (UTC+08:00)',
+      createdBy: '内置',
+      preview: 'preview.jpg',
+    },
+    {
+      id: 'big-poster',
+      name: '大字报',
+      description: '暗红底、纸张纹理、关键词超大字占半屏；关键词放大字幕、闪白重音、硬切。',
+      kind: 'mature',
+      builtin: true,
+      style: {
+        palette: { white: '#FFF3E6', teal: '#FFB199', coral: '#FF3B2F', red: '#FF3B2F', grey: '#9C8F86', green: '#7CF06A', yellow: '#FFD23F' },
+        dimAlpha: 0.62, bg: '#1A0F0D', ink: '#1A0F0D',
+        fonts: { cn: 'WP', en: 'AN' },
+        glow: { on: true, strength: 0.7 }, grid: { on: false, color: '#FF3B2F', alpha: 0.05 },
+        grain: 0.08, scanlines: 0.04, sweep: { on: false, color: '#FFD23F' }, vignette: 0.5,
+        frame: { on: true, color: 'coral' },
+        header: { series: '', seriesColor: 'yellow', epColor: 'coral', timecode: false, titleBar: true, accent: 'yellow' },
+        brand: { on: true, kicker: 'POSTER', sub: '大字报', color: 'coral' },
+        caption: { y: 1400, size: 90, color: 'white', hotColor: 'yellow', band: 0.7 },
+        chip: { radius: 6, glow: 0 },
+      },
+      look: { layouts: ['poster', 'split', 'full-bleed'], captionAnims: ['punch', 'typewriter'], cameras: ['push-in', 'none', 'pull-out'], transitions: ['cut', 'zoom-dissolve'], decor: ['block', 'texture'], texture: 'paper', pace: 'medium' },
+      guidance: POSTER_GUIDANCE,
+      createdAt: 'Wed 2026-12-09 08:00 PM CST (UTC+08:00)',
       createdBy: '内置',
       preview: 'preview.jpg',
     },
@@ -318,6 +501,7 @@ function templateFile(root, id) {
 /** 规范化一份模板记录（读盘 / 存盘都过一遍）。 */
 export function normalizeTemplate(raw, { builtin = false } = {}) {
   const { style } = validateStyle(raw?.style ?? {})
+  const { look } = validateLook(raw?.look ?? {})
   const { guidance } = sanitizeGuidance(raw?.guidance ?? '')
   return {
     id: String(raw?.id ?? ''),
@@ -326,6 +510,8 @@ export function normalizeTemplate(raw, { builtin = false } = {}) {
     kind: raw?.kind === 'mature' ? 'mature' : 'ai',
     builtin: Boolean(builtin || raw?.builtin),
     style,
+    look,
+    summary: templateSummary({ look }),
     guidance,
     createdAt: String(raw?.createdAt ?? isoShanghai()),
     createdBy: String(raw?.createdBy ?? ''),
@@ -470,7 +656,7 @@ export function clearTemplateStale(project, key) {
 export function writeStyleAsset(assetsDir, template) {
   mkdirSync(assetsDir, { recursive: true })
   const file = join(assetsDir, 'style.json')
-  writeJson(file, { templateId: template.id, name: template.name, style: template.style })
+  writeJson(file, { templateId: template.id, name: template.name, style: template.style, ...(template.look ? { look: template.look } : {}) })
   return file
 }
 
@@ -502,22 +688,27 @@ export const MOCK_AI_TEMPLATE = Object.freeze({
     caption: { y: 1420, size: 82, color: 'white', hotColor: 'yellow', band: 0.75 },
     chip: { radius: 30, glow: 22 },
   },
+  look: { layouts: ['boxed-center', 'split', 'full-bleed'], captionAnims: ['typewriter', 'static'], cameras: ['push-in', 'drift-up', 'none'], transitions: ['zoom-dissolve', 'cut'], decor: ['outline', 'texture'], texture: 'noise', pace: 'medium' },
   guidance: '适合：偏理性拆解的动作讲解，一期一个结论。\n版式：页头写「LAB NOTES」，关键数字和动作名用黄色强调，圆角 chip 只放关键词。\n口播：像记实验笔记，先结论后原因，句子短。',
 })
 
 /** 拼 AI 新建模板的提示词。previous = 上一版 {name, style, guidance}（「再改一句」时带上）。 */
-export function buildTemplatePrompt({ description, refImage = '', previous = null } = {}) {
+export function buildTemplatePrompt({ description, refImage = '', previous = null, current = null } = {}) {
   const system = [
     '你是竖屏科普短视频（1080×1920）的视觉设计师，为「出片工作台」设计视频模板（风格包）。',
-    '模板只调视觉参数，不写代码。画面中段是 3D 人体动作，下三分之一是大字幕，页头有系列名/集号/标题。',
+    '模板 = 视觉语言（style：配色/字体/背景层/页头/字幕）+ 动效风格倾向（look：可用构图、字幕动效、镜头运动、转场、装饰、节奏）。不写代码；每镜具体构图在成片时由导演按内容决定，模板只给倾向。',
     STYLE_SCHEMA_TEXT,
+    LOOK_SCHEMA_TEXT,
+    '要让风格一眼能看出不同：除非开哥明说只换颜色，look 的主字幕动效、装饰、节奏至少有一项要和当前模板不同（只换配色字体不算新模板）。',
+    '经验说明只能写引擎真能画出来的东西（上面列的构图/字幕动效/镜头运动/转场/装饰/纹理）；不要写手绘笔刷、实拍素材、粒子烟雾、3D 文字、配乐、图表、滤镜、故障风这类做不到的效果，写了会被删掉。',
     '要求：字幕文字色与背景对比度至少 4.5:1；配色 3–5 个主色就够；字体只能从上面列的 id 里选。',
     `经验说明（guidance）写 3–5 行：什么题材适合、版式要点、口播/画面建议；是参考经验不是硬规则；不能出现这些词：${BANNED_TEMPLATE_WORDS.join('、')}。`,
-    '只输出一个 JSON 对象，不要解释，不要 Markdown：{"name": "≤12 字的模板名", "description": "一句话", "style": {...}, "guidance": "..."}',
+    '只输出一个 JSON 对象，不要解释，不要 Markdown：{"name": "≤12 字的模板名", "description": "一句话", "style": {...}, "look": {...}, "guidance": "..."}',
   ].join('\n\n')
   const parts = [`开哥想要的模板：${String(description ?? '').trim() || '（没写，按科普短视频设计一个新风格）'}`]
   if (refImage) parts.push(`参考图：${refImage}（看不到图时按文件名和描述理解）`)
-  if (previous) parts.push(`上一版（在它基础上按上面这句修改，没提到的保持不变）：\n${JSON.stringify({ name: previous.name, style: previous.style, guidance: previous.guidance })}`)
+  if (current?.look && !previous) parts.push(`本期当前模板「${current.name ?? ''}」的 look（新模板要和它拉开差异）：${JSON.stringify(current.look)}`)
+  if (previous) parts.push(`上一版（在它基础上按上面这句修改，没提到的保持不变）：\n${JSON.stringify({ name: previous.name, style: previous.style, look: previous.look, guidance: previous.guidance })}`)
   return { system, messages: [{ role: 'user', content: parts.join('\n\n') }] }
 }
 
@@ -542,20 +733,40 @@ export function parseTemplateReply(text) {
  * AI 回复 → 待存模板草稿（校验纠正后）。
  * @returns {{draft: {name, description, style, guidance}, fixes: string[]}}
  */
-export function templateDraftFromReply(doc, { previous = null } = {}) {
+export function templateDraftFromReply(doc, { previous = null, current = null, description = '' } = {}) {
   const fixes = []
   const base = previous?.style ? previous.style : {}
   const styleIn = doc?.style && typeof doc.style === 'object' ? mergeDeep(base, doc.style) : (fixes.push('AI 没给 style，沿用上一版/默认'), base)
   const checked = validateStyle(styleIn)
   fixes.push(...checked.fixes)
+  const lookIn = doc?.look && typeof doc.look === 'object' ? { ...(previous?.look ?? {}), ...doc.look } : previous?.look ?? (fixes.push('AI 没给 look（动效倾向），用默认'), {})
+  const lookChecked = validateLook(lookIn)
+  fixes.push(...lookChecked.fixes)
+  const look = lookChecked.look
+  // 必须看得出差异：除非开哥明说只换颜色，look 的主字幕动效 / 装饰 / 节奏 至少一项与当前模板不同
+  const colorOnly = /只换(颜色|配色)|只改(颜色|配色)|仅换色/.test(String(description ?? ''))
+  if (!previous && current && !colorOnly) {
+    const cur = validateLook(current.look ?? {}).look
+    const same = cur.captionAnims[0] === look.captionAnims[0] && cur.pace === look.pace && JSON.stringify([...cur.decor].sort()) === JSON.stringify([...look.decor].sort())
+    if (same) {
+      look.captionAnims = [cur.captionAnims[0] === 'pop' ? 'punch' : 'pop', ...look.captionAnims.filter((a) => a !== 'pop' && a !== 'punch')]
+      if (!look.decor.includes('sticker')) look.decor.push('sticker')
+      if (!look.decor.includes('texture')) { look.decor.push('texture'); if (look.texture === 'none') look.texture = 'concrete' }
+      look.pace = cur.pace === 'fast' ? 'medium' : 'fast'
+      fixes.push('新模板和当前模板的动效倾向几乎一样（只换了颜色字体），已自动改成：字幕' + LOOK_LABELS.captionAnims[look.captionAnims[0]] + '、加贴纸+纹理、节奏' + LOOK_LABELS.pace[look.pace])
+    }
+  }
   const g = sanitizeGuidance(doc?.guidance ?? previous?.guidance ?? '')
   if (g.removed.length) fixes.push(`经验说明里的禁词已去掉：${g.removed.join('、')}`)
+  const claims = checkGuidanceClaims(g.guidance, look)
+  fixes.push(...claims.removed)
+  g.guidance = claims.guidance
   let name = String(doc?.name ?? previous?.name ?? '').trim()
   const nameBanned = findBannedWords(name)
   for (const word of nameBanned) name = name.split(word).join('')
   if (!name) name = 'AI 模板'
   return {
-    draft: { name: [...name].slice(0, 16).join(''), description: String(doc?.description ?? previous?.description ?? '').trim().slice(0, 200), style: checked.style, guidance: g.guidance },
+    draft: { name: [...name].slice(0, 16).join(''), description: String(doc?.description ?? previous?.description ?? '').trim().slice(0, 200), style: checked.style, look, summary: templateSummary({ look }), guidance: g.guidance },
     fixes,
   }
 }

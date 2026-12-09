@@ -399,9 +399,14 @@ function registerOn(ctx, webServer, { service, logger }) {
         if (action === 'storyboard') {
           return sendJson(res, 200, {
             ok: true,
-            ...(await service.saveStoryboardDoc(slug, body.rows, body.note)),
+            ...(await service.saveStoryboardDoc(slug, body.rows, body.note, { confirm: body.confirm === true })),
           })
         }
+        // 画面草稿逐镜批注 / 意图提示（不出新版、不动关卡）
+        if (action === 'storyboard/hints') return sendJson(res, 200, { ok: true, ...service.updateShotHints(slug, body) })
+        // 成片导演：查看 / 重新导演整片 / 重新导演一镜；成片制作包导出
+        if (action === 'director') return sendJson(res, 200, { ok: true, ...(body.mode === 'get' ? service.getDirector(slug) : await service.redirectFilm(slug, body)) })
+        if (action === 'brief/export') return sendJson(res, 200, { ok: true, ...(await service.exportFilmBrief(slug, body)) })
         if (action === 'produce') return sendJson(res, 200, { ok: true, ...service.startProduce(slug, body) })
         if (action === 'picture-render') return sendJson(res, 200, { ok: true, ...service.startPictureRender(slug, body) })
         if (action === 'voice') {

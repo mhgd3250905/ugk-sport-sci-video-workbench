@@ -28,7 +28,10 @@ import { buildContactSheet } from './contact-sheet.js'
 import { formatShanghaiShort } from './time.js'
 import { readStoryboard } from './storyboard.js'
 import { prepareShotRoot } from './shot-root.js'
-import { DEFAULT_TEMPLATE_ID, projectTemplateId, readTemplate, templatesRoot } from './video-templates.js'
+import { BANNED_TEMPLATE_WORDS, DEFAULT_TEMPLATE_ID, projectTemplateId, readTemplate, templatesRoot } from './video-templates.js'
+import { LABELS as DIRECTOR_LABELS, directorDir, readDirector, runDirector } from './director.js'
+import { materialSlotId } from './shot-materials.js'
+import { complete as llmComplete, getModelStatus } from './llm.js'
 
 /** 渲染器需要的环境（本机默认值，可用 env 覆盖）。 */
 export const RENDER_ENV = Object.freeze({
@@ -381,7 +384,7 @@ export function planFilmRoute(project, options = {}) {
 }
 
 /** 搭成片的逐镜引擎根（render/shot-film）；缺素材且没确认占位框 → 报错写明哪几镜。 */
-function prepareFilmShotRoot(project, options, template) {
+function prepareFilmShotRoot(project, options, template, director = null) {
   const lang = options.lang ?? 'zh'
   const timeline = readTimeline(project, { lang })
   if (!timeline.version || !Array.isArray(timeline.scenes) || timeline.scenes.length === 0) {
@@ -405,6 +408,7 @@ function prepareFilmShotRoot(project, options, template) {
     timeline,
     wordMap: voiceWordMap(project, lang),
     film: true,
+    director,
   })
   if (!root) throw new Error('逐镜引擎没搭起来：仓库 TEMPLATE/engine 或 TEMPLATE/src 缺失。')
   if (root.placeholders.length > 0 && !options.allowPlaceholders) {
@@ -415,13 +419,53 @@ function prepareFilmShotRoot(project, options, template) {
 
 const engineEnv = (root) => ({ ENGINE_ROOT: root.templateRoot, DATA_DIR: join(root.templateRoot, 'src'), TL: root.tlFile })
 
+/**
+ * 成片导演（⑤画面渲染前自动跑，不设关卡）：
+ *  - options.director === false → 不导演（引擎走原画法）；
+ *  - 已有导演稿且时间线版本/模板没变、也没有新批注（data.directorStale）→ 复用；
+ *  - 否则跑 runDirector（有模型用模型，VWB_DIRECTOR_MOCK=1 / 无模型 → 规则导演），落盘 stages/picture/v###/director.json。
+ */
+export async function ensureFilmDirector(project, options = {}, template = null) {
+  if (options.director === false) return null
+  const lang = options.lang ?? 'zh'
+  const timeline = readTimeline(project, { lang })
+  if (!timeline.version || !Array.isArray(timeline.scenes) || !timeline.scenes.length) return null
+  const current = readDirector(project)
+  const stale = project.data?.directorStale && Array.isArray(project.data.directorStale.keys) && project.data.directorStale.keys.length > 0
+  const tplId = template?.id ?? DEFAULT_TEMPLATE_ID
+  if (current && !options.redirect && !stale && String(current.timelineVersion ?? '') === String(timeline.version) && String(current.templateId || DEFAULT_TEMPLATE_ID) === tplId) {
+    options.onLog?.(`成片导演：复用 ${current.version}（${current.model || 'rules'}）`)
+    return current
+  }
+  let rows = []
+  try {
+    rows = readStoryboard(project)?.rows ?? []
+  } catch {
+    rows = []
+  }
+  const byKey = new Map(rows.map((row) => [row.scene, row]))
+  const useRows = timeline.scenes.map((scene) => ({ ...(byKey.get(scene.key) ?? {}), scene: scene.key }))
+  const durations = Object.fromEntries(timeline.scenes.map((scene) => [scene.key, Math.round((Number(scene.end) - Number(scene.start)) * 1000) / 1000]))
+  const copy = readCopy(project)
+  const copyLines = new Map((copy?.lines ?? []).map((line) => [String(line.key), String(line.text ?? '')]))
+  options.onLog?.('成片导演：按画面草稿 + 模板视觉语言 + 配音时长给每镜定构图/运动/字幕动效/转场…')
+  const saved = await runDirector({ project, rows: useRows, template, durations, copyLines, onlyKey: options.redirectKey ?? '', mock: options.directorMock === true, llm: options.llm ?? { complete: llmComplete, getModelStatus }, timelineVersion: String(timeline.version) })
+  if (project.data?.directorStale) {
+    delete project.data.directorStale
+    project.save?.()
+  }
+  options.onLog?.(`成片导演：${saved.version}（${saved.record.model}，${saved.record.shots.length} 镜${saved.record.fixes.length ? `，纠正 ${saved.record.fixes.length} 处` : ''}）`)
+  return saved.record
+}
+
 /** 画面步第一小步：6 帧关键帧拼图（与整片同一画法、同一占位框规则）。失败报它自己的原因。 */
 export async function runFilmContactSheet(project, options, route = planFilmRoute(project, options)) {
   options.onLog?.('第 1 步：关键帧自查（6 帧拼图）…')
   try {
     let result
     if (route.engine) {
-      const root = prepareFilmShotRoot(project, options, route.template)
+      const director = await ensureFilmDirector(project, options, route.template)
+      const root = prepareFilmShotRoot(project, options, route.template, director)
       result = await buildContactSheet(project, {
         src: options.src,
         workspace: root.templateRoot,
@@ -564,7 +608,8 @@ export async function renderFilmWithShotEngine(project, options = {}) {
   if (options.autoContactSheet) await runFilmContactSheet(project, options, { engine: true, template, why: options.why ?? '逐镜引擎' })
   assertRenderPrerequisites(project, { force: options?.force })
   const lang = options.lang ?? 'zh'
-  const root = prepareFilmShotRoot(project, options, template)
+  const director = await ensureFilmDirector(project, { ...options, redirect: false }, template)
+  const root = prepareFilmShotRoot(project, options, template, director)
   const placeholders = root.placeholders
   if (placeholders.length > 0) options.onLog?.(`占位框出片：${placeholders.length} 镜（${placeholders.join('、')}）`)
   options.onLog?.(`模板：${template?.name || template?.id || '默认'}（style → render/shot-film/src/assets/style.json）`)
@@ -608,6 +653,7 @@ export async function renderFilmWithShotEngine(project, options = {}) {
         why: options.why ?? '',
       },
       template: { id: template?.id ?? DEFAULT_TEMPLATE_ID, name: template?.name ?? '' },
+      director: director ? { version: director.version, model: director.model ?? 'rules', shots: root.directed?.length ?? 0 } : null,
       shotKeys: root.keys,
       placeholders,
     }),
@@ -657,4 +703,105 @@ async function rewriteTimelineWorkspace(project, workspace, lang) {
   const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)
   writeJson(join(assetsDir, `tl-${lang}.json`), asset)
   return asset
+}
+
+/**
+ * 导出「成片制作包」（Hark 2026-12-09 开哥）：交给更强的 AI（如渲染机 Codex）直接写动画出片；内置导演 + 引擎是默认/兜底路径。
+ * 写到 stages/picture/<v>/brief/{brief.md, manifest.json}，<v> = 当前导演稿版本（没有导演稿先跑一次规则/模型导演）。
+ * 定死的只有文案台词与配音时间轴；画面草稿、意图、批注、模板、导演稿都是参考，不约束成片。
+ */
+export async function exportFilmBrief(project, options = {}) {
+  const lang = options.lang ?? 'zh'
+  const timeline = readTimeline(project, { lang })
+  if (!timeline.version || !Array.isArray(timeline.scenes) || !timeline.scenes.length) throw new Error('还没有时间线：先在⑤出片跑完「配音 → 时间线」再导出制作包（台词的配音时间点是包里唯一定死的部分）。')
+  const template = options.template !== undefined ? options.template : resolveFilmTemplate(project, options)
+  const director = (await ensureFilmDirector(project, { ...options, director: true }, template)) ?? readDirector(project)
+  const version = director?.version ?? 'v000'
+  const dir = join(directorDir(project), version, 'brief')
+  mkdirSync(dir, { recursive: true })
+  const copy = readCopy(project)
+  const copyLines = new Map((copy?.lines ?? []).map((line) => [String(line.key), String(line.text ?? '')]))
+  const tl = buildTimelineAsset(timeline, copyLines, {}, voiceWordMap(project, lang))
+  let rows = []
+  try { rows = readStoryboard(project)?.rows ?? [] } catch { rows = [] }
+  const byKey = new Map(rows.map((row) => [row.scene, row]))
+  const dirByKey = new Map((director?.shots ?? []).map((shot) => [shot.key, shot]))
+  const assetRoots = [join(project.dir, 'assets'), join(project.dir, 'render', 'template', 'assets'), join(project.dir, 'src', 'assets')]
+  const findAsset = (id) => {
+    if (!id) return null
+    for (const root of assetRoots) if (existsSync(join(root, 'pose', id))) return join(root, 'pose', id)
+    return null
+  }
+  const episode = readJson(join(project.dir, 'src', 'episode.json'), null) ?? {}
+  const mix = readMix(project)
+  const mixFile = join(project.dir, 'out', `mix-${lang}.wav`)
+  const shots = timeline.scenes.map((scene) => {
+    const row = byKey.get(scene.key) ?? {}
+    const slot = materialSlotId(scene.key)
+    const assetPath = findAsset(slot) ?? findAsset(row.asset)
+    const d = dirByKey.get(scene.key) ?? null
+    return {
+      key: scene.key,
+      start: Number(scene.start), end: Number(scene.end),
+      copy: copyLines.get(scene.key) ?? '',
+      subs: (tl.subs ?? []).filter((sub) => sub[3] === scene.key).map(([text, a, b]) => ({ text, start: a, end: b })),
+      beats: tl.beats?.[scene.key] ?? [],
+      draft: { picture: row.picture ?? '', intent: row.intent ?? '', asset: row.asset ?? '', notes: row.notes ?? '' },
+      asset: assetPath ? { id: assetPath.split(/[\\/]/).pop(), path: assetPath, kind: 'pose-webp-sequence' } : null,
+      director: d,
+    }
+  })
+  const manifest = {
+    kind: 'vwb-film-brief', version, createdAt: isoNow(),
+    project: { slug: project.slug, dir: project.dir, episode: project.data.episode ?? '', title: project.data.title ?? '' },
+    output: { width: 1080, height: 1920, fps: 30, durationSeconds: Number(timeline.totalSeconds), container: 'mp4 h264 yuv420p + aac 48k' },
+    fixed: { timelineVersion: timeline.version, audio: existsSync(mixFile) ? mixFile : null, mixVersion: mix?.version ?? null, timelineAsset: tl },
+    template: template ? { id: template.id, name: template.name, style: template.style, look: template.look ?? null, guidance: template.guidance ?? '' } : null,
+    director: director ? { version: director.version, model: director.model ?? 'rules', file: join(directorDir(project), version, 'director.json') } : null,
+    bannedWords: [...BANNED_TEMPLATE_WORDS],
+    app: episode.app ?? null,
+    shots,
+  }
+  writeJson(join(dir, 'manifest.json'), manifest)
+  const fmt = (x) => Number(x).toFixed(2)
+  const md = []
+  md.push(`# 成片制作包 · ${project.data.episode ?? ''} ${project.data.title ?? ''}`.trim(), '')
+  md.push(`> 导出于 ${formatShanghaiShort()}；导演稿 ${version}${director?.model ? `（${director.model}）` : ''}。`, '> 用途：交给能写动画的 AI（如渲染机 Codex）直接出片；工作台内置「成片导演 + 逐镜引擎」是默认/兜底路径。', '')
+  md.push('## 一、定死的部分（不得改动）', '')
+  md.push(`- 尺寸 1080×1920 竖屏，30 fps，总时长 ${fmt(timeline.totalSeconds)} 秒（与混音对齐，误差 ≤ 1 帧）。`)
+  md.push(`- 音轨：${existsSync(mixFile) ? mixFile : '（还没混音：先在⑤跑混音）'}；时间线版本 ${timeline.version}。`)
+  md.push('- 字幕逐句按下表时间出现，文字一字不改（可以换字幕样式与动效）。', '')
+  for (const shot of shots) {
+    md.push(`### ${shot.key}（${fmt(shot.start)}–${fmt(shot.end)}s）`)
+    for (const sub of shot.subs) md.push(`- ${fmt(sub.start)}–${fmt(sub.end)}s　${sub.text}`)
+    if (!shot.subs.length) md.push('- （无台词 / 静音段）')
+    md.push('')
+  }
+  md.push('## 二、参考部分（仅供参考，不约束成片）', '')
+  md.push('### 画面草稿（④）与批注', '')
+  for (const shot of shots) {
+    md.push(`- **${shot.key}**：画面要点「${shot.draft.picture || '—'}」；意图 ${DIRECTOR_LABELS.intent[shot.draft.intent] ?? '未填'}；素材 ${shot.asset ? shot.asset.path : '缺（可用占位或自行设计画面）'}`)
+    if (shot.draft.notes) md.push(`  - 开哥批注（原文）：${shot.draft.notes.replace(/\n/g, ' / ')}`)
+    if (shot.director) md.push(`  - 内置导演：${shot.director.note ?? ''}${shot.director.notesHandling ? `；批注处理：${shot.director.notesHandling}` : ''}`)
+  }
+  md.push('', '### 模板视觉语言与动效倾向', '')
+  if (template) {
+    md.push(`- 模板「${template.name}」（${template.id}）`)
+    md.push(`- 配色：${Object.entries(template.style?.palette ?? {}).map(([k, v]) => `${k} ${v}`).join('、')}；背景 ${template.style?.bg ?? ''}`)
+    if (template.look) md.push(`- 动效倾向：构图 ${template.look.layouts?.join('/')}；字幕 ${template.look.captionAnims?.join('/')}；镜头 ${template.look.cameras?.join('/')}；转场 ${template.look.transitions?.join('/')}；装饰 ${template.look.decor?.join('/') || '无'}；节奏 ${template.look.pace}`)
+    if (template.guidance) md.push('- 经验：', ...String(template.guidance).split('\n').map((l) => `  - ${l}`))
+  }
+  md.push('', '### 规则', '')
+  md.push(`- 禁词（字幕、贴纸、标题都不能出现）：${BANNED_TEMPLATE_WORDS.join('、')}`)
+  md.push(`- 片尾：最后约 2.6 秒留给 App Tag${episode.app?.name ? `（${episode.app.name}${episode.app.sub ? ' · ' + episode.app.sub : ''}，图标与商店徽章见素材目录）` : ''}。`)
+  md.push('- QC：字幕不出画、不被遮挡；无黑场/静帧超过 1 秒；画面与混音时长一致（≤1 帧）；缺素材不得静默出纯字幕成片；成片音轨直接用上面的混音。')
+  md.push('', `完整数据见同目录 manifest.json；内置导演稿 ${manifest.director?.file ?? '（无）'}。`, '')
+  writeFileSync(join(dir, 'brief.md'), md.join('\n'), 'utf8')
+  project.recordHistory?.({ action: 'export', stage: 'picture', version, note: `导出成片制作包 ${version}/brief` })
+  project.save?.()
+  return { dir, brief: join(dir, 'brief.md'), manifest: join(dir, 'manifest.json'), version, shots: shots.length }
+}
+
+function isoNow() {
+  return new Date().toISOString()
 }

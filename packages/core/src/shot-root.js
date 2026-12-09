@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { readJson } from './atomic.js'
 import { buildTimelineAsset } from './compose.js'
 import { estimateShotSeconds, materialSlotId } from './shot-materials.js'
+import { resolveDirectorShot } from './director.js'
 
 /** 口播字数估秒数（中文配音约 4.5 字/秒），至少 2 秒。 */
 export function estimateSeconds(text) {
@@ -119,7 +120,7 @@ export function buildDraftShots(rows, copyLines = new Map(), meta = {}) {
  * @param {boolean} [input.film] 成片口径：正式素材优先、有素材的镜不挂 chip
  * @returns {{shots: string, tlFile: string, templateRoot: string, engine: string, draft: boolean, totalSeconds: number, scenes: any[], placeholders: string[], keys: string[]} | null}
  */
-export function prepareShotRoot({ project, rows, copyLines, templateDir, template = null, rootName = 'shot-draft', timeline = null, wordMap = null, film = false, readJson: readJsonFn = readJson, buildTimelineAsset: buildTl = buildTimelineAsset }) {
+export function prepareShotRoot({ project, rows, copyLines, templateDir, template = null, rootName = 'shot-draft', timeline = null, wordMap = null, film = false, director = null, readJson: readJsonFn = readJson, buildTimelineAsset: buildTl = buildTimelineAsset }) {
   const engineDir = join(templateDir, 'engine')
   const srcDir = join(templateDir, 'src')
   if (!existsSync(join(engineDir, 'render-shots.mjs')) || !existsSync(srcDir)) return null
@@ -189,6 +190,20 @@ export function prepareShotRoot({ project, rows, copyLines, templateDir, templat
     : buildTl(built.timeline, lines, {}, new Map())
   const tlFile = join(assetsOut, 'tl-zh.json')
   writeFileSync(tlFile, JSON.stringify(tl), 'utf8')
+  // 成片导演（director.json）：每镜构图/运动/字幕动效/强调/转场 → shots 行的 `_dir`（强调词换成配音里的绝对秒）。
+  // 没有导演稿 = 不写 `_dir` = 引擎走原画法（像素不变）。
+  const directed = []
+  if (director && Array.isArray(director.shots)) {
+    const byKey = new Map(director.shots.map((shot) => [shot.key, shot]))
+    for (const row of shots.keys) {
+      const scene = scenes.find((s) => s.key === row.key)
+      const shot = byKey.get(row.key)
+      if (!scene || !shot) continue
+      row._dir = resolveDirectorShot(shot, scene, tl.subs ?? [])
+      directed.push(row.key)
+    }
+    if (directed.length) shots._director = { version: director.version ?? '', templateId: director.templateId ?? '' }
+  }
   // 视频模板（风格包）：所选模板的 style 写进 assets/style.json 给引擎（没给模板就删掉旧的 = 默认观感）
   writeShotStyle(assetsOut, template)
   const shotsFile = join(root, 'shots.json')
@@ -206,6 +221,7 @@ export function prepareShotRoot({ project, rows, copyLines, templateDir, templat
     scenes,
     keys: shots.keys.map((row) => row.key),
     placeholders: shots.keys.filter((row) => row._placeholder).map((row) => row.key),
+    directed,
   }
 }
 
@@ -214,7 +230,7 @@ export function writeShotStyle(assetsDir, template) {
   const styleFile = join(assetsDir, 'style.json')
   if (template && template.style) {
     mkdirSync(assetsDir, { recursive: true })
-    writeFileSync(styleFile, JSON.stringify({ templateId: template.id ?? '', name: template.name ?? '', style: template.style }, null, 1), 'utf8')
+    writeFileSync(styleFile, JSON.stringify({ templateId: template.id ?? '', name: template.name ?? '', style: template.style, ...(template.look ? { look: template.look } : {}) }, null, 1), 'utf8')
     return styleFile
   }
   if (existsSync(styleFile)) rmSync(styleFile, { force: true })

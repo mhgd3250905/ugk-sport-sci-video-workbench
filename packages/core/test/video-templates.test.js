@@ -93,9 +93,10 @@ test('模板读写：新建、列出、预览拷贝、软删、内置不可删',
     assert.equal(saved.preview, 'preview.png')
     assert.ok(existsSync(saved.previewFile))
     assert.deepEqual(findBannedWords(saved.guidance), [])
-    assert.equal(listTemplates(lib).length, 2)
+    const builtinCount = builtinTemplates().length
+    assert.equal(listTemplates(lib).length, builtinCount + 1)
     deleteTemplate(lib, saved.id)
-    assert.equal(listTemplates(lib).length, 1)
+    assert.equal(listTemplates(lib).length, builtinCount)
     assert.ok(readTemplate(lib, saved.id).deletedAt)
     assert.ok(existsSync(join(lib, saved.id, 'template.json')))
     assert.throws(() => deleteTemplate(lib, DEFAULT_TEMPLATE_ID))

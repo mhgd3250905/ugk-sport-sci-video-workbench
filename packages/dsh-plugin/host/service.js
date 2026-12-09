@@ -614,6 +614,61 @@ export function createService({ config = {}, logger = console } = {}) {
       return { ...result, frames, message }
     },
 
+    // ── 画面草稿批注 / 成片导演 / 成片制作包（Hark 2026-12-09）────────────────
+
+    /** 改某镜批注/意图提示：不出新版、不动关卡；改了让成片导演过期。 */
+    updateShotHints(slug, body = {}) {
+      const project = resolveProject(slug)
+      const key = String(body.key ?? '').trim()
+      if (!key) throw new Error('要指定镜 key')
+      const patch = {}
+      if (body.notes !== undefined) patch.notes = String(body.notes ?? '').slice(0, 1000)
+      if (body.intent !== undefined) patch.intent = String(body.intent ?? '')
+      const result = core.updateShotHints(project, key, patch)
+      return { ...result, message: result.changed ? (patch.notes !== undefined ? '批注已存；成片导演会按新批注重新导演。' : '意图提示已存。') : '没有变化。' }
+    },
+
+    /** ⑤画面页：当前导演稿 + 每镜批注 + 是否过期。 */
+    getDirector(slug) {
+      const project = resolveProject(slug)
+      const director = core.readDirector(project)
+      let rows = []
+      try {
+        rows = core.readStoryboard(project).rows ?? []
+      } catch {
+        rows = []
+      }
+      const notes = Object.fromEntries(rows.filter((r) => r.notes).map((r) => [r.scene, r.notes]))
+      const stale = project.data.directorStale ?? null
+      const tpl = templateOf(project)
+      return {
+        director,
+        versions: core.listDirectorVersions(project),
+        notes,
+        stale: stale && Array.isArray(stale.keys) && stale.keys.length ? stale : null,
+        staleMessage: stale && stale.keys?.length ? `有新批注（${stale.keys.join('、')}），建议重新导演` : '',
+        templateChanged: Boolean(director && (director.templateId || core.DEFAULT_TEMPLATE_ID) !== tpl.id),
+        template: templateCard(tpl),
+      }
+    },
+
+    /** 重新导演整片（body.key 空）或一镜（body.key）。mock：body.mock 或 VWB_DIRECTOR_MOCK=1。 */
+    async redirectFilm(slug, body = {}) {
+      const project = resolveProject(slug)
+      const key = String(body.key ?? '').trim()
+      const record = await core.ensureFilmDirector(project, { redirect: true, redirectKey: key, directorMock: body.mock === true, roots: this.roots ?? undefined }, templateOf(project))
+      if (!record) throw new Error('还没有时间线：先在⑤跑完「配音 → 时间线」再导演。')
+      return { ...this.getDirector(slug), message: key ? `已重新导演 ${key}（${record.version}）。重渲画面后生效。` : `已重新导演整片（${record.version}）。重渲画面后生效。` }
+    },
+
+    /** 导出成片制作包：stages/picture/<v>/brief/{brief.md, manifest.json}。 */
+    async exportFilmBrief(slug, body = {}) {
+      const project = resolveProject(slug)
+      const result = await core.exportFilmBrief(project, { template: templateOf(project), directorMock: body.mock === true })
+      const rel = (file) => file.slice(project.dir.length + 1).replace(/\\/g, '/')
+      return { version: result.version, briefRel: rel(result.brief), manifestRel: rel(result.manifest), dirRel: rel(result.dir), shots: result.shots, message: `成片制作包已导出：${rel(result.dir)}（brief.md + manifest.json），可以交给渲染机 AI 直接写动画出片。` }
+    },
+
     // ── 视频模板库（Hark 2026-12-09）──────────────────────────────────────
 
     /** 模板库 + 本项目当前模板 + 过期草稿帧。slug 可空（只看库）。 */
@@ -672,12 +727,12 @@ export function createService({ config = {}, logger = console } = {}) {
           error.code = 'model-unavailable'
           throw error
         }
-        const prompt = core.buildTemplatePrompt({ description, refImage: String(body.refImage ?? '').slice(0, 300), previous })
+        const prompt = core.buildTemplatePrompt({ description, refImage: String(body.refImage ?? '').slice(0, 300), previous, current: templateOf(project) })
         const result = await core.complete({ system: prompt.system, messages: prompt.messages, maxTokens: 4096, temperature: 0.8, sessionId: 'vwb-' + project.slug + '-template', purpose: 'template', route: stageRoute('storyboard') })
         doc = core.parseTemplateReply(ensureModelText(result, status.provider ?? ''))
         model = result.model ?? status.model ?? ''
       }
-      const { draft, fixes } = core.templateDraftFromReply(doc, { previous })
+      const { draft, fixes } = core.templateDraftFromReply(doc, { previous, current: templateOf(project), description })
       const draftId = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
       const record = { ...draft, draftId, prompt: description, refImage: String(body.refImage ?? ''), previousId: body.previousId ?? null, slug: project.slug, model, createdAt: core.isoShanghai(), trial: {} }
       mkdirSync(join(templateLib(), '_drafts'), { recursive: true })
@@ -696,7 +751,7 @@ export function createService({ config = {}, logger = console } = {}) {
       if (body.draftId) {
         const draft = core.readJson(draftFile(body.draftId), null)
         if (!draft) throw new Error('模板草稿不存在（可能已放弃），请重新生成')
-        template = { id: draft.draftId, name: draft.name, style: draft.style }
+        template = { id: draft.draftId, name: draft.name, style: draft.style, look: draft.look }
         tag = draft.draftId
       } else {
         template = core.readTemplate(templateLib(), String(body.templateId ?? ''))
@@ -704,7 +759,8 @@ export function createService({ config = {}, logger = console } = {}) {
         tag = template.id
       }
       const outDir = join(project.dir, 'render', 'template-trial', tag)
-      const rendered = renderDraftFrame(project, key, null, settings.nodePath, { template, outDir, name: `${sanitizeKey(key)}.png`, trial: true })
+      // 试帧按「成片导演」的规则版导演一次（构图/装饰/字幕动效都画出来），这样 3 张试帧能直观看出模板差异
+      const rendered = renderDraftFrame(project, key, null, settings.nodePath, { template, outDir, name: `${sanitizeKey(key)}.png`, trial: true, directTrial: true })
       // 渲完把草稿根的 style 还原成项目所选模板，免得下一张正式草稿帧用错风格
       syncProjectStyle(project)
       if (!rendered.frameRel) return { key, frameRel: null, error: String(rendered.error || '试帧没渲出来（没有分镜或引擎不可用）').slice(0, 300) }
@@ -727,6 +783,7 @@ export function createService({ config = {}, logger = console } = {}) {
         description: draft.description,
         kind: 'ai',
         style: draft.style,
+        look: draft.look,
         guidance: draft.guidance,
         createdBy: `AI（${draft.model || '模型'}）· ${project.data.episode || project.slug}`,
         prompt: draft.prompt,
@@ -1216,8 +1273,12 @@ export function createService({ config = {}, logger = console } = {}) {
       return { storyboard: storyboardDoc(project), versions: core.listStoryboardVersions(project) }
     },
 
-    async saveStoryboardDoc(slug, rows, note) {
+    async saveStoryboardDoc(slug, rows, note, options = {}) {
       const project = resolveProject(slug)
+      // 定稿后改分镜（Hark 2026-12-09 开哥 C）：先确认一次，确认后撤回定稿回待确认、画面草稿样帧标过期
+      if (core.gates(project).storyboard && options.confirm !== true) {
+        return { needsConfirm: true, message: '分镜已定稿。保存新版本会撤回分镜定稿、画面草稿样帧标过期，需要重新点定稿。确定保存吗？', storyboard: storyboardDoc(project), versions: core.listStoryboardVersions(project) }
+      }
       await core.saveStoryboardVersion(project, rows ?? [], { note: note ?? '工作台保存分镜' })
       const fresh = core.Project.load(project.dir)
       return { storyboard: storyboardDoc(fresh), versions: core.listStoryboardVersions(fresh) }
@@ -2344,7 +2405,7 @@ function storyboardInputs(project) {
  * @param {string|null} [existing] 旧帧 rel（是草稿帧且换了名就删掉）
  */
 function renderDraftFrame(project, key, existing = null, nodePath = process.execPath, options = {}) {
-  const draft = draftShotInputs(project, options.template ?? null)
+  const draft = draftShotInputs(project, options.template ?? null, { directTrial: options.directTrial === true })
   if (!draft) return { frameRel: null, error: '' }
   const scene = draft.scenes.find((entry) => entry.key === key)
   if (!scene) return { frameRel: null, error: '' }
@@ -2377,11 +2438,16 @@ function renderDraftFrame(project, key, existing = null, nodePath = process.exec
 }
 
 /** 草稿引擎输入：分镜行 + 口播，按每镜秒数估时间轴（见 draft-shots.js）。 */
-function draftShotInputs(project, template = null) {
+function draftShotInputs(project, template = null, options = {}) {
   try {
     const { rows, copyLines } = storyboardInputs(project)
     const templateDir = fileURLToPath(new URL('../../../TEMPLATE', import.meta.url))
-    return prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset: core.buildTimelineAsset, readJson: core.readJson, template })
+    let director = null
+    if (options.directTrial) {
+      const durations = Object.fromEntries((rows ?? []).map((row) => [String(row.scene ?? row.key ?? ''), Number(row.seconds) > 0 ? Number(row.seconds) : core.estimateSeconds(copyLines.get(row.scene) ?? row.copy ?? '')]))
+      director = core.ruleDirector({ rows, template, durations, copyLines })
+    }
+    return prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset: core.buildTimelineAsset, readJson: core.readJson, template, director })
   } catch (cause) {
     return null
   }

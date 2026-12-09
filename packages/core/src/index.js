@@ -54,6 +54,8 @@ export {
   renderFilmWithTemplate,
   renderTemplateFrames,
   resolveFilmTemplate,
+  ensureFilmDirector,
+  exportFilmBrief,
 } from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 export { planProduce, produceFilm, limitPlan, pickPictureSource, PRODUCE_STEP_KEYS } from './produce.js'
@@ -152,6 +154,9 @@ export {
   readStoryboardVersion,
   renderStoryboardMarkdown,
   saveStoryboard as saveStoryboardVersion,
+  updateShotHints,
+  SHOT_INTENTS,
+  INTENT_LABELS,
 } from './storyboard.js'
 
 export {
@@ -211,4 +216,38 @@ export {
   templatesRoot,
   validateStyle,
   writeStyleAsset,
+  LOOK_OPTIONS,
+  LOOK_LABELS,
+  DEFAULT_LOOK,
+  LOOK_SCHEMA_TEXT,
+  validateLook,
+  templateSummary,
+  checkGuidanceClaims,
 } from './video-templates.js'
+export {
+  DIRECTOR_LAYOUTS,
+  DIRECTOR_CAMERAS,
+  DIRECTOR_ENTERS,
+  DIRECTOR_EXITS,
+  DIRECTOR_CAPTIONS,
+  DIRECTOR_EMPHASIS,
+  DIRECTOR_TRANSITIONS,
+  DIRECTOR_DECOR,
+  DIRECTOR_INTENTS,
+  LABELS as DIRECTOR_LABELS,
+  MAX_SAME_LAYOUT_RUN,
+  inferIntent,
+  shotPoint,
+  enforceLayoutRuns,
+  directorNote,
+  ruleDirector,
+  validateDirector,
+  buildDirectorPrompt,
+  parseDirectorReply,
+  listDirectorVersions,
+  readDirector,
+  saveDirector,
+  runDirector,
+  resolveDirectorShot,
+  directorDir,
+} from './director.js'
