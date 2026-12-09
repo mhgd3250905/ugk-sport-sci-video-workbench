@@ -38,3 +38,11 @@ test('出片阶段：render/mux 决定 出片 状态，不出现 14 站文案', 
   assert.equal(view.stages.find((stage) => stage.key === 'produce').state, 'running')
   assert.doesNotMatch(JSON.stringify(view), /14|S0[0-9]-|选题三件套|分镜素材表/)
 })
+
+test('预览没逐镜全过 / QC 没跑完：写「下一步」，不写「等你点」', () => {
+  const preview = projectV2View(mkProject({ brief: 'done', copy: 'done', storyboard: 'done' }), { previewAllPassed: false, previewConfirmed: false })
+  assert.equal(preview.nextText, '下一步：分镜预览')
+  assert.equal(preview.waitingGate, '')
+  const final = projectV2View(mkProject({ brief: 'done', copy: 'done', storyboard: 'done', render: 'done', mux: 'done', qc: 'todo' }), { previewAllPassed: true, previewConfirmed: true })
+  assert.equal(final.nextText, '下一步：成片确认')
+})

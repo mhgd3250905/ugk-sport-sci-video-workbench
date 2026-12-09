@@ -62,7 +62,8 @@ export function projectV2View(project, overrides = {}) {
     counts[stage.state] = (counts[stage.state] ?? 0) + 1
   }
   const nextStage = states.find((stage) => stage.state !== 'done') ?? null
-  const gateWaiting = nextStage && nextStage.gate && (nextStage.state === 'needs_review' || nextStage.key === 'final' || nextStage.key === 'preview') ? nextStage : null
+  // 只有关卡真的停在「待开哥确认」才写「等你点」；预览没逐镜全过、QC 没跑完都还是「下一步」
+  const gateWaiting = nextStage && nextStage.gate && nextStage.state === 'needs_review' ? nextStage : null
   const nextText = !nextStage
     ? '6 个阶段已定 · 可以归档'
     : gateWaiting
