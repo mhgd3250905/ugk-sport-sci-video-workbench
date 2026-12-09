@@ -89,7 +89,7 @@ export function installModelAdapter(ctx, logger) {
               return controls
             }),
           ),
-          3000,
+          6000,
         )
       } catch {
         /* ignore */
@@ -99,7 +99,7 @@ export function installModelAdapter(ctx, logger) {
     return got
   }
 
-  return core.registerModelAdapter({
+  const adapter = {
     name: 'dsh',
     model: startSelection.model,
     /** 各环节选 AI：列出 DSH 里所有提供方的模型与推理等级（与 DSH 自己的模型选择器同源）。 */
@@ -287,7 +287,12 @@ export function installModelAdapter(ctx, logger) {
       }
       return { text: result.text, model: selection.model, provider: selection.provider, effort: result.effort ?? null }
     },
-  })
+  }
+  // 启动后后台预热一次目录（逐模型探推理等级并缓存），免得第一次打开弹层时推理等级为空（DS r19/r20）
+  setTimeout(() => {
+    Promise.resolve(adapter.catalog()).catch(() => {})
+  }, 4000)
+  return core.registerModelAdapter(adapter)
 }
 
 /**

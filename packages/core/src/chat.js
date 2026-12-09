@@ -59,7 +59,7 @@ export function buildChatPrompt(project, input = {}) {
       ? '【第一版】口播稿现在是空的：直接写出完整第一版，输出一个 ```vwb-patch，每段一个 patch（不是每句一个）：id 用段落 key（hook/cause/ex1…），一个 key 只出现一次；before 一律写空串 ""，after 是这一段的整段口播，段内几句用 | 隔开（^ 标记照写）。最后一段固定 tag（after 空串）。不要追问，拿不准按你的推荐写。卡外最多 2 句。'
       : copyLines.length === 0
         ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
-        : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 写这一段的画面描述：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加），动作尽量用动作库标准名。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
+        : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 必须是一个字符串（不要写成对象），每镜不超过 100 字：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加）；用到动作库素材就另加字段 "asset":"标准名"。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
   const system = [skill, format, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
@@ -490,12 +490,12 @@ export function previewPatches(project, input) {
       else if (scriptKeys && !scriptKeys.has(id)) problems.push(`id 应为口播段 key（${[...scriptKeys].join('/')}），不认 ${id}`)
       else if (seen.has(id)) problems.push(`${id} 重复`)
       seen.add(id)
-      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', create: true })
+      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', create: true, asset: String(patch?.asset ?? ''), seconds: Number(patch?.seconds) || 0 })
       continue
     }
     const id = String(patch?.id ?? '')
     const before = String(patch?.before ?? '')
-    const after = String(patch?.after ?? '')
+    const after = flattenAfter(patch?.after).text
     const current = currentTextOf(project, stage, id)
     const problems = []
     if (!ids.has(id)) problems.push(`id 不存在：${id}`)
@@ -506,6 +506,21 @@ export function previewPatches(project, input) {
     results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
   }
   return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+}
+
+/**
+ * AI 有时按分镜技能把 after 写成对象（{camera,a,b,overlay,dur,asset,note}，EP.947 实测）→ 拍成一段画面文字，
+ * asset/dur 单独带出；字符串原样返回。
+ */
+export function flattenAfter(after) {
+  if (after && typeof after === 'object' && !Array.isArray(after)) {
+    const o = /** @type {Record<string, any>} */ (after)
+    const pick = ['picture', 'camera', 'a', 'b', 'overlay', 'text'].map((k) => (typeof o[k] === 'string' ? o[k].trim() : '')).filter(Boolean)
+    const rest = pick.length > 0 ? [] : Object.entries(o).filter(([k, v]) => !['asset', 'dur', 'seconds', 'note'].includes(k) && typeof v === 'string' && v.trim()).map(([, v]) => v.trim())
+    const seconds = Number(String(o.seconds ?? o.dur ?? '').match(/\d+(\.\d+)?/)?.[0]) || 0
+    return { text: [...pick, ...rest].join('；'), asset: typeof o.asset === 'string' ? o.asset.trim() : '', seconds }
+  }
+  return { text: String(after ?? ''), asset: '', seconds: 0 }
 }
 
 /** 同 key 的第一版口播补丁合成一段：顺序取首次出现，正文用 | 连（去掉两头多余的 |）。 */
@@ -532,7 +547,10 @@ function mergeSameKey(patches) {
  */
 function normalizeBoardDraft(patches, scriptKeys) {
   const keys = [...(scriptKeys ?? [])]
-  let list = patches.map((patch) => ({ ...patch, id: String(patch?.id ?? '').trim(), before: '' }))
+  let list = patches.map((patch) => {
+    const flat = flattenAfter(patch?.after)
+    return { ...patch, id: String(patch?.id ?? '').trim(), before: '', after: flat.text, asset: patch?.asset ?? flat.asset, seconds: patch?.seconds ?? flat.seconds }
+  })
   const known = list.filter((patch) => scriptKeys?.has(patch.id))
   if (known.length === 0 && list.length === keys.length) list = list.map((patch, index) => ({ ...patch, id: keys[index] }))
   else if (known.length > 0) list = known
@@ -605,7 +623,10 @@ export async function applyPatches(project, input) {
     version = saved.version
   } else if (stage === 'storyboard' && preview.firstDraft) {
     // 一段口播一镜、按口播顺序；AI 漏写的段也建一行（画面留空，界面上点它 @ 我补），口播句直接带上
-    const rows = storyboardSourceLines(project).map((line) => ({ scene: line.key, copy: line.text, picture: byId.get(line.key)?.after ?? '' }))
+    const rows = storyboardSourceLines(project).map((line) => {
+      const hit = byId.get(line.key)
+      return { scene: line.key, copy: line.text, picture: hit?.after ?? '', ...(hit?.asset ? { asset: hit.asset } : {}), ...(hit?.seconds ? { seconds: hit.seconds } : {}) }
+    })
     const saved = await saveStoryboard(project, rows, { note: input.note ?? `AI 第一版分镜（${rows.length} 镜）`, review: true })
     version = saved.version
   } else {

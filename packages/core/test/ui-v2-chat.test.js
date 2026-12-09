@@ -223,3 +223,20 @@ test('第一版分镜宽容落盘：before 填了口播句也算第一版；S1/S
   await applyPatches(project, { stage: 'storyboard', patches: numbered, selected: [] })
   assert.deepEqual(readStoryboard(project).rows.map((row) => [row.scene, row.picture]), [['hook', 'a'], ['ex1', 'b'], ['outro', 'c']])
 })
+
+test('第一版分镜：after 写成对象也能落盘（画面拍平、asset/秒数单独带出）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-board-obj', title: '分镜对象', episode: 'EP.915' })
+  await saveCopy(project, [
+    { key: 'hook', text: '久坐最吃亏的，|是臀大肌。', silent: null },
+    { key: 'ex1', text: '第一个动作，|臀桥。', silent: null },
+  ])
+  const patches = [{ id: 'hook', before: '', after: { camera: 'side 侧面', a: '坐姿塌腰', overlay: '红圈臀大肌', dur: '3.4 s', asset: 'h-chair-sit-to-stand', note: '主动' } }]
+  await applyPatches(project, { stage: 'storyboard', patches, selected: [] })
+  const rows = readStoryboard(project).rows
+  assert.equal(rows[0].picture, 'side 侧面；坐姿塌腰；红圈臀大肌')
+  assert.equal(rows[0].asset, 'h-chair-sit-to-stand')
+  assert.equal(rows[0].seconds, 3.4)
+  assert.equal(rows[1].picture, '')
+})

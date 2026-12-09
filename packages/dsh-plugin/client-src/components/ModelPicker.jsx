@@ -24,6 +24,20 @@ function publish(next) {
 // 就不拿它的 stageModels 覆盖刚选的（DS r18/r19：换模型/等级后 chip 跳回旧值）。
 let seq = 0
 
+/** 新目录里某模型推理等级没探到（偶发超时）而旧目录有，就沿用旧的，不让「推理等级」突然变灰。 */
+function keepEfforts(next, prev) {
+  if (!prev?.providers?.length) return next
+  const old = new Map()
+  for (const p of prev.providers) for (const m of p.models ?? []) if (m.efforts?.length) old.set(`${p.id}/${m.id}`, m.efforts)
+  return {
+    ...next,
+    providers: (next.providers ?? []).map((p) => ({
+      ...p,
+      models: (p.models ?? []).map((m) => (m.efforts?.length ? m : { ...m, efforts: old.get(`${p.id}/${m.id}`) ?? m.efforts ?? [] })),
+    })),
+  }
+}
+
 async function load(force = false) {
   if (cache && !force) return cache
   if (inflight) return inflight
@@ -32,7 +46,7 @@ async function load(force = false) {
     .getStageModels()
     .then((data) => {
       const stageModels = mySeq === seq ? data?.stageModels ?? {} : cache?.stageModels ?? {}
-      const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels, error: '' }
+      const next = { catalog: keepEfforts(data?.catalog ?? { default: {}, providers: [] }, cache?.catalog), stageModels, error: '' }
       publish(next)
       return next
     })

@@ -4955,13 +4955,25 @@ function publish(next) {
   for (const fn of listeners) fn(next);
 }
 var seq = 0;
+function keepEfforts(next, prev) {
+  if (!prev?.providers?.length) return next;
+  const old = /* @__PURE__ */ new Map();
+  for (const p of prev.providers) for (const m of p.models ?? []) if (m.efforts?.length) old.set(`${p.id}/${m.id}`, m.efforts);
+  return {
+    ...next,
+    providers: (next.providers ?? []).map((p) => ({
+      ...p,
+      models: (p.models ?? []).map((m) => m.efforts?.length ? m : { ...m, efforts: old.get(`${p.id}/${m.id}`) ?? m.efforts ?? [] })
+    }))
+  };
+}
 async function load(force = false) {
   if (cache && !force) return cache;
   if (inflight) return inflight;
   const mySeq = seq;
   inflight = getStageModels().then((data) => {
     const stageModels = mySeq === seq ? data?.stageModels ?? {} : cache?.stageModels ?? {};
-    const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels, error: "" };
+    const next = { catalog: keepEfforts(data?.catalog ?? { default: {}, providers: [] }, cache?.catalog), stageModels, error: "" };
     publish(next);
     return next;
   }).catch((cause) => {
@@ -5307,8 +5319,35 @@ function makePatchBlock(raw, selected = [], previewStatus = "idle") {
     selected: Array.isArray(selected) ? selected.map(String) : []
   };
 }
+function closeTruncated(text) {
+  const open = text.lastIndexOf("```vwb-patch");
+  if (open < 0) return text;
+  const rest = text.slice(open + "```vwb-patch".length);
+  if (rest.includes("```")) return text;
+  let body = rest.trim();
+  try {
+    JSON.parse(body);
+    return `${text.slice(0, open)}\`\`\`vwb-patch
+${body}
+\`\`\``;
+  } catch {
+  }
+  for (let i = body.lastIndexOf("}"); i > 0; i = body.lastIndexOf("}", i - 1)) {
+    const candidate = `${body.slice(0, i + 1)}]}`;
+    try {
+      const value = JSON.parse(candidate);
+      if (Array.isArray(value?.patches) && value.patches.length > 0) {
+        return `${text.slice(0, open)}\`\`\`vwb-patch
+${candidate}
+\`\`\``;
+      }
+    } catch {
+    }
+  }
+  return text;
+}
 function parseBlocks(raw) {
-  const text = String(raw ?? "");
+  const text = closeTruncated(String(raw ?? ""));
   const blocks = [];
   let cursor = 0;
   let match = FENCE_RE.exec(text);

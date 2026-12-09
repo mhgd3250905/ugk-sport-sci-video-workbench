@@ -94,8 +94,39 @@ function makePatchBlock(raw, selected = [], previewStatus = 'idle') {
  * 把 AI 正文切成「文本 / vwb-card / vwb-patch」块。
  * 解析失败只标红，不阻塞其它块。
  */
+/**
+ * 输出被截断（没收尾的 ``` 或 JSON 写到一半，EP.947 分镜第一版实测）：补上收尾，
+ * patches 只留写完整的那几条，剩下的段落盘时按「漏段建空行」处理。
+ */
+function closeTruncated(text) {
+  const open = text.lastIndexOf('```vwb-patch')
+  if (open < 0) return text
+  const rest = text.slice(open + '```vwb-patch'.length)
+  if (rest.includes('```')) return text
+  let body = rest.trim()
+  try {
+    JSON.parse(body)
+    return `${text.slice(0, open)}\`\`\`vwb-patch\n${body}\n\`\`\``
+  } catch {
+    /* 截断，下面修 */
+  }
+  // 退到最后一个完整的补丁对象：从后往前找 `}` 试着补 `]}`
+  for (let i = body.lastIndexOf('}'); i > 0; i = body.lastIndexOf('}', i - 1)) {
+    const candidate = `${body.slice(0, i + 1)}]}`
+    try {
+      const value = JSON.parse(candidate)
+      if (Array.isArray(value?.patches) && value.patches.length > 0) {
+        return `${text.slice(0, open)}\`\`\`vwb-patch\n${candidate}\n\`\`\``
+      }
+    } catch {
+      /* 继续往前 */
+    }
+  }
+  return text
+}
+
 function parseBlocks(raw) {
-  const text = String(raw ?? '')
+  const text = closeTruncated(String(raw ?? ''))
   const blocks = []
   let cursor = 0
   let match = FENCE_RE.exec(text)
