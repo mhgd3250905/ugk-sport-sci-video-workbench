@@ -9816,3 +9816,11 @@
 .vwb-topic-card[data-dismissed='true'] { opacity: 0.6; }
 .vwb-topic-card[data-dismissed='true'] .vwb-topic-card-after { background: none; text-decoration: line-through; }
 .vwb-ref-card[data-kind='field'] .vwb-ref-card-text { cursor: text; }
+
+/* 选中浮条跟随卡片：贴在最后点中的卡片下方（放不下则上方） */
+.vwb-sel-hint[data-anchored='true'] {
+  z-index: 60;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 16px));
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+}
