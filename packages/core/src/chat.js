@@ -52,14 +52,14 @@ export function buildChatPrompt(project, input = {}) {
         : '输出建议文本，不改文件。'
   // 从无到有（Hark 2026-12-09 开哥）：画布还空时要的是第一版整版，before 一律空串，服务端按第一版整版新建。
   const emptyCanvas = (stage === 'script' || stage === 'storyboard') && (refs.items ?? []).every((item) => String(item.text ?? '').trim() === '')
-  const copyLines = stage === 'storyboard' ? (readCopy(project)?.lines ?? []).filter((line) => String(line.text ?? '').trim() !== '') : []
+  const copyLines = stage === 'storyboard' ? storyboardSourceLines(project) : []
   const firstDraftFormat = !emptyCanvas
     ? ''
     : stage === 'script'
       ? '【第一版】口播稿现在是空的：直接写出完整第一版，输出一个 ```vwb-patch，每句一个 patch：id 用段落 key（hook/cause/ex1…），before 一律写空串 ""，after 是这句口播（保留 | ^ 标记）。不要追问，拿不准按你的推荐写。卡外最多 2 句。'
       : copyLines.length === 0
         ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
-        : '【第一版】分镜现在是空的：按下面「定稿口播」逐句拆镜，直接输出一个 ```vwb-patch，每镜一个 patch：id 写 S01、S02…，before 一律空串 ""，after 写这一镜的画面描述（动作/机位/时长一句话说清，动作尽量用动作库标准名）。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
+        : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 写这一段的画面描述：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加），动作尽量用动作库标准名。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
   const system = [skill, format, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
@@ -475,6 +475,9 @@ export function previewPatches(project, input) {
   const ids = new Set(items.map((item) => item.id))
   // 空口播稿「生成第一版」：稿里还没有句子，补丁 before 全是空 → 整版新建（id 不必已存在）。
   const firstDraft = isFirstDraft(project, stage, patches)
+  // 分镜第一版：一段口播一镜，id 必须是口播 key（S03 coverage 口径），不认 S01/S02 之类自造编号。
+  const scriptKeys = firstDraft && stage === 'storyboard' ? new Set(storyboardSourceLines(project).map((line) => line.key)) : null
+  const seen = new Set()
   const results = []
   for (const patch of patches) {
     if (firstDraft) {
@@ -482,6 +485,9 @@ export function previewPatches(project, input) {
       const after = String(patch?.after ?? '')
       const problems = []
       if (id === '') problems.push('id 为空')
+      else if (scriptKeys && !scriptKeys.has(id)) problems.push(`id 应为口播段 key（${[...scriptKeys].join('/')}），不认 ${id}`)
+      else if (seen.has(id)) problems.push(`${id} 重复`)
+      seen.add(id)
       results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', create: true })
       continue
     }
@@ -498,6 +504,13 @@ export function previewPatches(project, input) {
     results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
   }
   return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+}
+
+/** 分镜拆镜的口播来源：有字的口播段，片尾 tag 不单独成镜（与 S03 coverage 一致）。 */
+function storyboardSourceLines(project) {
+  return (readCopy(project)?.lines ?? [])
+    .filter((line) => line.key && line.key !== 'tag' && String(line.text ?? '').trim() !== '')
+    .map((line) => ({ key: String(line.key), text: String(line.text) }))
 }
 
 /** 口播稿/分镜为空且补丁 before 全空 → 第一版整版新建（Hark 2026-12-09：从无到有直接落画布）。 */
@@ -541,7 +554,7 @@ export async function applyPatches(project, input) {
   let version = null
   if (stage === 'script' && preview.firstDraft) {
     const lines = preview.results.map((item) => ({ key: item.id, text: item.after, silent: null }))
-    const saved = await saveCopy(project, lines, { note: input.note ?? `AI 第一版口播稿（${lines.length} 句）` })
+    const saved = await saveCopy(project, lines, { note: input.note ?? `AI 第一版口播稿（${lines.length} 句）`, review: true })
     version = saved.version
   } else if (stage === 'script') {
     const copy = readCopy(project)
@@ -549,11 +562,12 @@ export async function applyPatches(project, input) {
       const patch = byId.get(line.key)
       return patch ? { ...line, text: patch.after } : line
     })
-    const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）` })
+    const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）`, review: true })
     version = saved.version
   } else if (stage === 'storyboard' && preview.firstDraft) {
-    const rows = preview.results.map((item) => ({ scene: item.id, picture: item.after }))
-    const saved = await saveStoryboard(project, rows, { note: input.note ?? `AI 第一版分镜（${rows.length} 镜）` })
+    // 一段口播一镜、按口播顺序；AI 漏写的段也建一行（画面留空，界面上点它 @ 我补），口播句直接带上
+    const rows = storyboardSourceLines(project).map((line) => ({ scene: line.key, copy: line.text, picture: byId.get(line.key)?.after ?? '' }))
+    const saved = await saveStoryboard(project, rows, { note: input.note ?? `AI 第一版分镜（${rows.length} 镜）`, review: true })
     version = saved.version
   } else {
     const board = readStoryboard(project)
@@ -564,7 +578,7 @@ export async function applyPatches(project, input) {
       if (row.picture !== undefined) return { ...row, picture: patch.after }
       return { ...row, text: patch.after }
     })
-    const saved = await saveStoryboard(project, rows, { note: input.note ?? `对话坞补丁（${byId.size} 处）` })
+    const saved = await saveStoryboard(project, rows, { note: input.note ?? `对话坞补丁（${byId.size} 处）`, review: true })
     version = saved.version
   }
   const downstream = affectedDownstream(stage)

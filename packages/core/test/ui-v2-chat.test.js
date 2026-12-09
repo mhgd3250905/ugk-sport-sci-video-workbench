@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Project } from '../src/project.js'
 import { saveCopy } from '../src/copy.js'
-import { saveStoryboard } from '../src/storyboard.js'
+import { saveStoryboard, readStoryboard } from '../src/storyboard.js'
 import {
   buildStageRefs,
   previewPatches,
@@ -152,8 +152,25 @@ test('第一版：空分镜 + 改前全空 → 整版新建', async () => {
   const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
   mkdirSync(join(root, 'projects'), { recursive: true })
   const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-board', title: '第一版分镜', episode: 'EP.912' })
-  const patches = [{ id: 'S1', before: '', after: '站姿，正面中景' }, { id: 'S2', before: '', after: '侧面特写' }]
+  await saveCopy(project, [
+    { key: 'hook', text: '久坐最吃亏的，|是臀大肌。', silent: null },
+    { key: 'ex1', text: '第一个动作，|臀桥。', silent: null },
+    { key: 'outro', text: '练起来。', silent: null },
+    { key: 'tag', text: '', silent: 2.6 },
+  ])
+  // 自造 S1/S2 编号不认：分镜一段口播一镜，id 必须是口播 key
+  await assert.rejects(
+    applyPatches(project, { stage: 'storyboard', patches: [{ id: 'S1', before: '', after: '站姿' }], selected: [] }),
+    /应为口播段 key/,
+  )
+  const patches = [{ id: 'hook', before: '', after: '坐姿塌腰，红圈到臀大肌' }, { id: 'ex1', before: '', after: '臀桥侧面' }]
   const applied = await applyPatches(project, { stage: 'storyboard', patches, selected: [] })
   assert.ok(applied.version)
-  assert.deepEqual(buildStageRefs(project, 'storyboard').items.map((item) => item.id), ['S1', 'S2'])
+  // 按口播顺序一段一镜；漏写的 outro 也建行（画面空），tag 不单独成镜；口播句带上
+  const rows = readStoryboard(project).rows
+  assert.deepEqual(rows.map((row) => row.scene), ['hook', 'ex1', 'outro'])
+  assert.equal(rows[0].copy, '久坐最吃亏的，|是臀大肌。')
+  assert.equal(rows[2].picture, '')
+  // AI 写的分镜不替人过关：只进待开哥确认
+  assert.equal(project.stage('storyboard').state, 'needs_review')
 })

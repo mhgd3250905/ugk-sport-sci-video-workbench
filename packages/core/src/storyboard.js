@@ -223,7 +223,10 @@ export async function saveStoryboard(project, rows, options = {}) {
   )
   // 分镜表**不是确认点**：保存即视为完成（缺素材由界面红条与检查兜，
   // 不需要开哥逐次点头；否则会出现"待确认但没有按钮"的死角）。
-  if (project.stage('storyboard').state !== 'done') {
+  if (options.review) {
+    // AI 写的（对话坞第一版/补丁）：只进「待开哥确认」，分镜定稿只认人点（Hark 2026-12-09）
+    project.setStage('storyboard', { state: 'needs_review', lastError: null })
+  } else if (project.stage('storyboard').state !== 'done') {
     project.completeStage('storyboard')
   }
   project.recordHistory({

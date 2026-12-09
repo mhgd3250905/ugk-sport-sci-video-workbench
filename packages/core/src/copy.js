@@ -128,6 +128,9 @@ export async function saveCopy(project, lines, options = {}) {
       reason: `文案已改（${version.id}），需要重新通过并重配`,
       since: version.id,
     })
+  } else if (options.review) {
+    // AI 写的（对话坞第一版/补丁）：只进「待开哥确认」，口播定稿只认人点（Hark 2026-12-09）
+    project.setStage('copy', { state: 'needs_review', lastError: null })
   } else {
     project.completeStage('copy')
   }

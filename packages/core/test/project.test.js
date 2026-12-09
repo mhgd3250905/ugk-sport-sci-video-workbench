@@ -79,13 +79,13 @@ test('状态机不变量：非确认点阶段不能进「待开哥确认」', ()
   const root = makeTempDir('project-gate-invariant')
   try {
     const project = Project.create({ projectsRoot: root, slug: 'wrist' })
-    // storyboard 不是确认点
+    // timeline 不是确认点（storyboard 自 2026-12-09 起是确认点「分镜定稿」）
     assert.throws(
-      () => project.setStage('storyboard', { state: 'needs_review' }),
+      () => project.setStage('timeline', { state: 'needs_review' }),
       /不是确认点/,
     )
     // brief / copy / asset-spec / qc 是确认点，允许
-    for (const stageId of ['brief', 'copy', 'asset-spec', 'qc']) {
+    for (const stageId of ['brief', 'copy', 'storyboard', 'asset-spec', 'qc']) {
       project.setStage(stageId, { state: 'needs_review' })
       assert.equal(project.stage(stageId).state, 'needs_review')
     }
@@ -102,7 +102,7 @@ test('completeStage：确认点落 needs_review，非确认点落 done', () => {
     project.completeStage('storyboard')
     project.completeStage('timeline')
     assert.equal(project.stage('copy').state, 'needs_review', '文案是确认点')
-    assert.equal(project.stage('storyboard').state, 'done', '分镜不是确认点')
+    assert.equal(project.stage('storyboard').state, 'needs_review', '分镜定稿是确认点')
     assert.equal(project.stage('timeline').state, 'done', '时间线不是确认点')
   } finally {
     cleanTempDir(root)
