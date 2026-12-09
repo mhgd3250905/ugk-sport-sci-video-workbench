@@ -665,7 +665,7 @@ export function createService({ config = {}, logger = console } = {}) {
       let result
       try {
         result = await Promise.race([
-          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
+          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: route?.effort ? 16384 : 4096, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
         ])
         chatDiag('chat-ai-done', { ms: Date.now() - chatStarted })

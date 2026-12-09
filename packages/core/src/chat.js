@@ -480,7 +480,7 @@ export function previewPatches(project, input) {
   const seen = new Set()
   const results = []
   // 口播第一版：AI 常把一段拆成几句、同 key 出几个补丁（开哥 EP.946 实测 26 条全报「重复」落不了画布）→ 同 key 按出现顺序合并成一段，句间用 | 连。
-  const draftPatches = firstDraft && stage === 'script' ? mergeSameKey(patches) : patches
+  const draftPatches = !firstDraft ? patches : stage === 'script' ? mergeSameKey(patches) : normalizeBoardDraft(patches, scriptKeys)
   for (const patch of draftPatches) {
     if (firstDraft) {
       const id = String(patch?.id ?? '').trim()
@@ -526,6 +526,20 @@ function mergeSameKey(patches) {
   })
 }
 
+/**
+ * 分镜第一版宽容落盘：同 key 合并；全不认得但条数=口播段数（S01/S02…）就按顺序对上；
+ * 认不得的多余条（tag 等）丢掉；至少对上一条才算数，否则原样交校验报错。
+ */
+function normalizeBoardDraft(patches, scriptKeys) {
+  const keys = [...(scriptKeys ?? [])]
+  let list = patches.map((patch) => ({ ...patch, id: String(patch?.id ?? '').trim(), before: '' }))
+  const known = list.filter((patch) => scriptKeys?.has(patch.id))
+  if (known.length === 0 && list.length === keys.length) list = list.map((patch, index) => ({ ...patch, id: keys[index] }))
+  else if (known.length > 0) list = known
+  else return list
+  return mergeSameKey(list)
+}
+
 /** 分镜拆镜的口播来源：有字的口播段，片尾 tag 不单独成镜（与 S03 coverage 一致）。 */
 function storyboardSourceLines(project) {
   return (readCopy(project)?.lines ?? [])
@@ -536,6 +550,11 @@ function storyboardSourceLines(project) {
 /** 口播稿/分镜为空且补丁 before 全空 → 第一版整版新建（Hark 2026-12-09：从无到有直接落画布）。 */
 export function isFirstDraft(project, stage, patches) {
   if (!Array.isArray(patches) || patches.length === 0) return false
+  // 分镜画布空着时，AI 常把口播句或「（空）」填进 before（EP.947 实测落不了画布）→ 画布空就按第一版，不看 before。
+  if (stage === 'storyboard') {
+    const rows = readStoryboard(project)?.rows ?? []
+    return !rows.some((row) => String(row.picture ?? row.text ?? '').trim() !== '')
+  }
   if (!patches.every((patch) => String(patch?.before ?? '').trim() === '')) return false
   if (stage === 'script') {
     const lines = readCopy(project)?.lines ?? []

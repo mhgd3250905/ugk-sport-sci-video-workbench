@@ -195,3 +195,31 @@ test('第一版：空分镜 + 改前全空 → 整版新建', async () => {
   // AI 写的分镜不替人过关：只进待开哥确认
   assert.equal(project.stage('storyboard').state, 'needs_review')
 })
+
+test('第一版分镜宽容落盘：before 填了口播句也算第一版；S1/S2/S3 条数对上按顺序映射', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chat-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  const project = Project.create({ projectsRoot: join(root, 'projects'), slug: 'first-board-loose', title: '分镜宽容', episode: 'EP.914' })
+  await saveCopy(project, [
+    { key: 'hook', text: '久坐最吃亏的，|是臀大肌。', silent: null },
+    { key: 'ex1', text: '第一个动作，|臀桥。', silent: null },
+    { key: 'outro', text: '练起来。', silent: null },
+    { key: 'tag', text: '', silent: 2.6 },
+  ])
+  const withBefore = [
+    { id: 'hook', before: '久坐最吃亏的，|是臀大肌。', after: '坐姿塌腰' },
+    { id: 'hook', before: '', after: '红圈到臀大肌' },
+    { id: 'tag', before: '', after: '片尾' },
+  ]
+  const preview = previewPatches(project, { stage: 'storyboard', patches: withBefore, selected: [] })
+  assert.equal(preview.ok, true)
+  assert.equal(preview.firstDraft, true)
+  assert.deepEqual(preview.results.map((item) => [item.id, item.after]), [['hook', '坐姿塌腰|红圈到臀大肌']])
+  const numbered = [
+    { id: 'S1', before: '', after: 'a' },
+    { id: 'S2', before: '', after: 'b' },
+    { id: 'S3', before: '', after: 'c' },
+  ]
+  await applyPatches(project, { stage: 'storyboard', patches: numbered, selected: [] })
+  assert.deepEqual(readStoryboard(project).rows.map((row) => [row.scene, row.picture]), [['hook', 'a'], ['ex1', 'b'], ['outro', 'c']])
+})

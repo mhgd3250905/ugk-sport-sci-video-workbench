@@ -68,7 +68,8 @@ export default function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, bus
 
   // 第一版（改前全空）：不逐句摆「改前（空）→改后」，只留一行状态，句子直接看画布。
   const firstDraft =
-    patches.length > 0 && patches.every((patch) => String(patch?.before ?? '').trim() === '')
+    patches.length > 0 &&
+    (block.preview?.data?.firstDraft === true || patches.every((patch) => String(patch?.before ?? '').trim() === ''))
   if (firstDraft) {
     return (
       <div className="vwb-patch vwb-patch--draft" role="status" aria-label="第一版">

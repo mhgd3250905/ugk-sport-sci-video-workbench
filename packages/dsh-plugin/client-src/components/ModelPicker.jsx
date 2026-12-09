@@ -8,7 +8,7 @@
  *
  * 目录 + 各环节当前选择由 useStageModels() 统一拉一次，对话坞和设置页共用。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as api from '../api.js'
 
 let cache = null
@@ -52,6 +52,13 @@ export function useStageModels() {
   const choose = useCallback(async (stage, selection) => {
     const data = await api.setStageModel(stage, selection)
     publish({ ...(cache ?? { catalog: { default: {}, providers: [] } }), stageModels: data?.stageModels ?? {}, error: '' })
+    // 以服务端为准再拉一次（DS 实测换模型后再选等级 chip 不变）
+    try {
+      const fresh = await api.getStageModels()
+      if (fresh?.stageModels) publish({ ...cache, stageModels: fresh.stageModels })
+    } catch {
+      /* ignore */
+    }
   }, [])
   const reload = useCallback(() => load(true), [])
   return { state, choose, reload }
@@ -84,6 +91,28 @@ export default function ModelPicker({ stage, stageLabel = '', placement = 'up', 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const rootRef = useRef(null)
+  const [popStyle, setPopStyle] = useState(null)
+
+  // 弹层用 fixed 定位贴着 chip 右缘，夹在视口内：对话坞有 overflow 裁切，绝对定位时左半边会被切掉（DS r18 截图）
+  useLayoutEffect(() => {
+    if (!open || !rootRef.current) return undefined
+    const place = () => {
+      const rect = rootRef.current.getBoundingClientRect()
+      const width = Math.min(280, window.innerWidth - 16)
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+      const style = { position: 'fixed', left, right: 'auto', width }
+      if (placement === 'down') Object.assign(style, { top: rect.bottom + 6, bottom: 'auto', maxHeight: Math.max(160, Math.min(360, window.innerHeight - rect.bottom - 16)) })
+      else Object.assign(style, { bottom: window.innerHeight - rect.top + 6, top: 'auto', maxHeight: Math.max(160, Math.min(360, rect.top - 16)) })
+      setPopStyle(style)
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, placement])
 
   useEffect(() => {
     if (!open) return undefined
@@ -145,7 +174,7 @@ export default function ModelPicker({ stage, stageLabel = '', placement = 'up', 
         </span>
       </button>
       {open ? (
-        <div className="vwb-model-pop" data-placement={placement} role="dialog" aria-label={`${stageLabel || stage}用哪个 AI`}>
+        <div className="vwb-model-pop" data-placement={placement} style={popStyle ?? undefined} role="dialog" aria-label={`${stageLabel || stage}用哪个 AI`}>
           {panel === 'root' ? (
             <>
               <p className="vwb-model-pop-title">「{stageLabel || stage}」用的 AI</p>

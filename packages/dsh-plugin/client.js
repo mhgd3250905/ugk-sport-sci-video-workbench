@@ -4874,7 +4874,7 @@ function PatchDiffCard({ block, onAdopt, onDiscard, onRevise, busy = false }) {
   if (ignored && !applied) {
     return /* @__PURE__ */ import_react15.default.createElement("div", { className: "vwb-patch vwb-patch--ignored", role: "note" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "vwb-patch-ignored-text" }, /* @__PURE__ */ import_react15.default.createElement(Icon, { name: "close", size: 11 }), "已忽略这组补丁（", patches.length, " 处），画布没有改动。"), /* @__PURE__ */ import_react15.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", onClick: () => onDiscard?.(false) }, "恢复"));
   }
-  const firstDraft = patches.length > 0 && patches.every((patch) => String(patch?.before ?? "").trim() === "");
+  const firstDraft = patches.length > 0 && (block.preview?.data?.firstDraft === true || patches.every((patch) => String(patch?.before ?? "").trim() === ""));
   if (firstDraft) {
     return /* @__PURE__ */ import_react15.default.createElement("div", { className: "vwb-patch vwb-patch--draft", role: "status", "aria-label": "第一版" }, /* @__PURE__ */ import_react15.default.createElement("span", { className: "vwb-patch-draft-line" }, /* @__PURE__ */ import_react15.default.createElement(Icon, { name: applied ? "check" : block.applyError ? "alert" : "spark", size: 12 }), applied ? `第一版已写到画布（${patches.length} 条），在画布上看，选中哪条就 @ 我改哪条` : block.applying ? `正在把第一版（${patches.length} 条）写到画布…` : block.applyError ? `写到画布失败：${block.applyError}` : `第一版已写好（${patches.length} 条）`), !applied && !block.applying ? /* @__PURE__ */ import_react15.default.createElement(
       "button",
@@ -4980,6 +4980,11 @@ function useStageModels() {
   const choose = (0, import_react16.useCallback)(async (stage, selection) => {
     const data = await setStageModel(stage, selection);
     publish({ ...cache ?? { catalog: { default: {}, providers: [] } }, stageModels: data?.stageModels ?? {}, error: "" });
+    try {
+      const fresh = await getStageModels();
+      if (fresh?.stageModels) publish({ ...cache, stageModels: fresh.stageModels });
+    } catch {
+    }
   }, []);
   const reload = (0, import_react16.useCallback)(() => load(true), []);
   return { state: state2, choose, reload };
@@ -5005,6 +5010,26 @@ function ModelPicker({ stage, stageLabel = "", placement = "up", disabled = fals
   const [saving, setSaving] = (0, import_react16.useState)(false);
   const [error, setError] = (0, import_react16.useState)("");
   const rootRef = (0, import_react16.useRef)(null);
+  const [popStyle, setPopStyle] = (0, import_react16.useState)(null);
+  (0, import_react16.useLayoutEffect)(() => {
+    if (!open || !rootRef.current) return void 0;
+    const place = () => {
+      const rect = rootRef.current.getBoundingClientRect();
+      const width = Math.min(280, window.innerWidth - 16);
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+      const style = { position: "fixed", left, right: "auto", width };
+      if (placement === "down") Object.assign(style, { top: rect.bottom + 6, bottom: "auto", maxHeight: Math.max(160, Math.min(360, window.innerHeight - rect.bottom - 16)) });
+      else Object.assign(style, { bottom: window.innerHeight - rect.top + 6, top: "auto", maxHeight: Math.max(160, Math.min(360, rect.top - 16)) });
+      setPopStyle(style);
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, placement]);
   (0, import_react16.useEffect)(() => {
     if (!open) return void 0;
     const onDown = (event) => {
@@ -5057,7 +5082,7 @@ function ModelPicker({ stage, stageLabel = "", placement = "up", disabled = fals
     shown.effort ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-chip-effort" }, shown.effort) : null,
     shown.isDefault ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-chip-effort" }, "默认") : null,
     /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-chip-caret", "aria-hidden": "true" }, open ? "▴" : "▾")
-  ), open ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-model-pop", "data-placement": placement, role: "dialog", "aria-label": `${stageLabel || stage}用哪个 AI` }, panel === "root" ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-model-pop-title" }, "「", stageLabel || stage, "」用的 AI"), /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-model-row", onClick: () => setPanel("model") }, /* @__PURE__ */ import_react16.default.createElement("span", null, "模型"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-row-val" }, shown.name, shown.isDefault ? "（默认）" : "", " ›")), /* @__PURE__ */ import_react16.default.createElement(
+  ), open ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-model-pop", "data-placement": placement, style: popStyle ?? void 0, role: "dialog", "aria-label": `${stageLabel || stage}用哪个 AI` }, panel === "root" ? /* @__PURE__ */ import_react16.default.createElement(import_react16.default.Fragment, null, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-model-pop-title" }, "「", stageLabel || stage, "」用的 AI"), /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-model-row", onClick: () => setPanel("model") }, /* @__PURE__ */ import_react16.default.createElement("span", null, "模型"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-model-row-val" }, shown.name, shown.isDefault ? "（默认）" : "", " ›")), /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       type: "button",
