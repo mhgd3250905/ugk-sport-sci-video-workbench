@@ -481,16 +481,7 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 已通过卡「撤回」：把该镜从 preview-state 删掉 → 回到待看（不是「要改」）。 */
     withdrawPreviewShot(slug, body = {}) {
       const project = resolveProject(slug)
-      const key = String(body.key ?? '').trim()
-      if (!key) throw new Error('要指定镜 key')
-      if (!core.previewShots(project).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
-      const state = core.readPreviewState(project)
-      if (state.shots && Object.prototype.hasOwnProperty.call(state.shots, key)) {
-        delete state.shots[key]
-        core.writePreviewState(project, state)
-        project.save()
-      }
-      return core.previewProgress(project)
+      return core.withdrawPreviewShot(project, body.key)
     },
 
     /**

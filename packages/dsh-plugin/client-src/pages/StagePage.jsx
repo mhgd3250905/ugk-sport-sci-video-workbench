@@ -900,6 +900,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       try {
         const next = await api.markChatPreviewShot(slug, { key: item.id, ok, note })
         setProgress(next ?? null)
+        if (!ok) setPreviewConfirmed(false)
         pushToast?.(ok ? `已通过 @${item.id}` : `已标记 @${item.id} 要改${note ? `：${note}` : ''}`, ok ? 'ok' : 'warn')
         await loadStageData(uiStage, { silent: true, keepSelection: true })
         setPreviewBusyKey('')
@@ -918,6 +919,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       try {
         const next = await api.markChatPreviewShot(slug, { key: item.id, withdraw: true })
         setProgress(next ?? null)
+        setPreviewConfirmed(false)
         pushToast?.(`已撤回 @${item.id}：回到待看`, 'ok')
         await loadStageData(uiStage, { silent: true, keepSelection: true })
       } catch (cause) {
@@ -1203,9 +1205,11 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       GATE_DEFS.map((def) => {
         const stationState = chatStages?.[def.chatKey] ?? null
         // ④预览：逐镜全过只让按钮亮；关卡状态要等开哥点「预览通过」才变「已确认」。
-        const passed = def.preview ? previewConfirmed : chatGates?.[def.key] === true
+        // 已确认也要逐镜仍全过：撤回/退回一镜后立即回到未过，不等后端刷新
+        const previewOk = previewConfirmed && progress?.allPassed === true
+        const passed = def.preview ? previewOk : chatGates?.[def.key] === true
         const state = def.preview
-          ? previewConfirmed
+          ? previewOk
             ? 'done'
             : progress?.allPassed
               ? 'needs_review'

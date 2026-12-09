@@ -163,6 +163,7 @@ export {
   markPreviewShot,
   previewProgress,
   requirePreviewPassed,
+  withdrawPreviewShot,
   isChatProject,
   appendChatMessage,
   readChatHistory,

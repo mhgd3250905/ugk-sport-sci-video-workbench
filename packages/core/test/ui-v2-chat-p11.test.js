@@ -12,7 +12,7 @@ import {
   affectedDownstream,
   buildStageRefs,
   previewProgress,
-  markPreviewShot,
+  markPreviewShot, withdrawPreviewShot,
   requirePreviewPassed,
   isChatProject,
   appendChatMessage,
@@ -72,6 +72,13 @@ test('预览逐镜：全过才 allPassed；requirePreviewPassed 拒绝未过；v
   assert.equal(gates(project).preview, false)
   markPreviewShot(project, 'how', true)
   assert.equal(gates(project).preview, false)
+  // 撤回一镜（回到待看）：同样作废已点的「预览通过」
+  writeChatState(project, { previewConfirmed: true })
+  assert.equal(gates(project).preview, true)
+  withdrawPreviewShot(project, 'how')
+  assert.equal(readChatState(project).previewConfirmed, false)
+  assert.equal(gates(project).preview, false)
+  assert.throws(() => requirePreviewPassed(project), /未全部通过/)
   // 老项目（无 chat-state）不拦
   const legacy = await projectWithCopyAndBoard([{ key: 'hook', text: '一|二。' }])
   assert.equal(isChatProject(legacy), false)

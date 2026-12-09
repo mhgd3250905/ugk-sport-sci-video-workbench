@@ -176,6 +176,21 @@ export function previewProgress(project) {
   }
 }
 
+/** 已通过卡「撤回」：删掉该镜状态回到待看；不再全过，已点的「预览通过」同样作废。 */
+export function withdrawPreviewShot(project, shotKey) {
+  const key = String(shotKey ?? '').trim()
+  if (!key) throw new Error('要指定镜 key')
+  if (!previewShots(project).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+  const state = readPreviewState(project)
+  if (state.shots && Object.prototype.hasOwnProperty.call(state.shots, key)) {
+    delete state.shots[key]
+    writePreviewState(project, state)
+  }
+  if (readChatState(project).previewConfirmed === true) writeChatState(project, { previewConfirmed: false })
+  project.save()
+  return previewProgress(project)
+}
+
 /** ⑤出片前置：④没全过就拒绝（接口层用）。 */
 export function requirePreviewPassed(project) {
   const progress = previewProgress(project)

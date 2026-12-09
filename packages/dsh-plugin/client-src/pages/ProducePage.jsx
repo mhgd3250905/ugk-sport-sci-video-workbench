@@ -29,7 +29,6 @@ function PlayButton({ url, label }) {
 }
 
 export default function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToast }) {
-  const allowed = canEnterProduce(chat)
   const [tab, setTab] = useState('voice')
   const [voice, setVoice] = useState(null)
   const [preview, setPreview] = useState(null)
@@ -70,6 +69,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     load()
   }, [load])
 
+  // 进⑤以自己刚拉的 preview 阶段数据为准（父级 chat 可能是切页前的旧值）；没拉到前一律按锁定处理
+  const allowed = preview ? canEnterProduce(preview) : false
   const voiceLines = voice?.voice?.lines ?? []
   const renderRows = preview?.refs?.items ?? []
   const voiceJobs = jobs.filter((job) => String(job.stage ?? '') === 'voice')
@@ -223,6 +224,14 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       }),
     [project, mixRun],
   )
+
+  if (!preview && !error) {
+    return (
+      <div className="vwb-produce vwb-produce--locked">
+        <p className="vwb-muted">正在核对「预览通过」关卡…</p>
+      </div>
+    )
+  }
 
   if (!allowed) {
     return (
