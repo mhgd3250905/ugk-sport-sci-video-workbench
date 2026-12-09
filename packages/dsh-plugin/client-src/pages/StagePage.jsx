@@ -423,10 +423,12 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                 <span className="vwb-ref-card-tag">画面</span>
                 {item.text || '（无画面描述）'}
               </p>
-              <p className="vwb-ref-card-meta">
-                <span className="vwb-ref-card-tag">字幕</span>
-                {caption || '（无）'}
-              </p>
+              {caption && caption !== String(shotSayLabel(item).text ?? '').trim() ? (
+                <p className="vwb-ref-card-meta">
+                  <span className="vwb-ref-card-tag">字幕</span>
+                  {caption}
+                </p>
+              ) : null}
               {state === 'reject' ? (
                 <p className="vwb-preview-reason">
                   <span className="vwb-ref-card-tag">要改原因</span>
@@ -457,7 +459,6 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                 <div className="vwb-inline-actions">
                   {state === 'pass' ? (
                     <>
-                      <span className="vwb-preview-passed">已通过 ✓</span>
                       <button type="button" className="vwb-btn vwb-btn--xs" disabled={busy} onClick={() => onWithdraw?.(item)}>
                         撤回
                       </button>

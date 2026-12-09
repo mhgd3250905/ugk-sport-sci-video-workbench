@@ -9571,3 +9571,25 @@
 .vwb-seg-keys { display: none; }
 /* AI 坞：去掉标题下分隔线，与画布同色 */
 .vwb-dock-head { border-bottom: 0; padding-bottom: 0; }
+
+/* ── V4-R5 ③分镜 ④预览：镜卡标签降噪，状态只用左侧色条 ──────────────── */
+.vwb-ref-card[data-kind='shot'] .vwb-ref-card-tag,
+.vwb-preview-card .vwb-ref-card-tag {
+  padding: 0;
+  background: transparent;
+  color: var(--vwb-text-dim);
+  font-weight: 500;
+  margin-right: var(--vwb-space-1);
+}
+.vwb-ref-card[data-kind='shot'] .vwb-ref-card-tag::after,
+.vwb-preview-card .vwb-ref-card-tag::after { content: ' ·'; opacity: 0.5; }
+.vwb-ref-card[data-kind='shot'] .vwb-ref-card-text,
+.vwb-preview-card .vwb-ref-card-text { font-size: var(--vwb-fs-14); line-height: 1.5; }
+.vwb-preview-card { gap: var(--vwb-space-2); }
+.vwb-preview-card[data-state='pass'],
+.vwb-preview-card[data-state='reject'] { border-color: transparent; }
+.vwb-preview-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: transparent; }
+.vwb-preview-card[data-state='pass']::before { background: var(--vwb-ok); }
+.vwb-preview-card[data-state='reject']::before { background: var(--vwb-warn); }
+.vwb-preview-card .vwb-ref-card-head .vwb-chip { margin-left: 0; }
+.vwb-preview-card .vwb-inline-actions { justify-content: flex-end; }
