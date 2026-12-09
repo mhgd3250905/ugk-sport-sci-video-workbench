@@ -11,7 +11,7 @@
   --vwb-bg: var(--dsw-alias-bg-base, #fff);
   --vwb-surface: var(--dsw-alias-bg-layer-1, #fff);
   --vwb-text: var(--dsw-alias-label-primary, #111);
-  --vwb-text-dim: var(--dsw-alias-label-secondary, #666);
+  --vwb-text-dim: color-mix(in srgb, var(--dsw-alias-label-secondary, #666) 82%, var(--vwb-text)); /* R7：向正文色靠 18%，浅色画布上也 ≥4.5:1 */
   --vwb-border: var(--dsw-alias-border-l2, #e5e5e5);
   --vwb-brand: var(--dsw-alias-brand-primary, #247bbf);
   --vwb-ok: var(--dsw-alias-state-success-primary, #12a150);
@@ -19,6 +19,9 @@
   --vwb-bad: var(--dsw-alias-state-error-primary, #d93a3a);
 
   /* 派生变量：全部由上面 9 个语义色 + 透明混合得到，不引入新的写死颜色。 */
+  --vwb-ok-text: color-mix(in srgb, var(--vwb-ok) 78%, var(--vwb-text));
+  --vwb-warn-text: color-mix(in srgb, var(--vwb-warn) 68%, var(--vwb-text));
+  --vwb-bad-text: color-mix(in srgb, var(--vwb-bad) 80%, var(--vwb-text));
   --vwb-hairline: color-mix(in srgb, var(--vwb-text) 12%, transparent);
   --vwb-hairline-strong: color-mix(in srgb, var(--vwb-text) 20%, transparent);
   --vwb-surface-2: color-mix(in srgb, var(--vwb-text) 4%, var(--vwb-surface));
@@ -9669,3 +9672,21 @@
   border-radius: var(--vwb-radius-sm);
 }
 .vwb-qc-title { color: var(--vwb-bad); }
+
+/* ===== V4-R7 可及性：状态文字对比度、问题色条兜底、版本去重 ===== */
+.vwb-chip--ok { color: var(--vwb-ok-text); }
+.vwb-chip--warn, .vwb-chip--need { color: var(--vwb-warn-text); }
+.vwb-chip--bad { color: var(--vwb-bad-text); }
+.vwb-qc-verdict[data-tone='ok'], .vwb-qc-summary strong[data-tone='ok'] { color: var(--vwb-ok-text); }
+.vwb-qc-summary strong[data-tone='warn'] { color: var(--vwb-warn-text); }
+.vwb-qc-verdict[data-tone='bad'], .vwb-qc-summary strong[data-tone='bad'] { color: var(--vwb-bad-text); }
+.vwb-inline-error { color: var(--vwb-bad-text); }
+/* 问题句色条：用 inset 阴影兜底，不依赖伪元素（真机曾不显示） */
+.vwb-ref-card[data-problem='true'] { box-shadow: inset 3px 0 0 var(--vwb-bad); }
+.vwb-ref-card[data-needs-review='true']:not([data-problem='true']) { box-shadow: inset 3px 0 0 var(--vwb-warn); }
+/* 页头版本号：只作弱提示，不再与关卡 chip 抢两份 */
+.vwb-v2-canvas-tools > .vwb-chip.vwb-mono { background: transparent; padding: 0; color: var(--vwb-text-dim); font-size: var(--vwb-fs-12); }
+/* ④ 预览卡：通过状态只留左色条，不再在卡顶重复文字 */
+.vwb-preview-card[data-state='pass'] .vwb-ref-card-head .vwb-chip--ok { display: none; }
+/* 键盘可达：可聚焦卡片与分段控件焦点环 */
+.vwb-ref-card:focus-visible, .vwb-produce-tab:focus-visible, .vwb-seg:focus-visible { outline: 2px solid var(--vwb-brand); outline-offset: 2px; }
