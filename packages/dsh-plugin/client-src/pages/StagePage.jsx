@@ -32,7 +32,7 @@ import ShotNotes from '../components/ShotNotes.jsx'
 const UI_STAGES = [
   { key: 'topic', chat: 'topic', label: '选题', hint: '标准对话流：AI 给选题卡，你点「定题」才往下走' },
   { key: 'script', chat: 'script', label: '口播稿', hint: '每句一张卡；选中 @ 给 AI，只改这几句' },
-  { key: 'storyboard', chat: 'storyboard', label: '分镜', hint: '画面草稿·成片时 AI 再导演：每镜只定内容骨架（台词/画面要点/素材/意图），仅供参考，不约束成片；批注写给导演' },
+  { key: 'storyboard', chat: 'storyboard', label: '分镜', heading: '画面草稿', hint: '画面草稿·成片时 AI 再导演：每镜只定内容骨架（台词/画面要点/素材/意图），仅供参考，不约束成片；批注写给导演' },
   { key: 'preview', chat: 'preview', label: '分镜预览', hint: '画面草稿·成片时 AI 再导演：逐镜卡（样帧 / 口播 / 字幕 / 时长），样帧是简单草稿画法，仅供参考' },
   { key: 'produce', chat: 'produce', label: '出片', hint: '配音 → 时间线 → 样片 → 终稿；样片=草稿动起来看节奏，终稿=AI 按制作包重新制作' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
@@ -1549,28 +1549,28 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           onPointerCancel={onCanvasPointerCancel}
         >
           <header className="vwb-v2-canvas-head">
-            <div className="vwb-v2-canvas-title">
-              <h3>{stageDef.label}</h3>
-              <p className="vwb-v2-canvas-sub">
-                {STAGE_TASK[uiStage] ?? stageDef.hint}
-                {isRefStage && uiStage !== 'preview' ? (
-                  <span
-                    className="vwb-v2-canvas-help"
-                    title="点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选；选中的卡片会挂到 AI 助手的输入框里"
-                  >
-                    {selected.length > 0 ? `已选 ${selected.length} 项` : `${items.length} 项 · 点卡片可选中`}
-                  </span>
-                ) : null}
-                {uiStage === 'storyboard' && storyboardNeedCount > 0 ? (
-                  <span
-                    className="vwb-need-source"
-                    data-need-source={affectedSource}
-                    title={`镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜；来源 ${affectedSource}`}
-                  >
-                    需重看 {storyboardNeedCount} 镜
-                  </span>
-                ) : null}
-              </p>
+            <div className="vwb-v2-canvas-row">
+              <div className="vwb-v2-canvas-title">
+                <h3>{stageDef.heading ?? stageDef.label}</h3>
+                <p className="vwb-v2-canvas-sub" title={STAGE_TASK[uiStage] ?? stageDef.hint}>
+                  {STAGE_TASK[uiStage] ?? stageDef.hint}
+                </p>
+              </div>
+              {currentGate ? (
+                <GateAction
+                  gate={currentGate}
+                  busy={gateBusy === currentGate.id}
+                  progressError={progressError}
+                  onApprove={approveGate}
+                  onPassPreview={passPreview}
+                  showButton={uiStage !== 'final'}
+                />
+              ) : null}
+              {uiStage === 'topic' && currentGate?.state === 'done' ? (
+                <button type="button" className="vwb-btn vwb-btn--primary vwb-btn--sm" onClick={() => switchStage('script')}>
+                  去写口播稿 →
+                </button>
+              ) : null}
             </div>
             <div className="vwb-v2-canvas-tools">
               {uiStage === 'storyboard' || uiStage === 'preview' ? (
@@ -1626,22 +1626,25 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 <Icon name="refresh" size={13} className={refreshing ? 'vwb-spin' : ''} />
                 
               </button>
+              <span className="vwb-v2-canvas-tools-spacer" aria-hidden="true" />
+              {isRefStage && uiStage !== 'preview' ? (
+                <span
+                  className="vwb-v2-canvas-help"
+                  title="点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选；选中的卡片会挂到 AI 助手的输入框里"
+                >
+                  {selected.length > 0 ? `已选 ${selected.length} 项` : `${items.length} 项 · 点卡片可选中`}
+                </span>
+              ) : null}
+              {uiStage === 'storyboard' && storyboardNeedCount > 0 ? (
+                <span
+                  className="vwb-need-source"
+                  data-need-source={affectedSource}
+                  title={`镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜；来源 ${affectedSource}`}
+                >
+                  需重看 {storyboardNeedCount} 镜
+                </span>
+              ) : null}
             </div>
-            {currentGate ? (
-              <GateAction
-                gate={currentGate}
-                busy={gateBusy === currentGate.id}
-                progressError={progressError}
-                onApprove={approveGate}
-                onPassPreview={passPreview}
-                showButton={uiStage !== 'final'}
-              />
-            ) : null}
-            {uiStage === 'topic' && currentGate?.state === 'done' ? (
-              <button type="button" className="vwb-btn vwb-btn--primary vwb-btn--sm" onClick={() => switchStage('script')}>
-                去写口播稿 →
-              </button>
-            ) : null}
           </header>
 
           {uiStage === 'produce' ? (
@@ -1667,7 +1670,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             <div className="vwb-v2-empty">
               <p>
                 <Icon name="inbox" size={14} />
-                {uiStage === 'topic' ? '新的一期，还没有选题' : `${stageDef.label}还没有内容`}
+                {uiStage === 'topic' ? '新的一期，还没有选题' : `${stageDef.heading ?? stageDef.label}还没有内容`}
               </p>
               <p className="vwb-muted">
                 {uiStage === 'topic'

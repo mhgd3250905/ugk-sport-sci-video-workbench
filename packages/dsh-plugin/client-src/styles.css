@@ -10055,3 +10055,43 @@
 .vwb-shot-notes-toggle > span[aria-hidden='true'], .vwb-shot-notes-state { white-space: nowrap; flex: 0 0 auto; }
 .vwb-shot-notes-toggle { white-space: nowrap; }
 .vwb-v2-canvas-tools .vwb-chip--draft { white-space: nowrap; }
+
+/* 阶段页页头两行（2026-12-09）：第一行 标题+单行说明 | 关卡；第二行 工具条。1024–1280 宽不逐字换行。 */
+.vwb-v2-canvas-head {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.vwb-v2-canvas-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.vwb-v2-canvas-row > .vwb-v2-canvas-title { flex: 1 1 auto; min-width: 0; }
+.vwb-v2-canvas-row > .vwb-v2-canvas-title h3 { white-space: nowrap; }
+.vwb-v2-canvas-row > .vwb-v2-canvas-title .vwb-v2-canvas-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vwb-v2-canvas-row > .vwb-sgate { flex: none; }
+.vwb-v2-canvas-row > .vwb-sgate .vwb-sgate-reason { max-width: 260px; }
+.vwb-v2-canvas-row > .vwb-btn { flex: none; white-space: nowrap; }
+.vwb-v2-canvas-head > .vwb-v2-canvas-tools {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.vwb-v2-canvas-tools > * { flex: none; white-space: nowrap; }
+.vwb-v2-canvas-tools .vwb-btn { white-space: nowrap; }
+.vwb-v2-canvas-tools-spacer { flex: 1 1 auto !important; min-width: 8px; }
+.vwb-v2-canvas-tools .vwb-v2-canvas-help,
+.vwb-v2-canvas-tools .vwb-need-source { font-size: var(--vwb-fs-12); white-space: nowrap; }
+.vwb-v2-canvas-tools .vwb-need-source {
+  padding: 0 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--vwb-warn) 12%, transparent);
+}
