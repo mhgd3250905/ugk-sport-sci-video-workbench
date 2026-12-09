@@ -9325,3 +9325,124 @@
 .vwb-v2-canvas .vwb-ref-card:hover .vwb-ref-card-version,
 .vwb-v2-canvas .vwb-ref-card:hover .vwb-ref-card-id,
 .vwb-v2-canvas .vwb-ref-card[aria-selected='true'] .vwb-ref-card-id { opacity: 1; }
+
+/* ── V4-R2 项目列表：待办行 + 以「下一步」为主信息的项目卡 ───────────── */
+
+.vwb-todo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--vwb-space-3);
+  padding: var(--vwb-space-2) var(--vwb-space-3);
+  border: 1px solid var(--vwb-hairline);
+  border-left: 3px solid var(--vwb-warn);
+  border-radius: var(--vwb-radius-sm);
+  background: var(--vwb-layer-card);
+}
+
+.vwb-todo-label {
+  flex: none;
+  color: var(--vwb-text);
+  font-size: var(--vwb-fs-13);
+  font-weight: 600;
+}
+
+.vwb-todo-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--vwb-space-1) var(--vwb-space-3);
+  min-width: 0;
+}
+
+.vwb-todo-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--vwb-space-2);
+  padding: var(--vwb-space-1) var(--vwb-space-2);
+  border: 0;
+  border-radius: var(--vwb-radius-xs);
+  background: transparent;
+  color: var(--vwb-text-dim);
+  font: inherit;
+  font-size: var(--vwb-fs-13);
+  cursor: pointer;
+}
+
+.vwb-todo-link strong {
+  color: var(--vwb-text);
+  font-family: var(--vwb-mono);
+  font-size: var(--vwb-fs-12);
+  font-weight: 600;
+}
+
+.vwb-todo-link:hover {
+  background: var(--vwb-warn-soft);
+  color: var(--vwb-text);
+}
+
+.vwb-project-card {
+  gap: var(--vwb-space-3);
+  padding: var(--vwb-space-4);
+  border-radius: var(--vwb-radius);
+  box-shadow: var(--vwb-shadow-card);
+}
+
+.vwb-project-card .vwb-card-title {
+  min-height: 0;
+  font-size: var(--vwb-fs-16);
+  font-weight: 600;
+}
+
+.vwb-card-next {
+  display: flex;
+  align-items: center;
+  gap: var(--vwb-space-2);
+  min-width: 0;
+  padding: var(--vwb-space-2) var(--vwb-space-3);
+  border-radius: var(--vwb-radius-xs);
+  background: var(--vwb-layer-canvas);
+}
+
+.vwb-card-next-label {
+  flex: none;
+  padding: 0 var(--vwb-space-2);
+  border-radius: var(--vwb-radius-xs);
+  background: var(--vwb-surface);
+  color: var(--vwb-text-dim);
+  font-size: var(--vwb-fs-12);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.vwb-card-next[data-tone='warn'] .vwb-card-next-label { background: var(--vwb-warn-soft); color: var(--vwb-warn); }
+.vwb-card-next[data-tone='ok'] .vwb-card-next-label { background: var(--vwb-ok-soft); color: var(--vwb-ok); }
+.vwb-card-next[data-tone='bad'] .vwb-card-next-label { background: var(--vwb-bad-soft); color: var(--vwb-bad); }
+
+.vwb-card-next-text {
+  overflow: hidden;
+  color: var(--vwb-text);
+  font-size: var(--vwb-fs-13);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vwb-project-card .vwb-card-foot {
+  gap: var(--vwb-space-3);
+}
+
+.vwb-card-meter {
+  flex: 1;
+  min-width: 0;
+}
+
+.vwb-card-pct {
+  flex: none;
+  color: var(--vwb-text-dim);
+  font-family: var(--vwb-mono);
+  font-size: var(--vwb-fs-12);
+}
+
+.vwb-card-meter .vwb-segbar { display: flex; width: 100%; }
+.vwb-project-card { align-items: stretch; }
+.vwb-project-card > .vwb-card-next, .vwb-project-card > .vwb-card-foot { width: 100%; box-sizing: border-box; }

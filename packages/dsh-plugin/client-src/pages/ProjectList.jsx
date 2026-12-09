@@ -1,10 +1,9 @@
 /**
- * 项目列表：每期一张卡（期号 / 标题 / 进度环 / 下一步 / 更新时间）。
+ * 项目列表：每期一张卡（期号 / 标题 / 下一步 / 分段进度 / 更新时间）。
  * 卡片整张是可点击的 <button>，键盘 Tab + Enter 都能打开看板。
  */
 import React from 'react'
 import Icon from '../components/Icons.jsx'
-import ProgressRing from '../components/ProgressRing.jsx'
 import { SegmentedBar } from '../components/ProgressBar.jsx'
 import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
 import { ProjectGridSkeleton } from '../components/Skeleton.jsx'
@@ -36,42 +35,20 @@ function ProjectCard({ project, selected, onOpen }) {
         </span>
       </span>
 
-      <span className="vwb-card-main">
-        <span style={{ minWidth: 0 }}>
-          <span className="vwb-card-title" style={{ display: 'block' }}>
-            {project.title}
-          </span>
-          <span className="vwb-card-slug" style={{ display: 'block' }}>
-            {project.slug}
-          </span>
-        </span>
-        <span className="vwb-card-progress">
-          <ProgressRing done={done} total={total} />
+      <span className="vwb-card-title">{project.title}</span>
+
+      <span className="vwb-card-next" data-tone={delivered ? 'ok' : pendingCount > 0 ? 'warn' : failed > 0 ? 'bad' : 'idle'}>
+        <span className="vwb-card-next-label">{delivered ? '已完成' : pendingCount > 0 ? '等你点' : failed > 0 ? '有失败' : '下一步'}</span>
+        <span className="vwb-card-next-text">
+          {delivered ? '6 个阶段已定，可以归档' : String(nextText).replace(/^(下一步|等你点)[:：]\s*/, '')}
         </span>
       </span>
 
-      <SegmentedBar counts={counts} total={total} />
-
       <span className="vwb-card-foot">
-        <span className="vwb-next">
-          {delivered ? (
-            <>
-              <strong>6 个阶段已定</strong> · 可以归档
-            </>
-          ) : (
-            <>
-              <strong>{nextText}</strong>
-              {total > 0 ? <span className="vwb-muted"> · {percent(done, total)}%</span> : null}
-            </>
-          )}
+        <span className="vwb-card-meter">
+          <SegmentedBar counts={counts} total={total} />
         </span>
-        <span className="vwb-badges">
-          {pendingCount > 0 ? (
-            <span className="vwb-badge vwb-badge--warn">待确认 {pendingCount}</span>
-          ) : null}
-          {failed > 0 ? <span className="vwb-badge vwb-badge--bad">失败 {failed}</span> : null}
-          {delivered ? <span className="vwb-badge vwb-badge--ok">已交付</span> : null}
-        </span>
+        <span className="vwb-card-pct">{total > 0 ? `${percent(done, total)}%` : ''}</span>
       </span>
     </button>
   )
@@ -108,31 +85,22 @@ export default function ProjectListPage({
       </div>
 
       {pending.length > 0 ? (
-        <div className="vwb-banner">
-          <span className="vwb-banner-icon" aria-hidden="true">
-            ⏸
-          </span>
-          <span className="vwb-banner-text">待开哥确认：</span>
-          <div className="vwb-banner-list">
+        <div className="vwb-todo-row" role="status">
+          <span className="vwb-todo-label">等你确认 {pending.length}</span>
+          <div className="vwb-todo-list">
             {pending.map((project) => (
               <button
                 key={project.slug}
                 type="button"
-                className="vwb-banner-link"
+                className="vwb-todo-link"
                 onClick={() => onOpenProject(project)}
                 title={`打开 ${project.episode} 看板去处理`}
               >
-                {project.episode || project.slug} · {project.v2?.waitingGate || `${project.progress?.counts?.needs_review ?? 0} 个阶段`}
+                <strong>{project.episode || project.slug}</strong>
+                <span>{project.v2?.waitingGate || `${project.progress?.counts?.needs_review ?? 0} 个阶段`}</span>
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="vwb-btn vwb-btn--sm"
-            onClick={() => onOpenProject(pending[0])}
-          >
-            去处理 →
-          </button>
         </div>
       ) : null}
 
