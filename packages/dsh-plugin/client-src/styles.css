@@ -9921,6 +9921,7 @@
 }
 .vwb-material-file { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--vwb-mono); }
 .vwb-material-actions { display: inline-flex; gap: 6px; margin-left: auto; }
-.vwb-materials-modal { display: flex; flex-direction: column; gap: 8px; min-width: min(640px, 80vw); }
+.vwb-modal:has(.vwb-materials-modal) { width: min(720px, 92vw); max-width: 92vw; }
+.vwb-materials-modal { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .vwb-materials-path { margin: 0; display: flex; gap: 6px; align-items: baseline; font-size: var(--vwb-fs-12); word-break: break-all; }
-.vwb-materials-md { width: 100%; min-height: 320px; font-family: var(--vwb-mono); font-size: var(--vwb-fs-12); line-height: 1.5; resize: vertical; }
+.vwb-materials-md { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 320px; font-family: var(--vwb-mono); font-size: var(--vwb-fs-12); line-height: 1.5; resize: vertical; }
