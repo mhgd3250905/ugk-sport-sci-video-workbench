@@ -3717,6 +3717,8 @@ function ProjectListPage({
 }) {
   const pending = projects.filter((project) => Boolean(project.v2?.waitingGate) || (project.progress?.counts?.needs_review ?? 0) > 0);
   const inProgress = projects.filter((project) => {
+    const v2 = project.v2 ?? null;
+    if (v2) return (v2.counts?.running ?? 0) > 0 || Boolean(v2.waitingGate);
     const counts = project.progress?.counts ?? {};
     return (counts.running ?? 0) > 0 || (counts.needs_review ?? 0) > 0;
   });

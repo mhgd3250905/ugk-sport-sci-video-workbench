@@ -8,7 +8,7 @@
 2. 左侧栏点「**出片工作台**」，进「所有期」列表；点一张卡就进那期的阶段工作台。
 3. 右上角「**新建一期**」建新片：填标题和期号。
 
-![所有期列表（真机）](screenshots/w9-ui-p4d/real-projects.png)
+![所有期列表（真机）](screenshots/w9-ui-p4e/real-projects-v2.png)
 
 ## 2. 六个阶段，你各要做什么
 
