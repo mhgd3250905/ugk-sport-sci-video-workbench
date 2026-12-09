@@ -219,7 +219,7 @@ function mockBootstrap() {
   const state2 = mockState();
   return {
     settings: clone(state2.settings),
-    projects: clone(state2.projects),
+    projects: clone(state2.projects).map((project) => ({ ...project, v2: mockProjectV2(project) })),
     defaults: clone(state2.defaults)
   };
 }
@@ -389,6 +389,24 @@ function mockReject(slug, stageId, note) {
   });
   syncBriefList(state2, entry.project);
   return { project: clone(entry.project), history: clone(entry.history.slice(0, 20)) };
+}
+function mockProjectV2(project) {
+  const stageOf = (id) => mockProjectStageOf(project.slug, id)?.state ?? "todo";
+  const preview = mockPreviewProgress(project.slug);
+  const stages = [
+    { key: "topic", name: "选题", gate: "定题", state: stageOf("brief") },
+    { key: "script", name: "口播稿", gate: "口播定稿", state: stageOf("copy") },
+    { key: "storyboard", name: "分镜", gate: "分镜定稿", state: stageOf("storyboard") },
+    { key: "preview", name: "分镜预览", gate: "预览通过", state: preview.allPassed ? "needs_review" : stageOf("preview") },
+    { key: "produce", name: "出片", gate: "", state: stageOf("mux") === "done" ? "done" : stageOf("render") },
+    { key: "final", name: "成片确认", gate: "成片通过", state: stageOf("qc") }
+  ].map((stage) => ({ ...stage, stateText: stage.state === "done" ? "已定" : stage.state === "needs_review" ? "待开哥确认" : stage.state === "failed" ? "出错" : stage.state === "running" ? "进行中" : "待定" }));
+  const done = stages.filter((stage) => stage.state === "done").length;
+  const nextStage = stages.find((stage) => stage.state !== "done") ?? null;
+  const gateWaiting = nextStage && nextStage.gate && (nextStage.state === "needs_review" || nextStage.key === "final" || nextStage.key === "preview");
+  const nextText = !nextStage ? "6 个阶段已定 · 可以归档" : gateWaiting ? `等你点：${nextStage.gate}` : `下一步：${nextStage.name}`;
+  const waitingGate = stages.find((stage) => stage.state === "needs_review" && stage.gate)?.gate ?? "";
+  return { total: 6, done, stages, counts: { done, needs_review: stages.filter((s) => s.state === "needs_review").length, running: stages.filter((s) => s.state === "running").length, failed: stages.filter((s) => s.state === "failed").length, todo: stages.filter((s) => s.state === "todo").length }, nextText, waitingGate, delivered: done === 6 };
 }
 function mockGetProject(slug) {
   const entry = findInternalDetail(slug);
@@ -3664,12 +3682,14 @@ function PageLoading({ label = "正在加载…" }) {
 
 // workbench/packages/dsh-plugin/client-src/pages/ProjectList.jsx
 function ProjectCard({ project, selected, onOpen }) {
-  const counts = project.progress?.counts ?? {};
-  const done = project.progress?.done ?? 0;
-  const total = project.progress?.total ?? 14;
+  const v2 = project.v2 ?? null;
+  const counts = v2?.counts ?? project.progress?.counts ?? {};
+  const done = v2?.done ?? project.progress?.done ?? 0;
+  const total = v2?.total ?? project.progress?.total ?? 14;
   const pendingCount = counts.needs_review ?? 0;
   const failed = counts.failed ?? 0;
-  const delivered = total > 0 && done === total;
+  const delivered = v2 ? v2.delivered : total > 0 && done === total;
+  const nextText = v2?.nextText ?? (project.nextStage ? `下一步：${project.nextStage.title}` : "暂无阶段数据");
   const when = project.updatedAtLabel ?? project.updatedAt ?? "";
   return /* @__PURE__ */ import_react9.default.createElement(
     "button",
@@ -3683,7 +3703,7 @@ function ProjectCard({ project, selected, onOpen }) {
     /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-top" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-ep" }, project.episode || "未编号"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-time", title: "最后更新时间" }, when)),
     /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-main" }, /* @__PURE__ */ import_react9.default.createElement("span", { style: { minWidth: 0 } }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-title", style: { display: "block" } }, project.title), /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-slug", style: { display: "block" } }, project.slug)), /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-progress" }, /* @__PURE__ */ import_react9.default.createElement(ProgressRing, { done, total }))),
     /* @__PURE__ */ import_react9.default.createElement(SegmentedBar, { counts, total }),
-    /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-foot" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-next" }, delivered ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("strong", null, "14 个阶段已定"), " · 可以归档") : project.nextStage ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, "下一步：", /* @__PURE__ */ import_react9.default.createElement("strong", null, project.nextStage.title), total > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-muted" }, " · ", percent(done, total), "%") : null) : "暂无阶段数据"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badges" }, pendingCount > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--warn" }, "待确认 ", pendingCount) : null, failed > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--bad" }, "失败 ", failed) : null, delivered ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--ok" }, "已交付") : null))
+    /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-card-foot" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-next" }, delivered ? /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("strong", null, "6 个阶段已定"), " · 可以归档") : /* @__PURE__ */ import_react9.default.createElement(import_react9.default.Fragment, null, /* @__PURE__ */ import_react9.default.createElement("strong", null, nextText), total > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-muted" }, " · ", percent(done, total), "%") : null)), /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badges" }, pendingCount > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--warn" }, "待确认 ", pendingCount) : null, failed > 0 ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--bad" }, "失败 ", failed) : null, delivered ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "vwb-badge vwb-badge--ok" }, "已交付") : null))
   );
 }
 function ProjectListPage({
@@ -3695,7 +3715,7 @@ function ProjectListPage({
   onOpenProject,
   onNewProject
 }) {
-  const pending = projects.filter((project) => (project.progress?.counts?.needs_review ?? 0) > 0);
+  const pending = projects.filter((project) => Boolean(project.v2?.waitingGate) || (project.progress?.counts?.needs_review ?? 0) > 0);
   const inProgress = projects.filter((project) => {
     const counts = project.progress?.counts ?? {};
     return (counts.running ?? 0) > 0 || (counts.needs_review ?? 0) > 0;
@@ -3711,8 +3731,7 @@ function ProjectListPage({
     },
     project.episode || project.slug,
     " · ",
-    project.progress.counts.needs_review,
-    " 个阶段"
+    project.v2?.waitingGate || `${project.progress?.counts?.needs_review ?? 0} 个阶段`
   ))), /* @__PURE__ */ import_react9.default.createElement(
     "button",
     {

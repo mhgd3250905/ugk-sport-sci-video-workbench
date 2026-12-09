@@ -149,6 +149,8 @@ export function createService({ config = {}, logger = console } = {}) {
       updatedAtLabel: core.formatShanghaiShort(project.data.updatedAt),
       progress: { done: summary.done, total: summary.total, counts: summary.counts },
       nextStage: next ? { id: next.id, title: next.title } : null,
+      // P4-E：列表卡片 UI-V2 口径（6 阶段/5 关卡），14 站不进列表
+      v2: core.projectV2View(project),
     }
   }
 

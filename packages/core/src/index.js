@@ -49,6 +49,7 @@ export {
 } from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 export { planProduce, produceFilm, PRODUCE_STEP_KEYS } from './produce.js'
+export { projectV2View, V2_STAGES } from './project-v2.js'
 export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {
   BANNED,

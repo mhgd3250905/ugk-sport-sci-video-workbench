@@ -222,7 +222,7 @@ function mockBootstrap() {
   const state = mockState()
   return {
     settings: clone(state.settings),
-    projects: clone(state.projects),
+    projects: clone(state.projects).map((project) => ({ ...project, v2: mockProjectV2(project) })),
     defaults: clone(state.defaults),
   }
 }
@@ -442,6 +442,26 @@ function mockWriteBrief(slug, fields = {}) {
     project: clone(entry.project),
     brief: { version, markdown: '', checks: [] },
   }
+}
+
+/** P4-E mock：按 6 阶段口径算卡片数据（与 core.projectV2View 同口径）。 */
+function mockProjectV2(project) {
+  const stageOf = (id) => mockProjectStageOf(project.slug, id)?.state ?? 'todo'
+  const preview = mockPreviewProgress(project.slug)
+  const stages = [
+    { key: 'topic', name: '选题', gate: '定题', state: stageOf('brief') },
+    { key: 'script', name: '口播稿', gate: '口播定稿', state: stageOf('copy') },
+    { key: 'storyboard', name: '分镜', gate: '分镜定稿', state: stageOf('storyboard') },
+    { key: 'preview', name: '分镜预览', gate: '预览通过', state: preview.allPassed ? 'needs_review' : stageOf('preview') },
+    { key: 'produce', name: '出片', gate: '', state: stageOf('mux') === 'done' ? 'done' : stageOf('render') },
+    { key: 'final', name: '成片确认', gate: '成片通过', state: stageOf('qc') },
+  ].map((stage) => ({ ...stage, stateText: stage.state === 'done' ? '已定' : stage.state === 'needs_review' ? '待开哥确认' : stage.state === 'failed' ? '出错' : stage.state === 'running' ? '进行中' : '待定' }))
+  const done = stages.filter((stage) => stage.state === 'done').length
+  const nextStage = stages.find((stage) => stage.state !== 'done') ?? null
+  const gateWaiting = nextStage && nextStage.gate && (nextStage.state === 'needs_review' || nextStage.key === 'final' || nextStage.key === 'preview')
+  const nextText = !nextStage ? '6 个阶段已定 · 可以归档' : gateWaiting ? `等你点：${nextStage.gate}` : `下一步：${nextStage.name}`
+  const waitingGate = stages.find((stage) => stage.state === 'needs_review' && stage.gate)?.gate ?? ''
+  return { total: 6, done, stages, counts: { done, needs_review: stages.filter((s) => s.state === 'needs_review').length, running: stages.filter((s) => s.state === 'running').length, failed: stages.filter((s) => s.state === 'failed').length, todo: stages.filter((s) => s.state === 'todo').length }, nextText, waitingGate, delivered: done === 6 }
 }
 
 function mockGetProject(slug) {

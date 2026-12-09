@@ -11,12 +11,14 @@ import { ProjectGridSkeleton } from '../components/Skeleton.jsx'
 import { percent } from '../components/Utils.jsx'
 
 function ProjectCard({ project, selected, onOpen }) {
-  const counts = project.progress?.counts ?? {}
-  const done = project.progress?.done ?? 0
-  const total = project.progress?.total ?? 14
+  const v2 = project.v2 ?? null
+  const counts = v2?.counts ?? project.progress?.counts ?? {}
+  const done = v2?.done ?? project.progress?.done ?? 0
+  const total = v2?.total ?? project.progress?.total ?? 14
   const pendingCount = counts.needs_review ?? 0
   const failed = counts.failed ?? 0
-  const delivered = total > 0 && done === total
+  const delivered = v2 ? v2.delivered : total > 0 && done === total
+  const nextText = v2?.nextText ?? (project.nextStage ? `下一步：${project.nextStage.title}` : '暂无阶段数据')
   const when = project.updatedAtLabel ?? project.updatedAt ?? ''
 
   return (
@@ -54,15 +56,13 @@ function ProjectCard({ project, selected, onOpen }) {
         <span className="vwb-next">
           {delivered ? (
             <>
-              <strong>14 个阶段已定</strong> · 可以归档
-            </>
-          ) : project.nextStage ? (
-            <>
-              下一步：<strong>{project.nextStage.title}</strong>
-              {total > 0 ? <span className="vwb-muted"> · {percent(done, total)}%</span> : null}
+              <strong>6 个阶段已定</strong> · 可以归档
             </>
           ) : (
-            '暂无阶段数据'
+            <>
+              <strong>{nextText}</strong>
+              {total > 0 ? <span className="vwb-muted"> · {percent(done, total)}%</span> : null}
+            </>
           )}
         </span>
         <span className="vwb-badges">
@@ -86,7 +86,7 @@ export default function ProjectListPage({
   onOpenProject,
   onNewProject,
 }) {
-  const pending = projects.filter((project) => (project.progress?.counts?.needs_review ?? 0) > 0)
+  const pending = projects.filter((project) => Boolean(project.v2?.waitingGate) || (project.progress?.counts?.needs_review ?? 0) > 0)
   const inProgress = projects.filter((project) => {
     const counts = project.progress?.counts ?? {}
     return (counts.running ?? 0) > 0 || (counts.needs_review ?? 0) > 0
@@ -120,7 +120,7 @@ export default function ProjectListPage({
                 onClick={() => onOpenProject(project)}
                 title={`打开 ${project.episode} 看板去处理`}
               >
-                {project.episode || project.slug} · {project.progress.counts.needs_review} 个阶段
+                {project.episode || project.slug} · {project.v2?.waitingGate || `${project.progress?.counts?.needs_review ?? 0} 个阶段`}
               </button>
             ))}
           </div>
