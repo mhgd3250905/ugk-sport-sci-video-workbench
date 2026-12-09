@@ -102,12 +102,12 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       try {
         const result = await api.renderPreviewFrame(slug, shot.id)
         pushToast?.(
-          result?.frameRel ? `已重渲 @${shot.id}：${result.message ?? result.frameRel}` : `@${shot.id} 已入渲染队列`,
+          result?.frameRel ? `已重抽 @${shot.id} 样帧：${result.message ?? result.frameRel}` : `@${shot.id} 已入渲染队列`,
           'ok',
         )
         await load()
       } catch (cause) {
-        pushToast?.(`单镜重渲失败：${messageOf(cause)}`, 'bad')
+        pushToast?.(`重抽样帧失败：${messageOf(cause)}`, 'bad')
       } finally {
         setBusy('')
       }
@@ -177,19 +177,27 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                 onChange={() => toggleSelect(line.key)}
               />
               <code className="vwb-mono">@{line.key}</code>
-              <span className="vwb-produce-text">{line.text || '（静音）'}</span>
-              <span className="vwb-muted">
-                {Number(line.durationSeconds) > 0 ? `${Number(line.durationSeconds).toFixed(2)} s` : '待配'}
+              <span className="vwb-produce-text">
+                {Number(line.silent) > 0 ? '（静音）' : line.text || '（空）'}
               </span>
-              <PlayButton url={line.url} label={line.key} />
-              <button
-                type="button"
-                className="vwb-btn vwb-btn--xs"
-                disabled={busy === `voice:${line.key}` || !canStartTask(jobs, 'voice')}
-                onClick={() => redubOne(line)}
-              >
-                {busy === `voice:${line.key}` ? '排队中…' : '单句重配'}
-              </button>
+              <span className="vwb-muted">
+                {Number(line.silent) > 0
+                  ? `（静音）${Number(line.silent).toFixed(1)} s`
+                  : Number(line.durationSeconds) > 0
+                    ? `${Number(line.durationSeconds).toFixed(2)} s`
+                    : '待配'}
+              </span>
+              {Number(line.silent) > 0 ? null : <PlayButton url={line.url} label={line.key} />}
+              {Number(line.silent) > 0 ? null : (
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--xs"
+                  disabled={busy === `voice:${line.key}` || !canStartTask(jobs, 'voice')}
+                  onClick={() => redubOne(line)}
+                >
+                  {busy === `voice:${line.key}` ? '排队中…' : '单句重配'}
+                </button>
+              )}
             </article>
           ))}
           {voiceLines.length === 0 && !loading ? <p className="vwb-muted">还没有配音数据。</p> : null}
@@ -199,38 +207,54 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
 
       {tab === 'render' ? (
         <div className="vwb-produce-list" role="list">
-          {renderRows.map((shot) => (
-            <article
-              key={shot.id}
-              className="vwb-produce-row"
-              role="listitem"
-              data-kind="render"
-              data-vwb-ref={shot.id}
-              data-selected={selected?.includes(shot.id) ? 'true' : 'false'}
-            >
-              <input
-                type="checkbox"
-                aria-label={`选中 @${shot.id}`}
-                checked={Boolean(selected?.includes(shot.id))}
-                onChange={() => toggleSelect(shot.id)}
-              />
-              <code className="vwb-mono">@{shot.id}</code>
-              {shot.frameRel ? (
-                <img className="vwb-produce-thumb" src={api.mediaUrl(slug, shot.frameRel)} alt={`${shot.id} 样帧`} title={shot.frameRel} />
-              ) : (
-                <span className="vwb-produce-thumb vwb-produce-thumb--empty">未生成样帧</span>
-              )}
-              <span className="vwb-muted">{shot.frameRel ? '已有样帧' : '待渲'}</span>
-              <button
-                type="button"
-                className="vwb-btn vwb-btn--xs"
-                disabled={busy === `render:${shot.id}`}
-                onClick={() => rerenderOne(shot)}
+          {renderRows.map((shot, index) => {
+            // mock 演示：中文镜名用配音同一套 key 展示（真实项目镜 id 本身就是 key）
+            const displayId = /^[a-z][a-z0-9-]*$/i.test(String(shot.id ?? '')) ? shot.id : voiceLines[index]?.key ?? shot.id
+            return (
+              <article
+                key={displayId}
+                className="vwb-produce-row vwb-produce-row--compact"
+                role="listitem"
+                data-kind="render"
+                data-vwb-ref={displayId}
+                data-selected={selected?.includes(displayId) ? 'true' : 'false'}
               >
-                {busy === `render:${shot.id}` ? '渲染中…' : '单镜重渲'}
-              </button>
-            </article>
-          ))}
+                <input
+                  type="checkbox"
+                  aria-label={`选中 @${displayId}`}
+                  checked={Boolean(selected?.includes(displayId))}
+                  onChange={() => toggleSelect(displayId)}
+                />
+                <code className="vwb-mono vwb-produce-id">@{displayId}</code>
+                {shot.frameRel ? (
+                  <img className="vwb-produce-thumb vwb-produce-thumb--small" src={api.mediaUrl(slug, shot.frameRel)} alt={`${displayId} 样帧`} title={shot.frameRel} />
+                ) : (
+                  <span className="vwb-produce-thumb vwb-produce-thumb--small vwb-produce-thumb--empty">—</span>
+                )}
+                <span className="vwb-produce-stat" data-ok={shot.renderStatus === 'error' ? 'false' : 'true'}>
+                  渲染：{shot.renderStatus === 'error' ? '出错' : shot.renderStatus === 'rendered' ? '已渲' : '待渲'}
+                </span>
+                <span className="vwb-produce-stat">样帧：{shot.frameRel ? '已有' : '未生成'}</span>
+                <span className="vwb-muted vwb-produce-at">样帧时间点：{shot.sampleAt || (shot.frameRel ? '时间线中点' : '—')}</span>
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--xs"
+                  disabled={busy === `render:${shot.id}`}
+                  onClick={() => rerenderOne(shot)}
+                >
+                  {busy === `render:${shot.id}` ? '重抽中…' : '重抽样帧'}
+                </button>
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--xs"
+                  disabled
+                  title="待 core 支持按镜渲染（--shots）；已记 docs/gaps.md"
+                >
+                  单镜重渲
+                </button>
+              </article>
+            )
+          })}
           {renderRows.length === 0 && !loading ? <p className="vwb-muted">还没有分镜数据。</p> : null}
         </div>
       ) : null}

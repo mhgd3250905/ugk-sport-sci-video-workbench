@@ -11,7 +11,7 @@ import { core } from '../host/core.js'
 
 const silent = { info() {}, warn() {}, error() {}, debug() {} }
 
-test('配音任务串行：第二个排队请求被拒绝', async () => {
+test('重任务串行：配音在跑时配音/渲染都拒绝', async () => {
   const root = mkdtempSync(join(tmpdir(), 'vwb-queue-'))
   mkdirSync(join(root, 'projects'), { recursive: true })
   mkdirSync(join(root, 'cache'), { recursive: true })
@@ -24,5 +24,19 @@ test('配音任务串行：第二个排队请求被拒绝', async () => {
   ])
   const first = service.startVoice(created.project.slug, { keys: ['hook'], force: true })
   assert.equal(first.queued, true)
-  assert.throws(() => service.startVoice(created.project.slug, { keys: ['tag'], force: true }), /已有配音任务在跑/)
+  assert.throws(() => service.startVoice(created.project.slug, { keys: ['tag'], force: true }), /已有重任务在跑：配音/)
+  // 配音在跑时，渲染也必须被拒
+  assert.throws(() => service.startRender(created.project.slug, {}), /已有重任务在跑：配音/)
+})
+test('重任务串行：渲染在跑时配音被拒', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'vwb-queue2-'))
+  mkdirSync(join(root, 'projects'), { recursive: true })
+  mkdirSync(join(root, 'cache'), { recursive: true })
+  const service = createService({ config: { projectsRoot: join(root, 'projects'), cacheRoot: join(root, 'cache') }, logger: silent })
+  const created = await service.createProject({ title: '队列串行二', episode: 'EP.943', fromTemplate: false })
+  const project = core.Project.load(join(root, 'projects', created.project.slug))
+  await core.saveCopyVersion(project, [{ key: 'hook', text: '开场。', silent: null }])
+  const first = service.startRender(created.project.slug, {})
+  assert.equal(first.queued, true)
+  assert.throws(() => service.startVoice(created.project.slug, { keys: ['hook'], force: true }), /已有重任务在跑：渲染/)
 })

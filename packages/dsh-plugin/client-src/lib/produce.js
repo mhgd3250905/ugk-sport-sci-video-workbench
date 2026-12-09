@@ -36,7 +36,7 @@ export function tabStatus(project, stageId) {
  */
 export function hasActiveJob(jobs, stage) {
   return (Array.isArray(jobs) ? jobs : []).some(
-    (job) => String(job?.stage ?? '') === stage && ['pending', 'running'].includes(String(job?.status ?? '')),
+    (job) => String(job?.stage ?? '') === stage && ['queued', 'running'].includes(String(job?.status ?? '')),
   )
 }
 

@@ -39,6 +39,24 @@ export function ensureModelText(result, provider = '') {
   throw error
 }
 
+/** P4-A 资源规则：配音 / 渲染 / 合成视为重任务，同项目同时只允许一个 queued/running。 */
+const HEAVY_STAGES = ['voice', 'render', 'mux']
+function ensureNoHeavyJob(queue, project, action) {
+  const active = queue
+    .list()
+    .find(
+      (job) =>
+        job.projectSlug === project.slug &&
+        HEAVY_STAGES.includes(String(job.stage ?? '')) &&
+        ['queued', 'running'].includes(String(job.status ?? '')),
+    )
+  if (!active) return
+  const name = active.stage === 'voice' ? '配音' : active.stage === 'render' ? '渲染' : '合成'
+  throw new Error(
+    `已有重任务在跑：${name}（${active.label ?? active.stage}），一次只允许一个重任务（${action} 被拒绝），等它结束再试。`,
+  )
+}
+
 /** 工位视图 → 界面可用 JSON（时间戳带 +08:00 标签）。 */
 function stationViewJson(project, view) {
   const record = view.record ?? {}
@@ -900,6 +918,7 @@ export function createService({ config = {}, logger = console } = {}) {
     startVoice(slug, options = {}) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
+      ensureNoHeavyJob(queueOf(roots), project, 'startVoice')
       const plan = core.planVoice(project)
       const keys = Array.isArray(options.keys)
         ? options.keys.map((item) => String(item).trim()).filter(Boolean)
@@ -908,11 +927,6 @@ export function createService({ config = {}, logger = console } = {}) {
         return { queued: false, reason: '所有句子都已配好，无需重配。', plan }
       }
       const queue = queueOf(roots)
-      // P4-A：重任务串行——本项目配音任务在跑/排队时拒绝再起一个
-      const activeVoice = queue.list().find(
-        (item) => item.stage === 'voice' && ['queued', 'running'].includes(item.status) && String(item.label ?? '').includes(project.slug),
-      )
-      if (activeVoice) throw new Error('已有配音任务在跑（一次只跑一个重任务），等它结束再点。')
       const args = [cliPath(), 'voice', project.dir, '--root', roots.projectsRoot]
       if (options.force) args.push('--force')
       if (keys.length > 0) args.push('--keys', keys.join(','))
@@ -1289,6 +1303,7 @@ export function createService({ config = {}, logger = console } = {}) {
     startMix(slug) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
+      ensureNoHeavyJob(queueOf(roots), project, 'startMix')
       const job = queueOf(roots).enqueue({
         label: `混音 ${project.slug}`,
         kind: 'stage',
@@ -1345,6 +1360,7 @@ export function createService({ config = {}, logger = console } = {}) {
     startRender(slug, options = {}) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
+      ensureNoHeavyJob(queueOf(roots), project, 'startRender')
       const usePicture = options?.picture === 'run'
       if (usePicture && !core.readImportedRun(project).exists) {
         throw new Error('还没有导入 run 真画面：先去素材页导入，或跑 vwb import-run。')

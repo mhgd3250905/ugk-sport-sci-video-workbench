@@ -3296,12 +3296,13 @@ function mockChatStageStatus(slug) {
 function mockChatGates(slug) {
   const state = (id) => mockProjectStageOf(slug, id)?.state === 'done'
   const progress = mockPreviewProgress(slug)
+  const previewStage = state('preview')
   return {
     topic: state('brief'),
     script: state('copy'),
     storyboard: state('storyboard'),
-    preview: progress.allPassed,
-    film: state('qc'),
+    preview: previewStage || progress.allPassed,
+    preview: state('preview') || progress.allPassed,
   }
 }
 
@@ -3474,6 +3475,8 @@ function mockChatItemsOf(slug, stage) {
  * dev/mock.js 的 `copyRefExtras` 现算（它就是 core S02 checkCopy 的 mock 版：汉字/5、每句停顿 0.35s、
  * Tag 3s、示范动作 2.5s/个、上限 90s）——不在 api.js 里再写一套近似规则，避免真机/mock 两个口径。
  */
+const P4A_KEYS = ['hook', 'load', 'gap', 'kit', 'setup', 'ex1', 'dose', 'ex2', 'demo', 'ex3', 'rev', 'myth', 'tag']
+
 function mockChatRefs(slug, stage) {
   const value = CHAT_STAGE_KEYS.includes(stage) ? stage : 'script'
   const { items, source } = mockChatItemsOf(slug, value)
@@ -3522,7 +3525,7 @@ function mockGetChat(slug, stage) {
     lastPatch: runtime.lastPatch ?? seeded,
     selection: [...refs.selection],
     // P3：预览关卡「人点过预览通过」才 true（不是 allPassed 自动算）。
-    previewConfirmed: runtime.previewConfirmed === true,
+    previewConfirmed: runtime.previewConfirmed === true || mockChatGates(slug).preview === true,
     gates: refs.gates,
     stages: refs.stages,
   }
