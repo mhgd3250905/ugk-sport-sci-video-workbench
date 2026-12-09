@@ -31,6 +31,7 @@ import {
 import QcTable from '../components/QcTable.jsx'
 import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, segmentLeftPercent, cutLeftPercent } from '../lib/timeline.js'
 import { planMixSteps, qcProblemCard, MIX_STEPS } from '../lib/mix.js'
+import { LineWave, useLineAudio } from '../components/LineAudio.jsx'
 
 function voiceRunningNow(flowRun, job) {
   return flowRun?.key === 'voice' || Boolean(job)
@@ -91,18 +92,36 @@ function StepStart({ stepKey, title, text, label, gate, running, disabled, error
   )
 }
 
-function PlayButton({ url, label }) {
-  const [playing, setPlaying] = useState(false)
-  if (!url) return <span className="vwb-muted">（还没音频）</span>
+function fmtSec(value) {
+  return Number.isFinite(value) ? value.toFixed(2) : '0.00'
+}
+
+/** 配音条目：配好的句子整条背景是音轨波形，播放走进度、点/拖跳转（开哥 22:30）。 */
+function VoiceLineRow({ line, rowProps, children, stateLabel }) {
+  const silent = Number(line.silent) > 0
+  const audio = useLineAudio(silent ? null : line.url)
+  const hasWave = !silent && line.url
   return (
-    <button
-      type="button"
-      className="vwb-btn vwb-btn--xs"
-      onClick={() => setPlaying((value) => !value)}
-      aria-label={playing ? `暂停 ${label}` : `播放 ${label}`}
-    >
-      {playing ? '暂停' : '播放'}
-    </button>
+    <article {...rowProps} data-wave={hasWave ? 'true' : 'false'} data-playing={audio.playing ? 'true' : 'false'}>
+      {hasWave ? <LineWave line={audio} /> : null}
+      {children}
+      <span className="vwb-produce-voice-time">
+        {audio.playing || audio.progress > 0 ? `${fmtSec(audio.progress * (audio.duration || Number(line.durationSeconds) || 0))} / ` : ''}
+        {stateLabel}
+      </span>
+      {hasWave ? (
+        <button
+          type="button"
+          className="vwb-btn vwb-btn--xs vwb-produce-play"
+          disabled={!audio.ready}
+          onClick={audio.toggle}
+          aria-label={audio.playing ? `暂停 @${line.key}` : `播放 @${line.key}`}
+          title={audio.error || ''}
+        >
+          {audio.error ? '取音频失败' : !audio.ready ? '载入…' : audio.playing ? '暂停' : '播放'}
+        </button>
+      ) : null}
+    </article>
   )
 }
 
@@ -706,15 +725,29 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       {tab === 'voice' ? (
         <div className="vwb-produce-list" role="list">
           {voiceLines.map((line) => (
-            <article
+            <VoiceLineRow
               key={line.key}
-              className="vwb-produce-row"
-              role="listitem"
-              data-kind="voice"
-              data-voice-state={voiceStateOf(line.key)}
-              aria-busy={voiceStateOf(line.key) === 'active' ? 'true' : undefined}
-              data-vwb-ref={line.key}
-              data-selected={selected?.includes(line.key) ? 'true' : 'false'}
+              line={line}
+              rowProps={{
+                className: 'vwb-produce-row',
+                role: 'listitem',
+                'data-kind': 'voice',
+                'data-voice-state': voiceStateOf(line.key),
+                'aria-busy': voiceStateOf(line.key) === 'active' ? 'true' : undefined,
+                'data-vwb-ref': line.key,
+                'data-selected': selected?.includes(line.key) ? 'true' : 'false',
+              }}
+              stateLabel={
+                voiceStateOf(line.key) === 'active'
+                  ? `配音中 ${voiceStep}`
+                  : voiceStateOf(line.key) === 'done'
+                    ? '✓ 刚配好'
+                    : Number(line.silent) > 0
+                      ? `（静音）${Number(line.silent).toFixed(1)} s`
+                      : Number(line.durationSeconds) > 0
+                        ? `${Number(line.durationSeconds).toFixed(2)} s`
+                        : '待配'
+              }
             >
               <input
                 type="checkbox"
@@ -726,29 +759,17 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
               <span className="vwb-produce-text">
                 {Number(line.silent) > 0 ? '（静音）' : line.text || '（空）'}
               </span>
-              <span className={voiceStateOf(line.key) ? 'vwb-voice-state' : 'vwb-muted'}>
-                {voiceStateOf(line.key) === 'active'
-                  ? `配音中 ${voiceStep}`
-                  : voiceStateOf(line.key) === 'done'
-                    ? '✓ 刚配好'
-                    : Number(line.silent) > 0
-                  ? `（静音）${Number(line.silent).toFixed(1)} s`
-                  : Number(line.durationSeconds) > 0
-                    ? `${Number(line.durationSeconds).toFixed(2)} s`
-                    : '待配'}
-              </span>
-              {Number(line.silent) > 0 ? null : <PlayButton url={line.url} label={line.key} />}
               {Number(line.silent) > 0 ? null : (
                 <button
                   type="button"
-                  className="vwb-btn vwb-btn--xs"
+                  className="vwb-btn vwb-btn--xs vwb-produce-redub"
                   disabled={busy === `voice:${line.key}` || !canStartTask(jobs, 'voice')}
                   onClick={() => redubOne(line)}
                 >
                   {busy === `voice:${line.key}` ? '排队中…' : '单句重配'}
                 </button>
               )}
-            </article>
+            </VoiceLineRow>
           ))}
           {voiceLines.length === 0 && !loading ? <p className="vwb-muted">文案里还没有要配的句子：回②口播定稿补上。</p> : null}
           {hasActiveJob(voiceJobs, 'voice') ? <p className="vwb-muted">配音任务在跑/排队中（一次一个重任务）。</p> : null}

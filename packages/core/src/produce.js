@@ -102,7 +102,7 @@ export async function renderProject(project, options = {}) {
 }
 
 /** 纯计划函数（真实字段：timeline.timelineVersion / mix.version / meta.mix.version / meta.picture.version）。 */
-export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kind: 'none', version: 'none' }, force = false } = {}) {
+export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kind: 'none', version: 'none' }, force = false, voiceVersion = '' } = {}) {
   const timelineVersion = String(timeline.timelineVersion ?? timeline.version ?? '')
   const mixTimelineVersion = String(mix.timelineVersion ?? '')
   const mixExists = mix.exists !== false && Object.keys(mix).length > 0
@@ -114,6 +114,8 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
   const oldPlaceholder = /placeholder/i.test(String(meta?.picture?.source ?? ''))
   const placeholder = oldPlaceholder || noSource
   const mixSame = !force && mixExists && mixTimelineVersion !== '' && mixTimelineVersion === timelineVersion
+    // 单句重配出新配音版本、时间线版本可能没变：配音版本对不上也要重混（开哥 2026-12-09 22:31）
+    && (!voiceVersion || String(mix.voiceVersion ?? '') === String(voiceVersion))
   // 混音要重跑 → 混音版本必变 → 渲染必须跟着重跑
   const renderSame =
     !force &&
@@ -133,7 +135,9 @@ export function planSteps({ timeline = {}, mix = {}, meta = null, source = { kin
         ? `复用：timelineVersion ${timelineVersion} 未变`
         : !mixExists && !force
           ? '还没有混音文件，必须混音'
-          : `timelineVersion ${timelineVersion || '（无）'} 有变，重跑`,
+          : voiceVersion && mixTimelineVersion === timelineVersion && String(mix.voiceVersion ?? '') !== String(voiceVersion)
+            ? `配音换了（${mix.voiceVersion || '未记录'} → ${voiceVersion}），重跑`
+            : `timelineVersion ${timelineVersion || '（无）'} 有变，重跑`,
     },
     {
       key: 'render',
@@ -167,6 +171,7 @@ export function planProduce(project, { force = false } = {}) {
     meta: readFinal(project) ?? null,
     source: pickPictureSource(project),
     force,
+    voiceVersion: project.stage?.('voice')?.version ?? '',
   })
 }
 

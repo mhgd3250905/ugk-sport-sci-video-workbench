@@ -7,7 +7,7 @@
  * 口径（HANDBOOK 0.1）：48 kHz、单声道、s16；响度目标 −14 LUFS（±1）、真峰 ≤ −1.0 dBTP
  * （mix.py 目标 −1.5）。
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from './exec.js'
 
@@ -95,7 +95,16 @@ export function silenceBuffer(seconds, sampleRate = MIX_SAMPLE_RATE, channels = 
  */
 export async function toMixFormat(file, options = {}) {
   const ffmpeg = options.ffmpeg ?? 'ffmpeg'
-  const target = options.cacheDir ? join(options.cacheDir, `${basenameNoExt(file)}.48k.wav`) : `${file}.48k.wav`
+  // 缓存名带源文件大小+修改时间（开哥 2026-12-09 22:31：重配后合成仍是旧配音）：
+  // 以前只按文件名缓存，hook.wav 重配后仍命中旧的 hook.48k.wav，新配音永远进不了混音
+  let stamp = ''
+  try {
+    const info = statSync(file)
+    stamp = `-${info.size}-${Math.round(info.mtimeMs)}`
+  } catch {
+    stamp = ''
+  }
+  const target = options.cacheDir ? join(options.cacheDir, `${basenameNoExt(file)}${stamp}.48k.wav`) : `${file}.48k.wav`
   if (existsSync(target)) {
     try {
       const wav = readWav(target)

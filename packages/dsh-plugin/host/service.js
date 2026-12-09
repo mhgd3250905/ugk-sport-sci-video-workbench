@@ -2695,7 +2695,10 @@ function producePlanOf(project, { force = false } = {}) {
   const metaSeconds = Number(meta?.durationSeconds)
   const tlSeconds = Number(timeline?.totalSeconds)
   const lengthOk = !(Number.isFinite(metaSeconds) && metaSeconds > 0 && Number.isFinite(tlSeconds) && tlSeconds > 0) || Math.abs(metaSeconds - tlSeconds) <= 0.35
-  const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '') && lengthOk
+  // 配音换过（单句重配）也算过期：样片里的声音是旧配音（开哥 22:31）。旧成片没记 voiceVersion 的一律当过期
+  const voiceNow = String(project.stage?.('voice')?.version ?? '')
+  const voiceOk = !voiceNow || String(meta?.mix?.voiceVersion ?? '') === voiceNow
+  const fresh = templated && metaTimeline !== '' && metaTimeline === String(timeline?.version ?? '') && lengthOk && voiceOk
   if (!templated) {
     return { full, plan: full, steps: null, source, final, picture: { done: false, reason: '还没有画面成片（会用默认模板渲染）' } }
   }
@@ -2710,7 +2713,7 @@ function producePlanOf(project, { force = false } = {}) {
     final,
     picture: fresh
       ? { done: true, reason: '模板渲染的画面对应当前时间线' }
-      : { done: false, reason: lengthOk ? '时间线变了，画面要重渲' : `画面 ${metaSeconds.toFixed(2)}s 与时间线 ${tlSeconds.toFixed(2)}s 对不上，画面要重渲` },
+      : { done: false, reason: !voiceOk && lengthOk ? '配音换过了，样片里还是旧配音，要重渲' : lengthOk ? '时间线变了，画面要重渲' : `画面 ${metaSeconds.toFixed(2)}s 与时间线 ${tlSeconds.toFixed(2)}s 对不上，画面要重渲` },
   }
 }
 

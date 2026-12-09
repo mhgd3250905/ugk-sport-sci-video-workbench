@@ -510,8 +510,13 @@ async function ensureFilmMix(project, options) {
   const currentTimeline = readTimeline(project)
   const existingMix = readMix(project)
   const mixTimeline = String(existingMix?.timelineVersion ?? '')
-  const mixStale = existingMix.exists && Boolean(currentTimeline.version) && mixTimeline !== '' && mixTimeline !== String(currentTimeline.version)
-  if (mixStale) options.onLog?.(`混音用的是旧时间线（${mixTimeline}）→ 重建混音（当前 ${currentTimeline.version}）`)
+  const timelineStale = existingMix.exists && Boolean(currentTimeline.version) && mixTimeline !== '' && mixTimeline !== String(currentTimeline.version)
+  // 配音版本变了也要重混（单句重配会出新配音版本，时间线版本却可能没动）
+  const currentVoice = project.stage?.('voice')?.version ?? null
+  const voiceStale = existingMix.exists && Boolean(currentVoice) && String(existingMix.voiceVersion ?? '') !== String(currentVoice)
+  const mixStale = timelineStale || voiceStale || (existingMix.exists && !existingMix.voiceVersion)
+  if (timelineStale) options.onLog?.(`混音用的是旧时间线（${mixTimeline}）→ 重建混音（当前 ${currentTimeline.version}）`)
+  else if (mixStale) options.onLog?.(`混音用的是旧配音（${existingMix.voiceVersion || '未记录'}）→ 重建混音（当前 ${currentVoice}）`)
   const mix = options.reuseMix && existingMix.exists && !mixStale
     ? existingMix
     : await buildMix(project, { roots: options.roots })
@@ -569,6 +574,7 @@ async function finishFilm(project, { options, lang, rendered, audioFile, mix, fi
     mix: {
       version: mixIdentity(mix) || null,
       timelineVersion: mix.timelineVersion ?? null,
+      voiceVersion: mix.voiceVersion ?? null,
       lufs: mix.lufs ?? null,
       truePeak: mix.truePeak ?? null,
       tightened: Boolean(mix.tightened),

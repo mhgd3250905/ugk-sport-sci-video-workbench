@@ -154,11 +154,21 @@ test('getFinal 带 placeholders；QC 报告记占位框镜', async () => {
 
 test('逐镜引擎成片（shots-engine）算画面已渲：合成只跑 QC，不再报「没有画面源」（Hark 2026-12-09 21:30，开哥 EP.947）', async () => {
   const { dir, slug, service } = await setup()
-  const timeline = core.readTimeline(core.Project.load(dir))
+  const loaded = core.Project.load(dir)
+  const timeline = core.readTimeline(loaded)
+  const voiceVersion = loaded.stage('voice')?.version ?? null
   mkdirSync(join(dir, 'out'), { recursive: true })
   writeFileSync(join(dir, 'out', 'fake.mp4'), 'x')
-  writeFileSync(join(dir, 'out', 'final.meta.json'), JSON.stringify({ file: 'out/fake.mp4', name: 'fake.mp4', mode: 'shots-engine', picture: { source: 'shots-engine' }, mix: { timelineVersion: String(timeline?.version ?? '') } }))
+  writeFileSync(join(dir, 'out', 'final.meta.json'), JSON.stringify({ file: 'out/fake.mp4', name: 'fake.mp4', mode: 'shots-engine', picture: { source: 'shots-engine' }, mix: { timelineVersion: String(timeline?.version ?? ''), voiceVersion } }))
   const flow = await service.getProduceFlow(slug)
   assert.equal(flow.picture.done, true, JSON.stringify(flow.picture))
+  if (voiceVersion) {
+    // 配音换过（单句重配）→ 样片过期（开哥 22:31）
+    writeFileSync(join(dir, 'out', 'final.meta.json'), JSON.stringify({ file: 'out/fake.mp4', name: 'fake.mp4', mode: 'shots-engine', picture: { source: 'shots-engine' }, mix: { timelineVersion: String(timeline?.version ?? ''), voiceVersion: 'old-voice' } }))
+    const stale = await service.getProduceFlow(slug)
+    assert.equal(stale.picture.done, false)
+    assert.match(stale.picture.reason, /配音换过/)
+    writeFileSync(join(dir, 'out', 'final.meta.json'), JSON.stringify({ file: 'out/fake.mp4', name: 'fake.mp4', mode: 'shots-engine', picture: { source: 'shots-engine' }, mix: { timelineVersion: String(timeline?.version ?? ''), voiceVersion } }))
+  }
   assert.deepEqual(flow.mix.plan.filter((step) => step.action !== 'skip').map((step) => step.key), ['qc'])
 })

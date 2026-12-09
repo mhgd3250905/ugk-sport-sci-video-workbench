@@ -10150,3 +10150,21 @@
 .vwb-produce-row[data-render-state='done'] .vwb-render-state { color: #16a34a; }
 .vwb-produce-row[data-render-state='queued'] { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .vwb-produce-row[data-render-state='active']::after { animation: none; } }
+
+/* 配音条目音轨背景（开哥 2026-12-09 22:30）：整条背景是波形，已播部分着色，点/拖跳转 */
+.vwb-produce-row[data-wave='true'] { position: relative; overflow: hidden; isolation: isolate; }
+.vwb-produce-row[data-wave='true'] > :not(.vwb-linewave) { position: relative; z-index: 1; }
+.vwb-produce-row[data-wave='true'] > .vwb-mono,
+.vwb-produce-row[data-wave='true'] > .vwb-produce-text,
+.vwb-produce-row[data-wave='true'] > .vwb-produce-voice-time { pointer-events: none; }
+.vwb-produce-voice-time { font-size: var(--vwb-fs-12); color: var(--vwb-text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vwb-produce-row .vwb-produce-redub { order: 10; }
+.vwb-linewave { position: absolute; inset: 0; z-index: 0; cursor: pointer; touch-action: none; }
+.vwb-linewave[data-ready='false'] { cursor: default; }
+.vwb-linewave svg { position: absolute; top: 12%; left: 0; height: 76%; display: block; }
+.vwb-linewave-base { width: 100%; fill: color-mix(in srgb, var(--vwb-brand) 13%, transparent); }
+.vwb-linewave-played { position: absolute; inset: 0 auto 0 0; overflow: hidden; background: color-mix(in srgb, var(--vwb-brand) 5%, transparent); }
+.vwb-linewave-fill { fill: color-mix(in srgb, var(--vwb-brand) 38%, transparent); }
+.vwb-linewave-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--vwb-brand); pointer-events: none; }
+.vwb-produce-row[data-playing='true'] { border-color: var(--vwb-brand); }
+.vwb-produce-row[data-wave='true']:hover .vwb-linewave-base { fill: color-mix(in srgb, var(--vwb-brand) 20%, transparent); }
