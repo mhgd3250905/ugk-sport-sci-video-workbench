@@ -9531,3 +9531,43 @@
 .vwb-dock-log {
   min-height: 0;
 }
+
+/* ── V4-R4 ①选题 ②口播：句卡降噪、估时条变细、分组标题层级 ───────────── */
+.vwb-ref-card { position: relative; gap: var(--vwb-space-2); overflow: hidden; }
+.vwb-ref-card-head { flex-wrap: nowrap; gap: var(--vwb-space-2); }
+.vwb-ref-card-no { opacity: 0.6; }
+.vwb-ref-card-id {
+  margin-left: auto;
+  padding: 0;
+  background: transparent;
+  opacity: 0.4;
+  transition: opacity 0.15s var(--vwb-ease);
+}
+.vwb-ref-card-version { margin-left: 0; }
+.vwb-ref-card:hover .vwb-ref-card-id,
+.vwb-ref-card[data-selected='true'] .vwb-ref-card-id { opacity: 0.9; }
+.vwb-v2-canvas .vwb-ref-card-id { opacity: 0.4; }
+.vwb-v2-canvas .vwb-ref-card:hover .vwb-ref-card-id,
+.vwb-v2-canvas .vwb-ref-card[data-selected='true'] .vwb-ref-card-id { opacity: 0.9; }
+/* 警告改色条：左侧 3px 状态色，不再整行红字抢眼 */
+.vwb-ref-card[data-problem='true']::before,
+.vwb-ref-card[data-needs-review='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--vwb-warn);
+}
+.vwb-ref-card[data-problem='true']::before { background: var(--vwb-bad); }
+.vwb-ref-card .vwb-inline-error { display: block; margin-top: var(--vwb-space-1); font-size: var(--vwb-fs-12); }
+/* 总估时条：一行细条，无框 */
+.vwb-estbar { padding: 0; border: 0; background: transparent; display: flex; align-items: center; gap: var(--vwb-space-3); }
+.vwb-estbar-head { margin: 0; gap: var(--vwb-space-3); justify-content: flex-start; white-space: nowrap; color: var(--vwb-text-dim); }
+.vwb-estbar-head > span:first-child { color: var(--vwb-text); font-weight: 600; }
+.vwb-estbar-track { flex: 1 1 auto; height: 4px; }
+/* 分组标题：名称 14 号，计数灰，句 id 清单去掉（卡上已有） */
+.vwb-seg-head { border-bottom: 0; padding-bottom: 0; }
+.vwb-seg-name { font-size: var(--vwb-fs-14); }
+.vwb-seg-keys { display: none; }
+/* AI 坞：去掉标题下分隔线，与画布同色 */
+.vwb-dock-head { border-bottom: 0; padding-bottom: 0; }

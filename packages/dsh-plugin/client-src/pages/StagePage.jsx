@@ -153,6 +153,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       data-selected={selected ? 'true' : 'false'}
       data-stage={stage}
       data-needs-review={kind === 'shot' && item.needsReview ? 'true' : 'false'}
+      data-problem={lineProblems.length > 0 ? 'true' : 'false'}
       role="option"
       aria-selected={selected}
       tabIndex={0}
@@ -169,12 +170,6 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           {String(index + 1).padStart(2, '0')}
         </span>
         <span className="vwb-ref-card-title">{label}</span>
-        <code className="vwb-ref-card-id">@{item.id}</code>
-        {version ? (
-          <span className="vwb-ref-card-version vwb-mono" title="当前版本">
-            {version}
-          </span>
-        ) : null}
         {silent > 0 ? <span className="vwb-chip">静音 {silent} s</span> : null}
         {kind === 'shot' && item.needsReview ? (
           <span className="vwb-chip vwb-chip--need" title="上游改过引用这一镜的口播句（命中才标黄）">
@@ -186,6 +181,12 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
             需新做素材
           </span>
         ) : null}
+        {item.version && item.version !== version ? (
+          <span className="vwb-ref-card-version vwb-mono" title="这一条的版本和整份不同">
+            {item.version}
+          </span>
+        ) : null}
+        <code className="vwb-ref-card-id">@{item.id}</code>
       </header>
 
       {editing ? (
