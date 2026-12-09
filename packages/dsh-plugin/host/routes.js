@@ -40,6 +40,7 @@ const MEDIA_TYPES = Object.freeze({
 export const ROUTES = Object.freeze({
   bootstrap: `${PREFIX}/bootstrap`,
   projects: `${PREFIX}/projects`,
+  trash: `${PREFIX}/trash`,
   settings: `${PREFIX}/settings`,
   doctor: `${PREFIX}/doctor`,
   model: `${PREFIX}/model`,
@@ -162,6 +163,21 @@ function registerOn(ctx, webServer, { service, logger }) {
       POST: (body) => service.createProject(body),
     }),
     'GET/POST projects',
+  )
+
+  // 删除 / 最近删除：POST { op: 'delete', slugs: [] } | { op: 'restore', ids: [] }
+  register(
+    'exact',
+    ROUTES.trash,
+    endpoint({
+      GET: () => service.listTrash(),
+      POST: (body) => {
+        if (body?.op === 'delete') return service.deleteProjects(body.slugs)
+        if (body?.op === 'restore') return service.restoreProjects(body.ids)
+        throw new Error('op 只能是 delete 或 restore。')
+      },
+    }),
+    'GET/POST trash',
   )
 
   register(

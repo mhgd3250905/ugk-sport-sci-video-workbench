@@ -357,6 +357,8 @@ export default function App({ openMedia }) {
         onRetry={loadBootstrap}
         onOpenProject={openProject}
         onNewProject={quickCreate}
+        onProjectsChanged={(list) => setProjects(Array.isArray(list) ? list : [])}
+        pushToast={pushToast}
       />
     )
   } else if (route.name === 'settings') {

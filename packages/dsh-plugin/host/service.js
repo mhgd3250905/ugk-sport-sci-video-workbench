@@ -4,7 +4,7 @@
  * 每个方法都返回**可直接 JSON 化**的对象（Client 端不需要知道 core 的内部结构），
  * 时间字段一律附带 +08:00 的 `*Label`，浏览器不做时区换算。
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isBlankFramePblack, parseFramePblack, frameVerdict } from './frame-stats.js'
 import { join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -671,6 +671,113 @@ export function createService({ config = {}, logger = console } = {}) {
 
     listProjects() {
       return core.Project.list(roots.projectsRoot).map(brief)
+    },
+
+    // ── 删除 / 最近删除（Hark 2026-12-09：开哥要能删测试期；软删，移到 <项目根>/.trash，可恢复）──
+    listTrash() {
+      const trashRoot = join(roots.projectsRoot, '.trash')
+      if (!existsSync(trashRoot)) return { items: [] }
+      const items = []
+      for (const name of readdirSync(trashRoot)) {
+        const dir = join(trashRoot, name)
+        try {
+          if (!statSync(dir).isDirectory() || !existsSync(join(dir, 'project.json'))) continue
+          const data = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8'))
+          const meta = existsSync(join(dir, '.deleted.json'))
+            ? JSON.parse(readFileSync(join(dir, '.deleted.json'), 'utf8'))
+            : {}
+          items.push({
+            id: name,
+            slug: meta.slug ?? name.replace(/__\d+$/, ''),
+            episode: data.episode ?? '',
+            title: data.title ?? name,
+            deletedAt: meta.deletedAt ?? '',
+            deletedAtLabel: meta.deletedAt ? core.formatShanghaiShort(meta.deletedAt) : '',
+          })
+        } catch {
+          /* 坏目录跳过 */
+        }
+      }
+      items.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
+      return { items }
+    },
+
+    deleteProjects(slugs = []) {
+      const list = (Array.isArray(slugs) ? slugs : [slugs]).map((s) => String(s ?? '').trim()).filter(Boolean)
+      if (list.length === 0) throw new Error('没有要删除的项目。')
+      const trashRoot = join(roots.projectsRoot, '.trash')
+      mkdirSync(trashRoot, { recursive: true })
+      const deleted = []
+      const failed = []
+      for (const slug of list) {
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug) || slug.startsWith('.')) {
+          failed.push({ slug, reason: '项目名不合法' })
+          continue
+        }
+        const src = projectDirOf(slug)
+        if (!existsSync(join(src, 'project.json'))) {
+          failed.push({ slug, reason: '找不到这个项目' })
+          continue
+        }
+        const at = new Date().toISOString()
+        const id = `${slug}__${Date.now()}`
+        try {
+          renameSync(src, join(trashRoot, id))
+          try {
+            writeFileSync(join(trashRoot, id, '.deleted.json'), JSON.stringify({ slug, deletedAt: at }, null, 2))
+          } catch {
+            /* 元数据写不上也不影响恢复（按目录名回退 slug） */
+          }
+          deleted.push({ slug, id })
+        } catch (cause) {
+          failed.push({ slug, reason: String(cause?.code === 'EBUSY' || cause?.code === 'EPERM' ? '文件被占用（可能正在渲染或被打开）' : cause?.message ?? cause) })
+        }
+      }
+      return { deleted, failed, projects: core.Project.list(roots.projectsRoot).map(brief) }
+    },
+
+    restoreProjects(ids = []) {
+      const list = (Array.isArray(ids) ? ids : [ids]).map((s) => String(s ?? '').trim()).filter(Boolean)
+      if (list.length === 0) throw new Error('没有要恢复的项目。')
+      const trashRoot = join(roots.projectsRoot, '.trash')
+      const restored = []
+      const failed = []
+      for (const id of list) {
+        if (id.includes('/') || id.includes('\\') || id.startsWith('.')) {
+          failed.push({ id, reason: '不合法' })
+          continue
+        }
+        const src = join(trashRoot, id)
+        if (!existsSync(join(src, 'project.json'))) {
+          failed.push({ id, reason: '最近删除里没有它' })
+          continue
+        }
+        let baseSlug = id.replace(/__\d+$/, '')
+        try {
+          const meta = JSON.parse(readFileSync(join(src, '.deleted.json'), 'utf8'))
+          if (meta.slug) baseSlug = meta.slug
+        } catch {
+          /* 用目录名 */
+        }
+        let slug = baseSlug
+        let n = 2
+        while (existsSync(join(roots.projectsRoot, slug))) {
+          slug = `${baseSlug}-${n}`
+          n += 1
+        }
+        try {
+          renameSync(src, join(roots.projectsRoot, slug))
+          try {
+            unlinkSync(join(roots.projectsRoot, slug, '.deleted.json'))
+          } catch {
+            /* 无所谓 */
+          }
+          restored.push({ id, slug })
+        } catch (cause) {
+          failed.push({ id, reason: String(cause?.message ?? cause) })
+        }
+      }
+      return { restored, failed, projects: core.Project.list(roots.projectsRoot).map(brief) }
     },
 
     getProject(slug) {

@@ -12,6 +12,13 @@ const PATHS = {
       <circle cx="6.3" cy="16.5" r="0.9" fill="currentColor" />
     </>
   ),
+  trash: (
+    <>
+      <path d="M4.5 7h15M9.5 7V5.2h5V7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6.5 7l.9 11.2a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7M10.2 10.5v5.6M13.8 10.5v5.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </>
+  ),
+  undo: <path d="M9 7L4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
   plus: <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />,
   refresh: (
     <>

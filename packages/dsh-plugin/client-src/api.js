@@ -2343,6 +2343,54 @@ export async function listProjects() {
   return request('/projects')
 }
 
+/** 删除（软删，进「最近删除」）：POST /trash {op:'delete', slugs} → { deleted, failed, projects } */
+export async function deleteProjects(slugs = []) {
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      const set = new Set(slugs)
+      state.trash = state.trash ?? []
+      const deleted = []
+      state.projects = state.projects.filter((item) => {
+        if (!set.has(item.slug)) return true
+        const id = `${item.slug}__${Date.now()}`
+        state.trash.unshift({ id, slug: item.slug, episode: item.episode, title: item.title, deletedAtLabel: shanghaiLabel(), _project: item })
+        deleted.push({ slug: item.slug, id })
+        return false
+      })
+      return { deleted, failed: [], projects: clone(state.projects) }
+    })
+  }
+  return request('/trash', { method: 'POST', body: { op: 'delete', slugs } })
+}
+
+/** 从「最近删除」恢复：POST /trash {op:'restore', ids} → { restored, failed, projects } */
+export async function restoreProjects(ids = []) {
+  if (isMockMode()) {
+    return offline(() => {
+      const state = mockState()
+      const set = new Set(ids)
+      const restored = []
+      state.trash = (state.trash ?? []).filter((item) => {
+        if (!set.has(item.id)) return true
+        state.projects.unshift(item._project)
+        restored.push({ id: item.id, slug: item.slug })
+        return false
+      })
+      return { restored, failed: [], projects: clone(state.projects) }
+    })
+  }
+  return request('/trash', { method: 'POST', body: { op: 'restore', ids } })
+}
+
+/** GET /trash → { items } */
+export async function listTrash() {
+  if (isMockMode()) {
+    return offline(() => ({ items: clone((mockState().trash ?? []).map(({ _project, ...rest }) => rest)) }))
+  }
+  return request('/trash')
+}
+
 /** POST /projects → { project, seeded } */
 export async function createProject(input = {}) {
   if (isMockMode()) return offline(() => mockCreateProject(input))
