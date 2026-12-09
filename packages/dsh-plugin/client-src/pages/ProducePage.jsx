@@ -216,6 +216,27 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     }
   }, [timelineData, voiceLines, renderRows])
   const timelineRefList = useMemo(() => timelineRefs(timelineView), [timelineView])
+  // 逐镜渲染进度（开哥 22:04：进度放到对应镜头条目上）：引擎每秒打一行「i / n 9.0s t=12.30 @cause」
+  const activeRenderJob = jobs.find((job) => ['queued', 'running'].includes(String(job.status ?? '')) && ['render', 'picture', 'produce'].includes(String(job.stage ?? '')))
+  const renderProgressLine = flowRun?.key === 'render' ? String(flowRun.line ?? '') : String(activeRenderJob?.progress?.line ?? '')
+  const renderFrameMatch = /(\d+)\s*\/\s*(\d+)\s+[\d.]+s(?:\s+t=([\d.]+))?(?:\s+@([A-Za-z0-9_-]+))?/.exec(renderProgressLine)
+  const renderRunning = flowRun?.key === 'render' || Boolean(activeRenderJob)
+  const shotSegs = (timelineView.tracks.find((track) => track.kind === 'shot')?.segments ?? []).filter((seg) => seg.key)
+  const renderNow = renderRunning && renderFrameMatch
+    ? (renderFrameMatch[3] !== undefined ? Number(renderFrameMatch[3]) : (Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2]))) * (timelineView.duration || 0))
+    : null
+  const renderOverall = renderRunning && renderFrameMatch ? Math.round((Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2]))) * 100) : null
+  const renderStateOf = (key) => {
+    if (renderNow === null) return { state: '' }
+    const seg = shotSegs.find((item) => item.key === key)
+    const activeByKey = renderFrameMatch?.[4]
+    if (activeByKey ? key === activeByKey : seg && renderNow >= seg.start && renderNow < seg.start + seg.duration) {
+      const pct = seg && seg.duration > 0 ? Math.min(100, Math.max(0, ((renderNow - seg.start) / seg.duration) * 100)) : null
+      return { state: 'active', pct }
+    }
+    if (seg && renderNow >= seg.start + seg.duration) return { state: 'done' }
+    return { state: 'queued' }
+  }
   const mixPlan = useMemo(
     () => planMixSteps({ timeline: timelineData?.timeline ?? timelineData ?? {}, mix: {}, render: {}, pictureVersion: '' }),
     [timelineData],
@@ -538,7 +559,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           <strong>出片</strong>
           <span className="vwb-muted">
             {runningAll && flowRun
-              ? `正在跑：${stepLabel(flowRun.key)} ${Math.round(Number(flowRun.percent) || 0)}%${flowRun.line ? ` · ${flowRun.line}` : ''}`
+              ? `正在跑：${stepLabel(flowRun.key)} ${flowRun.key === 'render' && renderOverall !== null ? renderOverall : Math.round(Number(flowRun.percent) || 0)}%${flowRun.key === 'voice' || (flowRun.key === 'render' && renderNow !== null) ? ' · 进度见下方各条' : flowRun.line ? ` · ${flowRun.line}` : ''}`
               : `配音 → 时间线 → 样片（画面+合成+QC）→ 终稿，跑完的会复用。${oneClick.reason}`}
           </span>
           <span className="vwb-produce-head-note" data-testid="produce-head-note">{PRODUCE_HEAD_NOTE}</span>
@@ -750,6 +771,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                 className="vwb-produce-row vwb-produce-row--compact"
                 role="listitem"
                 data-kind="render"
+                data-render-state={renderStateOf(displayId).state}
+                style={renderStateOf(displayId).pct != null ? { '--vwb-row-pct': `${renderStateOf(displayId).pct.toFixed(0)}%` } : undefined}
                 data-vwb-ref={displayId}
                 data-selected={selected?.includes(displayId) ? 'true' : 'false'}
               >
@@ -765,9 +788,19 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                 ) : (
                   <span className="vwb-produce-thumb vwb-produce-thumb--small vwb-produce-thumb--empty">—</span>
                 )}
+                {renderStateOf(displayId).state ? (
+                  <span className="vwb-produce-stat vwb-render-state">
+                    {renderStateOf(displayId).state === 'active'
+                      ? `渲染中${renderStateOf(displayId).pct != null ? ` ${renderStateOf(displayId).pct.toFixed(0)}%` : ''}`
+                      : renderStateOf(displayId).state === 'done'
+                        ? '✓ 本镜渲完'
+                        : '排队中'}
+                  </span>
+                ) : (
                 <span className="vwb-produce-stat" data-ok={shot.renderStatus === 'error' ? 'false' : 'true'}>
                   草稿镜头：{shot.renderStatus === 'error' ? '出错' : renderStage.tone === 'done' || shot.renderStatus === 'rendered' ? '已渲' : '待渲'}
                 </span>
+                )}
                 <span className="vwb-produce-stat">样帧：{shot.frameRel ? '已有' : '未生成'}</span>
                 <span className="vwb-muted vwb-produce-at">样帧时间点：{Number.isFinite(Number(shot.sampleSeconds)) ? `${Number(shot.sampleSeconds).toFixed(2)} s` : shot.sampleAt || '—'}</span>
                 <button

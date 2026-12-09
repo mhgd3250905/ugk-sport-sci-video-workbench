@@ -89,7 +89,11 @@ for (let i = 0; i < times.length; i++) {
   fs.writeFileSync(path.join(outDir, name + '.tmp'), Buffer.from(data.split(',')[1], 'base64'));
   fs.renameSync(path.join(outDir, name + '.tmp'), path.join(outDir, name));
   if (BOXES && url2.b) boxesOut.push({ t: +times[i].toFixed(2), frame: idx ? idx[i] : Math.round(times[i] * fps), boxes: url2.b });
-  if (i % 30 === 0) console.log(i, '/', times.length, ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  if (i % 30 === 0) {
+    // 带上当前秒与所在镜（界面据此让对应那条镜头走 loading，开哥 2026-12-09 22:04）
+    const row = (info.rows || []).find(r => times[i] >= r.start && times[i] < r.end);
+    console.log(i, '/', times.length, ((Date.now() - t0) / 1000).toFixed(1) + 's', 't=' + times[i].toFixed(2), row ? '@' + row.key : '');
+  }
 }
 if (idx) fs.writeFileSync(path.join(outDir, 'meta.json'), JSON.stringify({ total, fps, dur }));
 if (BOXES) fs.writeFileSync(path.join(outDir, 'boxes.json'), JSON.stringify({ fps, duration: dur, frames: boxesOut }, null, 1));
