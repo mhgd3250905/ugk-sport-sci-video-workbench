@@ -315,6 +315,8 @@ function registerOn(ctx, webServer, { service, logger }) {
           if (action === 'template') return sendJson(res, 200, { ok: true, ...service.getTemplateInfo(Object.fromEntries(new URL(req.url, 'http://x').searchParams).src) })
           if (action === 'asset-spec') return sendJson(res, 200, { ok: true, ...service.getAssetSpec(slug) })
           if (action === 'materials') return sendJson(res, 200, { ok: true, ...service.getMaterials(slug, { key: url.searchParams.get('key') ?? '' }) })
+          // 视频模板库（模板库 + 本期当前模板）
+          if (action === 'templates') return sendJson(res, 200, { ok: true, ...service.listVideoTemplates(slug) })
           if (action === 'import-assets') return sendJson(res, 200, { ok: true, ...service.getImportedAssets(slug) })
           if (action === 'posehub') return sendJson(res, 200, { ok: true, ...(await service.getPoseHubCatalog(slug, Object.fromEntries(new URL(req.url, 'http://x').searchParams))) })
           if (action === 'versions') return sendJson(res, 200, { ok: true, ...service.getVersions(slug) })
@@ -374,6 +376,13 @@ function registerOn(ctx, webServer, { service, logger }) {
         // 分镜素材：扫 materials/inbox 导入（见 service.refreshMaterials）
         if (action === 'materials/refresh') return sendJson(res, 200, { ok: true, ...(await service.refreshMaterials(slug, body)) })
         if (action === 'preview-frame') return sendJson(res, 200, { ok: true, ...service.previewFrame(slug, body) })
+        // 视频模板库：选用 / AI 新建 / 试帧 / 存入 / 放弃 / 软删
+        if (action === 'templates/select') return sendJson(res, 200, { ok: true, ...service.selectVideoTemplate(slug, body) })
+        if (action === 'templates/generate') return sendJson(res, 200, { ok: true, ...(await service.generateVideoTemplate(slug, body)) })
+        if (action === 'templates/trial') return sendJson(res, 200, { ok: true, ...service.renderTemplateTrial(slug, body) })
+        if (action === 'templates/save') return sendJson(res, 200, { ok: true, ...service.saveVideoTemplate(slug, body) })
+        if (action === 'templates/discard') return sendJson(res, 200, { ok: true, ...service.discardTemplateDraft(body) })
+        if (action === 'templates/delete') return sendJson(res, 200, { ok: true, ...service.deleteVideoTemplate(body) })
         if (action === 'chat/state') return sendJson(res, 200, { ok: true, ...service.setChatState(slug, body) })
         if (action === 'chat/preview') return sendJson(res, 200, { ok: true, ...service.previewChatPatches(slug, body) })
         if (action === 'chat/apply') return sendJson(res, 200, { ok: true, ...(await service.applyChatPatches(slug, body)) })

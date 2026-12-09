@@ -255,6 +255,39 @@ export function createService({ config = {}, logger = console } = {}) {
     return core.Project.load(dir)
   }
 
+  /** 模板库根（项目之外，跨项目复用）。 */
+  const templateLib = () => core.templatesRoot(roots.projectsRoot)
+  /** 项目所选模板（找不到/已删 → 内置 breaking-science）。 */
+  const templateOf = (project) => {
+    const id = core.projectTemplateId(project)
+    const tpl = core.readTemplate(templateLib(), id)
+    return tpl && !tpl.deletedAt ? tpl : core.readTemplate(templateLib(), core.DEFAULT_TEMPLATE_ID)
+  }
+  /** 模板 → 界面卡片（不带绝对路径，预览图走 /media?project=@templates）。 */
+  const templateCard = (tpl) => {
+    if (!tpl) return null
+    const { previewFile, ...rest } = tpl
+    return {
+      ...rest,
+      previewRel: previewFile ? `${tpl.id}/${tpl.preview}` : null,
+      createdAtLabel: core.formatShanghaiShort(tpl.createdAt),
+      guidanceSummary: String(tpl.guidance ?? '').split('\n').filter(Boolean).slice(0, 2).join(' ').slice(0, 90),
+    }
+  }
+  const draftFile = (draftId) => {
+    if (!/^d-[a-z0-9-]{4,40}$/.test(String(draftId ?? ''))) throw new Error('模板草稿标识无效')
+    return join(templateLib(), '_drafts', `${draftId}.json`)
+  }
+  /** 把项目所选模板的 style 写进所有已存在的正式渲染根。 */
+  const syncProjectStyle = (project) => {
+    const tpl = templateOf(project)
+    const written = []
+    for (const dir of core.projectStyleTargets(project.dir)) written.push(core.writeStyleAsset(dir, tpl))
+    const draftAssets = join(project.dir, 'render', 'shot-draft', 'src', 'assets')
+    if (existsSync(draftAssets)) written.push(core.writeStyleAsset(draftAssets, tpl))
+    return written
+  }
+
   /**
    * P3 预览帧兜底（现有渲染只能整片出帧时）：
    * 入本项目现有渲染队列（同一个 Queue + core CLI），不新建渲染服务。
@@ -569,7 +602,7 @@ export function createService({ config = {}, logger = console } = {}) {
         if (item.result !== 'imported') continue
         const draftRel = `assets/frames/${sanitizeKey(item.key)}-draft.png`
         if (!existsSync(join(project.dir, ...draftRel.split('/')))) continue
-        const rendered = renderDraftFrame(project, item.key, draftRel, settings.nodePath)
+        const rendered = renderDraftFrame(project, item.key, draftRel, settings.nodePath, { template: templateOf(project) })
         item.frame = rendered.frameRel ? { frameRel: rendered.frameRel } : { error: String(rendered.error || '草稿帧没出来').slice(0, 300) }
         frames.push({ key: item.key, ...item.frame })
       }
@@ -579,6 +612,150 @@ export function createService({ config = {}, logger = console } = {}) {
       if (redone) message += `；已重出 ${redone} 镜草稿样帧`
       if (failed.length) message += `；${failed.map((entry) => '@' + entry.key).join('、')} 草稿样帧没重出：${failed[0].error}`
       return { ...result, frames, message }
+    },
+
+    // ── 视频模板库（Hark 2026-12-09）──────────────────────────────────────
+
+    /** 模板库 + 本项目当前模板 + 过期草稿帧。slug 可空（只看库）。 */
+    listVideoTemplates(slug = '') {
+      const templates = core.listTemplates(templateLib()).map(templateCard)
+      if (!slug) return { templates, currentId: null, fonts: core.FONT_OPTIONS }
+      const project = resolveProject(slug)
+      const current = templateOf(project)
+      const stale = project.data.templateStale
+      return {
+        templates,
+        currentId: current.id,
+        current: templateCard(current),
+        staleKeys: stale && stale.templateId === current.id && Array.isArray(stale.keys) ? stale.keys : [],
+        storyboardLocked: Boolean(core.gates(project).storyboard),
+        fonts: core.FONT_OPTIONS,
+      }
+    },
+
+    /** 项目选用模板。分镜已定稿时要 body.confirm=true 才换。 */
+    selectVideoTemplate(slug, body = {}) {
+      const project = resolveProject(slug)
+      const id = String(body.templateId ?? '').trim()
+      const tpl = core.readTemplate(templateLib(), id)
+      if (!tpl) throw new Error(`找不到模板「${id}」`)
+      const storyboardLocked = Boolean(core.gates(project).storyboard)
+      const result = core.setProjectTemplate(project, tpl, { confirm: body.confirm === true, storyboardLocked, by: 'user' })
+      if (result.changed) syncProjectStyle(project)
+      const message = result.needsConfirm
+        ? result.message
+        : result.changed
+          ? `已换成「${tpl.name}」${result.staleKeys.length ? `，${result.staleKeys.length} 镜样帧过期了，可以用新模板重出` : ''}。`
+          : `本期已经在用「${tpl.name}」。`
+      return { ...result, message, ...this.listVideoTemplates(slug) }
+    },
+
+    /**
+     * AI 新建模板：一句话（可带参考图路径、上一版草稿）→ 校验纠正后的模板草稿（存在 templates/_drafts）。
+     * mock：body.mock=true 或环境变量 VWB_TEMPLATE_MOCK=1 时用固定示例，不调模型。
+     */
+    async generateVideoTemplate(slug, body = {}) {
+      const project = resolveProject(slug)
+      const description = String(body.description ?? '').trim().slice(0, 300)
+      if (!description && !body.previousId) throw new Error('先用一句话说说想要什么样的模板')
+      let previous = null
+      if (body.previousId) previous = core.readJson(draftFile(body.previousId), null)
+      let doc
+      let model = 'mock'
+      if (body.mock === true || process.env.VWB_TEMPLATE_MOCK === '1') {
+        doc = JSON.parse(JSON.stringify(core.MOCK_AI_TEMPLATE))
+      } else {
+        const status = core.getModelStatus()
+        if (!status.available) {
+          const error = new Error(status.reason || '没有可用的模型')
+          // @ts-expect-error 业务码
+          error.code = 'model-unavailable'
+          throw error
+        }
+        const prompt = core.buildTemplatePrompt({ description, refImage: String(body.refImage ?? '').slice(0, 300), previous })
+        const result = await core.complete({ system: prompt.system, messages: prompt.messages, maxTokens: 4096, temperature: 0.8, sessionId: 'vwb-' + project.slug + '-template', purpose: 'template', route: stageRoute('storyboard') })
+        doc = core.parseTemplateReply(ensureModelText(result, status.provider ?? ''))
+        model = result.model ?? status.model ?? ''
+      }
+      const { draft, fixes } = core.templateDraftFromReply(doc, { previous })
+      const draftId = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+      const record = { ...draft, draftId, prompt: description, refImage: String(body.refImage ?? ''), previousId: body.previousId ?? null, slug: project.slug, model, createdAt: core.isoShanghai(), trial: {} }
+      mkdirSync(join(templateLib(), '_drafts'), { recursive: true })
+      core.writeJson(draftFile(draftId), record)
+      const keys = core.previewShots(project)
+      return { draft: record, fixes, trialKeys: core.pickTrialKeys(keys, 3), fonts: core.FONT_OPTIONS, message: fixes.length ? `生成好了，自动纠正了 ${fixes.length} 处。` : '生成好了。' }
+    },
+
+    /** 用模板草稿（draftId）或已存模板（templateId）给本项目一镜出试帧（不动正式草稿帧）。 */
+    renderTemplateTrial(slug, body = {}) {
+      const project = resolveProject(slug)
+      const key = String(body.key ?? '').trim()
+      if (!core.previewShots(project).includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
+      let template
+      let tag
+      if (body.draftId) {
+        const draft = core.readJson(draftFile(body.draftId), null)
+        if (!draft) throw new Error('模板草稿不存在（可能已放弃），请重新生成')
+        template = { id: draft.draftId, name: draft.name, style: draft.style }
+        tag = draft.draftId
+      } else {
+        template = core.readTemplate(templateLib(), String(body.templateId ?? ''))
+        if (!template) throw new Error('模板不存在')
+        tag = template.id
+      }
+      const outDir = join(project.dir, 'render', 'template-trial', tag)
+      const rendered = renderDraftFrame(project, key, null, settings.nodePath, { template, outDir, name: `${sanitizeKey(key)}.png`, trial: true })
+      // 渲完把草稿根的 style 还原成项目所选模板，免得下一张正式草稿帧用错风格
+      syncProjectStyle(project)
+      if (!rendered.frameRel) return { key, frameRel: null, error: String(rendered.error || '试帧没渲出来（没有分镜或引擎不可用）').slice(0, 300) }
+      if (body.draftId) {
+        const file = draftFile(body.draftId)
+        const draft = core.readJson(file, null)
+        if (draft) core.writeJson(file, { ...draft, trial: { ...(draft.trial ?? {}), [key]: rendered.frameRel } })
+      }
+      return { key, frameRel: rendered.frameRel, message: '试帧出好了。' }
+    },
+
+    /** 模板草稿存入模板库（预览图 = 第一张试帧），select=true 时顺手选用。 */
+    saveVideoTemplate(slug, body = {}) {
+      const project = resolveProject(slug)
+      const draft = core.readJson(draftFile(body.draftId), null)
+      if (!draft) throw new Error('模板草稿不存在，请重新生成')
+      const firstTrial = Object.values(draft.trial ?? {}).find((rel) => rel && existsSync(join(project.dir, ...String(rel).split('/'))))
+      const saved = core.saveTemplate(templateLib(), {
+        name: String(body.name ?? draft.name),
+        description: draft.description,
+        kind: 'ai',
+        style: draft.style,
+        guidance: draft.guidance,
+        createdBy: `AI（${draft.model || '模型'}）· ${project.data.episode || project.slug}`,
+        prompt: draft.prompt,
+      }, { previewFrom: firstTrial ? join(project.dir, ...String(firstTrial).split('/')) : undefined })
+      let selected = null
+      if (body.select !== false) selected = this.selectVideoTemplate(slug, { templateId: saved.id, confirm: body.confirm === true })
+      return { template: templateCard(saved), selected, message: `「${saved.name}」已存进模板库${selected?.changed ? '并选用' : ''}。`, ...(selected?.needsConfirm ? { needsConfirm: true } : {}), ...this.listVideoTemplates(slug) }
+    },
+
+    /** 放弃模板草稿（软删：草稿文件改名 .discarded）。 */
+    discardTemplateDraft(body = {}) {
+      const file = draftFile(body.draftId)
+      if (existsSync(file)) renameSync(file, file.replace(/\.json$/, '.discarded.json'))
+      return { draftId: body.draftId, discarded: true }
+    },
+
+    /** 软删一个自定义模板。 */
+    deleteVideoTemplate(body = {}) {
+      return core.deleteTemplate(templateLib(), String(body.templateId ?? ''))
+    },
+
+    /** 模板预览图的字节流路径（media 路由 project=@templates）。 */
+    resolveTemplateMedia(rel) {
+      const raw = String(rel ?? '').replace(/\\/g, '/')
+      const [id, name] = raw.split('/')
+      if (!core.isValidTemplateId(id) || !name || raw.includes('..')) throw new Error('非法的媒体路径。')
+      const tpl = core.readTemplate(templateLib(), id)
+      if (!tpl || !tpl.previewFile || tpl.preview !== name) throw new Error(`文件不存在：${raw}`)
+      return { file: tpl.previewFile, slug: '@templates' }
     },
 
     /**
@@ -615,6 +792,12 @@ export function createService({ config = {}, logger = console } = {}) {
       const seconds = midpoint.seconds
       const shotEngine = shotEngineInputs(project)
       if (shotEngine) {
+        // 正式渲染根也带上所选模板的风格包
+        try {
+          core.writeStyleAsset(join(shotEngine.templateRoot, 'src', 'assets'), templateOf(project))
+        } catch {
+          /* ignore */
+        }
         const rendered = renderShotFrame(project, key, seconds, shotEngine, settings.nodePath || process.execPath)
         if (rendered.frameRel) {
           return {
@@ -658,7 +841,7 @@ export function createService({ config = {}, logger = console } = {}) {
         throw new Error(`成片抽帧全是黑场/空底或无法判断（候选 ${films.length} 个）：${warnings.join('；') || '候选均被判黑场'}。请确认成片文件或重渲后再试。`)
       }
       // 配音/正式镜头数据还没有（④预览常态）：按分镜秒数搭草稿时间轴 + 草稿 shots.json 逐镜出一帧
-      const draftResult = renderDraftFrame(project, key, existing, settings.nodePath)
+      const draftResult = renderDraftFrame(project, key, existing, settings.nodePath, { template: templateOf(project) })
       if (draftResult.frameRel) return draftResult
       const draftError = draftResult.error ?? ''
       if (draftError) logger.warn?.('video-workbench: 草稿样帧失败，改走整片渲染：' + draftError)
@@ -1547,6 +1730,7 @@ export function createService({ config = {}, logger = console } = {}) {
      * @param {string} rel
      */
     resolveMedia(slug, rel) {
+      if (slug === '@templates') return this.resolveTemplateMedia(rel)
       const project = resolveProject(slug)
       const raw = String(rel ?? '').replace(/\\/g, '/')
       if (raw === '' || raw.includes('..') || raw.startsWith('/')) {
@@ -2059,14 +2243,22 @@ function storyboardInputs(project) {
  * @param {string} key
  * @param {string|null} [existing] 旧帧 rel（是草稿帧且换了名就删掉）
  */
-function renderDraftFrame(project, key, existing = null, nodePath = process.execPath) {
-  const draft = draftShotInputs(project)
+function renderDraftFrame(project, key, existing = null, nodePath = process.execPath, options = {}) {
+  const draft = draftShotInputs(project, options.template ?? null)
   if (!draft) return { frameRel: null, error: '' }
   const scene = draft.scenes.find((entry) => entry.key === key)
   if (!scene) return { frameRel: null, error: '' }
   const at = scene.start + (scene.end - scene.start) / 2
-  const rendered = renderShotFrame(project, key, at, draft, nodePath || process.execPath, { outDir: join(project.dir, 'assets', 'frames'), name: `${sanitizeKey(key)}-draft.png` })
+  const outDir = options.outDir ?? join(project.dir, 'assets', 'frames')
+  mkdirSync(outDir, { recursive: true })
+  const rendered = renderShotFrame(project, key, at, draft, nodePath || process.execPath, { outDir, name: options.name ?? `${sanitizeKey(key)}-draft.png` })
   if (!rendered.frameRel) return { frameRel: null, error: rendered.error || '草稿帧没渲出来' }
+  if (options.trial) return { key, frameRel: rendered.frameRel, generated: true, mode: 'trial', estimated: true }
+  try {
+    core.clearTemplateStale(project, key)
+  } catch {
+    /* ignore */
+  }
   if (existing && existing !== rendered.frameRel && isDraftFrameRel(existing)) {
     try {
       fsUnlinkSync(join(project.dir, ...existing.split('/')))
@@ -2085,11 +2277,11 @@ function renderDraftFrame(project, key, existing = null, nodePath = process.exec
 }
 
 /** 草稿引擎输入：分镜行 + 口播，按每镜秒数估时间轴（见 draft-shots.js）。 */
-function draftShotInputs(project) {
+function draftShotInputs(project, template = null) {
   try {
     const { rows, copyLines } = storyboardInputs(project)
     const templateDir = fileURLToPath(new URL('../../../TEMPLATE', import.meta.url))
-    return prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset: core.buildTimelineAsset, readJson: core.readJson })
+    return prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset: core.buildTimelineAsset, readJson: core.readJson, template })
   } catch (cause) {
     return null
   }

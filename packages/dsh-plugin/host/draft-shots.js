@@ -5,7 +5,7 @@
  * 交给镜头引擎（TEMPLATE/engine/render-shots.mjs）逐镜出一帧。配音、正式镜头数据生成后，
  * 正式帧落在优先级更高的目录（render/template/frames），草稿帧（assets/frames/<id>-draft.png）自然让位。
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { core } from './core.js'
 
@@ -95,7 +95,7 @@ export function buildDraftShots(rows, copyLines = new Map(), meta = {}) {
  *
  * @returns {{shots: string, tlFile: string, templateRoot: string, engine: string, draft: true, totalSeconds: number, scenes: any[]} | null}
  */
-export function prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset, readJson }) {
+export function prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset, readJson, template = null }) {
   const engineDir = join(templateDir, 'engine')
   const srcDir = join(templateDir, 'src')
   if (!existsSync(join(engineDir, 'render-shots.mjs')) || !existsSync(srcDir)) return null
@@ -154,6 +154,10 @@ export function prepareDraftShotRoot({ project, rows, copyLines, templateDir, bu
   const tl = buildTimelineAsset(timeline, lines, {}, new Map())
   const tlFile = join(assetsOut, 'tl-zh.json')
   writeFileSync(tlFile, JSON.stringify(tl), 'utf8')
+  // 视频模板（风格包）：所选模板的 style 写进 assets/style.json 给引擎（没给模板就删掉旧的 = 默认观感）
+  const styleFile = join(assetsOut, 'style.json')
+  if (template && template.style) writeFileSync(styleFile, JSON.stringify({ templateId: template.id ?? '', name: template.name ?? '', style: template.style }, null, 1), 'utf8')
+  else if (existsSync(styleFile)) rmSync(styleFile, { force: true })
   const shotsFile = join(root, 'shots.json')
   writeFileSync(shotsFile, JSON.stringify(shots, null, 1), 'utf8')
   return { shots: shotsFile, tlFile, templateRoot: root, engine: join(root, 'engine', 'render-shots.mjs'), draft: true, totalSeconds: timeline.totalSeconds, scenes: timeline.scenes }
