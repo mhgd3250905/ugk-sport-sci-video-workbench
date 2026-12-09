@@ -9069,12 +9069,17 @@
   padding: 14px 10px;
   border-style: dashed;
 }
+.vwb-preview-frame-link { display: block; background: #0b0d10; line-height: 0; }
+/* 成片是竖屏 9:16：整帧显示（不裁），否则只看到画面中段，标题与字幕被裁掉 */
 .vwb-preview-frame-img {
   display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  background: var(--vwb-surface-2);
+  margin: 0 auto;
+  height: 300px;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  background: #0b0d10;
 }
 .vwb-preview-frame-path {
   padding: 2px 7px 4px;

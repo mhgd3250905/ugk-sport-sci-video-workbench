@@ -399,13 +399,14 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
               {item.frameRel ? (
                 <>
                   <figure className="vwb-preview-frame" data-has-frame="true">
-                    <img
-                      className="vwb-preview-frame-img"
-                      src={api.mediaUrl(slug, item.frameRel)}
-                      alt={`${item.id} 的关键帧 / 样帧`}
-                      title={item.frameRel}
-                      loading="lazy"
-                    />
+                    <a className="vwb-preview-frame-link" href={api.mediaUrl(slug, item.frameRel)} target="_blank" rel="noreferrer" title="点开看原图">
+                      <img
+                        className="vwb-preview-frame-img"
+                        src={api.mediaUrl(slug, item.frameRel)}
+                        alt={`${item.id} 的关键帧 / 样帧`}
+                        loading="lazy"
+                      />
+                    </a>
                     {frameNote[item.id] ? <figcaption className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</figcaption> : null}
                   </figure>
                 </>
