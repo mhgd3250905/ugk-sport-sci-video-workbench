@@ -410,7 +410,8 @@ export default function ChatDock({
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const introCollapsed = shortViewport && !introOpen
+  // 说明默认折叠成一行（任何视口），点开再看全文，别占输入框上方的位置
+  const introCollapsed = !introOpen
   const [messagesByStage, setMessagesByStage] = useState({})
   const [historyState, setHistoryState] = useState({})
   const [input, setInput] = useState('')
@@ -745,35 +746,6 @@ export default function ChatDock({
 
   return (
     <section className="vwb-dock" aria-label="对话坞">
-      <div className="vwb-dock-refs" aria-label="引用标签">
-        <span className="vwb-dock-refs-label">引用</span>
-        {selected.length > 0 ? (
-          <>
-            {selected.map((id) => (
-              <span className="vwb-dock-tag" key={id}>
-                <span className="vwb-dock-tag-id">@{id}</span>
-                <button
-                  type="button"
-                  className="vwb-dock-tag-x"
-                  onClick={() => onRemoveSelected?.(id)}
-                  aria-label={`移除引用 @${id}`}
-                  title="从引用里移除"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <button type="button" className="vwb-dock-refs-clear" onClick={() => onClearSelected?.()}>
-              清空
-            </button>
-          </>
-        ) : (
-          <span className="vwb-dock-refs-hint">
-            在画布上点卡片（Ctrl/⌘ 多选 · Shift 连选 · 拖拽框选），选中的对象会挂成 @ 标签
-          </span>
-        )}
-      </div>
-
       <div className="vwb-dock-log" role="log" aria-live="polite">
         {historyError ? (
           <div className="vwb-dock-history-error" role="alert" data-stage={stage}>
@@ -815,11 +787,9 @@ export default function ChatDock({
               <p className="vwb-dock-intro-title">
                 <Icon name="spark" size={13} />
                 {stageShort} · 对话坞
-                {shortViewport ? (
-                  <button type="button" className="vwb-dock-intro-toggle" onClick={() => setIntroOpen(false)}>
-                    收起
-                  </button>
-                ) : null}
+                <button type="button" className="vwb-dock-intro-toggle" onClick={() => setIntroOpen(false)}>
+                  收起
+                </button>
               </p>
               <p>
                 {STAGE_SKILL[stage] ?? '按当前阶段和 AI 对话'}。说要求就行；选中哪里 @ 哪里，
@@ -921,28 +891,31 @@ export default function ChatDock({
           send()
         }}
       >
-        <div className="vwb-dock-actions" role="group" aria-label="选择要调的动作" data-stage={stage}>
-          {stageActions.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className="vwb-dock-action"
-              aria-pressed={action === item.id}
-              title={item.hint}
-              onClick={() => setAction(item.id)}
-              disabled={busy}
-            >
-              {item.label}
-            </button>
-          ))}
-          <span className="vwb-dock-action-hint">
-            {stageShort}只留这一阶段的动作：{actionMeta.label} · {actionMeta.hint}
-          </span>
-        </div>
-        <div className="vwb-dock-input-row">
+        <div className="vwb-dock-box" data-has-refs={selected.length > 0 ? 'true' : 'false'}>
+          {selected.length > 0 ? (
+            <div className="vwb-dock-refs" aria-label="引用标签">
+              {selected.map((id) => (
+                <span className="vwb-dock-tag" key={id}>
+                  <span className="vwb-dock-tag-id">@{id}</span>
+                  <button
+                    type="button"
+                    className="vwb-dock-tag-x"
+                    onClick={() => onRemoveSelected?.(id)}
+                    aria-label={`移除引用 @${id}`}
+                    title="从引用里移除"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <button type="button" className="vwb-dock-refs-clear" onClick={() => onClearSelected?.()}>
+                清空
+              </button>
+            </div>
+          ) : null}
           <textarea
             ref={textareaRef}
-            className="vwb-textarea vwb-dock-ta"
+            className="vwb-dock-ta"
             rows={2}
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -952,20 +925,39 @@ export default function ChatDock({
                 send()
               }
             }}
-            placeholder={`在「${stageShort}」阶段说要求；Enter 发送，Shift+Enter 换行；命令请从 / 弹窗选择`}
+            placeholder={
+              selected.length > 0
+                ? `说说 @ 的这几项要怎么改；Enter 发送，Shift+Enter 换行`
+                : `在「${stageShort}」说要求；在画布点卡片可 @ 引用（Ctrl/⌘ 多选）；Enter 发送`
+            }
             aria-label="对话坞输入"
             disabled={busy || historyLoading}
           />
-          <div className="vwb-dock-send">
+          <div className="vwb-dock-foot">
+            <div className="vwb-dock-actions" role="group" aria-label="选择要调的动作" data-stage={stage}>
+              {stageActions.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="vwb-dock-action"
+                  aria-pressed={action === item.id}
+                  title={`${item.label} · ${item.hint}`}
+                  onClick={() => setAction(item.id)}
+                  disabled={busy}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
-              className="vwb-btn vwb-btn--primary"
+              className="vwb-btn vwb-btn--primary vwb-dock-send-btn"
               onClick={send}
               disabled={busy || historyLoading || input.trim() === ''}
+              title={`${actionMeta.label} · ${actionMeta.hint}（Enter 发送 · Shift+Enter 换行）`}
             >
               {busy ? 'AI 在写…' : historyLoading ? '读历史…' : '发送'}
             </button>
-            <span className="vwb-dock-send-hint">Enter 发送 · Shift+Enter 换行</span>
           </div>
         </div>
       </form>
