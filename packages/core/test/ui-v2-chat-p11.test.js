@@ -9,6 +9,7 @@ import { saveCopy } from '../src/copy.js'
 import { saveStoryboard, parseStoryboardMarkdown } from '../src/storyboard.js'
 import {
   gates,
+  stageStates,
   affectedDownstream,
   buildStageRefs,
   previewProgress,
@@ -41,6 +42,18 @@ test('关卡只有 5 个：定题/口播定稿/分镜定稿/预览通过/成片�
   const g = gates(project)
   assert.deepEqual(Object.keys(g).sort(), ['film', 'preview', 'script', 'storyboard', 'topic'])
   assert.equal(g.preview, false)
+})
+
+test('界面关卡以项目阶段为准：口播待确认 → 关卡可点；点通过 → 已过（工位没记录也一样）', async () => {
+  const project = await projectWithCopyAndBoard([{ key: 'hook', text: '一|二。' }])
+  const copyState = project.stage('copy').state
+  assert.notEqual(copyState, 'todo')
+  if (copyState !== 'needs_review') project.setStage('copy', { state: 'needs_review' })
+  assert.equal(stageStates(project).script.status, 'awaiting_confirm')
+  assert.equal(gates(project).script, false)
+  project.approve('copy', { note: '测试', by: '开哥' })
+  assert.equal(stageStates(project).script.status, 'passed')
+  assert.equal(gates(project).script, true)
 })
 
 test('预览逐镜：全过才 allPassed；requirePreviewPassed 拒绝未过；v2 项目才拦', async () => {

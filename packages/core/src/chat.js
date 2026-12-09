@@ -86,15 +86,36 @@ function assertStage(stage) {
 }
 
 /** 阶段状态（给 systemPrompt.context / 界面显示）。 */
+/** 界面阶段 → 项目阶段（开哥在界面点关卡写的是项目阶段，这里是关卡的真相）。 */
+const STAGE_PROJECT = Object.freeze({ topic: 'brief', script: 'copy', storyboard: 'storyboard', produce: 'qc' })
+const PROJECT_TO_STATION_STATUS = Object.freeze({
+  done: 'passed',
+  needs_review: 'awaiting_confirm',
+  running: 'active',
+  failed: 'rejected',
+})
+
+function projectStageRecord(project, stageId) {
+  if (!stageId) return null
+  try {
+    return project.stage(stageId) ?? null
+  } catch {
+    return null
+  }
+}
+
 export function stageStates(project) {
   const state = readStationsState(project)
   const out = {}
   for (const [stage, stationId] of Object.entries(STAGE_STATION)) {
     const record = state.stations?.[stationId] ?? null
+    // 项目阶段已有进展（界面关卡写这里）就以它为准；没有才退回工位记录（CLI 跑的老项目）
+    const projectRecord = projectStageRecord(project, STAGE_PROJECT[stage])
+    const fromProject = projectRecord ? PROJECT_TO_STATION_STATUS[projectRecord.state] : undefined
     out[stage] = {
       station: stationId,
-      status: record?.status ?? 'open',
-      version: record?.version ?? null,
+      status: fromProject ?? record?.status ?? 'open',
+      version: record?.version ?? projectRecord?.version ?? null,
       flagged: Boolean(record?.flagged),
       reason: record?.reason ?? '',
     }
