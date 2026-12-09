@@ -6808,6 +6808,7 @@ function stepGate(flow, key) {
     const gate = stepGate(flow, "render");
     if (!gate.ok) return gate;
     if (!picture.done && !flow?.mix?.finalExists) return { ok: false, reason: "画面还没渲，先渲染画面" };
+    if (!picture.done) return { ok: false, reason: `${picture.reason || "画面是按旧时间线渲的"}：先到「样片·画面」重渲` };
     return { ok: true, reason: "" };
   }
   return { ok: false, reason: `未知步骤 ${key}` };

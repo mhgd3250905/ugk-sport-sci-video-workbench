@@ -1520,6 +1520,10 @@ export function createService({ config = {}, logger = console } = {}) {
       if (!requested && base.source.kind === 'none' && !base.final?.exists) {
         throw new Error('还没有画面：先在「画面」页点「渲染画面」，再合成。')
       }
+      // 只跑 QC 却拿过期画面去比时间线，必然「时长不一致」失败（开哥 22:07 EP.947：画面 59.73s / 时间线 55.07s）：直接说清楚
+      if (Array.isArray(steps) && steps.length === 1 && steps[0] === 'qc' && base.picture && base.picture.done === false && base.final?.exists) {
+        throw new Error(`画面是按旧时间线渲的（${base.picture.reason || '时间线变了'}）：先在「样片·画面」点「渲染画面」重渲，再合成。`)
+      }
       const plan = steps ? core.limitPlan(base.full, steps) : base.full
       const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
       if (options?.force === true) args.push('--force')
