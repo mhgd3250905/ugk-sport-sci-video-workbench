@@ -137,6 +137,12 @@ export async function synthesizeVoice(project, options = {}) {
     if (keyFilter && !keyFilter.has(line.key)) continue
     if (line.durationSeconds === null || line.status === 'pending') targets.add(line.key)
   }
+  // 文本已改但没被选中的句子不能「复用旧音频」：那样清单写新文字、音频却是旧的，之后 hash 对上就再也不会重配
+  // （开哥 2026-12-09 22:52：单句重配后听着还是旧文字）。一律一起重配。
+  for (const line of plan.lines) {
+    if (line.silent || line.status === 'empty') continue
+    if (line.needRender) targets.add(line.key)
+  }
   const total = targets.size
 
   /** 每句的产物先写到临时目录，全部成功后再一次性落成版本，避免半成品。 */
