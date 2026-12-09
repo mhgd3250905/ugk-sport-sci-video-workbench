@@ -3338,7 +3338,7 @@ function mockChatStageStatus(slug) {
     script: entry('S02-script', copy),
     storyboard: entry('S03-storyboard', board),
     preview: entry('S09-review', board),
-    produce: entry('S12-qc', qc),
+    produce: entry('S12-qc', mockProjectStageOf(slug, 'render') ?? qc),
   }
 }
 

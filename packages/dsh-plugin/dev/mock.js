@@ -486,9 +486,9 @@ const ep05 = makeProject({
       updatedAtLabel: '2026-12-07 18:04',
     },
     qc: {
-      state: 'done',
-      version: 'v001',
-      note: '规格 9 项全过；6 帧拼图已出',
+      state: 'needs_review',
+      version: 'v014',
+      note: '规格 9 项全过；6 帧拼图已出；等开哥点「成片通过」',
       updatedAtLabel: '2026-12-07 18:20',
     },
     en: {
