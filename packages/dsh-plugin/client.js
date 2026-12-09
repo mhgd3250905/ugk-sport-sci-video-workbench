@@ -6872,7 +6872,11 @@ function jobFailure(job) {
   }).filter(Boolean).reverse();
   const failure = parsed.find((item) => item.report || item.error) ?? null;
   const stderr = String(job?.exitSummary?.stderrTail ?? "").trim().split(/\r?\n/).slice(-3).join(" ");
-  const message = String(job?.error ?? "").trim() || String(failure?.error ?? "").trim() || stderr || (job?.status === "cancelled" ? "任务被取消了" : job?.status === "interrupted" ? "任务被中断了" : "任务失败（没给原因）");
+  const queueError = String(job?.error ?? "").trim();
+  const bareExit = /^退出码\s*-?\d+$/.test(queueError);
+  const reportFails = Array.isArray(failure?.report?.checks) ? failure.report.checks.filter((check) => check && (check.ok === false || check.pass === false || check.status === "fail")).map((check) => check.message ?? check.detail ?? check.name ?? check.id).filter(Boolean).slice(0, 3).join("；") : "";
+  const stdoutLast = tail.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("{")).slice(-3).join(" ");
+  const message = String(failure?.error ?? "").trim() || reportFails || (bareExit ? "" : queueError) || stderr || (bareExit ? `${queueError}：${stdoutLast || "没有输出"}` : "") || (job?.status === "cancelled" ? "任务被取消了" : job?.status === "interrupted" ? "任务被中断了" : "任务失败（没给原因）");
   return { message, report: failure?.report ?? null };
 }
 var PRODUCE_DISPLAY_LABEL = Object.freeze({ voice: "配音", timeline: "时间线", render: "样片·画面", mix: "样片·合成", final: "终稿" });

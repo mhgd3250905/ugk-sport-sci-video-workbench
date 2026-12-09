@@ -500,7 +500,7 @@ export class Queue {
     return this.private_finish(job.id, {
       status: JOB_STATUS.FAILED,
       exitCode: result.code,
-      error: `退出码 ${result.code}${result.stderr ? `：${tail(result.stderr, 300)}` : ''}`,
+      error: `退出码 ${result.code}${result.stderr ? `：${tail(result.stderr, 300)}` : result.stdout ? `：${tail(String(result.stdout).trim().split(/\r?\n/).filter((line) => !line.trim().startsWith('{')).slice(-3).join(' '), 300)}` : ''}`,
       exitSummary,
     })
   }

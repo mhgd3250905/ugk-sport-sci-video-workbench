@@ -204,10 +204,24 @@ export function jobFailure(job) {
     .reverse()
   const failure = parsed.find((item) => item.report || item.error) ?? null
   const stderr = String(job?.exitSummary?.stderrTail ?? '').trim().split(/\r?\n/).slice(-3).join(' ')
+  // 「退出码 1」本身不是原因：优先 CLI 最后一条 JSON 的 error / QC 报告，再 stderr，最后才是退出码（开哥 22:07）
+  const queueError = String(job?.error ?? '').trim()
+  const bareExit = /^退出码\s*-?\d+$/.test(queueError)
+  const reportFails = Array.isArray(failure?.report?.checks)
+    ? failure.report.checks.filter((check) => check && (check.ok === false || check.pass === false || check.status === 'fail')).map((check) => check.message ?? check.detail ?? check.name ?? check.id).filter(Boolean).slice(0, 3).join('；')
+    : ''
+  const stdoutLast = tail
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('{'))
+    .slice(-3)
+    .join(' ')
   const message =
-    String(job?.error ?? '').trim() ||
     String(failure?.error ?? '').trim() ||
+    reportFails ||
+    (bareExit ? '' : queueError) ||
     stderr ||
+    (bareExit ? `${queueError}：${stdoutLast || '没有输出'}` : '') ||
     (job?.status === 'cancelled' ? '任务被取消了' : job?.status === 'interrupted' ? '任务被中断了' : '任务失败（没给原因）')
   return { message, report: failure?.report ?? null }
 }
