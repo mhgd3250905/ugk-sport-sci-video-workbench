@@ -121,7 +121,7 @@ function parseBlocks(raw) {
 function serializeBlock(block) {
   if (!block) return null
   if (block.type === 'text') return { type: 'text', text: block.text }
-  if (block.type === 'card') return { type: 'card', raw: block.raw, changed: block.changed ?? [] }
+  if (block.type === 'card') return { type: 'card', raw: block.raw, changed: block.changed ?? [], before: block.before ?? undefined, dismissed: block.dismissed || undefined }
   return { type: 'patch', raw: block.raw, selected: block.selected ?? [] }
 }
 
@@ -136,7 +136,7 @@ function restoreBlocks(entry) {
     const blocks = stored
       .map((block) => {
         if (block?.type === 'text') return { type: 'text', text: String(block.text ?? '') }
-        if (block?.type === 'card') return { ...makeCardBlock(block.raw), changed: Array.isArray(block.changed) ? block.changed : [] }
+        if (block?.type === 'card') return { ...makeCardBlock(block.raw), changed: Array.isArray(block.changed) ? block.changed : [], before: block.before && typeof block.before === 'object' ? block.before : undefined, dismissed: Boolean(block.dismissed) }
         if (block?.type === 'patch') return makePatchBlock(block.raw, block.selected, 'idle')
         return null
       })
@@ -278,113 +278,119 @@ export function fieldText(value) {
 }
 
 /** 选题卡（```vwb-card）：字段 + 「定题」按钮（人点才调 approve）。 */
-function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }) {
-  // 手改一个字段（Hark 2026-12-09，开哥：改完 hook 只剩「定题」可点，一点就跳到下一阶段，回头再改很绕）
-  const [editing, setEditing] = useState('')
-  const [draft, setDraft] = useState('')
-  const changed = new Set(Array.isArray(block.changed) ? block.changed : [])
+const TOPIC_CARD_FIELDS = [
+  ['title', '标题'],
+  ['audience', '受众'],
+  ['hook', '钩子'],
+  ['claim', '论点'],
+  ['structure', '结构'],
+  ['app', '片尾 App'],
+]
+
+const norm = (value) => String(value ?? '').replace(/\s+/g, ' ').trim()
+
+/** 选题卡里能同步到画布的字段 → 文本（画布 brief 按字符串存）。 */
+export function cardFieldsText(card, keys) {
+  const out = {}
+  for (const key of keys) {
+    const text = fieldText(card?.[key]).trim()
+    if (text !== '') out[key] = text
+  }
+  return out
+}
+
+/**
+ * 对话里的选题卡 = AI 的建议，画布上的字段卡才是选题稿（Hark 2026-12-09，开哥）：
+ *  - @ 了某几项 → 只列这几项「原来 → 改成」，下面「同意」「不要」；同意才同步到画布；
+ *  - 第一张整卡（画布还空）自动落到画布；画布已有内容时整卡也要点「采用到卡片」；
+ *  - 定题在画布标题栏，对话里不放定题。
+ */
+function TopicCard({ block, busy, canvas, onMention, onAdopt, onDismiss }) {
   const card = block.value && typeof block.value === 'object' ? block.value : {}
-  const fields = [
-    ['title', '标题'],
-    ['audience', '受众'],
-    ['hook', '钩子'],
-    ['claim', '论点'],
-    ['structure', '结构'],
-    ['app', '片尾 App'],
-  ]
+  const changedKeys = (Array.isArray(block.changed) ? block.changed : []).filter((key) =>
+    TOPIC_CARD_FIELDS.some(([k]) => k === key),
+  )
+  const suggestion = changedKeys.length > 0
+  const keys = suggestion ? changedKeys : TOPIC_CARD_FIELDS.map(([k]) => k)
+  const labelOf = (key) => TOPIC_CARD_FIELDS.find(([k]) => k === key)?.[1] ?? key
+  const canvasReady = canvas && typeof canvas === 'object'
+  const synced =
+    canvasReady && keys.every((key) => norm(canvas[key]) === norm(fieldText(card[key])) || norm(fieldText(card[key])) === '')
   const assets = Array.isArray(card.assets) ? card.assets : []
   const questions = Array.isArray(card.questions) ? card.questions : []
-  return (
-    <section className="vwb-topic-card" aria-label="选题卡">
-      <header className="vwb-topic-card-head">
-        <span className="vwb-topic-card-title">
-          <Icon name="spark" size={12} />
-          选题卡
-        </span>
-        <span className="vwb-topic-card-kind">vwb-card</span>
-      </header>
+  const [adopting, setAdopting] = useState(false)
+  const [error, setError] = useState('')
+  const adopt = async () => {
+    setAdopting(true)
+    setError('')
+    try {
+      await onAdopt?.(cardFieldsText(card, keys))
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setAdopting(false)
+    }
+  }
 
-      {block.error ? (
+  if (block.error) {
+    return (
+      <section className="vwb-topic-card" aria-label="选题卡">
         <p className="vwb-topic-card-error" role="alert">
           <Icon name="alert" size={12} />
           {block.error}
         </p>
-      ) : (
-        <dl className="vwb-topic-card-fields">
-          {fields.map(([key, label]) => (
-            <div className="vwb-topic-card-field" key={key} data-changed={changed.has(key) ? 'true' : undefined}>
+      </section>
+    )
+  }
+
+  return (
+    <section
+      className="vwb-topic-card"
+      data-mode={suggestion ? 'suggestion' : 'full'}
+      data-synced={synced ? 'true' : 'false'}
+      data-dismissed={block.dismissed ? 'true' : 'false'}
+      aria-label={suggestion ? '修改建议' : '选题卡'}
+    >
+      <header className="vwb-topic-card-head">
+        <span className="vwb-topic-card-title">
+          <Icon name="spark" size={12} />
+          {suggestion ? `修改建议 · ${changedKeys.map(labelOf).join('、')}` : '选题卡'}
+        </span>
+      </header>
+
+      <dl className="vwb-topic-card-fields">
+        {keys.map((key) => {
+          const label = labelOf(key)
+          const next = fieldText(card[key])
+          const before = suggestion
+            ? fieldText(block.before?.[key] ?? '') || (canvasReady && !synced ? String(canvas[key] ?? '') : '')
+            : ''
+          return (
+            <div className="vwb-topic-card-field" key={key} data-changed={suggestion ? 'true' : undefined}>
               <dt>
                 <button
                   type="button"
                   className="vwb-topic-card-at"
                   onClick={() => onMention?.(key)}
-                  title={`只改「${label}」：点一下在输入框里 @${label}，其余字段原样保留`}
+                  title={`只改「${label}」：点一下在输入框里 @${label}`}
                 >
                   {label}
                 </button>
-                {changed.has(key) ? <span className="vwb-topic-card-changed">已改</span> : null}
               </dt>
               <dd>
-                {editing === key ? (
-                  <span className="vwb-topic-card-edit">
-                    <textarea
-                      className="vwb-topic-card-edit-input"
-                      value={draft}
-                      rows={Math.min(6, Math.max(2, Math.ceil(draft.length / 18)))}
-                      autoFocus
-                      onChange={(event) => setDraft(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') setEditing('')
-                        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                          event.preventDefault()
-                          if (draft.trim()) onEditField?.(key, draft.trim())
-                          setEditing('')
-                        }
-                      }}
-                    />
-                    <span className="vwb-topic-card-edit-actions">
-                      <button
-                        type="button"
-                        className="vwb-btn vwb-btn--primary vwb-btn--sm"
-                        disabled={!draft.trim() || draft.trim() === fieldText(card[key])}
-                        onClick={() => {
-                          onEditField?.(key, draft.trim())
-                          setEditing('')
-                        }}
-                      >
-                        保存
-                      </button>
-                      <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--sm" onClick={() => setEditing('')}>
-                        取消
-                      </button>
-                    </span>
+                {suggestion && before && norm(before) !== norm(next) ? (
+                  <span className="vwb-topic-card-before">
+                    <s>{before}</s>
                   </span>
-                ) : (
-                  <>
-                    {fieldText(card[key]) || <span className="vwb-muted">（空）</span>}
-                    {onEditField && !block.error ? (
-                      <button
-                        type="button"
-                        className="vwb-topic-card-pen"
-                        title={`自己动手改「${label}」（不经过 AI，其余字段不动）`}
-                        aria-label={`手改${label}`}
-                        onClick={() => {
-                          setDraft(fieldText(card[key]))
-                          setEditing(key)
-                        }}
-                      >
-                        ✎
-                      </button>
-                    ) : null}
-                  </>
-                )}
+                ) : null}
+                <span className="vwb-topic-card-after">{next || <span className="vwb-muted">（空）</span>}</span>
               </dd>
             </div>
-          ))}
-        </dl>
-      )}
+          )
+        })}
+      </dl>
 
-      {assets.length > 0 ? (
+      {!suggestion && assets.length > 0 ? (
         <div className="vwb-topic-card-assets">
           <span className="vwb-topic-card-sub">动作库素材</span>
           {assets.map((asset, index) => (
@@ -396,7 +402,7 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
         </div>
       ) : null}
 
-      {questions.length > 0 ? (
+      {!suggestion && questions.length > 0 ? (
         <ul className="vwb-topic-card-questions">
           {questions.map((question, index) => (
             <li key={index}>{String(question)}</li>
@@ -404,50 +410,47 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
         </ul>
       ) : null}
 
-      {block.approvedVersion || block.approvedFromGate ? (
-        <div className="vwb-topic-card-actions">
+      <div className="vwb-topic-card-actions">
+        {synced ? (
           <p className="vwb-topic-card-ok">
             <Icon name="check" size={13} />
-            已定题{block.approvedVersion ? ` · ${block.approvedVersion}` : ''}
+            {suggestion ? '已同意，左边卡片已更新' : '已在左边卡片上'}
           </p>
-          {onAdvance ? (
-            <button type="button" className="vwb-btn vwb-btn--primary vwb-btn--sm" onClick={() => onAdvance()}>
-              去写口播稿 →
+        ) : block.dismissed ? (
+          <p className="vwb-topic-card-note">已忽略这条建议。</p>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--primary vwb-btn--sm"
+              onClick={adopt}
+              disabled={busy || adopting || !canvasReady}
+            >
+              <Icon name="check" size={12} />
+              {adopting ? '同步中…' : suggestion ? '同意' : '采用到卡片'}
             </button>
-          ) : null}
-          <span className="vwb-topic-card-note">还想改：在这张卡上继续 ✎ 或 @，改完再点一次「定题」即可。</span>
-        </div>
-      ) : (
-        <div className="vwb-topic-card-actions">
-          <button
-            type="button"
-            className="vwb-btn vwb-btn--primary vwb-btn--sm"
-            onClick={() => onApprove?.(block)}
-            disabled={busy || block.approving}
-            title="点这个按钮才会调 POST /projects/<slug>/approve（stage=brief）"
-          >
-            <Icon name="check" size={12} />
-            {block.approving ? '提交中…' : '定题'}
-          </button>
-          <span className="vwb-topic-card-note">
-            还要改？点字段旁 ✎ 自己改，或点字段名 @ 它让 AI 改；想改几项改几项，满意了再定题。定题后不会自动跳走。
-          </span>
-        </div>
-      )}
-
-      {block.approveError ? (
+            {suggestion ? (
+              <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--sm" onClick={() => onDismiss?.()} disabled={adopting}>
+                不要
+              </button>
+            ) : null}
+            <span className="vwb-topic-card-note">
+              {suggestion ? '同意后只改左边这几项，其余不动。' : '采用后会覆盖左边卡片的这几项。'}
+            </span>
+          </>
+        )}
+      </div>
+      {error ? (
         <p className="vwb-topic-card-error" role="alert">
           <Icon name="alert" size={12} />
-          定题失败：{block.approveError}
+          同步失败：{error}
         </p>
       ) : null}
     </section>
   )
 }
 
-function AiBlocks({ message, stage, busy, handlers, approvedFallback = '' }) {
-  // 定题后离开再回来（或刷新）：恢复的历史里没有 approvedVersion，用项目关卡状态补在最后一张卡上
-  const lastCardIndex = (message.blocks ?? []).reduce((acc, b, i) => (b.type === 'card' ? i : acc), -1)
+function AiBlocks({ message, stage, busy, handlers, canvas }) {
   return (
     <div className="vwb-dock-blocks">
       {(message.blocks ?? []).map((block, index) => {
@@ -462,16 +465,12 @@ function AiBlocks({ message, stage, busy, handlers, approvedFallback = '' }) {
           return (
             <TopicCard
               key={`c-${index}`}
-              block={
-                approvedFallback && index === lastCardIndex && !block.approvedVersion
-                  ? { ...block, approvedVersion: approvedFallback === 'ok' ? '' : approvedFallback, approvedFromGate: true }
-                  : block
-              }
+              block={block}
               busy={busy}
-              onApprove={() => handlers.approveCard(stage, message.id, index, block)}
+              canvas={canvas}
               onMention={handlers.mentionField}
-              onEditField={(field, value) => handlers.editCardField(stage, block, field, value)}
-              onAdvance={handlers.advanceAfterTopic}
+              onAdopt={handlers.adoptTopic}
+              onDismiss={() => handlers.dismissCard(stage, message.id, index)}
             />
           )
         }
@@ -518,7 +517,8 @@ export default function ChatDock({
   onApplied,
   onGateChanged,
   onAdvanceStage,
-  topicApproved = '',
+  topicCanvas = null,
+  onAdoptTopic,
   focusToken = 0,
 }) {
   // P4-F：视口矮时对话坞说明折叠成一行（点开再展开）
@@ -541,10 +541,6 @@ export default function ChatDock({
   const seq = useRef(0)
   const loadSeq = useRef({})
   const messages = messagesByStage[stage] ?? []
-  const lastCardMessageId =
-    stage === 'topic' && topicApproved
-      ? [...messages].reverse().find((m) => m.role !== 'user' && (m.blocks ?? []).some((b) => b.type === 'card'))?.id
-      : undefined
   const mock = api.isMockMode()
   const stageShort = stageLabel || STAGE_SHORT[stage] || stage
   const stageHistory = historyState[stage] ?? null
@@ -673,7 +669,16 @@ export default function ChatDock({
     const actionId = action
     const prompt = buildPrompt(stageKey, stageShort, snapshot, text)
     // 选题卡：@字段 = 只改那几项；上一张卡一起带给模型，回来后非 @ 字段用旧卡兜底
-    const currentCard = stageKey === 'topic' ? latestTopicCard(messagesByStage[stageKey] ?? []) : null
+    // 当前选题稿 = 画布（开哥在卡片上改的、同意过的）优先，对话里最后一张卡兜底
+    const chatCard = stageKey === 'topic' ? latestTopicCard(messagesByStage[stageKey] ?? []) : null
+    const canvasFields =
+      stageKey === 'topic' && topicCanvas
+        ? Object.fromEntries(Object.entries(topicCanvas).filter(([, v]) => String(v ?? '').trim() !== ''))
+        : {}
+    const currentCard =
+      stageKey === 'topic' && (chatCard || Object.keys(canvasFields).length > 0)
+        ? { ...(chatCard ?? {}), ...canvasFields }
+        : null
     const focusFields =
       stageKey === 'topic'
         ? [...new Set([...snapshot.filter((id) => TOPIC_FIELD_LABEL[id]), ...parseFieldMentions(text)])]
@@ -737,10 +742,19 @@ export default function ChatDock({
         if (block.type === 'card' && currentCard && block.value && !block.error) {
           const merged = focusFields.length ? mergeTopicCard(currentCard, block.value, focusFields) : block.value
           const card = makeCardBlock(JSON.stringify(merged))
-          return { ...card, changed: changedTopicFields(currentCard, merged) }
+          const changed = changedTopicFields(currentCard, merged)
+          const before = Object.fromEntries(changed.map((key) => [key, fieldText(currentCard[key])]))
+          return { ...card, changed, before }
         }
         return block
       })
+      // 画布还空、这是第一张整卡：直接落到画布（没有可覆盖的东西，省开哥一下）
+      if (stageKey === 'topic' && Object.keys(canvasFields).length === 0) {
+        const firstCard = blocks.find((block) => block.type === 'card' && block.value && !block.error)
+        if (firstCard) {
+          Promise.resolve(onAdoptTopic?.(cardFieldsText(firstCard.value, TOPIC_CARD_FIELDS.map(([k]) => k)))).catch(() => {})
+        }
+      }
       patchMessage(stageKey, aiId, {
         state: 'done',
         raw,
@@ -772,7 +786,7 @@ export default function ChatDock({
     } finally {
       setBusy(false)
     }
-  }, [messagesByStage, 
+  }, [messagesByStage, topicCanvas, onAdoptTopic,
     action,
     busy,
     historyLoading,
@@ -900,7 +914,7 @@ export default function ChatDock({
   const editCardField = useCallback(
     (stageKey, block, field, value) => {
       const base = block?.value && typeof block.value === 'object' ? block.value : null
-      if (!base) return
+      if (!base) return Promise.resolve()
       const next = { ...base, [field]: value }
       const card = makeCardBlock(JSON.stringify(next))
       const label = TOPIC_FIELD_LABEL[field] ?? field
@@ -913,7 +927,7 @@ export default function ChatDock({
           { id, role: 'ai', stage: stageKey, action: 'manual-edit', state: 'done', blocks, raw: '' },
         ],
       }))
-      persistMessage(stageKey, {
+      return persistMessage(stageKey, {
         role: 'assistant',
         text: '```vwb-card\n' + card.raw + '\n```\n你手改了' + label + '，其余一字未动。',
         kind: 'text',
@@ -923,9 +937,16 @@ export default function ChatDock({
     [persistMessage],
   )
 
+  // 同意 / 采用：把建议里的字段同步到画布（选题稿）；不要：只在本地标记忽略
+  const adoptTopic = useCallback((fields) => onAdoptTopic?.(fields), [onAdoptTopic])
+  const dismissCard = useCallback(
+    (stageKey, messageId, index) => patchBlock(stageKey, messageId, index, (current) => ({ ...current, dismissed: true })),
+    [patchBlock],
+  )
+
   const advanceAfterTopic = useCallback(() => onAdvanceStage?.('script'), [onAdvanceStage])
 
-  const handlers = { adopt, discard, revise, approveCard, mentionField, editCardField, advanceAfterTopic }
+  const handlers = { adopt, discard, revise, approveCard, mentionField, editCardField, advanceAfterTopic, adoptTopic, dismissCard }
   const suggestions = SUGGESTIONS[stage] ?? []
   const canPatch = stage === 'script' || stage === 'storyboard' || stage === 'preview'
   // 动作条只显示本阶段那几颗；当前 action 万一不在其中（历史消息/切阶段瞬间）也回落到第一颗。
@@ -1042,13 +1063,7 @@ export default function ChatDock({
                       {message.error || 'AI 调用失败（接口没给原因）'}
                     </p>
                   ) : (
-                    <AiBlocks
-                      message={message}
-                      stage={stage}
-                      busy={busy}
-                      handlers={handlers}
-                      approvedFallback={message.id === lastCardMessageId && message.restored ? topicApproved : ''}
-                    />
+                    <AiBlocks message={message} stage={stage} busy={busy} handlers={handlers} canvas={topicCanvas} />
                   )}
                 </div>
               </article>

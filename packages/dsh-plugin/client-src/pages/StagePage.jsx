@@ -124,9 +124,9 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   }, [item.text])
   const kindAllowsEdit =
     Boolean(onInlineSave) &&
-    ((stage === 'script' && kind === 'line') || (stage === 'storyboard' && kind === 'shot'))
-  const editLabel = kind === 'shot' ? '改画面' : '改字'
-  const editAria = kind === 'shot' ? '内联改画面' : '内联改字'
+    ((stage === 'script' && kind === 'line') || (stage === 'storyboard' && kind === 'shot') || (stage === 'topic' && kind === 'field'))
+  const editLabel = kind === 'shot' ? '改画面' : kind === 'field' ? '✎ 改' : '改字'
+  const editAria = kind === 'shot' ? '内联改画面' : kind === 'field' ? `直接改${label}` : '内联改字'
   const lineProblems = Array.isArray(item.problems) ? item.problems : []
   const assetText = String(item.asset ?? '').trim()
   const needsNewAsset = kind === 'shot' && (assetText === '' || /^(demo-|new-)/i.test(assetText))
@@ -135,7 +135,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
     setSaving(true)
     setSaveError('')
     try {
-      const result = await onInlineSave(item, draft, kind === 'shot' ? 'storyboard' : 'script')
+      const result = await onInlineSave(item, draft, kind === 'shot' ? 'storyboard' : kind === 'field' ? 'topic' : 'script')
       if (result?.ok) {
         setEditing(false)
       } else {
@@ -158,7 +158,14 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       aria-selected={selected}
       tabIndex={0}
       onClick={(event) => onSelect(event, item, index)}
+      onDoubleClick={(event) => {
+        if (kind === 'field' && kindAllowsEdit && !editing) {
+          event.stopPropagation()
+          setEditing(true)
+        }
+      }}
       onKeyDown={(event) => {
+        if (editing) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onSelect(event, item, index)
@@ -193,9 +200,21 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         <div className="vwb-inline-edit" onClick={(event) => event.stopPropagation()}>
           <textarea
             className="vwb-textarea"
-            rows={3}
+            rows={kind === 'field' ? Math.min(8, Math.max(3, Math.ceil(String(draft).length / 22))) : 3}
             value={draft}
+            autoFocus
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                commit()
+              } else if (event.key === 'Escape') {
+                setEditing(false)
+                setDraft(String(item.text ?? ''))
+                setSaveError('')
+              }
+            }}
             aria-label={editAria}
           />
           <div className="vwb-inline-actions">
@@ -217,7 +236,9 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
             {saveError ? <span className="vwb-inline-error">{saveError}</span> : null}
           </div>
           <span className="vwb-muted vwb-inline-note">
-            保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。
+            {kind === 'field'
+              ? '只改这一项，其余不动；Ctrl+Enter 保存，Esc 取消。'
+              : '保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。'}
           </span>
         </div>
       ) : kind === 'shot' ? (
@@ -859,10 +880,44 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
    * 服务端校验通过才落盘生成新版本，成功后刷新 refs（版本号 / 卡片文字）并重算镜级需重看。
    * 失败把服务端原文交给卡片红字显示（problems 或错误消息）。
    */
+  // ① 选题稿 = 画布字段卡（brief.json）。画布直接改、对话里「同意」都走这里：
+  // 以当前画布为底，只换传进来的几项，写一版 brief（Hark 2026-12-09）
+  const topicCanvas = useMemo(
+    () => (uiStage === 'topic' ? Object.fromEntries(items.map((item) => [item.id, String(item.text ?? '')])) : null),
+    [items, uiStage],
+  )
+  const saveTopicFields = useCallback(
+    async (patch = {}) => {
+      if (!slug) throw new Error('没有项目')
+      const merged = { ...(topicCanvas ?? {}), ...patch }
+      const fields = {}
+      for (const [key, value] of Object.entries(merged)) {
+        const text = String(value ?? '').trim()
+        if (text !== '') fields[key] = text
+      }
+      const result = await api.saveBrief(slug, fields)
+      if (result?.project) {
+        setProject(result.project)
+        onProjectUpdated?.(result.project)
+      }
+      await loadStageData('topic', { silent: true, keepSelection: true })
+      return result
+    },
+    [loadStageData, onProjectUpdated, slug, topicCanvas],
+  )
   const saveInline = useCallback(
     async (item, after, nextStage = 'script') => {
       if (!slug || !item) return { ok: false, problems: ['没有项目或对象'] }
       if (String(after) === String(item.text ?? '')) return { ok: true }
+      if (nextStage === 'topic') {
+        try {
+          await saveTopicFields({ [item.id]: String(after).trim() })
+          pushToast?.(`已改${TOPIC_LABEL[item.id] ?? item.id}，其余没动`, 'ok')
+          return { ok: true }
+        } catch (cause) {
+          return { ok: false, problems: [messageOf(cause)] }
+        }
+      }
       const why = nextStage === 'storyboard' ? '内联改画面' : '内联改字'
       try {
         const data = await api.applyChatPatches(slug, {
@@ -888,7 +943,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         return { ok: false, problems: [messageOf(cause)] }
       }
     },
-    [loadStageData, pushToast, slug, uiStage],
+    [loadStageData, pushToast, saveTopicFields, slug, uiStage],
   )
 
   /**
@@ -1355,6 +1410,11 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 showButton={uiStage !== 'final'}
               />
             ) : null}
+            {uiStage === 'topic' && currentGate?.state === 'done' ? (
+              <button type="button" className="vwb-btn vwb-btn--primary vwb-btn--sm" onClick={() => switchStage('script')}>
+                去写口播稿 →
+              </button>
+            ) : null}
           </header>
 
           {uiStage === 'produce' ? (
@@ -1480,7 +1540,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     version={currentVersion}
                     selected={selected.includes(item.id)}
                     onSelect={handleSelect}
-                    onInlineSave={uiStage === 'storyboard' ? saveInline : undefined}
+                    onInlineSave={uiStage === 'storyboard' || uiStage === 'topic' ? saveInline : undefined}
                   />
                 ),
               )}
@@ -1510,10 +1570,11 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         <ChatDock
           slug={slug}
           stage={chatStage}
-          topicApproved={(() => {
-            const brief = (project?.stages ?? []).find((item) => item.id === 'brief')
-            return brief && brief.state === 'done' ? brief.version || 'ok' : ''
-          })()}
+          topicCanvas={topicCanvas}
+          onAdoptTopic={async (fields) => {
+            await saveTopicFields(fields)
+            pushToast?.(`已同步到卡片：${Object.keys(fields).map((key) => TOPIC_LABEL[key] ?? key).join('、')}`, 'ok')
+          }}
           stageLabel={stageDef.label}
           selected={selected}
           onRemoveSelected={removeSelected}

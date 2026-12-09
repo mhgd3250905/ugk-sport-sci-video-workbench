@@ -9803,3 +9803,16 @@
 .vwb-trash-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--vwb-radius-xs); background: var(--vwb-layer-canvas, transparent); font-size: 13px; }
 .vwb-trash-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vwb-trash-time { font-size: 12px; }
+
+/* ── 对话里的选题建议：只列 @ 的那几项，原来 → 改成（Hark 2026-12-09）──── */
+.vwb-topic-card[data-mode='suggestion'] .vwb-topic-card-field dd { display: grid; gap: 4px; background: none; }
+.vwb-topic-card-before { color: var(--vwb-text-dim); font-size: 12px; line-height: 1.5; }
+.vwb-topic-card-before s { text-decoration-color: color-mix(in srgb, var(--vwb-bad) 60%, transparent); }
+.vwb-topic-card[data-mode='suggestion'] .vwb-topic-card-after {
+  padding: 4px 8px; border-radius: var(--vwb-radius-xs);
+  background: var(--vwb-warn-soft); line-height: 1.55;
+}
+.vwb-topic-card[data-synced='true'] .vwb-topic-card-after { background: var(--vwb-ok-soft); }
+.vwb-topic-card[data-dismissed='true'] { opacity: 0.6; }
+.vwb-topic-card[data-dismissed='true'] .vwb-topic-card-after { background: none; text-decoration: line-through; }
+.vwb-ref-card[data-kind='field'] .vwb-ref-card-text { cursor: text; }
