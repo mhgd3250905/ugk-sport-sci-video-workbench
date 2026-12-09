@@ -141,6 +141,23 @@ export function createService({ config = {}, logger = console } = {}) {
   }
   let roots = rootsOf(settings)
 
+  /** 诊断：最近 20 条（模型设置/对话起止），GET /stage-models 带回 diag；同时写到 <projectsRoot>/.workbench/vwb-model-diag.log（位置固定，不依赖 TEMP）。 */
+  const diagRing = []
+  const diag = (entry) => {
+    const line = { at: new Date().toISOString(), ...entry }
+    diagRing.push(line)
+    if (diagRing.length > 20) diagRing.shift()
+    const text = JSON.stringify(line) + '\n'
+    for (const dir of [join(roots.projectsRoot, '.workbench'), tmpdir()]) {
+      try {
+        mkdirSync(dir, { recursive: true })
+        appendFileSync(join(dir, 'vwb-model-diag.log'), text, 'utf8')
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   /** 界面最近打开的项目（DSH 系统提示/工具用；只存 slug，不缓存项目对象）。 */
   let activeChatSlug = null
 
@@ -460,14 +477,23 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 校验 vwb-patch（不落盘）。 */
     previewChatPatches(slug, body = {}) {
       const project = resolveProject(slug)
-      return core.previewPatches(project, body)
+      const out = core.previewPatches(project, body)
+      diag({ kind: 'patch-preview', slug: project.slug, stage: out.stage, n: (body.patches ?? []).length, ids: (body.patches ?? []).map((p) => p?.id).slice(0, 12), ok: out.ok, firstDraft: out.firstDraft ?? false, bad: out.results.filter((r) => !r.ok).map((r) => `${r.id}:${r.problems.join('/')}`).slice(0, 6) })
+      return out
     },
 
     /** 应用 vwb-patch（生成新版本，返回受影响下游）。 */
     async applyChatPatches(slug, body = {}) {
       const project = resolveProject(slug)
       activeChatSlug = project.slug
-      return core.applyPatches(project, body)
+      try {
+        const out = await core.applyPatches(project, body)
+        diag({ kind: 'patch-apply', slug: project.slug, stage: body.stage, ok: true, version: out?.version ?? null })
+        return out
+      } catch (error) {
+        diag({ kind: 'patch-apply', slug: project.slug, stage: body.stage, ok: false, message: String(error?.message ?? error).slice(0, 300) })
+        throw error
+      }
     },
 
     /** ⑤出片前置：UI v2 项目必须④预览全过（老项目不拦）。 */
@@ -653,13 +679,7 @@ export function createService({ config = {}, logger = console } = {}) {
           reject(error)
         }, CHAT_AI_TIMEOUT_MS)
       })
-      const chatDiag = (kind, extra = {}) => {
-        try {
-          appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind, slug: project.slug, stage: prompt.stage, ...extra }) + '\n', 'utf8')
-        } catch {
-          /* ignore */
-        }
-      }
+      const chatDiag = (kind, extra = {}) => diag({ kind, slug: project.slug, stage: prompt.stage, ...extra })
       const chatStarted = Date.now()
       chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null })
       let result
@@ -676,6 +696,7 @@ export function createService({ config = {}, logger = console } = {}) {
         clearTimeout(timer)
       }
       const text = ensureModelText(result, status.provider ?? '')
+      chatDiag('chat-ai-text', { chars: text.length, hasPatch: text.includes('vwb-patch'), head: text.slice(0, 160) })
       return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null }
     },
 
@@ -1689,7 +1710,7 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 各环节 AI：可选模型目录 + 每个环节当前选的（空 = 跟随 DSH 默认）。 */
     async stageModels() {
       const catalog = await core.listModelCatalog()
-      return { catalog, stageModels: settings.stageModels ?? {} }
+      return { catalog, stageModels: settings.stageModels ?? {}, diag: diagRing.slice(-10) }
     },
 
     /** 设某个环节的 AI；clear=true 或没给 model 就恢复跟随默认。 */
@@ -1705,12 +1726,8 @@ export function createService({ config = {}, logger = console } = {}) {
       if (body.clear || !body.provider || !body.model) delete next[stage]
       else next[stage] = { provider: String(body.provider), model: String(body.model), effort: body.effort ? String(body.effort) : null }
       const saved = setSettings({ stageModels: next })
-      try {
-        // 诊断（Hark 2026-12-09：DS 报换模型后 chip 仍是旧模型）：记下收到什么、存成什么
-        appendFileSync(join(tmpdir(), 'vwb-model-diag.log'), JSON.stringify({ at: new Date().toISOString(), kind: 'set', body, saved: saved.stageModels?.[stage] ?? null }) + '\n', 'utf8')
-      } catch {
-        /* ignore */
-      }
+      // 诊断（Hark 2026-12-09：DS 报换模型后 chip 仍是旧模型）：记下收到什么、存成什么
+      diag({ kind: 'set', body, saved: saved.stageModels?.[stage] ?? null })
       return { stageModels: saved.stageModels ?? {} }
     },
 

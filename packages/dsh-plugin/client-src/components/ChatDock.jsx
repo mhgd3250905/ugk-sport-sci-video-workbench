@@ -670,6 +670,10 @@ export default function ChatDock({
           ...current,
           preview: { status: 'done', data },
         }))
+        // 第一版（画布还空、校验通过）直接写到画布，不用再找「放到画布」（DS r19 实测找不到按钮）；失败卡片上会出「重试」
+        if (data?.firstDraft && data?.ok && (stageKey === 'script' || stageKey === 'storyboard')) {
+          adoptRef.current?.(stageKey, messageId, index, block)
+        }
       } catch (cause) {
         patchBlock(stageKey, messageId, index, (current) => ({
           ...current,

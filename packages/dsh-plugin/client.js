@@ -1139,10 +1139,10 @@ function mockStartVoice(slug, options = {}) {
   }
   const label = keys.length > 0 ? keys.length >= todo.length ? `重配整批 ${slug}（${keys.length} 句）` : `重配 ${keys.length} 句 ${slug}` : `配音 ${slug}（${plan.todo?.length ?? targets.length} 句）`;
   const queue = mockQueueState();
-  const seq = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
+  const seq2 = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
   const job = {
-    id: `j-mock-${seq}`,
-    seq,
+    id: `j-mock-${seq2}`,
+    seq: seq2,
     label,
     stage: "voice",
     kind: "stage",
@@ -1420,10 +1420,10 @@ var MOCK_W5_STEPS = {
 };
 function mockStartW5Job(slug, kind) {
   const queue = mockQueueState();
-  const seq = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
+  const seq2 = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
   const job = {
-    id: `j-w5-${kind}-${seq}`,
-    seq,
+    id: `j-w5-${kind}-${seq2}`,
+    seq: seq2,
     label: kind === "mix" ? `混音 ${slug}` : `渲染成片 ${slug}`,
     stage: kind === "mix" ? "mux" : "render",
     kind: "stage",
@@ -2014,10 +2014,10 @@ function mockStartTemplateRender(slug, options = {}) {
     error.status = 400;
     throw error;
   }
-  const seq = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
+  const seq2 = queue.jobs.reduce((max, job2) => Math.max(max, Number(job2.seq) || 0), 0) + 1;
   const job = {
-    id: `j-tpl-${seq}`,
-    seq,
+    id: `j-tpl-${seq2}`,
+    seq: seq2,
     label: `模板渲染成片 ${slug}`,
     stage: "render",
     kind: "stage",
@@ -4954,15 +4954,18 @@ function publish(next) {
   cache = next;
   for (const fn of listeners) fn(next);
 }
+var seq = 0;
 async function load(force = false) {
   if (cache && !force) return cache;
   if (inflight) return inflight;
+  const mySeq = seq;
   inflight = getStageModels().then((data) => {
-    const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels: data?.stageModels ?? {}, error: "" };
+    const stageModels = mySeq === seq ? data?.stageModels ?? {} : cache?.stageModels ?? {};
+    const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels, error: "" };
     publish(next);
     return next;
   }).catch((cause) => {
-    const next = { catalog: { default: {}, providers: [] }, stageModels: {}, error: String(cause?.message ?? cause) };
+    const next = { catalog: cache?.catalog ?? { default: {}, providers: [] }, stageModels: cache?.stageModels ?? {}, error: String(cause?.message ?? cause) };
     publish(next);
     return next;
   }).finally(() => {
@@ -4978,13 +4981,11 @@ function useStageModels() {
     return () => listeners.delete(setState);
   }, []);
   const choose = (0, import_react16.useCallback)(async (stage, selection) => {
+    seq += 1;
+    const mySeq = seq;
     const data = await setStageModel(stage, selection);
+    if (mySeq !== seq) return;
     publish({ ...cache ?? { catalog: { default: {}, providers: [] } }, stageModels: data?.stageModels ?? {}, error: "" });
-    try {
-      const fresh = await getStageModels();
-      if (fresh?.stageModels) publish({ ...cache, stageModels: fresh.stageModels });
-    } catch {
-    }
   }, []);
   const reload = (0, import_react16.useCallback)(() => load(true), []);
   return { state: state2, choose, reload };
@@ -5072,6 +5073,8 @@ function ModelPicker({ stage, stageLabel = "", placement = "up", disabled = fals
       className: "vwb-model-chip",
       "data-default": shown.isDefault ? "true" : "false",
       onClick: () => {
+        if (!open) load(true).catch(() => {
+        });
         setOpen((v) => !v);
         setPanel("root");
       },
@@ -5629,7 +5632,7 @@ function ChatDock({
   const [busy, setBusy] = (0, import_react17.useState)(false);
   const textareaRef = (0, import_react17.useRef)(null);
   const logEndRef = (0, import_react17.useRef)(null);
-  const seq = (0, import_react17.useRef)(0);
+  const seq2 = (0, import_react17.useRef)(0);
   const loadSeq = (0, import_react17.useRef)({});
   const messages = messagesByStage[stage] ?? [];
   const mock = isMockMode();
@@ -5687,8 +5690,8 @@ function ChatDock({
     loadHistory(stage);
   }, [loadHistory, stage]);
   const nextId = () => {
-    seq.current += 1;
-    return `m-${seq.current}`;
+    seq2.current += 1;
+    return `m-${seq2.current}`;
   };
   const patchMessage = (0, import_react17.useCallback)((stageKey, id, patch) => {
     setMessagesByStage((previous) => {
@@ -5721,6 +5724,9 @@ function ChatDock({
           ...current,
           preview: { status: "done", data }
         }));
+        if (data?.firstDraft && data?.ok && (stageKey === "script" || stageKey === "storyboard")) {
+          adoptRef.current?.(stageKey, messageId, index, block);
+        }
       } catch (cause) {
         patchBlock(stageKey, messageId, index, (current) => ({
           ...current,
@@ -9781,19 +9787,19 @@ function ModelPanel({
   const run = (0, import_react28.useCallback)(
     async (actionId) => {
       if (!status.data?.available || running) return;
-      const seq = runSeq.current + 1;
-      runSeq.current = seq;
-      setRunning({ action: actionId, text: "", seq });
+      const seq2 = runSeq.current + 1;
+      runSeq.current = seq2;
+      setRunning({ action: actionId, text: "", seq: seq2 });
       setResult(null);
       setRunError("");
       try {
         const data = await runModel(slug, actionId, {}, {
           onStream: (text) => {
-            if (runSeq.current !== seq) return;
-            setRunning((current) => current && current.seq === seq ? { ...current, text } : current);
+            if (runSeq.current !== seq2) return;
+            setRunning((current) => current && current.seq === seq2 ? { ...current, text } : current);
           }
         });
-        if (runSeq.current !== seq) return;
+        if (runSeq.current !== seq2) return;
         setRunning(null);
         setResult(data);
         const savedVersion2 = data?.savedVersion || (data?.saved ? data?.version : "") || "";
@@ -9802,7 +9808,7 @@ function ModelPanel({
           "ok"
         );
       } catch (cause) {
-        if (runSeq.current !== seq) return;
+        if (runSeq.current !== seq2) return;
         setRunning(null);
         setRunError(messageOf8(cause));
         if (cause && cause.code === "model-unavailable") loadStatus();
@@ -10022,27 +10028,27 @@ function CopyEditorPage({ slug, pushToast }) {
   }, [lines.length, skeleton, template]);
   (0, import_react29.useEffect)(() => {
     if (loading || error || !doc || viewId) return void 0;
-    const seq = analyzeSeq.current + 1;
-    analyzeSeq.current = seq;
+    const seq2 = analyzeSeq.current + 1;
+    analyzeSeq.current = seq2;
     setAnalyzing(true);
     const timer = window.setTimeout(async () => {
       try {
         const data = await analyzeCopyDraft(slug, lines);
-        if (analyzeSeq.current !== seq) return;
+        if (analyzeSeq.current !== seq2) return;
         setLive({
           metrics: data.metrics ?? null,
           problems: Array.isArray(data.problems) ? data.problems : [],
           ready: true
         });
       } catch {
-        if (analyzeSeq.current !== seq) return;
+        if (analyzeSeq.current !== seq2) return;
         setLive((current) => ({
           metrics: current?.metrics ?? null,
           problems: current?.problems ?? [],
           ready: true
         }));
       } finally {
-        if (analyzeSeq.current === seq) setAnalyzing(false);
+        if (analyzeSeq.current === seq2) setAnalyzing(false);
       }
     }, ANALYZE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);

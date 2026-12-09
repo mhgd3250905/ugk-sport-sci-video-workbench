@@ -20,18 +20,24 @@ function publish(next) {
   for (const fn of listeners) fn(next)
 }
 
+// 选择序号：每次 choose +1。读目录要好几秒（逐模型探推理等级），慢的 GET 回来时若期间已换过，
+// 就不拿它的 stageModels 覆盖刚选的（DS r18/r19：换模型/等级后 chip 跳回旧值）。
+let seq = 0
+
 async function load(force = false) {
   if (cache && !force) return cache
   if (inflight) return inflight
+  const mySeq = seq
   inflight = api
     .getStageModels()
     .then((data) => {
-      const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels: data?.stageModels ?? {}, error: '' }
+      const stageModels = mySeq === seq ? data?.stageModels ?? {} : cache?.stageModels ?? {}
+      const next = { catalog: data?.catalog ?? { default: {}, providers: [] }, stageModels, error: '' }
       publish(next)
       return next
     })
     .catch((cause) => {
-      const next = { catalog: { default: {}, providers: [] }, stageModels: {}, error: String(cause?.message ?? cause) }
+      const next = { catalog: cache?.catalog ?? { default: {}, providers: [] }, stageModels: cache?.stageModels ?? {}, error: String(cause?.message ?? cause) }
       publish(next)
       return next
     })
@@ -50,15 +56,11 @@ export function useStageModels() {
     return () => listeners.delete(setState)
   }, [])
   const choose = useCallback(async (stage, selection) => {
+    seq += 1
+    const mySeq = seq
     const data = await api.setStageModel(stage, selection)
+    if (mySeq !== seq) return
     publish({ ...(cache ?? { catalog: { default: {}, providers: [] } }), stageModels: data?.stageModels ?? {}, error: '' })
-    // 以服务端为准再拉一次（DS 实测换模型后再选等级 chip 不变）
-    try {
-      const fresh = await api.getStageModels()
-      if (fresh?.stageModels) publish({ ...cache, stageModels: fresh.stageModels })
-    } catch {
-      /* ignore */
-    }
   }, [])
   const reload = useCallback(() => load(true), [])
   return { state, choose, reload }
@@ -160,6 +162,7 @@ export default function ModelPicker({ stage, stageLabel = '', placement = 'up', 
         className="vwb-model-chip"
         data-default={shown.isDefault ? 'true' : 'false'}
         onClick={() => {
+          if (!open) load(true).catch(() => {})
           setOpen((v) => !v)
           setPanel('root')
         }}
