@@ -166,4 +166,6 @@ export function withFontFallback(source) {
   return String(source)
     .replace(/px WP`/g, 'px WP' + CJK_FALLBACK + '`')
     .replace(/px WP'/g, 'px WP' + CJK_FALLBACK + "'")
+    // 风格包改造后字体串走 FONT_CN 变量：在引擎留的标记处补兜底
+    .replace("/*@cjk-fallback*/''", JSON.stringify(CJK_FALLBACK))
 }

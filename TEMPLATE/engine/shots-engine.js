@@ -23,12 +23,84 @@ export const C = {
   red: '#FF3B3B', redR: [255, 59, 59], grey: '#8E949E', greyR: [142, 148, 158], green: '#7CF06A', greenR: [124, 240, 106],
   yellow: '#FFD23F', yellowR: [255, 210, 63]
 };
-const COLOR_NAMES = {
-  white: C.white, coral: C.coral, teal: C.teal, yellow: C.yellow, green: C.green, red: C.red, grey: C.grey,
+
+// ============================ 风格包（视频模板 style，Hark 2026-12-09） ============================
+// 模板 = 风格包：配色 / 字体 / 背景层 / 页头 / 字幕 / chip 这些视觉参数从 assets/style.json（或 shots.json 的 style）读，
+// 没给的字段用下面的默认值 = Breaking 科普 · 黑底的原样观感（默认渲染与改造前像素一致）。
+// 只收视觉参数，不收代码；字段口径与 packages/core/src/video-templates.js 的 STYLE_SCHEMA 一致。
+export const FONT_FAMILIES = {
+  cn: {
+    WP: 'WP',
+    'noto-sans': '"Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif',
+    'noto-serif': '"Noto Serif CJK SC","Noto Serif SC","Source Han Serif SC","SimSun","Songti SC",serif',
+    kai: '"KaiTi","STKaiti","Kaiti SC","AR PL UKai CN",serif',
+  },
+  en: {
+    AN: 'AN',
+    WP: 'WP',
+    serif: 'Georgia,"Times New Roman",serif',
+    mono: '"JetBrains Mono",Consolas,"DejaVu Sans Mono",monospace',
+    sans: '"Helvetica Neue",Arial,"DejaVu Sans",sans-serif',
+  },
 };
-const COLOR_RGB = {
-  white: [246, 243, 238], coral: C.coralR, teal: C.tealR, yellow: C.yellowR, green: C.greenR, red: C.redR, grey: C.greyR,
-};
+export const DEFAULT_STYLE = Object.freeze({
+  palette: { white: '#F6F3EE', teal: '#4FF0D8', coral: '#FF6B4A', red: '#FF3B3B', grey: '#8E949E', green: '#7CF06A', yellow: '#FFD23F' },
+  dimAlpha: 0.62,
+  bg: '#060708',
+  ink: '#0b0c0e',
+  fonts: { cn: 'WP', en: 'AN' },
+  glow: { on: true, strength: 1 },
+  grid: { on: true, color: '#4FF0D8', alpha: 0.07 },
+  grain: 0.07,
+  scanlines: 0.12,
+  sweep: { on: true, color: '#4FF0D8' },
+  vignette: 0.72,
+  frame: { on: true, color: 'teal' },
+  header: { series: '', seriesColor: 'teal', epColor: 'coral', timecode: true, titleBar: true, accent: 'coral' },
+  brand: { on: true, kicker: 'BREAKING', sub: '科普', color: 'coral' },
+  caption: { y: 1400, size: 88, color: 'white', hotColor: 'coral', band: 0.6 },
+  chip: { radius: 14, glow: 16 },
+});
+let STYLE = JSON.parse(JSON.stringify(DEFAULT_STYLE));
+let FONT_CN = 'WP', FONT_EN = 'AN', BG_R = [6, 7, 8];
+const CN_FALLBACK = /*@cjk-fallback*/'';
+function hexRgb(hex, def = [0, 0, 0]) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return def;
+  const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mergeStyle(base, over) {
+  if (!over || typeof over !== 'object' || Array.isArray(over)) return base;
+  const out = Array.isArray(base) ? base.slice() : { ...base };
+  for (const [k, v] of Object.entries(over)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && base && typeof base[k] === 'object' && base[k] !== null) out[k] = mergeStyle(base[k], v);
+    else if (v !== undefined && v !== null) out[k] = v;
+  }
+  return out;
+}
+let COLOR_NAMES = {}, COLOR_RGB = {};
+/** 把 style（可只给部分字段）叠到默认值上并生效；返回生效后的完整 style。 */
+export function applyStyle(over) {
+  STYLE = mergeStyle(JSON.parse(JSON.stringify(DEFAULT_STYLE)), over || {});
+  const pal = STYLE.palette;
+  for (const name of ['white', 'teal', 'coral', 'red', 'grey', 'green', 'yellow']) {
+    const def = DEFAULT_STYLE.palette[name];
+    const hex = /^#[0-9a-f]{6}$/i.test(String(pal[name] || '')) ? pal[name] : def;
+    C[name] = hex === def ? def : hex;
+    if (name !== 'white') C[name + 'R'] = hexRgb(hex);
+  }
+  const wr = hexRgb(C.white);
+  C.dim = `rgba(${wr[0]},${wr[1]},${wr[2]},${Number(STYLE.dimAlpha ?? 0.62)})`;
+  BG_R = hexRgb(STYLE.bg, [6, 7, 8]);
+  FONT_CN = (FONT_FAMILIES.cn[STYLE.fonts && STYLE.fonts.cn] || 'WP') + CN_FALLBACK;
+  FONT_EN = FONT_FAMILIES.en[STYLE.fonts && STYLE.fonts.en] || 'AN';
+  if (FONT_EN === 'WP') FONT_EN = FONT_CN;
+  COLOR_NAMES = { white: C.white, coral: C.coral, teal: C.teal, yellow: C.yellow, green: C.green, red: C.red, grey: C.grey };
+  COLOR_RGB = { white: wr, coral: C.coralR, teal: C.tealR, yellow: C.yellowR, green: C.greenR, red: C.redR, grey: C.greyR };
+  return STYLE;
+}
+export function currentStyle() { return JSON.parse(JSON.stringify(STYLE)); }
+applyStyle(null);
 const colR = (name, def = 'coral') => COLOR_RGB[name] || COLOR_RGB[def];
 const colS = (name, def = 'coral') => COLOR_NAMES[name] || COLOR_NAMES[def];
 
@@ -40,8 +112,8 @@ const eOutBack = x => { x = clamp(x); const c1 = 2.2, c3 = c1 + 1; return 1 + c3
 const prog = (t, a, b) => clamp((t - a) / (b - a));
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 function hash(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-const font = (size, w = 900) => `${w} ${size}px WP`;
-const fontEN = size => `400 ${size}px AN`;
+const font = (size, w = 900) => `${w} ${size}px ${FONT_CN}`;
+const fontEN = size => `400 ${size}px ${FONT_EN}`;
 
 // ============================ 时间写法解析器（纯函数，node 可直接测） ============================
 // start / end / bN，可加 ±偏移：b2+0.3、end-0.1、start+1.5
@@ -113,78 +185,100 @@ function makeGrain() {
   }
 }
 // 背景辉光按段落换色（EP.05 顺序；未知段落回落到 coral，与 index.html 的兜底一致）
-const ACCENT_ORDER = [['tag', C.greenR], ['outro', C.coralR], ['app', C.tealR], ['broom', C.yellowR], ['dose', C.tealR], ['ex1', C.redR], ['setup', C.tealR], ['kit', C.yellowR], ['gap', C.greyR]];
+const ACCENT_ORDER = () => [['tag', C.greenR], ['outro', C.coralR], ['app', C.tealR], ['broom', C.yellowR], ['dose', C.tealR], ['ex1', C.redR], ['setup', C.tealR], ['kit', C.yellowR], ['gap', C.greyR]];
 function accent(t) {
-  for (const [k, c] of ACCENT_ORDER) if (Array.isArray(S[k]) && t >= S[k][0]) return c;
+  for (const [k, c] of ACCENT_ORDER()) if (Array.isArray(S[k]) && t >= S[k][0]) return c;
   return C.coralR;
 }
 function background(t) {
-  ctx.fillStyle = '#060708'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = STYLE.bg === DEFAULT_STYLE.bg ? '#060708' : rgba(BG_R, 1); ctx.fillRect(0, 0, W, H);
   const pulse = .5 + .5 * Math.sin(t * Math.PI * 98 / 60);
-  const g = ctx.createRadialGradient(540, 880, 40, 540, 880, 900), col = accent(t);
-  g.addColorStop(0, rgba(col, .15 + .05 * pulse)); g.addColorStop(.55, rgba(col, .04)); g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.strokeStyle = 'rgba(79,240,216,0.07)'; ctx.lineWidth = 2;
+  const gs = STYLE.glow && STYLE.glow.on === false ? 0 : Number((STYLE.glow && STYLE.glow.strength) ?? 1);
+  if (gs > 0) {
+    const g = ctx.createRadialGradient(540, 880, 40, 540, 880, 900), col = accent(t);
+    g.addColorStop(0, rgba(col, (.15 + .05 * pulse) * gs)); g.addColorStop(.55, rgba(col, .04 * gs)); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  if (STYLE.grid && STYLE.grid.on === false) return;
+  const gr = hexRgb(STYLE.grid && STYLE.grid.color, [79, 240, 216]);
+  ctx.save(); ctx.strokeStyle = `rgba(${gr[0]},${gr[1]},${gr[2]},${Number((STYLE.grid && STYLE.grid.alpha) ?? .07)})`; ctx.lineWidth = 2;
   const hz = 1180;
   for (let i = -10; i <= 10; i++) { ctx.beginPath(); ctx.moveTo(540 + i * 40, hz); ctx.lineTo(540 + i * 260, H); ctx.stroke(); }
   for (let j = 0; j < 9; j++) { const y = hz + Math.pow((j + (t * 1.2) % 1) / 9, 2) * (H - hz); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
   ctx.restore();
 }
 function finish(t) {
-  ctx.save(); ctx.globalAlpha = .07; ctx.globalCompositeOperation = 'overlay'; ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(GRAIN[Math.floor(t * FPS) % 4], 0, 0, W, H); ctx.restore();
-  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
-  const sy = ((t * 520) % (H + 400)) - 200, sg = ctx.createLinearGradient(0, sy - 90, 0, sy + 90);
-  sg.addColorStop(0, 'rgba(79,240,216,0)'); sg.addColorStop(.5, 'rgba(79,240,216,0.05)'); sg.addColorStop(1, 'rgba(79,240,216,0)');
-  ctx.fillStyle = sg; ctx.fillRect(0, sy - 90, W, 180); ctx.restore();
-  const v = ctx.createRadialGradient(540, 900, 500, 540, 900, 1250);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.72)');
-  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  const grain = Number(STYLE.grain ?? .07);
+  if (grain > 0) {
+    ctx.save(); ctx.globalAlpha = grain; ctx.globalCompositeOperation = 'overlay'; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(GRAIN[Math.floor(t * FPS) % 4], 0, 0, W, H); ctx.restore();
+  }
+  ctx.save(); ctx.fillStyle = `rgba(0,0,0,${Number(STYLE.scanlines ?? .12)})`;
+  if (Number(STYLE.scanlines ?? .12) > 0) for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  if (!(STYLE.sweep && STYLE.sweep.on === false)) {
+    const sr = hexRgb(STYLE.sweep && STYLE.sweep.color, [79, 240, 216]), sc = `${sr[0]},${sr[1]},${sr[2]}`;
+    const sy = ((t * 520) % (H + 400)) - 200, sg = ctx.createLinearGradient(0, sy - 90, 0, sy + 90);
+    sg.addColorStop(0, `rgba(${sc},0)`); sg.addColorStop(.5, `rgba(${sc},0.05)`); sg.addColorStop(1, `rgba(${sc},0)`);
+    ctx.fillStyle = sg; ctx.fillRect(0, sy - 90, W, 180);
+  }
+  ctx.restore();
+  const vig = Number(STYLE.vignette ?? .72);
+  if (vig > 0) {
+    const v = ctx.createRadialGradient(540, 900, 500, 540, 900, 1250);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${vig})`);
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  }
   const im = impact(t);
   if (im > .5) { ctx.fillStyle = `rgba(255,250,240,${(im - .5) * .45})`; ctx.fillRect(0, 0, W, H); }
 }
 function header(t, a) {
   if (a <= 0) return;
-  ctx.save(); ctx.globalAlpha = a * .8; ctx.strokeStyle = C.teal; ctx.lineWidth = 4; ctx.shadowColor = C.teal; ctx.shadowBlur = 12;
+  const HS = STYLE.header || {}, frameCol = colS(STYLE.frame && STYLE.frame.color, 'teal');
+  ctx.save(); ctx.globalAlpha = a * .8; ctx.strokeStyle = frameCol; ctx.lineWidth = 4; ctx.shadowColor = frameCol; ctx.shadowBlur = 12;
   const x0 = 115, y0 = 240, x1 = 965, y1 = 1530, l = 56;
-  for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+  if (!(STYLE.frame && STYLE.frame.on === false)) for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
     ctx.beginPath(); ctx.moveTo(x, y + dy * l); ctx.lineTo(x, y); ctx.lineTo(x + dx * l, y); ctx.stroke();
   }
   ctx.shadowBlur = 0; ctx.globalAlpha = a;
-  ctx.font = '800 28px WP'; ctx.fillStyle = C.teal; ctx.textAlign = 'left'; ctx.letterSpacing = '4px';
-  ctx.fillText(EP.series, x0 + 24, y0 + 46);
-  const w0 = ctx.measureText(EP.series).width;
-  ctx.font = fontEN(30); ctx.fillStyle = C.coral; ctx.letterSpacing = '2px'; ctx.fillText(EP.ep, x0 + 24 + w0 + 18, y0 + 46);
-  if (Math.floor(t * 2) % 2 === 0) { ctx.fillStyle = C.coral; ctx.beginPath(); ctx.arc(x1 - 30, y0 + 36, 9, 0, 7); ctx.fill(); }
-  ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(246,243,238,0.55)'; ctx.font = '600 24px WP'; ctx.letterSpacing = '2px';
-  const tc = Math.floor(t), ff = Math.floor((t - tc) * FPS);
-  ctx.fillText(`00:${String(tc).padStart(2, '0')}:${String(ff).padStart(2, '0')}`, x1 - 52, y0 + 46);
+  const series = HS.series || EP.series || '';
+  ctx.font = `800 28px ${FONT_CN}`; ctx.fillStyle = colS(HS.seriesColor, 'teal'); ctx.textAlign = 'left'; ctx.letterSpacing = '4px';
+  ctx.fillText(series, x0 + 24, y0 + 46);
+  const w0 = ctx.measureText(series).width;
+  const epCol = colS(HS.epColor, 'coral');
+  ctx.font = fontEN(30); ctx.fillStyle = epCol; ctx.letterSpacing = '2px'; ctx.fillText(EP.ep, x0 + 24 + w0 + 18, y0 + 46);
+  if (HS.timecode !== false) {
+    if (Math.floor(t * 2) % 2 === 0) { ctx.fillStyle = epCol; ctx.beginPath(); ctx.arc(x1 - 30, y0 + 36, 9, 0, 7); ctx.fill(); }
+    const wr = colR('white', 'white');
+    ctx.textAlign = 'right'; ctx.fillStyle = `rgba(${wr[0]},${wr[1]},${wr[2]},0.55)`; ctx.font = `600 24px ${FONT_CN}`; ctx.letterSpacing = '2px';
+    const tc = Math.floor(t), ff = Math.floor((t - tc) * FPS);
+    ctx.fillText(`00:${String(tc).padStart(2, '0')}:${String(ff).padStart(2, '0')}`, x1 - 52, y0 + 46);
+  }
+  if (HS.titleBar === false) { ctx.restore(); return; }
   const k = eOut(prog(t, .25, .6));
-  ctx.globalAlpha = a * k; ctx.textAlign = 'left'; ctx.font = '700 34px WP'; ctx.letterSpacing = '2px';
+  ctx.globalAlpha = a * k; ctx.textAlign = 'left'; ctx.font = `700 34px ${FONT_CN}`; ctx.letterSpacing = '2px';
   const tw = ctx.measureText(EP.title).width;
-  ctx.fillStyle = 'rgba(6,7,8,0.55)'; ctx.fillRect(x0 + 14, y0 + 72, (tw + 28) * k, 54);
-  ctx.fillStyle = C.coral; ctx.fillRect(x0 + 14, y0 + 72, 6, 54);
+  ctx.fillStyle = rgba(BG_R, 0.55); ctx.fillRect(x0 + 14, y0 + 72, (tw + 28) * k, 54);
+  ctx.fillStyle = colS(HS.accent, 'coral'); ctx.fillRect(x0 + 14, y0 + 72, 6, 54);
   ctx.save(); ctx.beginPath(); ctx.rect(x0 + 14, y0 + 72, (tw + 28) * k, 54); ctx.clip();
   ctx.fillStyle = C.white; ctx.fillText(EP.title, x0 + 34, y0 + 111); ctx.restore();
   ctx.restore();
 }
-const CAP_Y = 1400;
 const HOT = /本钱|只动手腕|单头哑铃内旋|单头哑铃外旋|单头哑铃前压抬起|非常简单/;
 function captions(t) {
   for (const [raw, a, b] of TL.subs || []) {
     if (t < a || t > b + .12) continue;
     const out = 1 - prog(t, b, b + .12);
     const str = raw.replace(/[，。,.：:；;、…]+$/u, '');
-    const hot = HOT.test(str), size = 88;
+    const CS = STYLE.caption || {}, CAP_Y = Number(CS.y ?? 1400);
+    const hot = HOT.test(str), size = Number(CS.size ?? 88);
     ctx.save(); ctx.font = font(size); ctx.letterSpacing = '4px';
     let s = size; while (ctx.measureText(str).width > MAXW && s > 40) { s -= 3; ctx.font = font(s); }
     ctx.restore();
-    ctx.save(); ctx.globalAlpha = .6 * out * clamp((t - a) / .08);
+    ctx.save(); ctx.globalAlpha = Number(CS.band ?? .6) * out * clamp((t - a) / .08);
     const bg = ctx.createLinearGradient(0, CAP_Y - s * 1.45, 0, CAP_Y + s * .6);
-    bg.addColorStop(0, 'rgba(6,7,8,0)'); bg.addColorStop(.35, 'rgba(6,7,8,0.9)'); bg.addColorStop(1, 'rgba(6,7,8,0.9)');
+    bg.addColorStop(0, rgba(BG_R, 0)); bg.addColorStop(.35, rgba(BG_R, 0.9)); bg.addColorStop(1, rgba(BG_R, 0.9));
     ctx.fillStyle = bg; ctx.fillRect(0, CAP_Y - s * 1.45, W, s * 2.05); ctx.restore();
-    slam(str, CX, CAP_Y, a, t, { size: s, maxW: MAXW, color: hot ? C.coral : C.white, alpha: out, ls: 4, glow: hot ? 20 : 0 });
+    slam(str, CX, CAP_Y, a, t, { size: s, maxW: MAXW, color: hot ? colS(CS.hotColor, 'coral') : colS(CS.color, 'white'), alpha: out, ls: 4, glow: hot ? 20 : 0 });
   }
 }
 
@@ -209,7 +303,7 @@ function slam(str, x, y, t0, t, { size = 120, color = C.white, maxW = MAXW, w = 
 }
 function label(str, x, y, { size = 34, color = C.white, align = 'center', alpha = 1, ls = 3, w = 600, en = false } = {}) {
   if (alpha <= 0) return;
-  ctx.save(); ctx.globalAlpha *= alpha; ctx.font = en ? fontEN(size) : `${w} ${size}px WP`; ctx.letterSpacing = ls + 'px';
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.font = en ? fontEN(size) : `${w} ${size}px ${FONT_CN}`; ctx.letterSpacing = ls + 'px';
   ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, x, y); ctx.restore();
 }
 function chip(str, x, y, color, t0, t, { size = 50, alpha = 1, fill = .16 } = {}) {
@@ -217,15 +311,15 @@ function chip(str, x, y, color, t0, t, { size = 50, alpha = 1, fill = .16 } = {}
   ctx.save(); ctx.globalAlpha *= alpha * clamp((t - t0) / .06); ctx.translate(x, y); ctx.scale(k, k);
   ctx.font = font(size, 900); ctx.letterSpacing = '4px';
   const w = ctx.measureText(str).width + size * 1.2, h = size * 1.75;
-  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 14);
-  ctx.fillStyle = rgba(color, fill); ctx.fill(); ctx.strokeStyle = rgba(color, .95); ctx.lineWidth = 3; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = 16; ctx.stroke();
-  ctx.shadowBlur = 0; ctx.fillStyle = fill > .5 ? '#0b0c0e' : rgba(color, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 2, 2);
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, Number((STYLE.chip && STYLE.chip.radius) ?? 14));
+  ctx.fillStyle = rgba(color, fill); ctx.fill(); ctx.strokeStyle = rgba(color, .95); ctx.lineWidth = 3; ctx.shadowColor = rgba(color, 1); ctx.shadowBlur = Number((STYLE.chip && STYLE.chip.glow) ?? 16); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = fill > .5 ? STYLE.ink : rgba(color, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 2, 2);
   ctx.restore();
 }
 function tlabel(str, x, y, color, a, { size = 48, align = 'center', w = 900 } = {}) {
   if (a <= 0) return;
   ctx.save(); ctx.globalAlpha *= a; ctx.font = font(size, w); ctx.letterSpacing = '3px'; ctx.textAlign = align; ctx.lineJoin = 'round';
-  ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(6,7,8,0.88)'; ctx.strokeText(str, x, y); ctx.fillStyle = typeof color === 'string' ? color : rgba(color, 1); ctx.fillText(str, x, y); ctx.restore();
+  ctx.lineWidth = 9; ctx.strokeStyle = rgba(BG_R, 0.88); ctx.strokeText(str, x, y); ctx.fillStyle = typeof color === 'string' ? color : rgba(color, 1); ctx.fillText(str, x, y); ctx.restore();
 }
 function callout(str, anchor, pos, color, a, { size = 50, align = 'center' } = {}) {
   if (a <= 0 || !anchor) return;
@@ -254,7 +348,7 @@ function sectionChip(txt, t0, t, col, a = 1) {
   ctx.save(); ctx.globalAlpha = a * eOut(prog(t, t0, t0 + .25)); ctx.font = font(34, 800); ctx.letterSpacing = '3px';
   const w = ctx.measureText(txt).width + 40;
   ctx.fillStyle = rgba(col, .9); ctx.beginPath(); ctx.roundRect(100, 400, w, 56, 10); ctx.fill();
-  ctx.fillStyle = '#0b0c0e'; ctx.textAlign = 'left'; ctx.fillText(txt, 120, 440); ctx.restore();
+  ctx.fillStyle = STYLE.ink; ctx.textAlign = 'left'; ctx.fillText(txt, 120, 440); ctx.restore();
   return w;
 }
 function sideLabel(str, x, y, a) { label(str, x, y, { size: 28, w: 700, color: C.dim, align: 'right', ls: 4, alpha: a }); }
@@ -280,7 +374,7 @@ function stamp(str, x, y, color, t0, t, { size = 70, rot = -.2, round = false, a
   ctx.save(); ctx.globalAlpha *= a * clamp(lt / .05); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
   ctx.font = font(size, 900); ctx.letterSpacing = '4px';
   const tw = ctx.measureText(str).width, w = tw + size * .9, h = size * 1.6, col = rgba(color, 1);
-  ctx.strokeStyle = col; ctx.fillStyle = 'rgba(6,7,8,0.72)'; ctx.shadowColor = col; ctx.shadowBlur = 18;
+  ctx.strokeStyle = col; ctx.fillStyle = rgba(BG_R, 0.72); ctx.shadowColor = col; ctx.shadowBlur = 18;
   if (round) { const r = Math.max(w, h) / 2 + 10; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, r - 16, 0, 7); ctx.stroke(); }
   else { ctx.lineWidth = 8; ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 12); ctx.fill(); ctx.stroke(); ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(-w / 2 + 12, -h / 2 + 12, w - 24, h - 24, 6); ctx.stroke(); }
   ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, 0, size * .04);
@@ -328,8 +422,8 @@ function pending(id, pl, a = 1, { w = .78, h = .86 } = {}) {
   ctx.fillStyle = 'rgba(14,16,19,0.92)'; ctx.beginPath(); ctx.roundRect(x0, y0, bw, bh, 18); ctx.fill();
   ctx.strokeStyle = 'rgba(246,243,238,0.14)'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]); ctx.stroke(); ctx.setLineDash([]);
   const fs = bw < 400 ? 18 : 24; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(246,243,238,0.5)';
-  ctx.font = `700 ${fs + 4}px WP`; ctx.letterSpacing = '2px'; ctx.fillText('待渲染', pl.x, pl.y - fs * .4);
-  ctx.font = `500 ${fs}px WP`; ctx.letterSpacing = '0px';
+  ctx.font = `700 ${fs + 4}px ${FONT_CN}`; ctx.letterSpacing = '2px'; ctx.fillText('待渲染', pl.x, pl.y - fs * .4);
+  ctx.font = `500 ${fs}px ${FONT_CN}`; ctx.letterSpacing = '0px';
   const fn = id + '.rgb-alpha.mp4';
   if (ctx.measureText(fn).width > bw - 20) { const cut = fn.lastIndexOf('-', fn.length - 14); ctx.fillText(fn.slice(0, cut), pl.x, pl.y + fs * 1.1); ctx.fillText(fn.slice(cut), pl.x, pl.y + fs * 2.3); }
   else ctx.fillText(fn, pl.x, pl.y + fs * 1.1);
@@ -784,7 +878,7 @@ function ovTempo(o, c) {
     ctx.save(); ctx.globalAlpha = ap; ctx.fillStyle = on ? rgba(col, .9) : 'rgba(246,243,238,0.08)'; ctx.strokeStyle = rgba(col, .9); ctx.lineWidth = 3;
     if (on) { ctx.shadowColor = rgba(col, 1); ctx.shadowBlur = 16; }
     ctx.beginPath(); ctx.roundRect(x, 1150, w - 6, 64, 12); ctx.fill(); ctx.stroke(); ctx.restore();
-    label(sg.label, x + (w - 6) / 2, 1196, { size: Number(sg.sec) < 1 ? 30 : 38, w: 900, color: on ? '#0b0c0e' : C.white, ls: 1, alpha: ap });
+    label(sg.label, x + (w - 6) / 2, 1196, { size: Number(sg.sec) < 1 ? 30 : 38, w: 900, color: on ? STYLE.ink : C.white, ls: 1, alpha: ap });
     x += w; cum += Number(sg.sec);
   });
   const hx = x0 + Wd * el / tot;
@@ -1058,7 +1152,7 @@ function impact(t) { let s = 0; for (const m of IMPACTS) { const d = t - m.t; if
 function fixedTag(t) {
   if (!Array.isArray(S.tag) || t < S.tag[0] - .02) return;
   const s0 = S.tag[0], lt = t - s0;
-  ctx.save(); ctx.globalAlpha = eOut(prog(lt, 0, .2)); ctx.fillStyle = 'rgba(6,7,8,0.82)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.globalAlpha = eOut(prog(lt, 0, .2)); ctx.fillStyle = rgba(BG_R, 0.82); ctx.fillRect(0, 0, W, H); ctx.restore();
   if (IM.icon) appIcon(CX, 690, 300, eOutBack(prog(lt, 0, .3)));
   slam(EP.app ? EP.app.name : '', CX, 975, s0 + .1, t, { size: 104, color: C.white, maxW: 800 });
   label(EP.app ? EP.app.sub : '', CX, 1045, { size: 40, en: true, color: C.coral, ls: 6, alpha: eOut(prog(lt, .25, .5)) });
@@ -1079,8 +1173,10 @@ function fixedBrandIntro(t) {
   const bs0 = B.hook[0];
   if (t >= bs0 + .05) return;
   const a = 1 - prog(t, bs0 - .15, bs0 + .05);
-  label('BREAKING', CX, 560, { size: 120, en: true, color: C.coral, ls: 10, alpha: a * eOut(prog(t, 0, .12)) });
-  label('科普 · ' + EP.ep, CX, 640, { size: 46, w: 800, color: C.white, ls: 8, alpha: a * eOut(prog(t, .05, .15)) });
+  const BS = STYLE.brand || {};
+  if (BS.on === false) return;
+  label(BS.kicker == null ? 'BREAKING' : String(BS.kicker), CX, 560, { size: 120, en: true, color: colS(BS.color, 'coral'), ls: 10, alpha: a * eOut(prog(t, 0, .12)) });
+  label((BS.sub ? String(BS.sub) + ' · ' : '') + EP.ep, CX, 640, { size: 46, w: 800, color: C.white, ls: 8, alpha: a * eOut(prog(t, .05, .15)) });
 }
 
 function drawShot(sh, t, row) {
@@ -1191,6 +1287,10 @@ export async function boot(opts = {}) {
   for (const k of Object.keys(IM)) delete IM[k];
   WARNINGS = []; CURRENT_BOXES = [];
   try { MEDIA = await fetchJson(abs(pick('media') || 'assets/media-index.json')); } catch { MEDIA = {}; }
+  // 风格包：assets/style.json（项目所选模板写进来）< shots.json 的 style < boot 传入的 opts.style
+  let styleDoc = null;
+  try { styleDoc = await fetchJson(`${ASSET_ROOT}style.json`); } catch { styleDoc = null; }
+  applyStyle(mergeStyle(mergeStyle(styleDoc && styleDoc.style ? styleDoc.style : (styleDoc || {}), SHOTS && SHOTS.style), opts.style));
 
   const poseUrl = abs(pick('pose') || 'assets/pose.json');
   const poseDoc = await fetchJson(poseUrl);
@@ -1244,6 +1344,7 @@ export async function boot(opts = {}) {
   await Promise.all(ps);
   if (document.fonts && document.fonts.load) {
     try { await document.fonts.load('900 40px WP'); await document.fonts.load('600 40px WP'); await document.fonts.load('400 40px AN'); } catch { }
+    if (FONT_CN !== 'WP' || FONT_EN !== 'AN') { try { await document.fonts.load(`900 40px ${FONT_CN}`, '中文'); await document.fonts.load(`400 40px ${FONT_EN}`); } catch { } }
   }
   makeGrain();
   buildImpacts();
@@ -1258,7 +1359,7 @@ export async function boot(opts = {}) {
     }
   }
   const api = {
-    version: 1, renderAt, boxesAt, frameJPEG, framePNG, engineInfo, getWarnings, errors,
+    version: 1, renderAt, boxesAt, applyStyle, currentStyle, frameJPEG, framePNG, engineInfo, getWarnings, errors,
     parseTimeExpr, resolveTimeExpr, expandNames, resolvePlace, PLACES,
     rendererTime: 0,
   };
