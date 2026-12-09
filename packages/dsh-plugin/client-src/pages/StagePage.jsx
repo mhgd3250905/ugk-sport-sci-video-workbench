@@ -17,7 +17,7 @@ import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
 import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
-import { countNeedsReview } from '../lib/shot-flags.js'
+import { countNeedsReview, shotSayLabel } from '../lib/shot-flags.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -403,7 +403,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
 
               <p className="vwb-ref-card-say">
                 <span className="vwb-ref-card-tag">口播</span>
-                {item.say || (Number(item.silent) > 0 || item.id === 'tag' ? '（静音）' : '（无口播）')}
+                {shotSayLabel(item).text}
               </p>
               <p className="vwb-ref-card-text">
                 <span className="vwb-ref-card-tag">画面</span>

@@ -5338,6 +5338,13 @@ function needsReviewIds(items) {
 function countNeedsReview(items) {
   return new Set(needsReviewIds(items)).size;
 }
+function shotSayLabel(item) {
+  const raw = String(item?.say ?? "").trim();
+  if (item?.id === "tag") return { text: "（静音）", silent: true };
+  if (Number(item?.silent) > 0) return { text: "（静音）", silent: true };
+  if (raw === "" || /^[（(]?无口播[)）]?$/.test(raw)) return { text: "（静音）", silent: true };
+  return { text: raw, silent: false };
+}
 
 // workbench/packages/dsh-plugin/client-src/components/SelectionHint.jsx
 var import_react18 = __toESM(require("react"), 1);
@@ -5883,7 +5890,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
         title: "Host 先试逐镜渲染（render-shots.mjs）；没有 shots.json 就从已渲成片抽一帧，否则入现有渲染队列整片渲一帧"
       },
       frameBusy === item.id ? "生成中…" : "生成样帧"
-    ), frameError[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-inline-error" }, frameError[item.id]) : null, !frameError[item.id] && frameNote[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || (Number(item.silent) > 0 || item.id === "tag" ? "（静音）" : "（无口播）")), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), item.text || "（无画面描述）"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption || "（无）"), state2 === "reject" ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react20.default.createElement(
+    ), frameError[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-inline-error" }, frameError[item.id]) : null, !frameError[item.id] && frameNote[item.id] ? /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), shotSayLabel(item).text), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), item.text || "（无画面描述）"), /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption || "（无）"), state2 === "reject" ? /* @__PURE__ */ import_react20.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react20.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react20.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react20.default.createElement(
       "textarea",
       {
         className: "vwb-textarea",
