@@ -1510,6 +1510,10 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         <ChatDock
           slug={slug}
           stage={chatStage}
+          topicApproved={(() => {
+            const brief = (project?.stages ?? []).find((item) => item.id === 'brief')
+            return brief && brief.state === 'done' ? brief.version || 'ok' : ''
+          })()}
           stageLabel={stageDef.label}
           selected={selected}
           onRemoveSelected={removeSelected}

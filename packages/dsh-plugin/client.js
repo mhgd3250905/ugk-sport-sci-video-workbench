@@ -5064,7 +5064,7 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
       }
     },
     "✎"
-  ) : null))))), assets.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-assets" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-sub" }, "动作库素材"), assets.map((asset, index) => /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-chip", key: `${asset?.id ?? index}` }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-mono" }, asset?.id ?? "?"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-muted" }, asset?.status ?? "")))) : null, questions.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("ul", { className: "vwb-topic-card-questions" }, questions.map((question, index) => /* @__PURE__ */ import_react16.default.createElement("li", { key: index }, String(question)))) : null, block.approvedVersion ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-actions" }, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-topic-card-ok" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "check", size: 13 }), "已定题", block.approvedVersion ? ` · ${block.approvedVersion}` : ""), onAdvance ? /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--primary vwb-btn--sm", onClick: () => onAdvance() }, "去写口播稿 →") : null, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-note" }, "还想改：在这张卡上继续 ✎ 或 @，改完再点一次「定题」即可。")) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-actions" }, /* @__PURE__ */ import_react16.default.createElement(
+  ) : null))))), assets.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-assets" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-sub" }, "动作库素材"), assets.map((asset, index) => /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-chip", key: `${asset?.id ?? index}` }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-mono" }, asset?.id ?? "?"), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-muted" }, asset?.status ?? "")))) : null, questions.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("ul", { className: "vwb-topic-card-questions" }, questions.map((question, index) => /* @__PURE__ */ import_react16.default.createElement("li", { key: index }, String(question)))) : null, block.approvedVersion || block.approvedFromGate ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-actions" }, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-topic-card-ok" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "check", size: 13 }), "已定题", block.approvedVersion ? ` · ${block.approvedVersion}` : ""), onAdvance ? /* @__PURE__ */ import_react16.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--primary vwb-btn--sm", onClick: () => onAdvance() }, "去写口播稿 →") : null, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-note" }, "还想改：在这张卡上继续 ✎ 或 @，改完再点一次「定题」即可。")) : /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-topic-card-actions" }, /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
       type: "button",
@@ -5077,7 +5077,8 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
     block.approving ? "提交中…" : "定题"
   ), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-topic-card-note" }, "还要改？点字段旁 ✎ 自己改，或点字段名 @ 它让 AI 改；想改几项改几项，满意了再定题。定题后不会自动跳走。")), block.approveError ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-topic-card-error", role: "alert" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), "定题失败：", block.approveError) : null);
 }
-function AiBlocks({ message, stage, busy, handlers }) {
+function AiBlocks({ message, stage, busy, handlers, approvedFallback = "" }) {
+  const lastCardIndex = (message.blocks ?? []).reduce((acc, b, i) => b.type === "card" ? i : acc, -1);
   return /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-blocks" }, (message.blocks ?? []).map((block, index) => {
     if (block.type === "text") {
       return /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text", key: `t-${index}` }, /* @__PURE__ */ import_react16.default.createElement(Inline, { text: block.text }));
@@ -5087,7 +5088,7 @@ function AiBlocks({ message, stage, busy, handlers }) {
         TopicCard,
         {
           key: `c-${index}`,
-          block,
+          block: approvedFallback && index === lastCardIndex && !block.approvedVersion ? { ...block, approvedVersion: approvedFallback === "ok" ? "" : approvedFallback, approvedFromGate: true } : block,
           busy,
           onApprove: () => handlers.approveCard(stage, message.id, index, block),
           onMention: handlers.mentionField,
@@ -5134,6 +5135,7 @@ function ChatDock({
   onApplied,
   onGateChanged,
   onAdvanceStage,
+  topicApproved = "",
   focusToken = 0
 }) {
   const [introOpen, setIntroOpen] = (0, import_react16.useState)(false);
@@ -5154,6 +5156,7 @@ function ChatDock({
   const seq = (0, import_react16.useRef)(0);
   const loadSeq = (0, import_react16.useRef)({});
   const messages = messagesByStage[stage] ?? [];
+  const lastCardMessageId = stage === "topic" && topicApproved ? [...messages].reverse().find((m) => m.role !== "user" && (m.blocks ?? []).some((b) => b.type === "card"))?.id : void 0;
   const mock = isMockMode();
   const stageShort = stageLabel || STAGE_SHORT[stage] || stage;
   const stageHistory = historyState[stage] ?? null;
@@ -5412,7 +5415,7 @@ function ChatDock({
   }, []);
   const approveCard = (0, import_react16.useCallback)(
     async (stageKey, messageId, index, block) => {
-      if (block.approving || block.approvedVersion) return;
+      if (block.approving || block.approvedVersion || block.approvedFromGate) return;
       patchBlock(stageKey, messageId, index, (current) => ({
         ...current,
         approving: true,
@@ -5514,7 +5517,16 @@ function ChatDock({
       return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "user", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "user" }, message.tags?.length > 0 ? /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-msg-tags" }, message.tags.map((id) => /* @__PURE__ */ import_react16.default.createElement("code", { key: id }, "@", id))) : null, /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text" }, message.text)));
     }
     const streaming = message.state === "streaming";
-    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, message.action === "manual-edit" ? "你 · 手改" : `AI · ${ACTION_BY_ID[message.action]?.label ?? "回复"}`, message.restored ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-restored" }, " · 已恢复") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…", /* @__PURE__ */ import_react16.default.createElement(ElapsedSeconds, { since: message.startedAt })) : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(AiBlocks, { message, stage, busy, handlers })));
+    return /* @__PURE__ */ import_react16.default.createElement("article", { className: "vwb-dock-msg", "data-role": "ai", key: message.id }, /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-bubble", "data-role": "ai" }, /* @__PURE__ */ import_react16.default.createElement("header", { className: "vwb-dock-msg-head" }, /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-avatar", "aria-hidden": "true" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "spark", size: 11 })), /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-msg-name" }, message.action === "manual-edit" ? "你 · 手改" : `AI · ${ACTION_BY_ID[message.action]?.label ?? "回复"}`, message.restored ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-restored" }, " · 已恢复") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "正在写…", /* @__PURE__ */ import_react16.default.createElement(ElapsedSeconds, { since: message.startedAt })) : null, message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("span", { className: "vwb-dock-live" }, "失败") : null), streaming ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-text vwb-muted" }, "AI 正在按阶段技能处理…") : message.state === "error" ? /* @__PURE__ */ import_react16.default.createElement("p", { className: "vwb-dock-error" }, /* @__PURE__ */ import_react16.default.createElement(Icon, { name: "alert", size: 12 }), message.error || "AI 调用失败（接口没给原因）") : /* @__PURE__ */ import_react16.default.createElement(
+      AiBlocks,
+      {
+        message,
+        stage,
+        busy,
+        handlers,
+        approvedFallback: message.id === lastCardMessageId && message.restored ? topicApproved : ""
+      }
+    )));
   }), /* @__PURE__ */ import_react16.default.createElement("div", { ref: logEndRef })), /* @__PURE__ */ import_react16.default.createElement("div", { className: "vwb-dock-suggestions" }, /* @__PURE__ */ import_react16.default.createElement("span", null, "试一句："), suggestions.map((suggestion) => /* @__PURE__ */ import_react16.default.createElement(
     "button",
     {
@@ -7417,6 +7429,10 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
     {
       slug,
       stage: chatStage,
+      topicApproved: (() => {
+        const brief = (project?.stages ?? []).find((item) => item.id === "brief");
+        return brief && brief.state === "done" ? brief.version || "ok" : "";
+      })(),
       stageLabel: stageDef.label,
       selected,
       onRemoveSelected: removeSelected,

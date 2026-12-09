@@ -404,7 +404,7 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
         </ul>
       ) : null}
 
-      {block.approvedVersion ? (
+      {block.approvedVersion || block.approvedFromGate ? (
         <div className="vwb-topic-card-actions">
           <p className="vwb-topic-card-ok">
             <Icon name="check" size={13} />
@@ -445,7 +445,9 @@ function TopicCard({ block, busy, onApprove, onMention, onEditField, onAdvance }
   )
 }
 
-function AiBlocks({ message, stage, busy, handlers }) {
+function AiBlocks({ message, stage, busy, handlers, approvedFallback = '' }) {
+  // 定题后离开再回来（或刷新）：恢复的历史里没有 approvedVersion，用项目关卡状态补在最后一张卡上
+  const lastCardIndex = (message.blocks ?? []).reduce((acc, b, i) => (b.type === 'card' ? i : acc), -1)
   return (
     <div className="vwb-dock-blocks">
       {(message.blocks ?? []).map((block, index) => {
@@ -460,7 +462,11 @@ function AiBlocks({ message, stage, busy, handlers }) {
           return (
             <TopicCard
               key={`c-${index}`}
-              block={block}
+              block={
+                approvedFallback && index === lastCardIndex && !block.approvedVersion
+                  ? { ...block, approvedVersion: approvedFallback === 'ok' ? '' : approvedFallback, approvedFromGate: true }
+                  : block
+              }
               busy={busy}
               onApprove={() => handlers.approveCard(stage, message.id, index, block)}
               onMention={handlers.mentionField}
@@ -512,6 +518,7 @@ export default function ChatDock({
   onApplied,
   onGateChanged,
   onAdvanceStage,
+  topicApproved = '',
   focusToken = 0,
 }) {
   // P4-F：视口矮时对话坞说明折叠成一行（点开再展开）
@@ -534,6 +541,10 @@ export default function ChatDock({
   const seq = useRef(0)
   const loadSeq = useRef({})
   const messages = messagesByStage[stage] ?? []
+  const lastCardMessageId =
+    stage === 'topic' && topicApproved
+      ? [...messages].reverse().find((m) => m.role !== 'user' && (m.blocks ?? []).some((b) => b.type === 'card'))?.id
+      : undefined
   const mock = api.isMockMode()
   const stageShort = stageLabel || STAGE_SHORT[stage] || stage
   const stageHistory = historyState[stage] ?? null
@@ -833,7 +844,7 @@ export default function ChatDock({
 
   const approveCard = useCallback(
     async (stageKey, messageId, index, block) => {
-      if (block.approving || block.approvedVersion) return
+      if (block.approving || block.approvedVersion || block.approvedFromGate) return
       patchBlock(stageKey, messageId, index, (current) => ({
         ...current,
         approving: true,
@@ -1031,7 +1042,13 @@ export default function ChatDock({
                       {message.error || 'AI 调用失败（接口没给原因）'}
                     </p>
                   ) : (
-                    <AiBlocks message={message} stage={stage} busy={busy} handlers={handlers} />
+                    <AiBlocks
+                      message={message}
+                      stage={stage}
+                      busy={busy}
+                      handlers={handlers}
+                      approvedFallback={message.id === lastCardMessageId && message.restored ? topicApproved : ''}
+                    />
                   )}
                 </div>
               </article>
