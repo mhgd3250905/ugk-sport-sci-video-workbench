@@ -512,7 +512,7 @@ export default function App({ openMedia }) {
                   : '独立预览页使用 dev/mock.js 的手写数据，不连 Host'
               }
             >
-              {SAMPLE ? '演示数据 · sample' : '演示数据'}
+              {SAMPLE ? '示例数据' : '预览数据'}
             </span>
           ) : null}
           {route.name === 'projects' ? <button
