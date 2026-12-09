@@ -14,6 +14,25 @@ import { pickFrameRel } from '../client-src/lib/frame-rel.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
 
 /** 模型动作定义（界面与校验共用一份）。 */
+
+/** 对话坞用的动作库摘要（id 标准名，一行一个）；进程内缓存 30 分钟，拉不到就返回空串不阻塞对话。 */
+let catalogSummaryCache = { at: 0, text: '' }
+async function chatCatalogSummary() {
+  if (catalogSummaryCache.text && Date.now() - catalogSummaryCache.at < 30 * 60 * 1000) return catalogSummaryCache.text
+  try {
+    const loaded = await Promise.race([
+      core.loadCatalog({ channel: 'stable' }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('catalog timeout')), 6000)),
+    ])
+    const actions = Array.isArray(loaded?.catalog?.actions) ? loaded.catalog.actions : []
+    const text = actions.map((a) => `${a.id} ${a.nameZh ?? a.nameEn ?? ''}`.trim()).join('\n')
+    catalogSummaryCache = { at: Date.now(), text }
+    return text
+  } catch {
+    return catalogSummaryCache.text
+  }
+}
+
 export const MODEL_ACTIONS = Object.freeze([
   { id: 'write-copy', label: '写文案', description: '按选题三件套写一版口播（草稿，不自动保存）' },
   { id: 'review-copy', label: '审文案', description: '逐句挑问题，不重写整篇' },
@@ -606,7 +625,9 @@ export function createService({ config = {}, logger = console } = {}) {
         error.code = 'model-unavailable'
         throw error
       }
-      const prompt = core.buildChatPrompt(project, body)
+      const stageNow = body.stage ?? core.readChatState(project).stage
+      const catalogSummary = stageNow === 'topic' || stageNow === 'storyboard' ? await chatCatalogSummary() : ''
+      const prompt = core.buildChatPrompt(project, { ...body, catalogSummary })
       const result = await core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: 4096, sessionId: 'vwb-' + project.slug + '-' + prompt.stage })
       const text = ensureModelText(result, status.provider ?? '')
       return { stage: prompt.stage, selected: prompt.selected, text }

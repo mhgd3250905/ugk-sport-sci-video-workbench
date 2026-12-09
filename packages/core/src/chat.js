@@ -30,11 +30,13 @@ export function buildChatPrompt(project, input = {}) {
   const requirement = String(input.requirement ?? '').trim()
   const refs = buildStageRefs(project, stage)
   const selected = Array.isArray(input.selected) ? input.selected.map(String) : refs.selection ?? []
-  const chosen = (refs.items ?? []).filter((item) => selected.length === 0 || selected.includes(item.id))
+  const chosenAll = (refs.items ?? []).filter((item) => selected.length === 0 || selected.includes(item.id))
+  // Hark 2026-12-09：选题卡空字段不再塞给模型（否则它开口就说「七个字段全是空的」）
+  const chosen = stage === 'topic' ? chosenAll.filter((item) => String(item.text ?? '').trim() !== '') : chosenAll
   const skill = readStageSkill(stage)
   const format =
     stage === 'topic'
-      ? '输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}。不要替人点「定题」。'
+      ? '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
       : stage === 'script' || stage === 'storyboard'
         ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。不要改未选中的项，不要替人通过关卡。'
         : '输出建议文本，不改文件。'
@@ -43,9 +45,10 @@ export function buildChatPrompt(project, input = {}) {
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
     `阶段：${stage}`,
     `选中 id：${selected.length ? selected.join('、') : '无'}`,
-    '当前 refs（只含选中项）：',
-    JSON.stringify(chosen, null, 1).slice(0, 12000),
-  ].join('\n')
+    stage === 'topic' && chosen.length === 0 ? '当前选题卡：还是空的（新项目，正常，不用提）。' : '当前 refs（只含选中项）：',
+    stage === 'topic' && chosen.length === 0 ? '' : JSON.stringify(chosen, null, 1).slice(0, 12000),
+    input.catalogSummary ? `动作库摘要（PoseHub，id 标准名）：\n${String(input.catalogSummary).slice(0, 9000)}` : '',
+  ].filter((line) => line !== '').join('\n')
   return { stage, system, user: `${context}\n\n要求：${requirement}`, selected, refs: chosen }
 }
 
