@@ -408,6 +408,10 @@ export function createService({ config = {}, logger = console } = {}) {
     setChatState(slug, patch = {}) {
       const project = resolveProject(slug)
       activeChatSlug = project.slug
+      if (patch.previewConfirmed === true) {
+        const progress = core.previewProgress(project)
+        if (!progress.allPassed) throw new Error(`分镜预览未全部通过（${progress.passed}/${progress.total}）：逐镜全过后才能点「预览通过」`)
+      }
       const next = core.writeChatState(project, {
         ...(patch.stage ? { stage: patch.stage } : {}),
         ...(Array.isArray(patch.selected) ? { selected: patch.selected.map(String) } : {}),

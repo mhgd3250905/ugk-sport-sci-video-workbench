@@ -20,6 +20,7 @@ import {
   previewPatches,
   applyPatches,
   writeChatState,
+  readChatState,
 } from '../src/chat.js'
 
 function tempProject() {
@@ -59,8 +60,18 @@ test('预览逐镜：全过才 allPassed；requirePreviewPassed 拒绝未过；v
   markPreviewShot(project, 'how', true)
   progress = previewProgress(project)
   assert.equal(progress.allPassed, true)
+  // 逐镜全过 ≠ 关卡通过：开哥没点「预览通过」前，关卡不算过、出片仍拦
+  assert.equal(gates(project).preview, false)
+  assert.throws(() => requirePreviewPassed(project), /还没由开哥在界面点/)
+  writeChatState(project, { previewConfirmed: true })
   assert.equal(gates(project).preview, true)
   assert.doesNotThrow(() => requirePreviewPassed(project))
+  // 有镜被退回：已点的「预览通过」作废
+  markPreviewShot(project, 'how', false)
+  assert.equal(readChatState(project).previewConfirmed, false)
+  assert.equal(gates(project).preview, false)
+  markPreviewShot(project, 'how', true)
+  assert.equal(gates(project).preview, false)
   // 老项目（无 chat-state）不拦
   const legacy = await projectWithCopyAndBoard([{ key: 'hook', text: '一|二。' }])
   assert.equal(isChatProject(legacy), false)

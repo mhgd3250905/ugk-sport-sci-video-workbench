@@ -110,7 +110,7 @@ export function gates(project) {
     topic: states.topic.status === 'passed',
     script: states.script.status === 'passed',
     storyboard: states.storyboard.status === 'passed',
-    preview: preview.allPassed,
+    preview: preview.allPassed && readChatState(project).previewConfirmed === true,
     film: states.produce.status === 'passed',
   }
 }
@@ -157,6 +157,8 @@ export function markPreviewShot(project, shotKey, ok, note = '') {
   const state = readPreviewState(project)
   state.shots[key] = { ok: Boolean(ok), note: String(note ?? ''), at: new Date().toISOString() }
   writePreviewState(project, state)
+  // 有镜被退回：之前点过的「预览通过」作废，要开哥重新点
+  if (!ok && readChatState(project).previewConfirmed === true) writeChatState(project, { previewConfirmed: false })
   project.save()
   return previewProgress(project)
 }
@@ -177,8 +179,14 @@ export function previewProgress(project) {
 /** ⑤出片前置：④没全过就拒绝（接口层用）。 */
 export function requirePreviewPassed(project) {
   const progress = previewProgress(project)
-  if (progress.allPassed) return progress
-  throw new Error(`分镜预览未全部通过（${progress.passed}/${progress.total}）：先在④逐镜通过再出片`)
+  if (!progress.allPassed) throw new Error(`分镜预览未全部通过（${progress.passed}/${progress.total}）：先在④逐镜通过再出片`)
+  if (readChatState(project).previewConfirmed !== true) throw new Error('「预览通过」关卡还没由开哥在界面点：逐镜全过后点「预览通过」才能出片')
+  return progress
+}
+
+/** 「预览通过」关卡：逐镜全过 + 开哥在界面点过（previewConfirmed）。两者缺一都不算过。 */
+export function previewGatePassed(project) {
+  return previewProgress(project).allPassed && readChatState(project).previewConfirmed === true
 }
 
 /** 是否是 UI v2 项目（有 chat-state.json）：老项目不受 ④ 关卡拦截。 */
