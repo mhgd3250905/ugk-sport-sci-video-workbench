@@ -686,6 +686,9 @@ async function cmdVoice(positionals, flags, roots, { out, json }) {
     keys,
     force: Boolean(flags.force),
     roots,
+    onStart: (line, progress) => {
+      if (!json) out(`  [${Math.min(progress.done + 1, progress.total)}/${progress.total}] ▶ ${line.key}`)
+    },
     onProgress: (line, progress) => {
       if (!json) out(`  [${progress.done}/${progress.total}] ${line.key}`)
     },

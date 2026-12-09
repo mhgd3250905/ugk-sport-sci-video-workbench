@@ -177,6 +177,8 @@ export async function synthesizeVoice(project, options = {}) {
           continue
         }
 
+        // 开始合成这一句（界面据此让这一条走 loading，开哥 2026-12-09 21:53）
+        options.onStart?.(line, { done, total })
         const mp3 = join(voiceDir, `${line.index}-${line.key}.mp3`)
         const wav = join(voiceDir, line.fileName)
         const wordsFile = join(voiceDir, `${line.index}-${line.key}.words.json`)

@@ -10122,3 +10122,15 @@
 .vwb-ref-card-actual { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--vwb-brand, #2f6fd6) 7%, transparent); font-size: var(--vwb-fs-12); line-height: 1.5; }
 .vwb-ref-card-actual-text { flex: 1 1 12em; color: var(--vwb-text); }
 .vwb-ref-card-tag--actual { color: var(--vwb-brand, #2f6fd6); }
+
+/* 配音逐句进度：正在配的那条背景走 loading 条，刚配好的打勾（开哥 2026-12-09 21:53） */
+.vwb-produce-row[data-voice-state='active'] {
+  position: relative; overflow: hidden; border-color: var(--vwb-brand);
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--vwb-brand) 16%, transparent) 50%, transparent 100%) 0 0 / 40% 100% no-repeat, color-mix(in srgb, var(--vwb-brand) 6%, var(--vwb-surface));
+  animation: vwb-voice-sweep 1.4s linear infinite;
+}
+.vwb-produce-row[data-voice-state='done'] { background: color-mix(in srgb, #16a34a 6%, var(--vwb-surface)); }
+.vwb-produce-row[data-voice-state='done'] .vwb-voice-state { color: #16a34a; }
+.vwb-produce-row[data-voice-state='active'] .vwb-voice-state { color: var(--vwb-brand); font-weight: 600; }
+@keyframes vwb-voice-sweep { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .vwb-produce-row[data-voice-state='active'] { animation: none; } }

@@ -32,6 +32,10 @@ import QcTable from '../components/QcTable.jsx'
 import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, segmentLeftPercent, cutLeftPercent } from '../lib/timeline.js'
 import { planMixSteps, qcProblemCard, MIX_STEPS } from '../lib/mix.js'
 
+function voiceRunningNow(flowRun, job) {
+  return flowRun?.key === 'voice' || Boolean(job)
+}
+
 function messageOf(cause) {
   return cause instanceof Error ? cause.message : String(cause ?? '未知错误')
 }
@@ -176,6 +180,25 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const renderRowsRef = useRef(renderRows)
   renderRowsRef.current = renderRows
   const voiceJobs = jobs.filter((job) => String(job.stage ?? '') === 'voice')
+  // 逐句配音进度（开哥 21:53：哪一条在配，就让那一条的背景走 loading）：从任务进度行「[i/n] key」读出正在配的句子
+  const activeVoiceJob = voiceJobs.find((job) => ['queued', 'running'].includes(String(job.status ?? '')))
+  const voiceProgressLine = flowRun?.key === 'voice' ? String(flowRun.line ?? '') : String(activeVoiceJob?.progress?.line ?? '')
+  // 「[i/n] ▶ key」= 正在配这句；「[i/n] key」= 这句刚配完（下一句马上开始）
+  const voiceMatch = /\[(\d+)\/(\d+)\]\s*(▶\s*)?([A-Za-z0-9_-]+)/.exec(voiceProgressLine)
+  const voiceActiveKey = (flowRun?.key === 'voice' || activeVoiceJob) && voiceMatch && voiceMatch[3] ? voiceMatch[4] : ''
+  const voiceJustDone = voiceMatch && !voiceMatch[3] ? voiceMatch[4] : ''
+  const voiceStep = voiceMatch ? `${voiceMatch[1]}/${voiceMatch[2]}` : ''
+  const voiceDoneRef = useRef(new Set())
+  const voicePrevRef = useRef('')
+  const voiceRunning = flowRun?.key === 'voice' || Boolean(activeVoiceJob)
+  if (voicePrevRef.current && voicePrevRef.current !== voiceActiveKey) voiceDoneRef.current.add(voicePrevRef.current)
+  if (voiceRunningNow(flowRun, activeVoiceJob) && voiceJustDone) voiceDoneRef.current.add(voiceJustDone)
+  voicePrevRef.current = voiceActiveKey
+  if (!voiceRunning && voiceDoneRef.current.size > 0 && !voiceActiveKey) {
+    voiceDoneRef.current = new Set()
+    voicePrevRef.current = ''
+  }
+  const voiceStateOf = (key) => (key === voiceActiveKey ? 'active' : voiceRunning && voiceDoneRef.current.has(key) ? 'done' : '')
   const renderStage = tabStatus(project, 'render')
   const timelineView = useMemo(() => {
     // 卡结构（timeline.py 的 tl-zh.json 原样）优先：口播/字幕都在里面；没有才用 core 同步版
@@ -658,6 +681,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
               className="vwb-produce-row"
               role="listitem"
               data-kind="voice"
+              data-voice-state={voiceStateOf(line.key)}
+              aria-busy={voiceStateOf(line.key) === 'active' ? 'true' : undefined}
               data-vwb-ref={line.key}
               data-selected={selected?.includes(line.key) ? 'true' : 'false'}
             >
@@ -671,8 +696,12 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
               <span className="vwb-produce-text">
                 {Number(line.silent) > 0 ? '（静音）' : line.text || '（空）'}
               </span>
-              <span className="vwb-muted">
-                {Number(line.silent) > 0
+              <span className={voiceStateOf(line.key) ? 'vwb-voice-state' : 'vwb-muted'}>
+                {voiceStateOf(line.key) === 'active'
+                  ? `配音中 ${voiceStep}`
+                  : voiceStateOf(line.key) === 'done'
+                    ? '✓ 刚配好'
+                    : Number(line.silent) > 0
                   ? `（静音）${Number(line.silent).toFixed(1)} s`
                   : Number(line.durationSeconds) > 0
                     ? `${Number(line.durationSeconds).toFixed(2)} s`
