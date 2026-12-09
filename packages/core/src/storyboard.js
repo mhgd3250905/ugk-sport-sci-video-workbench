@@ -70,7 +70,8 @@ export function parseStoryboardMarkdown(markdown) {
 
     const rawIndex = get('index')
     const sceneFromIndex = /^\d+\s+(.+)$/.exec(rawIndex)?.[1] ?? ''
-    const scene = get('scene') || sceneFromIndex || `scene-${rows.length + 1}`
+    const sceneWord = /^[a-z][a-z0-9_-]{0,23}$/i.test(rawIndex) ? rawIndex.toLowerCase() : ''
+    const scene = get('scene') || sceneFromIndex || sceneWord || `scene-${rows.length + 1}`
     const secondsCell = get('seconds')
     const timeCell = get('time')
     const seconds = secondsCell !== '' ? toNumber(secondsCell) : parseTimeRange(timeCell)

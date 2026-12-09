@@ -5330,6 +5330,15 @@ function shotStateLabel(shot) {
   return "待看";
 }
 
+// workbench/packages/dsh-plugin/client-src/lib/shot-flags.js
+function needsReviewIds(items) {
+  const list = Array.isArray(items) ? items : [];
+  return list.filter((item) => item?.needsReview === true || item?.sayChanged === true).map((item) => item.id);
+}
+function countNeedsReview(items) {
+  return new Set(needsReviewIds(items)).size;
+}
+
 // workbench/packages/dsh-plugin/client-src/components/SelectionHint.jsx
 var import_react18 = __toESM(require("react"), 1);
 function SelectionHint({ selected = [], onAsk, onClear }) {
@@ -5973,6 +5982,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
   const affectedShots = patchShotIds.length > 0 ? patchShotIds : historyShotIds;
   const affectedSource = patchShotIds.length > 0 ? "lastPatch" : historyShotIds.length > 0 ? `history:${historyShots.stage}` : "none";
   const needsReview = (id) => affectedShots.includes(String(id));
+  const storyboardNeedCount = countNeedsReview(items.map((item) => ({ ...item, needsReview: needsReview(item.id) })));
   const renderSegments = (0, import_react20.useMemo)(() => {
     const given = Array.isArray(refs.sections) ? refs.sections : [];
     if (given.length > 0) {
@@ -6480,10 +6490,10 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
       {
         className: "vwb-need-source",
         "data-need-source": affectedSource,
-        title: "镜级「需重看」来自 GET /chat 的 lastPatch.affectedShots；没有就退回对话历史最近一条 patch-adopted 的 meta.affectedShots"
+        title: "镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜（旧口播与最新版不一致）"
       },
       "需重看 ",
-      Math.min(affectedShots.length, items.length),
+      storyboardNeedCount,
       " 镜 · 来源",
       " ",
       affectedSource === "lastPatch" ? "lastPatch" : affectedSource.startsWith("history") ? `对话历史（${affectedSource.replace("history:", "")}）` : "无（还没有采用过补丁）"

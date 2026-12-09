@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Project } from '../src/project.js'
 import { saveCopy } from '../src/copy.js'
-import { saveStoryboard } from '../src/storyboard.js'
+import { saveStoryboard, parseStoryboardMarkdown } from '../src/storyboard.js'
 import {
   gates,
   affectedDownstream,
@@ -228,4 +228,16 @@ test('片尾 Tag 参与预览：总数算 13，不被排除', async () => {
   assert.equal(progress.allPassed, false)
   markPreviewShot(project, 'tag', true)
   assert.equal(previewProgress(project).passed, 1)
+})
+test('分镜 md 首列非数字（tag）→ scene=tag，不再 scene-N', () => {
+  const md = [
+    '| # | 时间 (s) | 口播 | 画面 | 槽位 / 素材 | 状态 |',
+    '|---|---|---|---|---|---|',
+    '| 1 hook | 0.00–5.12 | 开场 | 画面一 | 现成 | 现成 |',
+    '| tag | 77.08–79.70 | （无口播） | 片尾 Tag 卡 | 现成 | 现成 |',
+  ].join('\n')
+  const rows = parseStoryboardMarkdown(md)
+  assert.equal(rows[0].scene, 'hook')
+  assert.equal(rows[1].scene, 'tag', 'tag 行必须是 @tag，不是 scene-2')
+  assert.equal(rows[1].copy, '（无口播）')
 })

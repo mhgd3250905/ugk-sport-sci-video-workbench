@@ -17,6 +17,7 @@ import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
 import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
+import { countNeedsReview } from '../lib/shot-flags.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -633,6 +634,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const affectedShots = patchShotIds.length > 0 ? patchShotIds : historyShotIds
   const affectedSource = patchShotIds.length > 0 ? 'lastPatch' : historyShotIds.length > 0 ? `history:${historyShots.stage}` : 'none'
   const needsReview = (id) => affectedShots.includes(String(id))
+  // 需重看 = 最近补丁命中的镜 ∪ 口播已变的镜（Hark 2026-12-09）
+  const storyboardNeedCount = countNeedsReview(items.map((item) => ({ ...item, needsReview: needsReview(item.id) })))
   /**
    * 口播稿分段的唯一来源是服务端 refs.sections（core 保序连续切分，每条 {name, ids, seconds}）：
    * 前端只负责渲染段头（段名 / 句数 / 段估时）、折叠，以及把 ids 映射回 items；没有 sections 时按「全稿」一段。
@@ -1265,9 +1268,9 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     <span
                       className="vwb-need-source"
                       data-need-source={affectedSource}
-                      title="镜级「需重看」来自 GET /chat 的 lastPatch.affectedShots；没有就退回对话历史最近一条 patch-adopted 的 meta.affectedShots"
+                      title="镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜（旧口播与最新版不一致）"
                     >
-                      需重看 {Math.min(affectedShots.length, items.length)} 镜 · 来源{' '}
+                      需重看 {storyboardNeedCount} 镜 · 来源{' '}
                       {affectedSource === 'lastPatch'
                         ? 'lastPatch'
                         : affectedSource.startsWith('history')
