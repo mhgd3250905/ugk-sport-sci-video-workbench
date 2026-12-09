@@ -240,3 +240,18 @@ test('第一版分镜：after 写成对象也能落盘（画面拍平、asset/�
   assert.equal(rows[0].seconds, 3.4)
   assert.equal(rows[1].picture, '')
 })
+
+test('口播插段：insertBefore 新 id 插在选中段前；没写锚点只选中一段也插在前面；旧 key 不漂移（开哥 EP.947 21:28）', async () => {
+  const project = await makeProjectWithCopy()
+  const bad = previewPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'hook', before: '', after: 'x', insertBefore: 'how' }] })
+  assert.equal(bad.ok, false)
+  const outside = previewPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'intro', before: '', after: 'x', insertBefore: 'hook' }] })
+  assert.match(outside.results[0].problems.join('，'), /不在选中范围/)
+  await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'intro', before: '', after: '先说为什么。|再看动作。', insertBefore: 'how' }] })
+  const { readCopy } = await import('../src/copy.js')
+  assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'intro', 'how', 'tag'])
+  await applyPatches(project, { stage: 'script', selected: ['tag'], patches: [{ id: 'fix', before: '', after: '收个尾。' }] })
+  assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'intro', 'how', 'fix', 'tag'])
+  await applyPatches(project, { stage: 'script', selected: ['hook'], patches: [{ id: 'more', before: '', after: '补一句。', insertAfter: 'hook' }] })
+  assert.deepEqual(readCopy(project).lines.map((line) => line.key), ['hook', 'more', 'intro', 'how', 'fix', 'tag'])
+})

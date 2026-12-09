@@ -48,7 +48,7 @@ export function buildChatPrompt(project, input = {}) {
     stage === 'topic'
       ? topicFormat
       : stage === 'script' || stage === 'storyboard'
-        ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。不要改未选中的项，不要替人通过关卡。'
+        ? '只改选中 id，输出```vwb-patch {"patches":[{"id","before","after","why"}]}；before 必须与当前文本逐字一致（保留 | ^），id 用原 key。' + (stage === 'script' ? '要在某段前/后加一整段新口播时，用新 id（字母数字，如 intro）、before 写空串、加 "insertBefore":"选中段 key"（或 "insertAfter"），after 写新段全文。' : '') + '不要改未选中的项，不要替人通过关卡。'
         : '输出建议文本，不改文件。'
   // 从无到有（Hark 2026-12-09 开哥）：画布还空时要的是第一版整版，before 一律空串，服务端按第一版整版新建。
   const emptyCanvas = (stage === 'script' || stage === 'storyboard') && (refs.items ?? []).every((item) => String(item.text ?? '').trim() === '')
@@ -498,6 +498,20 @@ export function previewPatches(project, input) {
     const id = String(patch?.id ?? '')
     const before = String(patch?.before ?? '')
     const after = flattenAfter(patch?.after).text
+    // 口播「插入新段」（开哥 EP.947 21:28：在 @ex1 前面加一段介绍）：新 id + before 空 + insertBefore/insertAfter 锚点。
+    // AI 没写锚点但只选中一段时，按「插在选中段前面」处理。
+    const insert = stage === 'script' ? insertAnchorOf(patch, { ids, selected, before }) : null
+    if (insert) {
+      const problems = []
+      if (!/^[a-z][a-z0-9_-]{0,23}$/i.test(id)) problems.push(`新段 id 只能用字母数字（如 intro、bridge），不认 ${id || '空'}`)
+      else if (ids.has(id) || seen.has(id)) problems.push(`新段 id ${id} 已存在，换一个`)
+      if (!ids.has(insert.anchor)) problems.push(`插入位置 ${insert.anchor} 不存在`)
+      if (selected.length > 0 && !selected.includes(insert.anchor)) problems.push(`插入位置不在选中范围（选中：${selected.join('、')}）`)
+      if (after.trim() === '') problems.push('新段 after 为空')
+      seen.add(id)
+      results.push({ id, ok: problems.length === 0, problems, before: '', after, why: patch?.why ?? '', insert })
+      continue
+    }
     const current = currentTextOf(project, stage, id)
     const problems = []
     if (!ids.has(id)) problems.push(`id 不存在：${id}`)
@@ -508,6 +522,17 @@ export function previewPatches(project, input) {
     results.push({ id, ok: problems.length === 0, problems, before, after, why: patch?.why ?? '' })
   }
   return { stage, selected, results, firstDraft, ok: results.every((item) => item.ok) }
+}
+
+/** 口播插段锚点：显式 insertBefore / insertAfter；否则新 id + before 空 + 恰好选中一段 → 插在它前面。 */
+function insertAnchorOf(patch, { ids, selected, before }) {
+  const id = String(patch?.id ?? '').trim()
+  const beforeKey = String(patch?.insertBefore ?? '').trim()
+  const afterKey = String(patch?.insertAfter ?? '').trim()
+  if (beforeKey) return { anchor: beforeKey, position: 'before' }
+  if (afterKey) return { anchor: afterKey, position: 'after' }
+  if (id && !ids.has(id) && before.trim() === '' && selected.length === 1) return { anchor: selected[0], position: 'before', inferred: true }
+  return null
 }
 
 /**
@@ -617,10 +642,14 @@ export async function applyPatches(project, input) {
     version = saved.version
   } else if (stage === 'script') {
     const copy = readCopy(project)
-    const lines = (copy?.lines ?? []).map((line) => {
+    const inserts = preview.results.filter((item) => item.insert)
+    const lines = []
+    for (const line of copy?.lines ?? []) {
       const patch = byId.get(line.key)
-      return patch ? { ...line, text: patch.after } : line
-    })
+      for (const item of inserts) if (item.insert.anchor === line.key && item.insert.position === 'before') lines.push({ key: item.id, text: item.after, silent: null })
+      lines.push(patch && !patch.insert ? { ...line, text: patch.after } : line)
+      for (const item of inserts) if (item.insert.anchor === line.key && item.insert.position === 'after') lines.push({ key: item.id, text: item.after, silent: null })
+    }
     const saved = await saveCopy(project, lines, { note: input.note ?? `对话坞补丁（${byId.size} 处）`, review: true })
     version = saved.version
   } else if (stage === 'storyboard' && preview.firstDraft) {
