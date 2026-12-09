@@ -418,7 +418,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                     disabled={frameBusy === item.id}
                     onClick={() => generateFrame(item)}
                     aria-label={`生成 @${item.id} 的样帧`}
-                    title="Host 先试逐镜渲染（render-shots.mjs）；没有 shots.json 就从已渲成片抽一帧，否则入现有渲染队列整片渲一帧"
+                    title="配音前按分镜秒数出草稿样帧；配音、镜头数据生成后出正式帧"
                   >
                     {frameBusy === item.id ? '生成中…' : '生成样帧'}
                   </button>

@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { core } from './core.js'
+import { prepareDraftShotRoot } from './draft-shots.js'
 import { pickFrameRel } from '../client-src/lib/frame-rel.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
 
@@ -555,7 +556,7 @@ export function createService({ config = {}, logger = console } = {}) {
       if (!shots.includes(key)) throw new Error(`镜 ${key} 不在本期分镜里`)
       const item = (core.buildStageRefs(project, 'preview').items ?? []).find((entry) => entry.id === key) ?? { id: key }
       const existing = frameRelOf(project, item)
-      if (existing) {
+      if (existing && !isDraftFrameRel(existing)) {
         const absExisting = join(project.dir, ...existing.split('/'))
         const probe = inspectFrame(absExisting, settings.ffmpegPath || 'ffmpeg')
         if (probe.action === 'keep') {
@@ -573,10 +574,10 @@ export function createService({ config = {}, logger = console } = {}) {
       const shotEngine = shotEngineInputs(project)
       if (shotEngine) {
         const rendered = renderShotFrame(project, key, seconds, shotEngine, settings.nodePath || process.execPath)
-        if (rendered) {
+        if (rendered.frameRel) {
           return {
             key,
-            frameRel: rendered,
+            frameRel: rendered.frameRel,
             generated: true,
             mode: 'shot',
             estimated: midpoint.estimated,
@@ -614,13 +615,43 @@ export function createService({ config = {}, logger = console } = {}) {
       if (films.length > 0) {
         throw new Error(`成片抽帧全是黑场/空底或无法判断（候选 ${films.length} 个）：${warnings.join('；') || '候选均被判黑场'}。请确认成片文件或重渲后再试。`)
       }
+      // 配音/正式镜头数据还没有（④预览常态）：按分镜秒数搭草稿时间轴 + 草稿 shots.json 逐镜出一帧
+      const draft = draftShotInputs(project)
+      let draftError = ''
+      if (draft) {
+        const scene = draft.scenes.find((entry) => entry.key === key)
+        if (scene) {
+          const at = scene.start + (scene.end - scene.start) / 2
+          const rendered = renderShotFrame(project, key, at, draft, settings.nodePath || process.execPath, { outDir: join(project.dir, 'assets', 'frames'), name: `${sanitizeKey(key)}-draft.png` })
+          if (rendered.frameRel) {
+            if (existing && existing !== rendered.frameRel && isDraftFrameRel(existing)) {
+              try {
+                fsUnlinkSync(join(project.dir, ...existing.split('/')))
+              } catch {
+                /* ignore */
+              }
+            }
+            return {
+              key,
+              frameRel: rendered.frameRel,
+              generated: true,
+              mode: 'draft',
+              estimated: true,
+              message: `草稿样帧（按分镜秒数估的时间轴，${at.toFixed(2)} s）；配音后出片会换成正式帧。`,
+            }
+          }
+          draftError = rendered.error
+          logger.warn?.('video-workbench: 草稿样帧失败，改走整片渲染：' + rendered.error)
+        }
+      }
       const job = enqueueWholeFilmRender(project)
       return {
         key,
         frameRel: null,
         queued: true,
         mode: 'whole-film',
-        message: '整片渲一帧（现有渲染只能整片出帧），后续可逐镜。刷到这一镜的样帧后再回来刷新。',
+        message: '整片渲一帧（现有渲染只能整片出帧），后续可逐镜。刷到这一镜的样帧后再回来刷新。' + (draftError ? '（草稿样帧没渲出来：' + draftError.slice(0, 160) + '）' : ''),
+        draftError: draftError || undefined,
         job: jobView(job),
       }
     },
@@ -1951,13 +1982,13 @@ function formatSeconds(value) {
  * 产物从 `t<sec>.png` 改名成 `<id>-<sec>s.png`，和 frame-rel.js 的扫描口径一致。
  * 失败（没有 node playwright / 引擎报错）返回 null，交给成片抽帧兜底。
  */
-function renderShotFrame(project, key, seconds, inputs, nodePath) {
+function renderShotFrame(project, key, seconds, inputs, nodePath, options = {}) {
   const time = Number(formatSeconds(seconds))
-  const tmpDir = join(project.dir, 'render', 'template', 'frames', '.tmp-preview')
-  const framesDir = join(project.dir, 'render', 'template', 'frames')
+  const framesDir = options.outDir ?? join(project.dir, 'render', 'template', 'frames')
+  const tmpDir = join(framesDir, '.tmp-preview')
   try {
     mkdirSync(tmpDir, { recursive: true })
-    mkdirSync(framesDir, { recursive: true })
+    const renderEnv = core.RENDER_ENV ?? {}
     const result = spawnSync(nodePath || process.execPath, [inputs.engine, inputs.shots, tmpDir, String(time)], {
       cwd: inputs.templateRoot,
       encoding: 'utf8',
@@ -1965,18 +1996,46 @@ function renderShotFrame(project, key, seconds, inputs, nodePath) {
       env: {
         ...process.env,
         ENGINE_ROOT: inputs.templateRoot,
-        DATA_DIR: inputs.templateRoot,
+        DATA_DIR: join(inputs.templateRoot, 'src'),
         TL: inputs.tlFile,
         PNG: '1',
+        PW_DIR: process.env.VWB_PW_DIR ?? process.env.PW_DIR ?? renderEnv.PW_DIR,
+        CHROME: process.env.VWB_CHROME ?? process.env.CHROME ?? renderEnv.CHROME,
+        PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? 'E:\\DevCaches\\playwright',
       },
     })
-    if (result.error || result.status !== 0) return null
+    if (result.error || result.status !== 0) {
+      return { frameRel: null, error: String(result.error?.message ?? '') + tailText(result.stderr || result.stdout, 400) }
+    }
     const source = join(tmpDir, `t${time.toFixed(2)}.png`)
-    if (!existsSync(source)) return null
-    const name = `${sanitizeKey(key)}-${time.toFixed(2)}s.png`
+    if (!existsSync(source)) return { frameRel: null, error: '引擎没写出 ' + `t${time.toFixed(2)}.png：` + tailText(result.stdout, 300) }
+    const name = options.name ?? `${sanitizeKey(key)}-${time.toFixed(2)}s.png`
     renameSync(source, join(framesDir, name))
-    return `render/template/frames/${name}`
-  } catch {
+    const rel = framesDir.slice(project.dir.length).replace(/^[\\/]+/, '').split(/[\\/]/).join('/')
+    return { frameRel: `${rel}/${name}`, error: '' }
+  } catch (cause) {
+    return { frameRel: null, error: String(cause?.message ?? cause) }
+  }
+}
+
+function tailText(text, max) {
+  const value = String(text ?? '').trim()
+  return value.length > max ? '…' + value.slice(-max) : value
+}
+
+/** 草稿帧（④预览、配音前）：assets/frames/<id>-draft.png。 */
+function isDraftFrameRel(rel) {
+  return /^assets\/frames\/[^/]+-draft\.png$/.test(String(rel ?? ''))
+}
+
+/** 草稿引擎输入：分镜行 + 口播，按每镜秒数估时间轴（见 draft-shots.js）。 */
+function draftShotInputs(project) {
+  try {
+    const rows = core.readStoryboard(project)?.rows ?? []
+    const copyLines = new Map((core.readCopy(project)?.lines ?? []).map((line) => [String(line.key), String(line.text ?? '')]))
+    const templateDir = fileURLToPath(new URL('../../../TEMPLATE', import.meta.url))
+    return prepareDraftShotRoot({ project, rows, copyLines, templateDir, buildTimelineAsset: core.buildTimelineAsset, readJson: core.readJson })
+  } catch (cause) {
     return null
   }
 }
