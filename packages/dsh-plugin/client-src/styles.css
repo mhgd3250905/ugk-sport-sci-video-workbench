@@ -10095,3 +10095,7 @@
   padding: 0 7px; border-radius: 999px;
   background: color-mix(in srgb, var(--vwb-warn) 12%, transparent);
 }
+
+/* ⑤ 样片·合成：样片播放器 */
+.vwb-sample { margin-bottom: 12px; }
+.vwb-sample .vwb-finalcut-video { max-width: 320px; max-height: 60vh; }

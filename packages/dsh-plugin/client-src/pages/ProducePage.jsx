@@ -121,6 +121,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const [runningAll, setRunningAll] = useState(false)
   const [confirmMissing, setConfirmMissing] = useState(null)
   const [finalCut, setFinalCut] = useState(null)
+  // 样片播放：合成产物（core 的 final），出片页直接看，不必跳到成片确认页
+  const [sample, setSample] = useState(null)
   useEffect(() => {
     let alive = true
     api.getFinalCut(slug).then((doc) => { if (alive) setFinalCut(doc) }).catch(() => {})
@@ -145,6 +147,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         api.getProduceFlow(slug).catch(() => null),
         api.getMaterials(slug).catch(() => null),
       ])
+      api.getFinal(slug).then((doc) => setSample(doc?.final && doc.final.exists === true ? doc.final : null)).catch(() => setSample(null))
       setFlow(flowResult ?? null)
       setMaterials(materialsResult?.list ?? null)
       setVoice(voiceData ?? null)
@@ -619,7 +622,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       {tab === 'render' && (!flow?.picture?.done || stepErrors.render || flowRun?.key === 'render') ? (
         <StepStart
           stepKey="render"
-          title="还没渲画面"
+          title={flowRun?.key === 'render' ? '正在渲画面' : '还没渲画面'}
           text="先混音，再出 6 帧关键帧拼图自查，然后逐帧渲 3D 画面、烧字幕（整片要几分钟以上）。"
           label="渲染画面"
           gate={stepGate(flow, 'render')}
@@ -734,7 +737,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                   <span className="vwb-produce-thumb vwb-produce-thumb--small vwb-produce-thumb--empty">—</span>
                 )}
                 <span className="vwb-produce-stat" data-ok={shot.renderStatus === 'error' ? 'false' : 'true'}>
-                  渲染：{shot.renderStatus === 'error' ? '出错' : renderStage.tone === 'done' || shot.renderStatus === 'rendered' ? '已渲' : '待渲'}
+                  草稿镜头：{shot.renderStatus === 'error' ? '出错' : renderStage.tone === 'done' || shot.renderStatus === 'rendered' ? '已渲' : '待渲'}
                 </span>
                 <span className="vwb-produce-stat">样帧：{shot.frameRel ? '已有' : '未生成'}</span>
                 <span className="vwb-muted vwb-produce-at">样帧时间点：{Number.isFinite(Number(shot.sampleSeconds)) ? `${Number(shot.sampleSeconds).toFixed(2)} s` : shot.sampleAt || '—'}</span>
@@ -819,6 +822,15 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
 
       {tab === 'mix' ? (
         <div className="vwb-mix">
+          {sample?.url ? (
+            <section className="vwb-panel vwb-sample" aria-label="样片播放" data-testid="sample-player">
+              <h3 className="vwb-panel-title">样片{sample.createdAt ? <span className="vwb-muted"> · {sample.createdAt}</span> : null}</h3>
+              <p className="vwb-muted">看节奏：每镜意思、动作素材、重音落点。画面细节不用抠，终稿会重做。</p>
+              <video key={`${sample.name ?? ''}-${sample.createdAt ?? ''}`} className="vwb-finalcut-video" src={sample.url} controls preload="metadata" playsInline />
+            </section>
+          ) : (
+            <p className="vwb-muted" data-testid="sample-empty">还没有样片：点「一键出样片」，画面和合成跑完后在这里播放。</p>
+          )}
           <p className="vwb-muted">合成成片 = 混音 → 渲染 → QC；上游版本没变就复用，不重跑。QC 每次必跑。</p>
           <ol className="vwb-mix-steps">
             {(producePlan.length > 0 ? producePlan : MIX_STEPS.map((step) => ({ ...step, action: 'run', reason: '' }))).map((step, index, list) => {
