@@ -536,6 +536,7 @@ export default function ChatDock({
   topicCanvas = null,
   onAdoptTopic,
   focusToken = 0,
+  runRequest = null,
 }) {
   // P4-F：视口矮时对话坞说明折叠成一行（点开再展开）
   const [introOpen, setIntroOpen] = useState(false)
@@ -571,6 +572,16 @@ export default function ChatDock({
   useEffect(() => {
     if (focusToken > 0) textareaRef.current?.focus()
   }, [focusToken])
+
+  // 画布空状态的大按钮（如「生成第一版口播稿」）：切到对应动作并直接发出
+  const lastRunToken = useRef(0)
+  const sendRef = useRef(null)
+  useEffect(() => {
+    if (!runRequest || !runRequest.token || runRequest.token === lastRunToken.current) return
+    lastRunToken.current = runRequest.token
+    if (runRequest.action) setAction(runRequest.action)
+    sendRef.current?.({ text: runRequest.text, action: runRequest.action })
+  }, [runRequest])
 
   // 新消息 / 补丁状态变化后滚到最新：vwb-card 的「定题」、补丁按钮要能直接看到。
   useEffect(() => {
@@ -677,12 +688,13 @@ export default function ChatDock({
     [pushToast, slug],
   )
 
-  const send = useCallback(async () => {
-    const text = input.trim()
+  const send = useCallback(async (override) => {
+    const ov = override && typeof override === 'object' && typeof override.text === 'string' ? override : null
+    const text = (ov ? ov.text : input).trim()
     if (text === '' || busy || historyLoading || !slug) return
     const stageKey = stage
     const snapshot = selected.slice()
-    const actionId = action
+    const actionId = ov?.action || action
     const prompt = buildPrompt(stageKey, stageShort, snapshot, text)
     // 选题卡：@字段 = 只改那几项；上一张卡一起带给模型，回来后非 @ 字段用旧卡兜底
     // 当前选题稿 = 画布（开哥在卡片上改的、同意过的）优先，对话里最后一张卡兜底
@@ -816,6 +828,7 @@ export default function ChatDock({
     stage,
     stageShort,
   ])
+  sendRef.current = send
 
   const adopt = useCallback(
     async (stageKey, messageId, index, block) => {
@@ -1188,7 +1201,7 @@ export default function ChatDock({
             <button
               type="button"
               className="vwb-btn vwb-btn--primary vwb-dock-send-btn"
-              onClick={send}
+              onClick={() => send()}
               disabled={busy || historyLoading || input.trim() === ''}
               title={`${actionMeta.label} · ${actionMeta.hint}（Enter 发送 · Shift+Enter 换行）`}
             >

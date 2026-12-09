@@ -9824,3 +9824,12 @@
   max-width: min(560px, calc(100vw - 16px));
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
 }
+
+/* 口播稿空状态：中间给一个大按钮，直接生成第一版 */
+.vwb-v2-empty-cta {
+  align-self: center;
+  margin-top: 10px;
+  padding: 8px 18px;
+  font-size: var(--vwb-fs-14, 14px);
+  gap: 6px;
+}

@@ -631,6 +631,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [gateBusy, setGateBusy] = useState('')
   const [restoring, setRestoring] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
+  const [runRequest, setRunRequest] = useState(null)
   const [dragBox, setDragBox] = useState(null)
   // P2：段头折叠（默认全展开；切阶段时清空） + 对话历史里的 affectedShots 兜底 + 刷新计数。
   const [collapsedSegments, setCollapsedSegments] = useState({})
@@ -1438,8 +1439,27 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               <p className="vwb-muted">
                 {uiStage === 'topic'
                   ? '从右边 AI 助手开始：说说这期想讲什么，或点「给我一张选题卡」。'
-                  : '在 AI 助手里让它先产出一版。'}
+                  : uiStage === 'script'
+                    ? '按已定的选题，让 AI 先写出第一版，再逐句改。'
+                    : '在 AI 助手里让它先产出一版。'}
               </p>
+              {uiStage === 'script' ? (
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--primary vwb-v2-empty-cta"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setRunRequest({
+                      token: Date.now(),
+                      action: 'write-copy',
+                      text: '按已定的选题写第一版完整口播稿。',
+                    })
+                  }}
+                >
+                  <Icon name="spark" size={13} />
+                  生成第一版口播稿
+                </button>
+              ) : null}
             </div>
           ) : uiStage === 'script' ? (
             <div className="vwb-script-page">
@@ -1574,6 +1594,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           onClearSelected={() => setSelected([])}
           pushToast={pushToast}
           focusToken={focusToken}
+          runRequest={runRequest}
           onApplied={() => {
             refresh({ clearSelection: true })
             reloadVersions()
