@@ -48,6 +48,7 @@ export {
   renderTemplateFrames,
 } from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
+export { planProduce, produceFilm, PRODUCE_STEP_KEYS } from './produce.js'
 export { CHECKS, STAGES, checkById, checksForStage, completionState, isGate, stageById, stageGroups } from './stages/index.js'
 export {
   BANNED,

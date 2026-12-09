@@ -262,6 +262,7 @@ function registerOn(ctx, webServer, { service, logger }) {
             })
           }
           if (action === 'voice') return sendJson(res, 200, { ok: true, ...service.getVoice(slug) })
+          if (action === 'produce-plan') return sendJson(res, 200, { ok: true, ...service.getProducePlan(slug) })
           if (action === 'timeline') {
             return sendJson(res, 200, {
               ok: true,
@@ -361,6 +362,7 @@ function registerOn(ctx, webServer, { service, logger }) {
             ...(await service.saveStoryboardDoc(slug, body.rows, body.note)),
           })
         }
+        if (action === 'produce') return sendJson(res, 200, { ok: true, ...service.startProduce(slug, body) })
         if (action === 'voice') {
           return sendJson(res, 200, { ok: true, ...service.startVoice(slug, body) })
         }

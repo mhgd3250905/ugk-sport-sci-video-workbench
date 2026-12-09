@@ -1023,6 +1023,19 @@ function mockTickQueue(queue) {
   queue.summary = mockQueueSummary(queue);
 }
 function mockGetQueue() {
+  const state2 = mockState();
+  const produce = state2.produceJob;
+  if (produce) {
+    produce.polls = (produce.polls ?? 0) + 1;
+    if (produce.polls === 1) produce.progress = { percent: 40, line: "第 2/3 步：渲染" };
+    else if (produce.polls === 2) produce.progress = { percent: 75, line: "第 3/3 步：QC" };
+    else {
+      produce.status = "completed";
+      produce.progress = { percent: 100, line: "QC 已完成" };
+      produce.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+    }
+    return { jobs: [clone(produce)] };
+  }
   const queue = mockQueueState();
   mockTickQueue(queue);
   return { summary: clone(queue.summary), jobs: queue.jobs.map((job) => clone(mockJobView(job))) };
@@ -3170,6 +3183,24 @@ async function appendChatMessage(slug, body = {}) {
     method: "POST",
     body
   });
+}
+async function getProducePlan(slug) {
+  if (isMockMode()) {
+    return {
+      plan: [
+        { key: "mix", label: "混音", action: "skip", reason: "timelineVersion v003 未变，复用不重跑" },
+        { key: "render", label: "渲染", action: "run", reason: "混音或画面版本有变，重跑" },
+        { key: "qc", label: "QC", action: "run", reason: "QC 每次必跑（判据不复用）" }
+      ]
+    };
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/produce-plan`);
+}
+async function startProduce(slug, options = {}) {
+  if (isMockMode()) {
+    return { queued: true, mock: true, job: { id: "j-produce-mock", status: "queued", progress: { percent: 5, line: "已入队" } } };
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/produce`, { method: "POST", body: options });
 }
 
 // workbench/packages/dsh-plugin/client-src/components/ErrorBoundary.jsx
@@ -5413,6 +5444,49 @@ function cutLeftPercent(at, duration) {
   if (total <= 0) return 0;
   return Math.max(0, Math.min(100, num(at) / total * 100));
 }
+function buildFallbackTimeline(voiceLines, shots) {
+  const scenes = (shots ?? []).map((shot, index) => ({
+    id: String(shot.id ?? "shot-" + (index + 1)),
+    duration: Number(shot.seconds) || 0
+  }));
+  const totalShots = scenes.reduce((sum, scene) => sum + scene.duration, 0);
+  const lines = (voiceLines ?? []).map((line) => ({
+    id: String(line.key ?? ""),
+    duration: Number(line.silent) > 0 ? Number(line.silent) : Number(line.durationSeconds) || 0,
+    silent: Number(line.silent) > 0
+  }));
+  const totalLines = lines.reduce((sum, line) => sum + line.duration, 0);
+  const scale = totalLines > 0 ? totalShots / totalLines : 1;
+  let cursor = 0;
+  const voice = lines.map((line) => {
+    const length = line.duration * scale;
+    const segment = { id: line.id, track: "voice", start: cursor, duration: length, silent: line.silent };
+    cursor += length;
+    return segment;
+  });
+  if (voice.length > 0) voice[voice.length - 1].duration = Math.max(0, totalShots - voice[voice.length - 1].start);
+  let shotCursor = 0;
+  const shotSegments = scenes.map((scene) => {
+    const segment = { id: scene.id, track: "shot", start: shotCursor, duration: scene.duration };
+    shotCursor += scene.duration;
+    return segment;
+  });
+  const subs = voice.map((segment, index) => ({ id: "sub-" + (segment.id || index + 1), track: "subtitle", start: segment.start, duration: segment.duration }));
+  const cuts = shotSegments.slice(1).map((segment, index) => {
+    const before = shotSegments[index];
+    return { id: before.id + "|" + segment.id, at: segment.start, after: before.id, before: segment.id };
+  });
+  return {
+    duration: totalShots,
+    timelineVersion: "",
+    tracks: [
+      { kind: "voice", label: "口播", segments: voice },
+      { kind: "shot", label: "镜头", segments: shotSegments },
+      { kind: "subtitle", label: "字幕", segments: subs }
+    ],
+    cuts
+  };
+}
 
 // workbench/packages/dsh-plugin/client-src/lib/mix.js
 var MIX_STEPS = Object.freeze([
@@ -5492,6 +5566,7 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
   const [error, setError] = (0, import_react18.useState)("");
   const [busy, setBusy] = (0, import_react18.useState)("");
   const [timelineData, setTimelineData] = (0, import_react18.useState)(null);
+  const [producePlan, setProducePlan] = (0, import_react18.useState)([]);
   const [mixRun, setMixRun] = (0, import_react18.useState)(null);
   const [qcCard, setQcCard] = (0, import_react18.useState)(null);
   const load = (0, import_react18.useCallback)(async () => {
@@ -5499,16 +5574,18 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     setLoading(true);
     setError("");
     try {
-      const [voiceData, previewChat, queue, timelineResult] = await Promise.all([
+      const [voiceData, previewChat, queue, timelineResult, planResult] = await Promise.all([
         getVoice(slug),
         getChat(slug, "preview"),
         getQueue().catch(() => ({ jobs: [] })),
-        getTimeline(slug).catch(() => null)
+        getTimeline(slug).catch(() => null),
+        getProducePlan(slug).catch(() => null)
       ]);
       setVoice(voiceData ?? null);
       setPreview(previewChat ?? null);
       setJobs(Array.isArray(queue?.jobs) ? queue.jobs : []);
       setTimelineData(timelineResult ?? null);
+      setProducePlan(Array.isArray(planResult?.plan) ? planResult.plan : []);
     } catch (cause) {
       setError(messageOf2(cause));
     } finally {
@@ -5524,9 +5601,18 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
   const renderStage = tabStatus(project, "render");
   const timelineView = (0, import_react18.useMemo)(() => {
     const raw = timelineData?.timeline ?? timelineData ?? null;
-    if (!raw) return { duration: 0, timelineVersion: "", tracks: [], cuts: [] };
-    return buildTimelineView(raw);
-  }, [timelineData]);
+    const built = raw ? buildTimelineView(raw) : { duration: 0, timelineVersion: "", tracks: [], cuts: [] };
+    const emptyTrack = (kind) => (built.tracks.find((track) => track.kind === kind)?.segments?.length ?? 0) === 0;
+    const needFallback = built.tracks.length === 0 || emptyTrack("voice") || emptyTrack("subtitle");
+    if (!needFallback) return built;
+    const fallback = buildFallbackTimeline(voiceLines, renderRows);
+    return {
+      duration: built.duration || fallback.duration,
+      timelineVersion: built.timelineVersion || fallback.timelineVersion,
+      tracks: fallback.tracks,
+      cuts: fallback.cuts
+    };
+  }, [timelineData, voiceLines, renderRows]);
   const timelineRefList = (0, import_react18.useMemo)(() => timelineRefs(timelineView), [timelineView]);
   const mixPlan = (0, import_react18.useMemo)(
     () => planMixSteps({ timeline: timelineData?.timeline ?? timelineData ?? {}, mix: {}, render: {}, pictureVersion: "" }),
@@ -5585,31 +5671,48 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     setQcCard(null);
     const mock = typeof window !== "undefined" && window.__VWB_MOCK__;
     const failDemo = typeof window !== "undefined" && window.__VWB_MOCK_QC_FAIL__ === true;
-    try {
-      for (let index = 0; index < MIX_STEPS.length; index += 1) {
-        const step = MIX_STEPS[index];
-        setMixRun({ running: true, step: step.key, stepLabel: step.label, percent: Math.round((index + 1) / MIX_STEPS.length * 100) });
-        if (mock) {
-          await new Promise((resolve) => setTimeout(resolve, 700));
-          if (step.key === "qc") {
-            const report = failDemo ? {
-              project: slug,
-              error: "ffprobe: loudnorm measured -9.2 LUFS (target -14 ±1)",
-              checks: [
-                { id: "lufs", passed: false, measured: "-9.2 LUFS", threshold: "-14 ±1 LUFS", error: "loudnorm: measured -9.2 LUFS, target -14" },
-                { id: "true-peak", passed: false, measured: "-0.2 dBTP", threshold: "≤ -1 dBTP", error: "true peak -0.2 dBTP exceeds -1" },
-                { id: "duration", passed: true, measured: "79.7 s", threshold: "≈79.7 s" }
-              ]
-            } : { project: slug, checks: [{ id: "duration", passed: true, measured: "79.7 s", threshold: "≈79.7 s" }] };
-            setQcCard(qcProblemCard(report));
-          }
-          continue;
+    const steps = producePlan.length > 0 ? producePlan : MIX_STEPS.map((step) => ({ ...step, action: "run", reason: "" }));
+    const failReport = {
+      project: slug,
+      error: "ffprobe: loudnorm measured -9.2 LUFS (target -14 ±1)",
+      checks: [
+        { id: "lufs", passed: false, measured: "-9.2 LUFS", threshold: "-14 ±1 LUFS", error: "loudnorm: measured -9.2 LUFS, target -14" },
+        { id: "true-peak", passed: false, measured: "-0.2 dBTP", threshold: "≤ -1 dBTP", error: "true peak -0.2 dBTP exceeds -1" },
+        { id: "duration", passed: true, measured: "79.7 s", threshold: "≈79.7 s" }
+      ]
+    };
+    if (mock) {
+      try {
+        for (let index = 0; index < steps.length; index += 1) {
+          const step = steps[index];
+          setMixRun({ running: true, step: step.key, stepLabel: `${step.label}${step.action === "skip" ? "（复用）" : ""}`, percent: Math.round((index + 1) / steps.length * 100) });
+          await new Promise((resolve) => setTimeout(resolve, 900));
+          if (step.key === "qc") setQcCard(qcProblemCard(failDemo ? failReport : { project: slug, checks: [{ id: "duration", passed: true, measured: "68.08 s", threshold: "≈68.08 s" }] }));
         }
-        if (step.key === "mix") await startMix(slug);
-        if (step.key === "render") await startRender(slug, {});
-        if (step.key === "qc") {
-          const report = await runQc(slug);
-          setQcCard(qcProblemCard(report));
+      } finally {
+        setMixRun((previous) => previous ? { ...previous, running: false } : previous);
+      }
+      return;
+    }
+    try {
+      const startResult = await startProduce(slug, {});
+      let job = startResult?.job ?? null;
+      setMixRun({ running: true, step: "mix", stepLabel: job?.progress?.line || "已入队", percent: Number(job?.progress?.percent) || 5 });
+      for (let attempt = 0; attempt < 180; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const queue = await getQueue().catch(() => null);
+        const latest = (queue?.jobs ?? []).find((item) => item.id === job?.id) ?? null;
+        if (latest) {
+          job = latest;
+          const line = String(latest.progress?.line || latest.label || "");
+          const stepKey = /混音/.test(line) ? "mix" : /渲染/.test(line) ? "render" : /QC/i.test(line) ? "qc" : "mix";
+          setMixRun({ running: ["queued", "running"].includes(latest.status), step: stepKey, stepLabel: line || "合成中", percent: Number(latest.progress?.percent) || 10 });
+        }
+        if (latest && ["completed", "failed", "cancelled", "interrupted"].includes(latest.status)) {
+          if (latest.status !== "completed") throw new Error(latest.error || latest.exitSummary?.stderrTail || "合成任务失败");
+          const report = await runQc(slug).catch(() => null);
+          if (report) setQcCard(qcProblemCard(report));
+          break;
         }
       }
     } catch (cause) {
@@ -5617,7 +5720,7 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     } finally {
       setMixRun((previous) => previous ? { ...previous, running: false } : previous);
     }
-  }, [mixRun, pushToast, slug]);
+  }, [mixRun, producePlan, pushToast, slug]);
   const tabs = (0, import_react18.useMemo)(
     () => PRODUCE_TABS.map((item) => ({
       ...item,
@@ -5732,10 +5835,11 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
       "data-vwb-ref": segment.id,
       "data-selected": selected?.includes(segment.id) ? "true" : "false",
       style: { width: `${segmentWidthPercent(segment, timelineView.duration)}%` },
-      title: `${track.label} · ${segment.id} · ${segment.duration.toFixed(2)} s`,
+      "data-silent": segment.silent ? "true" : "false",
+      title: `${track.label} · ${segment.id}${segment.silent ? "（静音）" : ""} · ${segment.duration.toFixed(2)} s`,
       onClick: () => toggleSelect(segment.id)
     },
-    segment.id
+    segment.silent ? "静音" : segment.id
   )), track.kind === "shot" ? timelineView.cuts.map((cut) => /* @__PURE__ */ (0, import_react18.createElement)(
     "button",
     {
@@ -5749,10 +5853,9 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
       "aria-label": `切点 ${cut.id} @ ${cut.at.toFixed(2)} s`,
       onClick: () => toggleSelect(cut.id)
     }
-  )) : null))), timelineView.tracks.length === 0 ? /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "还没有时间线数据（接口未返回）。") : null, Array.isArray(selected) && selected.length > 0 ? /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "已引用：", selected.map((id) => `@${id}`).join("、")) : null) : null, tab === "mix" ? /* @__PURE__ */ (0, import_react18.createElement)("div", { className: "vwb-mix" }, /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "合成成片 = 混音 → 渲染 → QC；上游版本没变就复用，不重跑。QC 每次必跑。"), /* @__PURE__ */ (0, import_react18.createElement)("ol", { className: "vwb-mix-steps" }, MIX_STEPS.map((step, index) => {
-    const planned = mixPlan.find((item) => item.key === step.key);
-    const activeIndex = mixRun ? MIX_STEPS.findIndex((item) => item.key === mixRun.step) : -1;
-    return /* @__PURE__ */ (0, import_react18.createElement)("li", { key: step.key, "data-active": mixRun && mixRun.step === step.key ? "true" : "false", "data-done": mixRun && index < activeIndex ? "true" : "false" }, step.label, /* @__PURE__ */ (0, import_react18.createElement)("span", { className: "vwb-muted" }, " ", planned?.action === "skip" ? "（复用）" : "（跑）"));
+  )) : null))), timelineView.tracks.length === 0 ? /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "还没有时间线数据（接口未返回）。") : null, Array.isArray(selected) && selected.length > 0 ? /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "已引用：", selected.map((id) => `@${id}`).join("、")) : null) : null, tab === "mix" ? /* @__PURE__ */ (0, import_react18.createElement)("div", { className: "vwb-mix" }, /* @__PURE__ */ (0, import_react18.createElement)("p", { className: "vwb-muted" }, "合成成片 = 混音 → 渲染 → QC；上游版本没变就复用，不重跑。QC 每次必跑。"), /* @__PURE__ */ (0, import_react18.createElement)("ol", { className: "vwb-mix-steps" }, (producePlan.length > 0 ? producePlan : MIX_STEPS.map((step) => ({ ...step, action: "run", reason: "" }))).map((step, index, list) => {
+    const activeIndex = mixRun ? list.findIndex((item) => item.key === mixRun.step) : -1;
+    return /* @__PURE__ */ (0, import_react18.createElement)("li", { key: step.key, "data-active": mixRun && mixRun.step === step.key ? "true" : "false", "data-done": mixRun && index < activeIndex ? "true" : "false" }, step.label, /* @__PURE__ */ (0, import_react18.createElement)("span", { className: "vwb-muted" }, " ", step.action === "skip" ? `（复用：${step.reason || "版本未变"}）` : `（跑：${step.reason || "有变更"}）`));
   })), /* @__PURE__ */ (0, import_react18.createElement)(
     "button",
     {

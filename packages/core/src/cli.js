@@ -225,6 +225,8 @@ export async function main(argv, io = {}) {
         return await cmdEnCheck(positionals, flags, roots, { out, json, apply: true })
       case 'en-build':
         return await cmdEnBuild(positionals, flags, roots, { out, json })
+      case 'produce':
+        return await cmdProduce(positionals, flags, roots, { out, json })
       case 'mix':
         return await cmdMix(positionals, flags, roots, { out, json })
       case 'render':
@@ -2047,4 +2049,29 @@ export function parseArgs(argv) {
 /** 读 UTF-8 文本（CLI 里读用户给的 --file）。 */
 function readFileSyncUtf8(file) {
   return readFileSync(resolve(String(file)), 'utf8')
+}
+
+/** 合成成片：一个重任务内按 plan 顺序跑 混音 → 渲染 → QC（跳过的步不跑，失败即停）。 */
+async function cmdProduce(positionals, flags, roots, { out, json }) {
+  const { planProduce, produceFilm } = await import('./produce.js')
+  const project = resolveProject(positionals[0], roots)
+  const plan = planProduce(project, { force: Boolean(flags.force) })
+  out(JSON.stringify({ step: 'plan', plan }))
+  let index = 0
+  try {
+    const result = await produceFilm(project, {
+      plan,
+      force: Boolean(flags.force),
+      onStep: (event) => {
+        if (event.status === 'running') index += 1
+        const percent = Math.min(95, Math.round((index / plan.length) * 100))
+        out(`produce ${percent}% · ${event.key} ${event.status}`)
+      },
+    })
+    out(JSON.stringify({ ok: true, result }, null, 2))
+    return 0
+  } catch (error) {
+    out(`produce failed · ${error.message}`)
+    return 1
+  }
 }

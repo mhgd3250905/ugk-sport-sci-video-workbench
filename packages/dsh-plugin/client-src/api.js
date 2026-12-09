@@ -1159,6 +1159,20 @@ function mockTickQueue(queue) {
 }
 
 function mockGetQueue() {
+  const state = mockState()
+  const produce = state.produceJob
+  if (produce) {
+    produce.polls = (produce.polls ?? 0) + 1
+    if (produce.polls === 1) produce.progress = { percent: 40, line: '第 2/3 步：渲染' }
+    else if (produce.polls === 2) produce.progress = { percent: 75, line: '第 3/3 步：QC' }
+    else {
+      produce.status = 'completed'
+      produce.progress = { percent: 100, line: 'QC 已完成' }
+      produce.finishedAt = new Date().toISOString()
+    }
+    return { jobs: [clone(produce)] }
+  }
+
   const queue = mockQueueState()
   mockTickQueue(queue)
   return { summary: clone(queue.summary), jobs: queue.jobs.map((job) => clone(mockJobView(job))) }
@@ -3888,4 +3902,27 @@ export async function appendChatMessage(slug, body = {}) {
     method: 'POST',
     body,
   })
+}
+
+
+/** P4-B 合成计划：服务端算复用/重跑；mock 给演示计划（混音复用） */
+export async function getProducePlan(slug) {
+  if (isMockMode()) {
+    return {
+      plan: [
+        { key: 'mix', label: '混音', action: 'skip', reason: 'timelineVersion v003 未变，复用不重跑' },
+        { key: 'render', label: '渲染', action: 'run', reason: '混音或画面版本有变，重跑' },
+        { key: 'qc', label: 'QC', action: 'run', reason: 'QC 每次必跑（判据不复用）' },
+      ],
+    }
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/produce-plan`)
+}
+
+/** P4-B 启动合成成片（一个重任务） */
+export async function startProduce(slug, options = {}) {
+  if (isMockMode()) {
+    return { queued: true, mock: true, job: { id: 'j-produce-mock', status: 'queued', progress: { percent: 5, line: '已入队' } } }
+  }
+  return request(`/projects/${encodeURIComponent(slug)}/produce`, { method: 'POST', body: options })
 }

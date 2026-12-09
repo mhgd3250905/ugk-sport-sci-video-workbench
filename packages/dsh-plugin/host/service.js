@@ -40,7 +40,7 @@ export function ensureModelText(result, provider = '') {
 }
 
 /** P4-A 资源规则：配音 / 渲染 / 合成视为重任务，同项目同时只允许一个 queued/running。 */
-const HEAVY_STAGES = ['voice', 'render', 'mux']
+const HEAVY_STAGES = ['voice', 'render', 'mux', 'produce']
 function ensureNoHeavyJob(queue, project, action) {
   const active = queue
     .list()
@@ -903,6 +903,32 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     // ── 配音 / 时间线 / 素材（W4）────────────────────────────────────────
+
+    /** 合成计划（混音/渲染/QC 谁复用、谁跑）——前端步骤列表只读这个，不在前端算。 */
+    getProducePlan(slug) {
+      const project = resolveProject(slug)
+      return { plan: core.planProduce(project) }
+    },
+
+    /** 合成成片：一个重任务按计划跑 混音 → 渲染 → QC（跳过的不跑，失败停在当期步）。 */
+    startProduce(slug, options = {}) {
+      this.ensureOutStage(slug)
+      const project = resolveProject(slug)
+      ensureNoHeavyJob(queueOf(roots), project, 'startProduce')
+      const plan = core.planProduce(project, { force: options?.force === true })
+      const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
+      if (options?.force === true) args.push('--force')
+      const job = queueOf(roots).enqueue({
+        label: `合成成片 ${project.slug}（${plan.map((step) => step.label + (step.action === 'skip' ? '复用' : '跑')).join(' → ')}）`,
+        kind: 'stage',
+        stage: 'produce',
+        projectSlug: project.slug,
+        projectDir: project.dir,
+        timeoutMs: 120 * 60 * 1000,
+        command: { file: settings.nodePath || process.execPath, args, cwd: project.dir },
+      })
+      return { queued: true, plan, job: jobView(job) }
+    },
 
     /** 配音现状 + 计划（谁已配、谁要重配）。 */
     getVoice(slug) {

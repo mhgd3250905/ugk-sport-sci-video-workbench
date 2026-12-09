@@ -83,3 +83,49 @@ export function cutLeftPercent(at, duration) {
   if (total <= 0) return 0
   return Math.max(0, Math.min(100, (num(at) / total) * 100))
 }
+
+
+/** 接口没给口播/字幕轨时，用配音行 + 镜头时长补三轨（总长对齐；静音句保留 silent）。 */
+export function buildFallbackTimeline(voiceLines, shots) {
+  const scenes = (shots ?? []).map((shot, index) => ({
+    id: String(shot.id ?? 'shot-' + (index + 1)),
+    duration: Number(shot.seconds) || 0,
+  }))
+  const totalShots = scenes.reduce((sum, scene) => sum + scene.duration, 0)
+  const lines = (voiceLines ?? []).map((line) => ({
+    id: String(line.key ?? ''),
+    duration: Number(line.silent) > 0 ? Number(line.silent) : Number(line.durationSeconds) || 0,
+    silent: Number(line.silent) > 0,
+  }))
+  const totalLines = lines.reduce((sum, line) => sum + line.duration, 0)
+  const scale = totalLines > 0 ? totalShots / totalLines : 1
+  let cursor = 0
+  const voice = lines.map((line) => {
+    const length = line.duration * scale
+    const segment = { id: line.id, track: 'voice', start: cursor, duration: length, silent: line.silent }
+    cursor += length
+    return segment
+  })
+  if (voice.length > 0) voice[voice.length - 1].duration = Math.max(0, totalShots - voice[voice.length - 1].start)
+  let shotCursor = 0
+  const shotSegments = scenes.map((scene) => {
+    const segment = { id: scene.id, track: 'shot', start: shotCursor, duration: scene.duration }
+    shotCursor += scene.duration
+    return segment
+  })
+  const subs = voice.map((segment, index) => ({ id: 'sub-' + (segment.id || index + 1), track: 'subtitle', start: segment.start, duration: segment.duration }))
+  const cuts = shotSegments.slice(1).map((segment, index) => {
+    const before = shotSegments[index]
+    return { id: before.id + '|' + segment.id, at: segment.start, after: before.id, before: segment.id }
+  })
+  return {
+    duration: totalShots,
+    timelineVersion: '',
+    tracks: [
+      { kind: 'voice', label: '口播', segments: voice },
+      { kind: 'shot', label: '镜头', segments: shotSegments },
+      { kind: 'subtitle', label: '字幕', segments: subs },
+    ],
+    cuts,
+  }
+}
