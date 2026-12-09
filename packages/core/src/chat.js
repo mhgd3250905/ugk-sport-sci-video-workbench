@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { readJson, writeJson } from './atomic.js'
 import { readCopy, saveCopy } from './copy.js'
 import { readStoryboard, saveStoryboard } from './storyboard.js'
+import { readDirector, directorNote } from './director.js'
 import { checkCopy } from './stages/copy-check.js'
 import { readStationsState, listStations, stationTree } from './stations/index.js'
 
@@ -428,6 +429,26 @@ function storyboardRefs(project, stage) {
   const board = readStoryboard(project)
   const copy = readCopy(project)
   const copyByKey = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
+  // 样片回填（开哥 EP.947 21:40：草稿粗、出了样片才知道要什么）：每镜带上样片里 AI 导演实际做的画面，草稿不动。
+  let director = null
+  try {
+    director = readDirector(project)
+  } catch {
+    director = null
+  }
+  const directed = new Map((director?.shots ?? []).map((shot) => [String(shot.key), shot]))
+  const actualOf = (id) => {
+    const shot = directed.get(String(id))
+    if (!shot) return null
+    let note = ''
+    try {
+      note = String(shot.note ?? '').trim() || directorNote(shot)
+    } catch {
+      note = String(shot.note ?? '')
+    }
+    const point = String(shot.point ?? '').trim()
+    return { version: director.version ?? '', note, point, text: point ? `${point}。${note}` : note }
+  }
   const items = (board?.rows ?? []).map((row) => {
     const id = row.scene ?? row.key
     const rowSay = String(row.copy ?? row.say ?? row.text ?? '')
@@ -444,6 +465,7 @@ function storyboardRefs(project, stage) {
       seconds: Number(row.seconds) || 0,
       notes: String(row.notes ?? ''),
       intent: String(row.intent ?? ''),
+      actual: actualOf(id),
       kind: 'shot',
     }
   })

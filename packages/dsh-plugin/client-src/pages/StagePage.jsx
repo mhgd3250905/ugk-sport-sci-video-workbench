@@ -289,6 +289,26 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
               <span className="vwb-muted">（接口没给）</span>
             )}
           </p>
+          {item.actual && String(item.actual.text ?? '').trim() ? (
+            <div className="vwb-ref-card-actual" title={`样片 ${item.actual.version} 里 AI 导演实际做的画面`}>
+              <span className="vwb-ref-card-tag vwb-ref-card-tag--actual">样片里</span>
+              <span className="vwb-ref-card-actual-text">{item.actual.text}</span>
+              {stage === 'storyboard' && onInlineSave && String(item.actual.text).trim() !== String(item.text ?? '').trim() ? (
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--ghost vwb-btn--xs"
+                  title="把样片里的画面写进这一镜的画面描述（出新版，可回退）"
+                  onClick={async (event) => {
+                    event.stopPropagation()
+                    const result = await onInlineSave(item, item.actual.text, 'storyboard')
+                    if (!result?.ok) pushToast?.((result?.problems ?? []).join('；') || '没写进去', 'err')
+                  }}
+                >
+                  用作画面
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {slug ? <ShotNotes slug={slug} item={item} pushToast={pushToast} /> : null}
         </>
       ) : (

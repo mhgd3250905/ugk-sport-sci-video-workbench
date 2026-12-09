@@ -276,3 +276,19 @@ test('口播段头：开哥手动加「过渡」段，只改分组不出新版�
   await applyPatches(project, { stage: 'script', selected: ['how'], patches: [{ id: 'bridge', before: '', after: '先垫一句。', insertBefore: 'how', section: '过渡' }] })
   assert.deepEqual(readCopySections(project), { bridge: '过渡' })
 })
+
+test('样片回填：分镜 refs 每镜带上样片里导演实际做的画面，草稿不动（EP.947 21:40）', async () => {
+  const { saveDirector, ruleDirector } = await import('../src/director.js')
+  const project = await makeProjectWithCopy()
+  const rows = [
+    { scene: 'hook', copy: '兄弟们，|俯卧撑稍微改一下。', picture: '粗稿', asset: 'demo-A', seconds: 3 },
+    { scene: 'how', copy: '撑到顶端，|再推一点。', picture: '', asset: 'demo-B', seconds: 4 },
+  ]
+  await saveStoryboard(project, rows)
+  assert.equal(buildStageRefs(project, 'storyboard').items[0].actual, null)
+  saveDirector(project, ruleDirector({ rows }))
+  const items = buildStageRefs(project, 'storyboard').items
+  assert.equal(items[0].text, '粗稿')
+  assert.ok(items[0].actual.text.length > 0)
+  assert.match(items[1].actual.text, /到下一镜/)
+})
