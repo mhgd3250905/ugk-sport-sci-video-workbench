@@ -149,7 +149,7 @@ export default function ProjectListPage({
         <EmptyState
           icon="film"
           title="还没有任何一期"
-          text="选题由开哥定——点「新建一期」，填题目和受众就能开始。建好后工作台会从 TEMPLATE 复制工程骨架，并把选题三件套置为「待开哥确认」。"
+          text="点「新建一期」直接进 ① 选题，和 AI 聊出选题卡，满意后点「定题」。"
           actions={
             <button type="button" className="vwb-btn vwb-btn--primary" onClick={onNewProject}>
               <Icon name="plus" size={14} />

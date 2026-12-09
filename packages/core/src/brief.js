@@ -121,16 +121,34 @@ export function parseBrief(markdown) {
  * @param {{note?: string, generator?: string}} [options]
  */
 export async function writeBrief(project, fields, options = {}) {
+  const text = (key) => (typeof fields?.[key] === 'string' ? fields[key].trim() : '')
+  // 选题卡（对话坞 vwb-card）用 claim，旧向导用 thesis：两种都认
+  const merged = { ...fields }
+  if (!text('thesis') && text('claim')) merged.thesis = text('claim')
+  if (!text('title')) delete merged.title
   const markdown = renderBrief({
     episode: project.data.episode ?? fields.episode,
-    title: project.data.title ?? fields.title,
-    ...fields,
+    title: project.data.title,
+    ...merged,
     generator: options.generator ?? fields.generator,
   })
+  // brief.json：① 选题画布（core/chat.js topicRefs）按字段读这一份
+  const json = {
+    title: text('title') || project.data.title || '',
+    audience: text('audience'),
+    hook: text('hook'),
+    claim: text('claim') || text('thesis'),
+    structure: text('structure'),
+    app: text('app'),
+    style: text('style'),
+  }
   const version = await createVersion(
     project,
     'brief',
-    (dir) => writeText(join(dir, 'brief.md'), markdown),
+    (dir) => {
+      writeText(join(dir, 'brief.md'), markdown)
+      writeText(join(dir, 'brief.json'), `${JSON.stringify(json, null, 2)}\n`)
+    },
     { note: options.note ?? '写入选题三件套' },
   )
   project.completeStage('brief')

@@ -709,6 +709,17 @@ export default function ChatDock({
         approveError: '',
       }))
       try {
+        // 先把这张选题卡写成 brief 新版本（画布 ① 和项目标题都从它来），再人点定题
+        const card = block?.value && typeof block.value === 'object' ? block.value : null
+        if (card) {
+          const fields = {}
+          for (const key of ['title', 'audience', 'hook', 'claim', 'thesis', 'structure', 'app', 'style']) {
+            const raw = card[key]
+            if (typeof raw === 'string' && raw.trim() !== '') fields[key] = raw.trim()
+            else if (Array.isArray(raw) && raw.length > 0) fields[key] = raw.map(String).join(' → ')
+          }
+          if (Object.keys(fields).length > 0) await api.saveBrief(slug, fields)
+        }
         const data = await api.approveStage(slug, 'brief', '选题卡上定题（仅人点）')
         const version =
           (data?.project?.stages ?? []).find((item) => item.id === 'brief')?.version ?? ''
@@ -746,6 +757,22 @@ export default function ChatDock({
 
   return (
     <section className="vwb-dock" aria-label="对话坞">
+      <header className="vwb-dock-head">
+        <span className="vwb-dock-head-title">
+          <Icon name="spark" size={13} />
+          AI 助手
+        </span>
+        <span className="vwb-dock-head-stage">{stageShort}</span>
+        <button
+          type="button"
+          className="vwb-dock-head-help"
+          aria-expanded={introOpen}
+          onClick={() => setIntroOpen((open) => !open)}
+          title="这一阶段 AI 能做什么"
+        >
+          {introOpen ? '收起说明' : '说明'}
+        </button>
+      </header>
       <div className="vwb-dock-log" role="log" aria-live="polite">
         {historyError ? (
           <div className="vwb-dock-history-error" role="alert" data-stage={stage}>
@@ -772,24 +799,19 @@ export default function ChatDock({
           </p>
         ) : messages.length === 0 ? (
           introCollapsed ? (
-            <button
-              type="button"
-              className="vwb-dock-intro-collapsed"
-              onClick={() => setIntroOpen(true)}
-              aria-label="展开对话坞说明"
-            >
-              <Icon name="spark" size={12} />
-              {stageShort} · 对话坞说明
-              <span className="vwb-muted">点开</span>
-            </button>
+            <p className="vwb-dock-empty">
+              说要求就行。想只改某几项，先在左边点选卡片，它们会挂进输入框。
+              <br />
+              <span className="vwb-dock-empty-rule">
+                <Icon name="shield" size={11} />
+                关卡只认你点，AI 不能替你过
+              </span>
+            </p>
           ) : (
             <div className="vwb-dock-intro">
               <p className="vwb-dock-intro-title">
                 <Icon name="spark" size={13} />
                 {stageShort} · 对话坞
-                <button type="button" className="vwb-dock-intro-toggle" onClick={() => setIntroOpen(false)}>
-                  收起
-                </button>
               </p>
               <p>
                 {STAGE_SKILL[stage] ?? '按当前阶段和 AI 对话'}。说要求就行；选中哪里 @ 哪里，

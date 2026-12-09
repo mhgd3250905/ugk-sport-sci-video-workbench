@@ -229,7 +229,7 @@ function mockBootstrap() {
 
 function mockCreateProject(input = {}) {
   const state = mockState()
-  const title = String(input.title ?? '').trim()
+  const title = String(input.title ?? '').trim() || (input.draft === true ? '待定题' : '')
   if (title === '') throw new Error('标题不能为空。')
   const episode = String(input.episode ?? '').trim()
   if (episode !== '' && !/^EP\.\d{1,3}$/.test(episode)) {
@@ -349,6 +349,8 @@ function mockCreateProject(input = {}) {
         : []),
     ],
   }
+  // 一键新建：直接停在 ① 选题（同 host：写 chat-state stage=topic）
+  if (input.draft === true) mockSaveChatState(slug, { stage: 'topic' })
   return { project: clone(project), seeded: Boolean(skeleton) }
 }
 
@@ -3323,7 +3325,7 @@ function mockChatRuntime() {
 function mockChatStateOf(slug) {
   findInternalDetail(slug)
   const runtime = mockChatRuntime()
-  if (!runtime[slug]) runtime[slug] = { stage: 'script', selected: [], lastPatch: null }
+  if (!runtime[slug]) runtime[slug] = { stage: null, selected: [], lastPatch: null }
   if (!Array.isArray(runtime[slug].selected)) runtime[slug].selected = []
   return runtime[slug]
 }
@@ -3586,13 +3588,19 @@ function mockChatRefs(slug, stage) {
 }
 
 function mockGetChat(slug, stage) {
-  const value = CHAT_STAGE_KEYS.includes(String(stage ?? '')) ? String(stage) : 'script'
-  const refs = mockChatRefs(slug, value)
   const runtime = mockChatStateOf(slug)
+  const asked = String(stage ?? '')
+  const value = CHAT_STAGE_KEYS.includes(asked)
+    ? asked
+    : CHAT_STAGE_KEYS.includes(runtime.stage)
+      ? runtime.stage
+      : 'script'
+  const refs = mockChatRefs(slug, value)
   // 最近一次采用结果：先认本项目运行时（mockApplyChatPatches 会写），再退回 mock 种子的演示值。
   const seeded = mockState().chatData?.lastPatch?.[slug] ?? null
   return {
     stage: value,
+    savedStage: CHAT_STAGE_KEYS.includes(runtime.stage) ? runtime.stage : null,
     refs,
     // 真实 service.getChat 的顶层 selection 读的是 state.selection（恒空），
     // 界面以 refs.selection 为准；这里两个都给，兼容两种读法。

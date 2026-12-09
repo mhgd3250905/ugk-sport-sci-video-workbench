@@ -254,6 +254,13 @@ export function createService({ config = {}, logger = console } = {}) {
         defaults: {
           episode: suggestEpisode(projects),
           projectsRoot: roots.projectsRoot,
+          templateSrc: (() => {
+            try {
+              return join(core.defaultTemplateDir(), 'src')
+            } catch {
+              return ''
+            }
+          })(),
         },
       }
     },
@@ -394,6 +401,8 @@ export function createService({ config = {}, logger = console } = {}) {
           : refs
       return {
         stage,
+        // 记住上次阶段：只有 chat-state 真写过（updatedAt）才算「上次在哪」，否则 null，界面按进度推导
+        savedStage: state.updatedAt && core.CHAT_STAGES.includes(state.stage) ? state.stage : null,
         refs: withFrames,
         lastPatch: state.lastPatch ?? null,
         selection: state.selection ?? [],
@@ -626,7 +635,9 @@ export function createService({ config = {}, logger = console } = {}) {
      * @param {{title?: string, episode?: string, fromTemplate?: boolean, brief?: Record<string,string>}} input
      */
     async createProject(input = {}) {
-      const title = String(input.title ?? '').trim()
+      // UI-V2 §新建：一键新建（draft:true）不要求标题，先叫「待定题」，开哥在 ① 选题点「定题」时用选题卡标题回填
+      const draft = input.draft === true
+      const title = String(input.title ?? '').trim() || (draft ? DRAFT_TITLE : '')
       if (title === '') throw new Error('标题不能为空。')
       const episode = String(input.episode ?? '').trim()
       if (episode !== '' && !/^EP\.\d{1,3}$/.test(episode)) {
@@ -686,6 +697,13 @@ export function createService({ config = {}, logger = console } = {}) {
         project.save()
       }
 
+      if (draft && title === DRAFT_TITLE) {
+        project.data.titlePending = true
+        project.save()
+        // 一键新建 = 直接进 ① 选题空白对话（UI-V2 §新建）
+        core.writeChatState(core.Project.load(project.dir), { stage: 'topic' })
+      }
+
       const fresh = core.Project.load(project.dir)
       return { project: detail(fresh), seeded: Boolean(seeded) }
     },
@@ -708,6 +726,7 @@ export function createService({ config = {}, logger = console } = {}) {
     approve(slug, stageId, note) {
       const project = resolveProject(slug)
       project.approve(stageId, { note, by: '开哥' })
+      if (stageId === 'brief') syncDraftTitle(project)
       const fresh = core.Project.load(project.dir)
       return { project: detail(fresh), history: history(fresh) }
     },
@@ -1909,6 +1928,26 @@ function suggestEpisode(projects) {
 }
 
 /** 从标题生成 slug；中文标题退化为可读的 ep-号（无期号用 ep-日期），撞目录由调用方加后缀。 */
+const DRAFT_TITLE = '待定题'
+
+/** 一键新建的项目：定题后把选题卡 title 回填成项目标题（只回填一次，之后不覆盖）。 */
+function syncDraftTitle(project) {
+  if (project.data?.titlePending !== true) return
+  const version = project.stage('brief')?.version
+  if (!version) return
+  let brief = null
+  try {
+    brief = JSON.parse(readFileSync(join(project.dir, 'stages', 'brief', version, 'brief.json'), 'utf8'))
+  } catch {
+    return
+  }
+  const next = typeof brief?.title === 'string' ? brief.title.trim() : ''
+  if (next === '') return
+  project.data.title = next
+  delete project.data.titlePending
+  project.save()
+}
+
 function makeSlug(title, episode) {
   const fromTitle = core.slugify(title)
   if (fromTitle !== 'ep') return fromTitle

@@ -53,25 +53,23 @@ function previewProgressText(progress) {
   return `${passed}/${total} 逐镜通过`
 }
 
-export default function StageBar({
-  stages = [],
-  current = '',
-  onSelect,
-  gates = [],
-  gateBusy = '',
-  onApproveGate,
-  onPassPreview,
-  progressError = '',
-  onOpenConfirmPage,
-}) {
+/**
+ * V3 层级：阶段条只做「在哪一步」——6 个步骤 + 每步状态；关卡按钮不再横排 5 个，
+ * 改由 <GateAction> 放进当前阶段标题栏右侧，作为这一页唯一的主按钮。
+ */
+export default function StageBar({ stages = [], current = '', onSelect, gates = [] }) {
+  const gateByStage = { topic: 'topic', script: 'script', storyboard: 'storyboard', preview: 'preview', final: 'film' }
   return (
-    <section className="vwb-stagebar" aria-label="阶段与关卡">
+    <nav className="vwb-stagebar" aria-label="阶段">
       <ol className="vwb-stagebar-track">
         {stages.map((stage, index) => {
           const active = stage.key === current
           const meta = statusMeta(stage.status)
+          const gate = gates.find((entry) => entry.key === gateByStage[stage.key])
+          const gateDone = gate?.state === 'done'
+          const gateWaiting = gate?.state === 'needs_review'
           return (
-            <li key={stage.key} className="vwb-stagebar-item">
+            <li key={stage.key} className="vwb-stagebar-item" data-current={active ? 'true' : 'false'}>
               <button
                 type="button"
                 className="vwb-stagebar-step"
@@ -79,134 +77,73 @@ export default function StageBar({
                 data-status={stage.status ?? 'open'}
                 aria-current={active ? 'step' : undefined}
                 onClick={() => onSelect?.(stage.key)}
-                title={`${stage.label}：${meta.label}${
-                  stage.version ? ` · ${stage.version}` : ''
-                }${stage.hint ? ` · ${stage.hint}` : ''}`}
+                title={`${stage.label}：${meta.label}${stage.version ? ` · ${stage.version}` : ''}${
+                  gate ? ` · 关卡「${gate.label}」${gateMeta(gate.state).label}` : ''
+                }`}
               >
                 <span className="vwb-stagebar-no" aria-hidden="true">
-                  {String(index + 1).padStart(2, '0')}
+                  {gateDone ? <Icon name="check" size={11} /> : index + 1}
                 </span>
                 <span className="vwb-stagebar-name">
                   <strong>{stage.label}</strong>
-                  <span className="vwb-stagebar-status" data-tone={meta.tone}>
-                    {meta.label}
-                    {stage.version ? <span className="vwb-mono"> · {stage.version}</span> : null}
+                  <span className="vwb-stagebar-status" data-tone={gateWaiting ? 'warn' : meta.tone}>
+                    {gateWaiting ? '等你点' : meta.label}
                   </span>
                 </span>
               </button>
-              {index < stages.length - 1 ? (
-                <span
-                  className="vwb-stagebar-link"
-                  data-done={stage.status === 'passed' ? 'true' : 'false'}
-                  aria-hidden="true"
-                >
-                  →
-                </span>
-              ) : null}
             </li>
           )
         })}
       </ol>
+    </nav>
+  )
+}
 
-      <div className="vwb-stagebar-gates" role="group" aria-label="5 个关卡（只能人点）">
-        <span className="vwb-stagebar-gate-note" title="docs/UI-V2.md §1：AI 永远不能替开哥点关卡按钮">
-          <Icon name="shield" size={12} />
-          关卡只认人点 · <strong>AI 不能过关卡</strong>
+/**
+ * 当前阶段的关卡主按钮（只有人点才生效）。④「预览通过」逐镜未全过时禁用。
+ * produce 没有关卡；final 的「成片通过」在成片确认页里（依赖 QC），这里只显示状态。
+ */
+export function GateAction({ gate, busy = false, progressError = '', onApprove, onPassPreview, showButton = true }) {
+  if (!gate) return null
+  const meta = gateMeta(gate.state)
+  const isPreview = gate.key === 'preview'
+  const done = gate.state === 'done'
+  const allPassed = Boolean(gate.progress?.allPassed)
+  const canClick = isPreview ? allPassed && !done : gate.state === 'needs_review'
+  const reason = isPreview
+    ? progressError
+      ? `预览进度读取失败（${progressError}）`
+      : allPassed
+        ? '逐镜全过，点了才算过'
+        : `${previewProgressText(gate.progress)}，全部通过后才可点`
+    : meta.label
+  return (
+    <div className="vwb-sgate" data-gate={gate.key} data-tone={meta.tone} data-passed={gate.passed ? 'true' : 'false'}>
+      {done ? (
+        <span className="vwb-sgate-done">
+          <Icon name="check" size={13} />
+          {gate.label} · 已通过
+          {gate.version ? <span className="vwb-mono"> {gate.version}</span> : null}
         </span>
-        {gates.map((gate) => {
-          const isPreview = gate.key === 'preview'
-          const meta = gateMeta(gate.state)
-          const busy = gateBusy === gate.id
-          const allPassed = Boolean(gate.progress?.allPassed)
-          const confirmed = gate.state === 'done'
-          const disabledHint = progressError
-            ? `预览进度读取失败（${progressError}），点刷新重试；逐镜全部通过后才可点`
-            : '逐镜全部通过后才可点'
-          return (
-            <span
-              className="vwb-stagebar-gate"
-              data-tone={meta.tone}
-              data-gate={gate.key}
-              data-passed={gate.passed ? 'true' : 'false'}
-              key={gate.id}
+      ) : (
+        <>
+          <span className="vwb-sgate-reason">{reason}</span>
+          {showButton ? (
+            <button
+              type="button"
+              className="vwb-btn vwb-btn--primary vwb-sgate-btn"
+              disabled={!canClick || busy}
+              aria-disabled={!canClick || busy}
+              onClick={() => (isPreview ? onPassPreview?.(gate) : onApprove?.(gate))}
+              aria-label={`通过关卡「${gate.label}」`}
+              title={`关卡「${gate.label}」：只有你点这个按钮才生效，AI 不能替你点`}
             >
-              <span className="vwb-stagebar-gate-dot" aria-hidden="true" />
-              <span className="vwb-stagebar-gate-name">{gate.label}</span>
-              {isPreview ? (
-                <>
-                  <span className="vwb-stagebar-gate-state vwb-mono">
-                    {previewProgressText(gate.progress)}
-                  </span>
-                  {confirmed ? (
-                    <span className="vwb-stagebar-gate-state">已确认</span>
-                  ) : allPassed ? (
-                    <span className="vwb-stagebar-gate-state" data-tone="warn">
-                      未确认
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="vwb-btn vwb-btn--primary vwb-btn--xs"
-                    disabled={!allPassed || busy}
-                    onClick={() => onPassPreview?.(gate)}
-                    aria-label="通过预览关卡（逐镜全部通过后才可点）"
-                    aria-disabled={!allPassed || busy}
-                    title={
-                      allPassed
-                        ? '逐镜全部通过：点这个才把「预览通过」关卡确认，并进入出片（出片接口服务端还会再检查一次）'
-                        : disabledHint
-                    }
-                  >
-                    {busy ? '提交中…' : '预览通过'}
-                  </button>
-                  {!allPassed ? (
-                    <span className="vwb-stagebar-gate-hint">{disabledHint}</span>
-                  ) : confirmed ? (
-                    <span className="vwb-stagebar-gate-hint vwb-stagebar-gate-hint--ok">
-                      逐镜全过 · 关卡已确认
-                    </span>
-                  ) : (
-                    <span className="vwb-stagebar-gate-hint vwb-stagebar-gate-hint--ok">
-                      逐镜全过 · 关卡未确认，点「预览通过」才算过
-                    </span>
-                  )}
-                </>
-              ) : gate.state === 'needs_review' ? (
-                <>
-                  <span className="vwb-stagebar-gate-state">{meta.label}</span>
-                  <button
-                    type="button"
-                    className="vwb-btn vwb-btn--primary vwb-btn--xs"
-                    disabled={busy}
-                    onClick={() => onApproveGate?.(gate)}
-                    aria-label={`通过关卡「${gate.label}」`}
-                    title={`通过「${gate.label}」：只有你点这个按钮才会调 approve`}
-                  >
-                    {busy ? '提交中…' : '人点通过'}
-                  </button>
-                </>
-              ) : (
-                <span className="vwb-stagebar-gate-state">
-                  {meta.label}
-                  {gate.state === 'done' && gate.version ? (
-                    <span className="vwb-mono"> · {gate.version}</span>
-                  ) : null}
-                </span>
-              )}
-            </span>
-          )
-        })}
-        {onOpenConfirmPage ? (
-          <button
-            type="button"
-            className="vwb-stagebar-more"
-            onClick={onOpenConfirmPage}
-            title="打开旧「确认点」页（可写退回原因）"
-          >
-            确认点旧页
-          </button>
-        ) : null}
-      </div>
-    </section>
+              <Icon name="shield" size={13} />
+              {busy ? '提交中…' : gate.label}
+            </button>
+          ) : null}
+        </>
+      )}
+    </div>
   )
 }

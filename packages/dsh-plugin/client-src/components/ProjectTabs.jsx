@@ -39,20 +39,19 @@ export default function ProjectTabs({ slug, tab, project, onNavigate }) {
         <div className="vwb-project-id">
           <button
             type="button"
-            className="vwb-btn vwb-btn--sm"
+            className="vwb-btn vwb-btn--ghost vwb-btn--sm vwb-project-back"
             onClick={() => onNavigate?.({ name: 'projects' })}
             aria-label="返回项目列表"
           >
             <Icon name="left" size={12} />
-            项目列表
+            全部项目
           </button>
           <span className="vwb-ep">{project?.episode || '未编号'}</span>
-          <h2 className="vwb-project-name">{project?.title || slug}</h2>
-          <span className="vwb-chip vwb-mono">{slug}</span>
+          <h2 className="vwb-project-name" title={slug}>{project?.title || slug}</h2>
         </div>
 
         <nav className="vwb-subnav" aria-label="这一期的页面">
-          <button
+          {tab !== 'stage' ? <button
             type="button"
             className="vwb-subnav-btn"
             aria-current={tab === 'stage' ? 'page' : undefined}
@@ -60,8 +59,8 @@ export default function ProjectTabs({ slug, tab, project, onNavigate }) {
             onClick={() => onNavigate?.({ name: 'project', slug, tab: 'stage' })}
           >
             <Icon name="spark" size={12} />
-            阶段工作台
-          </button>
+            回到阶段工作台
+          </button> : null}
           <button
             type="button"
             className="vwb-subnav-btn vwb-adv-toggle"
@@ -71,7 +70,6 @@ export default function ProjectTabs({ slug, tab, project, onNavigate }) {
           >
             <Icon name="folder" size={12} />
             高级
-            <span className="vwb-adv-chip">14 站 / 旧页</span>
             <span aria-hidden="true">{advancedOpen ? '▴' : '▾'}</span>
           </button>
           {advancedOpen

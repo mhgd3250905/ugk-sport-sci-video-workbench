@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
-import StageBar from '../components/StageBar.jsx'
+import StageBar, { GateAction } from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
 import ProducePage from './ProducePage.jsx'
 import FinalConfirm from './FinalConfirm.jsx'
@@ -41,6 +41,17 @@ const UI_STAGES = [
  *  - chatKey：读 chat.stages 里对应阶段状态（决定「等状态变化 / 待开哥确认」）；
  *  - preview：独立关卡，按钮只认 GET /chat/progress 的 allPassed。
  */
+/** V3：每个阶段页标题栏下的一句话任务说明（这一页要你做什么）。 */
+const STAGE_TASK = {
+  topic: '和 AI 聊出选题卡，满意后点「定题」',
+  script: '逐句看口播，要改就选中句子让 AI 改；满意后点「口播定稿」',
+  storyboard: '逐镜看画面与口播对应；满意后点「分镜定稿」',
+  preview: '逐镜看样帧，一镜一镜点通过；全过后点「预览通过」',
+  produce: '配音 → 时间线 → 画面 → 合成，跑完去成片确认',
+  final: '看成片和质检，没问题点「成片通过」',
+}
+const GATE_OF_STAGE = { topic: 'topic', script: 'script', storyboard: 'storyboard', preview: 'preview', final: 'film' }
+
 const GATE_DEFS = [
   { key: 'topic', label: '定题', stateId: 'brief', chatKey: 'topic' },
   { key: 'script', label: '口播定稿', stateId: 'copy', chatKey: 'script' },
@@ -795,8 +806,10 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     try {
       const detail = await api.getProject(slug)
       // 记住上次阶段：先读后端 chat-state，再退回按阶段进度推导
-      const saved = await api.getChat(slug).catch(() => null)
-      const initialUi = saved?.stage && STAGE_BY_KEY[saved.stage] ? saved.stage : deriveUiStage(detail.project)
+      // 不带 stage 参数：服务端返回 savedStage（chat-state 真写过才有），否则按阶段进度推导
+      const saved = await api.getChat(slug, '').catch(() => null)
+      const initialUi =
+        saved?.savedStage && STAGE_BY_KEY[saved.savedStage] ? saved.savedStage : deriveUiStage(detail.project)
       setUiStage(initialUi)
       await loadStageData(initialUi, { silent: true, detail })
     } catch (cause) {
@@ -1243,21 +1256,12 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   }
 
   const isRefStage = ['topic', 'script', 'storyboard', 'preview'].includes(uiStage)
+  const currentGate = gates.find((gate) => gate.key === GATE_OF_STAGE[uiStage]) ?? null
   const canRestore = Boolean(restoreStageId)
 
   return (
     <div className="vwb-page vwb-v2-page" ref={v2PageRef}>
-      <StageBar
-        stages={barStages}
-        current={uiStage}
-        onSelect={switchStage}
-        gates={gates}
-        gateBusy={gateBusy}
-        onApproveGate={approveGate}
-        onPassPreview={passPreview}
-        progressError={progressError}
-        onOpenConfirmPage={() => onNavigate?.({ name: 'project', slug, tab: 'gates' })}
-      />
+      <StageBar stages={barStages} current={uiStage} onSelect={switchStage} gates={gates} />
 
       <div className="vwb-v2-body">
         <section
@@ -1273,40 +1277,29 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         >
           <header className="vwb-v2-canvas-head">
             <div className="vwb-v2-canvas-title">
-              <h3>
-                {stageDef.label}
-                <span className="vwb-v2-canvas-hint">{stageDef.hint}</span>
-              </h3>
+              <h3>{stageDef.label}</h3>
               <p className="vwb-v2-canvas-sub">
-                {uiStage === 'preview'
-                  ? '逐镜看样帧，全部通过后点「预览通过」'
-                  : uiStage === 'produce'
-                    ? ''
-                    : uiStage === 'final'
-                      ? '成片确认 · 只读摘要 + 「成片通过」（人点 approve）'
-                      : `画布 · ${items.length} 项；点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选${
-                          selected.length > 0 ? ` · 已引用 ${selected.length} 项` : ''
-                        }`}
-                {uiStage === 'storyboard' ? (
-                  <>
-                    {' · '}
-                    <span
-                      className="vwb-need-source"
-                      data-need-source={affectedSource}
-                      title="镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜（旧口播与最新版不一致）"
-                    >
-                      需重看 {storyboardNeedCount} 镜 · 来源{' '}
-                      {affectedSource === 'lastPatch'
-                        ? 'lastPatch'
-                        : affectedSource.startsWith('history')
-                          ? `对话历史（${affectedSource.replace('history:', '')}）`
-                          : '无（还没有采用过补丁）'}
-                    </span>
-                  </>
+                {STAGE_TASK[uiStage] ?? stageDef.hint}
+                {isRefStage && uiStage !== 'preview' ? (
+                  <span
+                    className="vwb-v2-canvas-help"
+                    title="点选 / Ctrl·⌘ 多选 / Shift 连选 / 拖拽框选；选中的卡片会挂到 AI 助手的输入框里"
+                  >
+                    {selected.length > 0 ? `已选 ${selected.length} 项` : `${items.length} 项 · 点卡片可选中`}
+                  </span>
+                ) : null}
+                {uiStage === 'storyboard' && storyboardNeedCount > 0 ? (
+                  <span
+                    className="vwb-need-source"
+                    data-need-source={affectedSource}
+                    title={`镜级「需重看」= 最近补丁命中的镜 或 口播已变的镜；来源 ${affectedSource}`}
+                  >
+                    需重看 {storyboardNeedCount} 镜
+                  </span>
                 ) : null}
               </p>
             </div>
-            <div className="vwb-v2-canvas-actions">
+            <div className="vwb-v2-canvas-tools">
               {isRefStage && currentVersion ? (
                 <span className="vwb-chip vwb-mono" title="当前阶段版本（来自 refs.source）">
                   当前 {currentVersion}
@@ -1315,7 +1308,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               {canRestore ? (
                 <button
                   type="button"
-                  className="vwb-btn vwb-btn--sm"
+                  className="vwb-btn vwb-btn--ghost vwb-btn--xs"
                   disabled={!previousVersion || restoring}
                   onClick={restoreVersion}
                   title={
@@ -1329,12 +1322,12 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                   <Icon name="left" size={12} />
                   {restoring
                     ? '恢复中…'
-                    : `恢复上一版${previousVersion ? ` ${previousVersion.id}` : ''}`}
+                    : '上一版'}
                 </button>
               ) : null}
               <button
                 type="button"
-                className="vwb-btn vwb-btn--sm"
+                className="vwb-btn vwb-btn--ghost vwb-btn--xs"
                 onClick={() => {
                   refresh()
                   reloadVersions()
@@ -1343,9 +1336,19 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 aria-label="刷新画布"
               >
                 <Icon name="refresh" size={13} className={refreshing ? 'vwb-spin' : ''} />
-                {refreshing ? '刷新中…' : '刷新'}
+                
               </button>
             </div>
+            {currentGate ? (
+              <GateAction
+                gate={currentGate}
+                busy={gateBusy === currentGate.id}
+                progressError={progressError}
+                onApprove={approveGate}
+                onPassPreview={passPreview}
+                showButton={uiStage !== 'final'}
+              />
+            ) : null}
           </header>
 
           {uiStage === 'produce' ? (
@@ -1367,14 +1370,16 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               onRefresh={refresh}
               onGoProduce={() => switchStage('produce')}
             />
-          ) : items.length === 0 ? (
+          ) : items.length === 0 || (uiStage === 'topic' && items.every((item) => !String(item.text ?? '').trim())) ? (
             <div className="vwb-v2-empty">
               <p>
                 <Icon name="inbox" size={14} />
-                {stageDef.label}还没有内容。
+                {uiStage === 'topic' ? '新的一期，还没有选题' : `${stageDef.label}还没有内容`}
               </p>
               <p className="vwb-muted">
-                可以在对话坞里让 AI 先产出，或去「高级」里的旧页（文案 / 分镜）补一版再回来。
+                {uiStage === 'topic'
+                  ? '从右边 AI 助手开始：说说这期想讲什么，或点「给我一张选题卡」。'
+                  : '在 AI 助手里让它先产出一版。'}
               </p>
             </div>
           ) : uiStage === 'script' ? (
@@ -1522,15 +1527,6 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         />
       </div>
 
-      {history.length > 0 ? (
-        <p className="vwb-v2-footnote">
-          {slug} · 最近操作：
-          {history
-            .slice(0, 2)
-            .map((entry) => `${entry.atLabel ?? ''} ${entry.note ?? entry.action ?? ''}`)
-            .join('；')}
-        </p>
-      ) : null}
     </div>
   )
 }

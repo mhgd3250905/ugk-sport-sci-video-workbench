@@ -264,12 +264,32 @@ export default function App({ openMedia }) {
         // 看板自己会拉数据，列表稍后可手动刷新
       }
       pushToast(
-        `${project?.episode ? `${project.episode} ` : ''}「${project?.title ?? '新一期'}」已创建，选题三件套已置为「待开哥确认」。`,
+        `${project?.episode ? `${project.episode} ` : ''}「${project?.title ?? '新一期'}」已创建，从 ① 选题开始和 AI 聊。`,
         'ok',
       )
     },
     [navigate, pushToast],
   )
+  // UI-V2 §新建：一键新建 → 直接进 ① 选题的空白对话（期号自动编，标题先叫「待定题」，定题时用选题卡回填）。
+  const [creating, setCreating] = useState(false)
+  const quickCreate = useCallback(async () => {
+    if (creating) return
+    setCreating(true)
+    try {
+      const episode =
+        projects.length > 0 ? suggestEpisode(projects) : boot.data?.defaults?.episode ?? suggestEpisode(projects)
+      const payload = { draft: true, episode, fromTemplate: true }
+      const templateSrc = String(boot.data?.defaults?.templateSrc ?? '').trim()
+      if (templateSrc !== '') payload.templateSrc = templateSrc
+      const result = await api.createProject(payload)
+      await handleCreated(result)
+    } catch (cause) {
+      pushToast?.(`新建失败：${cause instanceof Error ? cause.message : String(cause)}`, 'bad')
+    } finally {
+      setCreating(false)
+    }
+  }, [boot.data, creating, handleCreated, projects, pushToast])
+
 
   const handleProjectUpdated = useCallback((project) => {
     if (!project?.slug) return
@@ -336,7 +356,7 @@ export default function App({ openMedia }) {
         selectedSlug={selectedSlug}
         onRetry={loadBootstrap}
         onOpenProject={openProject}
-        onNewProject={() => setWizardOpen(true)}
+        onNewProject={quickCreate}
       />
     )
   } else if (route.name === 'settings') {
@@ -495,18 +515,15 @@ export default function App({ openMedia }) {
               {SAMPLE ? '演示数据 · sample' : '演示数据'}
             </span>
           ) : null}
-          <button
+          {route.name === 'projects' ? <button
             type="button"
             className="vwb-btn vwb-btn--primary"
-            onClick={() => {
-              navigate({ name: 'projects' })
-              setWizardOpen(true)
-            }}
-            disabled={wizardOpen}
+            onClick={quickCreate}
+            disabled={creating}
           >
             <Icon name="plus" size={14} />
-            新建一期
-          </button>
+            {creating ? '新建中…' : '新建一期'}
+          </button> : null}
         </div>
       </header>
 
