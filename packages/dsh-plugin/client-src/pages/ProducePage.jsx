@@ -45,7 +45,9 @@ const HEAVY_STAGES = ['voice', 'render', 'mux', 'produce']
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 子页签 chip：一键出片进度 > 失败 > 出片现状 > 阶段记录兜底。 */
-function flowChip({ key, flow, flowRun, stepErrors, project, stage }) {
+function flowChip({ key, flow, flowRun, stepErrors, project, stage, renderOverall = null, renderPhase = '' }) {
+  // 画面步的百分比与顶部同口径：取渲染器帧进度（以前取 flowRun.percent，一直 0%，开哥 22:43）
+  if (key === 'render' && renderPhase) return { label: renderPhase === 'encode' ? '编码整片中' : `${FLOW_RUNNING_LABEL.render} ${renderOverall ?? 0}%`, tone: 'run' }
   if (flowRun?.key === key) {
     return { label: `${FLOW_RUNNING_LABEL[key]} ${Math.round(Number(flowRun.percent) || 0)}%`, tone: 'run' }
   }
@@ -247,9 +249,13 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
     : null
   const renderOverall = renderRunning && renderFrameMatch ? Math.round((Number(renderFrameMatch[1]) / Math.max(1, Number(renderFrameMatch[2]))) * 100) : null
   const singleShotKey = /^单镜重渲 @([A-Za-z0-9_-]+)/.exec(String(activeRenderJob?.label ?? ''))?.[1] ?? ''
+  // 帧渲完后任务还要编码整片（+6 帧抽图、写记录），这段不是「渲染中」：单独标「编码整片中」
+  const renderEncoding = renderRunning && /^(done\s+\d+|编码\s|\s*编码)/m.test(renderProgressLine.trim())
+  const renderPhase = !renderRunning ? '' : renderEncoding ? 'encode' : 'frames'
   const renderStateOf = (key) => {
-    if (renderNow === null) return { state: '' }
     if (singleShotKey && key !== singleShotKey) return { state: '' }
+    if (renderEncoding) return { state: 'done' }
+    if (renderNow === null) return { state: '' }
     const seg = shotSegs.find((item) => item.key === key)
     const activeByKey = renderFrameMatch?.[4]
     if (activeByKey ? key === activeByKey : seg && renderNow >= seg.start && renderNow < seg.start + seg.duration) {
@@ -554,7 +560,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const tabs = useMemo(
     () =>
       PRODUCE_TABS.map((item) => {
-        let status = flowChip({ key: item.key, flow, flowRun, stepErrors, project, stage: item.stage })
+        let status = flowChip({ key: item.key, flow, flowRun, stepErrors, project, stage: item.stage, renderOverall, renderPhase })
         if (item.key === 'mix' && mixRun?.running) {
           status = { state: 'running', label: `合成中 ${Math.round(Number(mixRun.percent) || 0)}%`, tone: 'run' }
         }
@@ -587,7 +593,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           <strong>出片</strong>
           <span className="vwb-muted">
             {runningAll && flowRun
-              ? `正在跑：${stepLabel(flowRun.key)} ${flowRun.key === 'render' && renderOverall !== null ? renderOverall : Math.round(Number(flowRun.percent) || 0)}%${flowRun.key === 'voice' || (flowRun.key === 'render' && renderNow !== null) ? ' · 进度见下方各条' : flowRun.line ? ` · ${flowRun.line}` : ''}`
+              ? flowRun.key === 'render' && renderEncoding ? '正在跑：画面帧已渲完，编码整片中…' : `正在跑：${stepLabel(flowRun.key)} ${flowRun.key === 'render' && renderOverall !== null ? renderOverall : Math.round(Number(flowRun.percent) || 0)}%${flowRun.key === 'voice' || (flowRun.key === 'render' && renderNow !== null) ? ' · 进度见下方各条' : flowRun.line ? ` · ${flowRun.line}` : ''}`
               : `配音 → 时间线 → 样片（画面+合成+QC）→ 终稿，跑完的会复用。${oneClick.reason}`}
           </span>
           <span className="vwb-produce-head-note" data-testid="produce-head-note">{PRODUCE_HEAD_NOTE}</span>
