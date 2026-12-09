@@ -172,3 +172,20 @@ test('逐镜引擎成片（shots-engine）算画面已渲：合成只跑 QC，�
   }
   assert.deepEqual(flow.mix.plan.filter((step) => step.action !== 'skip').map((step) => step.key), ['qc'])
 })
+
+test('preflight：时间线按旧配音排的 → 拦下，不排合成任务（开哥 2026-12-09 23:29）', async () => {
+  const { dir, slug, service } = await setup()
+  const ok = service.getPreflight(slug, 'mix')
+  assert.ok(Array.isArray(ok.items) && ok.items.some((item) => item.id === 'voice'))
+  // 伪造：时间线记的配音版本不是当前版本
+  const project = core.Project.load(dir)
+  const tl = core.readTimeline(project)
+  assert.ok(tl.version, 'fixture 要有时间线')
+  {
+    await core.saveTimeline(project, tl.scenes, { note: 'test', voiceVersion: 'v000', builder: 'timeline.py' })
+    const report = service.getPreflight(slug, 'mix')
+    assert.equal(report.ok, false)
+    assert.match(report.blockers.join(' '), /时间线按配音 v000 排的/)
+    assert.throws(() => service.startProduce(slug, {}), /开跑前自检没过/)
+  }
+})

@@ -290,6 +290,7 @@ function registerOn(ctx, webServer, { service, logger }) {
           }
           if (action === 'voice') return sendJson(res, 200, { ok: true, ...service.getVoice(slug) })
           if (action === 'produce-plan') return sendJson(res, 200, { ok: true, ...service.getProducePlan(slug) })
+          if (action === 'preflight') return sendJson(res, 200, { ok: true, ...service.getPreflight(slug, url.searchParams.get('action') ?? 'mix') })
           if (action === 'produce-flow') return sendJson(res, 200, { ok: true, ...service.getProduceFlow(slug) })
           if (action === 'timeline') {
             return sendJson(res, 200, {

@@ -4228,6 +4228,12 @@ export async function getProducePlan(slug) {
   return request(`/projects/${encodeURIComponent(slug)}/produce-plan`)
 }
 
+/** 耗时任务前自检（只读、秒回）：action = mix / render / shot / all（开哥 2026-12-09 23:29） */
+export async function getPreflight(slug, action = 'mix') {
+  if (isMockMode()) return { ok: true, action, items: [], blockers: [], slow: [] }
+  return request(`/projects/${encodeURIComponent(slug)}/preflight?action=${encodeURIComponent(action)}`)
+}
+
 /** P4-B 启动合成成片（一个重任务）；options.steps 可只跑部分步（一键出片的「画面」= mix,render） */
 export async function startProduce(slug, options = {}) {
   if (isMockMode()) return offline(() => mockStartFlowJob(slug, 'mix'))

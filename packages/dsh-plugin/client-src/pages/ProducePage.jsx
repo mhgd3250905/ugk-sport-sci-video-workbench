@@ -142,6 +142,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const [flow, setFlow] = useState(null)
   const [materials, setMaterials] = useState(null)
   const [flowRun, setFlowRun] = useState(null)
+  // 开跑前自检（合成 tab 常驻显示；点合成/渲染/单镜重渲前再查一次）
+  const [preflight, setPreflight] = useState(null)
   const [stepErrors, setStepErrors] = useState({})
   const [runningAll, setRunningAll] = useState(false)
   const [confirmMissing, setConfirmMissing] = useState(null)
@@ -158,6 +160,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const shotOnlyRef = useRef('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const runningRef = useRef(false)
+  // 一键出样片进行中：自检里「会很久」的提示不再弹确认（用户已选一键跑完）
+  const runningAllRef = useRef(false)
 
   const load = useCallback(async () => {
     if (!slug) return
@@ -173,6 +177,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         api.getProduceFlow(slug).catch(() => null),
         api.getMaterials(slug).catch(() => null),
       ])
+      api.getPreflight(slug, 'mix').then((doc) => setPreflight(doc ?? null)).catch(() => setPreflight(null))
       api.getFinal(slug).then((doc) => setSample(doc?.final && doc.final.exists === true ? doc.final : null)).catch(() => setSample(null))
       setFlow(flowResult ?? null)
       setMaterials(materialsResult?.list ?? null)
@@ -375,6 +380,26 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       }
       // 缺素材不阻塞（开哥 2026-12-09）：一律带 allowPlaceholders，缺的镜用占位框
       const allow = { allowPlaceholders: true }
+      // 开跑前自检（开哥 23:29）：必然失败的直接拦；会很久的（整片重渲、单镜退回整片）先问一声，别白等
+      if (key === 'mix' || key === 'render') {
+        const action = key === 'mix' ? 'mix' : shotOnlyRef.current ? 'shot' : 'render'
+        const check = await api.getPreflight(slug, action).catch(() => null)
+        if (check) {
+          if (key === 'mix') setPreflight(check)
+          if (check.ok === false) {
+            shotOnlyRef.current = ''
+            throw new Error(`开跑前自检没过：${(check.blockers ?? []).join('；')}`)
+          }
+          const slow = Array.isArray(check.slow) ? check.slow : []
+          if (slow.length > 0 && !runningAllRef.current && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            const go = window.confirm(`${slow.join('\n')}\n\n要现在开始吗？取消就先不跑。`)
+            if (!go) {
+              shotOnlyRef.current = ''
+              return { cancelled: true }
+            }
+          }
+        }
+      }
       if (key === 'render' && shotOnlyRef.current) {
         // 真单镜重渲（开哥 22:22）：只重渲这一镜的帧，其余复用；帧对不上时间线时后台自动退回整片
         const shotKey = shotOnlyRef.current
@@ -422,6 +447,10 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       if (key === 'mix') setQcCard(null)
       try {
         const job = await startStep(key)
+        if (job?.cancelled) {
+          pushToast?.(`${stepLabel(key)}没开始（你取消了）`, 'info')
+          return false
+        }
         if (job?.id) {
           const latest = await waitJob(key, job)
           if (latest.status !== 'completed') {
@@ -454,6 +483,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         return
       }
       runningRef.current = true
+      runningAllRef.current = !keys
       setRunningAll(true)
       let allOk = true
       try {
@@ -488,6 +518,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         pushToast?.(`一键出片失败：${messageOf(cause)}`, 'bad')
       } finally {
         runningRef.current = false
+        runningAllRef.current = false
         setRunningAll(false)
       }
     },
@@ -954,6 +985,28 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           ) : (
             <p className="vwb-muted" data-testid="sample-empty">还没有样片：点「一键出样片」，画面和合成跑完后在这里播放。</p>
           )}
+          {preflight && Array.isArray(preflight.items) && preflight.items.length > 0 ? (
+            <section className={`vwb-panel vwb-preflight${preflight.ok ? '' : ' vwb-preflight--block'}`} aria-label="合成前自检" data-testid="preflight">
+              <h3 className="vwb-panel-title">
+                合成前自检
+                <span className="vwb-muted"> · {preflight.ok ? (preflight.slow?.length ? '能合成，但要先重渲画面' : '可以合成') : '有问题，合成会失败'}</span>
+              </h3>
+              <ul className="vwb-preflight-list">
+                {preflight.items.map((item) => (
+                  <li key={item.id} data-state={item.state}>
+                    <span className="vwb-preflight-mark" aria-hidden="true">{item.state === 'ok' ? '✓' : item.state === 'block' ? '✗' : '!'}</span>
+                    <b>{item.label}</b>
+                    <span className="vwb-preflight-detail">{item.detail}</span>
+                    {item.state !== 'ok' && item.fix && ['voice', 'timeline', 'render'].includes(item.fix) && item.fix !== 'render' ? (
+                      <button type="button" className="vwb-btn vwb-btn--xs" onClick={() => setTab(item.fix)}>
+                        去{stepLabel(item.fix)}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <p className="vwb-muted">合成成片 = 混音 → 渲染 → QC；上游版本没变就复用，不重跑。QC 每次必跑。</p>
           <ol className="vwb-mix-steps">
             {(producePlan.length > 0 ? producePlan : MIX_STEPS.map((step) => ({ ...step, action: 'run', reason: '' }))).map((step, index, list) => {
@@ -972,7 +1025,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           <button
             type="button"
             className="vwb-btn vwb-btn--primary"
-            disabled={Boolean(mixRun?.running) || runningAll || heavyBusy || !stepGate(flow, 'mix').ok}
+            disabled={Boolean(mixRun?.running) || runningAll || heavyBusy || !stepGate(flow, 'mix').ok || preflight?.ok === false}
             title={stepGate(flow, 'mix').ok ? '' : stepGate(flow, 'mix').reason}
             onClick={() => (flow ? startSingle('mix') : runMix())}
           >

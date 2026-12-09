@@ -10168,3 +10168,17 @@
 .vwb-linewave-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--vwb-brand); pointer-events: none; }
 .vwb-produce-row[data-playing='true'] { border-color: var(--vwb-brand); }
 .vwb-produce-row[data-wave='true']:hover .vwb-linewave-base { fill: color-mix(in srgb, var(--vwb-brand) 20%, transparent); }
+
+/* 合成前自检（开哥 2026-12-09 23:29） */
+.vwb-preflight { border-left: 3px solid var(--vwb-ok, #2f9e6b); }
+.vwb-preflight--block { border-left-color: var(--vwb-bad, #d64545); }
+.vwb-preflight-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.vwb-preflight-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; flex-wrap: wrap; }
+.vwb-preflight-list li b { min-width: 4.5em; font-weight: 600; }
+.vwb-preflight-detail { flex: 1 1 260px; color: var(--vwb-text-2, #555); }
+.vwb-preflight-mark { width: 16px; text-align: center; font-weight: 700; }
+.vwb-preflight-list li[data-state='ok'] .vwb-preflight-mark { color: var(--vwb-ok, #2f9e6b); }
+.vwb-preflight-list li[data-state='block'] .vwb-preflight-mark { color: var(--vwb-bad, #d64545); }
+.vwb-preflight-list li[data-state='rerender'] .vwb-preflight-mark,
+.vwb-preflight-list li[data-state='fallback'] .vwb-preflight-mark,
+.vwb-preflight-list li[data-state='warn'] .vwb-preflight-mark { color: var(--vwb-warn, #c98a12); }

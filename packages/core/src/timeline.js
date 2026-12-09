@@ -161,6 +161,8 @@ export function readTimeline(project, options = {}) {
     version: project.stage('timeline').version,
     fps: data.fps ?? DEFAULT_FPS,
     createdAtLabel: data.createdAt ?? '',
+    voiceVersion: data.voiceVersion ?? null,
+    builder: data.builder ?? null,
     scenes: data.scenes,
     ...analysis,
   }
@@ -186,6 +188,9 @@ export async function saveTimeline(project, scenes, options = {}) {
         createdAt: formatShanghaiShort(),
         scenes: normalized,
         totalSeconds: analysis.totalSeconds,
+        // 这版时间线按哪版配音排的（开哥 23:29：合成前预检「时间线对不上配音」靠它）
+        ...(options.voiceVersion ? { voiceVersion: String(options.voiceVersion) } : {}),
+        ...(options.builder ? { builder: String(options.builder) } : {}),
       })
     },
     { note: options.note ?? '保存时间线新版本' },

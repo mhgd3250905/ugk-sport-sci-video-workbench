@@ -1443,6 +1443,12 @@ export function createService({ config = {}, logger = console } = {}) {
       return { plan: producePlanOf(project).plan }
     },
 
+    /** 耗时任务前自检（只读）：action = mix（合成）/ render（渲染画面）/ shot（单镜重渲）/ all */
+    getPreflight(slug, action = 'mix') {
+      const project = resolveProject(slug)
+      return preflightOf(project, ['mix', 'render', 'shot', 'all'].includes(String(action)) ? String(action) : 'mix')
+    },
+
     /**
      * ⑤ 一键出片的四步现状（配音 → 时间线 → 画面 → 合成+QC）：只读，前端据此排计划。
      * 每步给 done / stale / 关键计数，判断口径和各自的「开始」接口一致。
@@ -1514,6 +1520,8 @@ export function createService({ config = {}, logger = console } = {}) {
         : typeof options?.steps === 'string' && options.steps.trim() !== ''
           ? options.steps.split(',').map((item) => item.trim())
           : null
+      // 自检：跑了必然失败的（配音没配完、时间线对不上配音、文案段落对不上模板）直接拦下，不排任务
+      if (options?.skipPreflight !== true) assertPreflight(project, requested ? 'render' : 'mix')
       const base = producePlanOf(project, { force: options?.force === true })
       // 没有项目画面源但画面已由模板渲好：合成只跑 QC（混音/渲染都在模板渲染里做过了）
       let steps = requested ?? base.steps
@@ -1530,7 +1538,7 @@ export function createService({ config = {}, logger = console } = {}) {
         return {
           via: 'template',
           rerender: base.picture.reason || '画面过期',
-          ...this.startTemplateRender(slug, { src, reuseMix: false, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, thenQc: true }),
+          ...this.startTemplateRender(slug, { src, reuseMix: false, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders !== false, thenQc: true, skipPreflight: true }),
         }
       }
       const plan = steps ? core.limitPlan(base.full, steps) : base.full
@@ -1793,7 +1801,12 @@ export function createService({ config = {}, logger = console } = {}) {
      */
     async buildTimelineDoc(slug) {
       this.ensureOutStage(slug)
-      const project = resolveProject(slug)
+      let project = resolveProject(slug)
+      // 收紧停顿放在排时间线之前（开哥 23:29）：以前混音时才收紧，配音时长一变，刚核对过的时间线就作废了
+      if (!core.isTightened(project) && core.readVoice(project).lines.length > 0) {
+        await core.tightenVoice(project, { ffmpeg: settings.ffmpegPath || 'ffmpeg', roots, cacheDir: join(project.dir, 'out', '.tighten') })
+        project = core.Project.load(project.dir)
+      }
       const srcDir = join(project.dir, 'src')
       const voiceDir = join(srcDir, 'voice', 'zh')
       // ⑤ 一键出片：工作台「配音」产物在 stages/voice/<版本>/voice/zh，timeline.py 读 src/voice/zh —— 先同步过去
@@ -1865,7 +1878,7 @@ export function createService({ config = {}, logger = console } = {}) {
           status: 'mapped',
         }
       })
-      const saved = await core.saveTimeline(project, scenes, { note: 'TEMPLATE/src/timeline.py 重建（卡结构 assets/tl-zh.json）' })
+      const saved = await core.saveTimeline(project, scenes, { note: 'TEMPLATE/src/timeline.py 重建（卡结构 assets/tl-zh.json）', voiceVersion: project.stage('voice')?.version ?? '', builder: 'timeline.py' })
       const fresh = core.Project.load(project.dir)
       const timeline = core.readTimeline(fresh)
       return {
@@ -1884,7 +1897,8 @@ export function createService({ config = {}, logger = console } = {}) {
     /** 保存拖拽后的时间线（新版本）。 */
     async saveTimelineDoc(slug, scenes, note) {
       const project = resolveProject(slug)
-      await core.saveTimeline(project, scenes ?? [], { note: note ?? '工作台拖动后保存' })
+      const before = core.readTimeline(project)
+      await core.saveTimeline(project, scenes ?? [], { note: note ?? '工作台拖动后保存', voiceVersion: before.voiceVersion ?? '', builder: before.builder ?? '' })
       const fresh = core.Project.load(project.dir)
       const timeline = core.readTimeline(fresh)
       return {
@@ -1993,6 +2007,7 @@ export function createService({ config = {}, logger = console } = {}) {
       this.ensureOutStage(slug)
       const project = resolveProject(slug)
       ensureNoHeavyJob(queueOf(roots), project, 'startTemplateRender')
+      if (options?.skipPreflight !== true) assertPreflight(project, options?.shotKey ? 'shot' : 'render')
       const src = String(options?.src ?? '').trim()
       if (!src) throw new Error('模板渲染需要 TEMPLATE src 路径（src）。')
       const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
@@ -2681,6 +2696,72 @@ function syncVoiceToSrc(project, srcDir) {
  * 合成计划 + 画面现状（⑤ 页、一键出片共用）。
  * 项目自带画面源（src 模板 / 导入 run）→ 原计划；没有但已有模板渲染成片 → 只跑 QC（steps=['qc']）。
  */
+/**
+ * 耗时任务前的自检（开哥 2026-12-09 23:29：「合成之前，那些导致合成失败的地方能不能预先都检查出来？比如时间线对不上」）。
+ * 只读、秒回。block = 跑了必然失败，直接不让跑；rerender/fallback = 能跑但会很久，前端先确认；warn = 提醒。
+ * @param {'mix'|'render'|'shot'|'all'} action
+ */
+function preflightOf(project, action = 'mix') {
+  /** @type {{id: string, label: string, state: 'ok'|'warn'|'block'|'rerender'|'fallback', detail: string, fix?: string}[]} */
+  const items = []
+  const vplan = core.planVoice(project)
+  const voice = core.readVoice(project)
+  const spoken = vplan.lines.filter((line) => !line.silent && line.status !== 'empty')
+  const stale = spoken.filter((line) => line.needRender)
+  if (spoken.length === 0) items.push({ id: 'voice', label: '配音', state: 'block', detail: '还没有台词可配', fix: 'voice' })
+  else if (stale.length > 0) items.push({ id: 'voice', label: '配音', state: 'block', detail: `${stale.length} 句没配或文字改过还没重配：${stale.slice(0, 4).map((line) => '@' + line.key).join('、')}${stale.length > 4 ? '…' : ''}`, fix: 'voice' })
+  else items.push({ id: 'voice', label: '配音', state: 'ok', detail: `${spoken.length} 句都是最新（${voice.version ?? '—'}）` })
+
+  const timeline = core.readTimeline(project)
+  const voiceNow = String(voice.version ?? '')
+  if (!timeline.version) {
+    items.push({ id: 'timeline', label: '时间线', state: 'block', detail: '还没有时间线', fix: 'timeline' })
+  } else if (timeline.voiceVersion && voiceNow && String(timeline.voiceVersion) !== voiceNow) {
+    items.push({ id: 'timeline', label: '时间线', state: 'block', detail: `时间线按配音 ${timeline.voiceVersion} 排的，配音已经换成 ${voiceNow}：先按配音重建时间线`, fix: 'timeline' })
+  } else if (!timeline.voiceVersion && (Date.parse(project.stage('voice').updatedAt || '') || 0) > (Date.parse(project.stage('timeline').updatedAt || '') || 0)) {
+    items.push({ id: 'timeline', label: '时间线', state: 'block', detail: '配音比时间线新：先按配音重建时间线', fix: 'timeline' })
+  } else {
+    items.push({ id: 'timeline', label: '时间线', state: 'ok', detail: `${Number(timeline.totalSeconds || 0).toFixed(2)}s，对得上当前配音` })
+  }
+
+  // 文案段落 vs 模板段落：不在这里查——逐镜引擎（template-v2 起的默认出片路径）不受段落键限制，按默认模板查会误拦 EP.947 这类项目
+
+  const { picture, final } = producePlanOf(project)
+  const timelineReady = !items.some((item) => item.id === 'timeline' && item.state === 'block')
+  if (action === 'mix' || action === 'all') {
+    if (!final?.exists) items.push({ id: 'picture', label: '画面', state: 'rerender', detail: '还没渲过画面，合成会先整片渲染（几分钟以上）', fix: 'render' })
+    else if (picture && picture.done === false) items.push({ id: 'picture', label: '画面', state: 'rerender', detail: `${picture.reason || '画面过期'}，合成会先整片重渲（几分钟以上）`, fix: 'render' })
+    else items.push({ id: 'picture', label: '画面', state: 'ok', detail: '画面对应当前时间线和配音，合成只跑质检' })
+  }
+  if (action === 'shot' && timelineReady) {
+    const metaSeconds = Number(final?.durationSeconds)
+    const tlSeconds = Number(timeline.totalSeconds)
+    const same = final?.exists && Number.isFinite(metaSeconds) && Number.isFinite(tlSeconds) && Math.abs(metaSeconds - tlSeconds) <= 0.35
+    items.push(same
+      ? { id: 'picture', label: '单镜重渲', state: 'ok', detail: '只重渲这一镜，其余帧复用' }
+      : { id: 'picture', label: '单镜重渲', state: 'fallback', detail: final?.exists ? `画面 ${metaSeconds.toFixed(2)}s 与时间线 ${tlSeconds.toFixed(2)}s 不一致，帧对不上，会退回整片重渲（几分钟以上）` : '还没有整片画面，会直接整片渲染（几分钟以上）', fix: 'render' })
+  }
+  const blocks = items.filter((item) => item.state === 'block')
+  return {
+    ok: blocks.length === 0,
+    action,
+    items,
+    blockers: blocks.map((item) => `${item.label}：${item.detail}`),
+    slow: items.filter((item) => item.state === 'rerender' || item.state === 'fallback').map((item) => item.detail),
+  }
+}
+
+function assertPreflight(project, action) {
+  const report = preflightOf(project, action)
+  if (!report.ok) {
+    const error = new Error(`开跑前自检没过，没有排任务：${report.blockers.join('；')}`)
+    // @ts-ignore
+    error.preflight = report
+    throw error
+  }
+  return report
+}
+
 function producePlanOf(project, { force = false } = {}) {
   const full = core.planProduce(project, { force })
   const source = core.pickPictureSource(project)
