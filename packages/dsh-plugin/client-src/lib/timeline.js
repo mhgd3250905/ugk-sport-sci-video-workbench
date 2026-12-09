@@ -5,32 +5,70 @@
 
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 
-/** 时间线接口（card 结构：duration/scenes/voice/subs/cuts）→ 轨道 + 切点。 */
-export function buildTimelineView(timeline) {
-  const rawDuration = num(timeline?.duration ?? timeline?.durationSeconds ?? timeline?.totalSeconds)
-  let duration = rawDuration
-  const voice = Array.isArray(timeline?.voice) ? timeline.voice : []
-  const shots = Array.isArray(timeline?.scenes) ? timeline.scenes : []
-  const subs = Array.isArray(timeline?.subs) ? timeline.subs : []
+/**
+ * 一条轨的行 → 统一 {key, start, end, text}（Hark 2026-12-09，开哥 EP.947 轨道挤在左边、每段一个字母）。
+ * 兼容三种形状：
+ *  - timeline.py 卡结构：scenes = {key: [t0, t1]}（对象）、voice = [{key, start, dur, speech:[s,e]}]、subs = [[text, t0, t1, key]]；
+ *  - core 同步版：[{key, start, end, duration}]；
+ *  - 只给时长：[{key, duration|seconds|dur}]（按顺序首尾相接）。
+ */
+export function normalizeTrackRows(rows) {
+  let list = []
+  if (Array.isArray(rows)) list = rows
+  else if (rows && typeof rows === 'object') list = Object.entries(rows).map(([key, span]) => (Array.isArray(span) ? { key, start: span[0], end: span[1] } : { key, ...(span ?? {}) }))
   let cursor = 0
-  const segmentsOf = (rows, track) =>
-    rows.map((row, index) => {
-      const explicitStart = row.start ?? row.from
-      const explicitEnd = row.end ?? row.to
-      const start = explicitStart === undefined ? cursor : num(explicitStart)
-      const length = explicitEnd === undefined ? num(row.duration ?? row.seconds ?? row.dur) : num(explicitEnd) - start
-      cursor = start + Math.max(0, length)
-      if (cursor > duration) duration = cursor
+  return list.map((row, index) => {
+    if (Array.isArray(row)) {
+      // 字幕 [text, t0, t1, key]（也容 [key, t0, t1]）
+      const [first, t0, t1, key] = row
+      const start = num(t0)
+      const end = Math.max(start, num(t1))
+      cursor = end
+      return { key: key !== undefined ? String(key) : String(first ?? ''), text: key !== undefined ? String(first ?? '') : '', start, end, index }
+    }
+    const item = row ?? {}
+    const speech = Array.isArray(item.speech) && item.speech.length >= 2 ? item.speech : null
+    const hasStart = item.start !== undefined || item.from !== undefined
+    const start = speech && !hasStart ? num(speech[0]) : hasStart ? num(item.start ?? item.from) : cursor
+    let end
+    if (item.end !== undefined || item.to !== undefined) end = num(item.end ?? item.to)
+    else if (item.duration !== undefined || item.seconds !== undefined || item.dur !== undefined) end = start + num(item.duration ?? item.seconds ?? item.dur)
+    else if (speech) end = num(speech[1])
+    else end = start
+    end = Math.max(start, end)
+    cursor = end
+    return { key: String(item.key ?? item.id ?? item.scene ?? ''), text: String(item.text ?? ''), start, end, silent: item.silent === true, index }
+  })
+}
+
+/** 时间线接口（卡结构 / core 版）→ 轨道 + 切点。段按真实秒数定位（start/duration），总长取 duration 与最晚段尾的较大值。 */
+export function buildTimelineView(timeline) {
+  const voiceRows = normalizeTrackRows(timeline?.voice)
+  const shotRows = normalizeTrackRows(timeline?.scenes)
+  const subRows = normalizeTrackRows(timeline?.subs)
+  const lastEnd = Math.max(0, ...[...voiceRows, ...shotRows, ...subRows].map((row) => row.end))
+  const duration = Math.max(num(timeline?.duration ?? timeline?.durationSeconds ?? timeline?.totalSeconds), lastEnd)
+  const toSegments = (rows, track) => {
+    const seen = new Map()
+    return rows.map((row) => {
+      const base = track === 'subtitle' ? `sub-${row.key || row.index + 1}` : row.key || `${track}-${row.index + 1}`
+      const count = (seen.get(base) ?? 0) + 1
+      seen.set(base, count)
       return {
-        id: String(row.key ?? row.id ?? row.scene ?? `${track}-${index + 1}`),
+        id: count > 1 ? `${base}-${count}` : base,
+        key: row.key,
         track,
-        start,
-        duration: Math.max(0, length),
+        start: row.start,
+        duration: Math.max(0, row.end - row.start),
+        label: track === 'subtitle' ? row.text || row.key : row.key || row.text,
+        text: row.text,
+        silent: row.silent === true,
       }
     })
-  const voiceSegments = segmentsOf(voice, 'voice')
-  const shotSegments = segmentsOf(shots, 'shot')
-  const subtitleSegments = segmentsOf(subs, 'subtitle')
+  }
+  const voiceSegments = toSegments(voiceRows, 'voice')
+  const shotSegments = toSegments(shotRows, 'shot')
+  const subtitleSegments = toSegments(subRows, 'subtitle')
   const tracks = [
     { kind: 'voice', label: '口播', segments: voiceSegments },
     { kind: 'shot', label: '镜头', segments: shotSegments },
@@ -38,21 +76,32 @@ export function buildTimelineView(timeline) {
   ]
   // 切点：相邻镜头的分界（id = 前镜|后镜，秒 = 后镜开始）
   const cuts = []
-  for (let index = 1; index < shotSegments.length; index += 1) {
-    const prev = shotSegments[index - 1].id
-    const next = shotSegments[index].id
-    cuts.push({ id: `${prev}|${next}`, at: shotSegments[index].start, after: prev, before: next })
+  const ordered = [...shotSegments].sort((left, right) => left.start - right.start)
+  for (let index = 1; index < ordered.length; index += 1) {
+    const prev = ordered[index - 1].id
+    const next = ordered[index].id
+    cuts.push({ id: `${prev}|${next}`, at: ordered[index].start, after: prev, before: next })
   }
-  // 接口显式给了 cuts（秒）时以其为准（覆盖同位置切点）
-  const explicit = Array.isArray(timeline?.cuts) ? timeline.cuts.map(num) : []
-  for (const at of explicit) {
-    if (!cuts.some((cut) => Math.abs(cut.at - at) < 0.001)) {
-      const next = shotSegments.find((segment) => Math.abs(segment.start - at) < 0.001)
-      cuts.push({ id: next ? `${next.id}|${next.id}` : `cut-${at.toFixed(2)}`, at, after: null, before: next?.id ?? null })
-    }
+  // 卡结构 cuts：{key: {tc, aHold, …}}（段内 A/B 切点，tc 为绝对秒）；也容 [秒] 数组
+  const explicit = timeline?.cuts
+  const extra = Array.isArray(explicit)
+    ? explicit.map((value) => ({ at: num(typeof value === 'object' && value ? value.tc ?? value.at : value), key: null }))
+    : explicit && typeof explicit === 'object'
+      ? Object.entries(explicit).map(([key, value]) => ({ at: num(typeof value === 'object' && value ? value.tc ?? value.at : value), key }))
+      : []
+  for (const { at, key } of extra) {
+    if (!(at > 0) || cuts.some((cut) => Math.abs(cut.at - at) < 0.001)) continue
+    cuts.push({ id: key ? `${key}|AB` : `cut-${at.toFixed(2)}`, at, after: key, before: key, ab: Boolean(key) })
   }
   cuts.sort((left, right) => left.at - right.at)
-  return { duration, timelineVersion: timeline?.timelineVersion ?? timeline?.version ?? '', tracks, cuts }
+  return { duration, timelineVersion: String(timeline?.timelineVersion ?? timeline?.version ?? ''), tracks, cuts }
+}
+
+/** 段左偏移百分比（按真实开始秒数）。 */
+export function segmentLeftPercent(segment, duration) {
+  const total = num(duration)
+  if (total <= 0) return 0
+  return Math.max(0, Math.min(100, (num(segment?.start) / total) * 100))
 }
 
 /** 引用结构：clip（id=句 key 或镜 id，带 track）/ cut（id=前镜|后镜，带秒数）。 */

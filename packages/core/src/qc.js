@@ -135,6 +135,20 @@ export async function runQc(project, options = {}) {
     'warn',
   )
 
+  // ── 占位框（Hark 2026-12-09）：用户确认后缺素材的镜用占位框出片，QC 记清是哪几镜 ─────────
+  const placeholderKeys = Array.isArray(final?.placeholders) ? final.placeholders.map(String) : []
+  if (final.mode === 'shots-engine' || placeholderKeys.length > 0) {
+    add(
+      'placeholders',
+      '没有占位框镜头（缺素材的镜）',
+      'file',
+      placeholderKeys.length === 0,
+      '0 镜',
+      placeholderKeys.length ? `${placeholderKeys.length} 镜为占位框：${placeholderKeys.join('、')}` : '0 镜',
+      'warn',
+    )
+  }
+
   // ── 3D 画面检出（Hark 2026-12-08）：模板渲染必须真的画出 3D ─────────────
   if (final.mode === 'template-frames') {
     const required = Number(final?.templateScenes?.requiredScenes ?? 0)
@@ -301,6 +315,7 @@ export async function runQc(project, options = {}) {
     total: checks.length,
     errors: errors.map((check) => check.id),
     warnings: warnings.map((check) => check.id),
+    placeholders: placeholderKeys,
     checks,
     probe: {
       width: video?.width,

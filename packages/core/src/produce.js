@@ -77,6 +77,9 @@ export async function renderProject(project, options = {}) {
         reuseMix: true,
         pictureVersion: input.version,
         force: input.force === true,
+        allowPlaceholders: input.allowPlaceholders === true,
+        autoContactSheet: input.autoContactSheet === true,
+        onLog: input.onLog,
         roots: input.roots,
       }),
     run: (target, input) =>

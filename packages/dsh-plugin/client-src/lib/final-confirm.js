@@ -21,6 +21,17 @@ export function playerState(final) {
   }
 }
 
+/**
+ * 占位框提示（Hark 2026-12-09）：用户确认后缺素材的镜用占位框出片，⑥要醒目说清是哪几镜。
+ * 来源：getFinal 的 placeholders（= final.meta.placeholders），没有就看 final.placeholders / qc.placeholders。
+ */
+export function placeholderNotice(bundle) {
+  const raw = bundle?.placeholders ?? bundle?.final?.placeholders ?? bundle?.qc?.placeholders ?? []
+  const keys = Array.isArray(raw) ? raw.map(String).filter(Boolean) : []
+  if (keys.length === 0) return null
+  return { count: keys.length, keys, text: `本片 ${keys.length} 镜为占位框（${keys.join('、')}）：这几镜缺素材，补齐后重出画面才是正式成片。` }
+}
+
 /** 质检摘要行：至少 时长/响度/真峰/字幕/禁词；缺项如实写未提供，不自造。 */
 const REQUIRED_QC = [
   { key: 'duration', label: '时长', match: (check) => /duration|时长/i.test(check.id ?? '') || /时长/.test(check.label ?? '') },

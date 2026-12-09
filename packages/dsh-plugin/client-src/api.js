@@ -1327,7 +1327,31 @@ function mockAnalyzeTimeline(scenes) {
 
 function mockGetTimeline(slug) {
   const entry = mockTimelineEntry(slug)
-  return { timeline: clone(entry.doc) }
+  return { timeline: clone(entry.doc), card: mockTimelineCard(entry.doc) }
+}
+
+/** mock：timeline.py 卡结构（scenes 对象 / voice 带 speech / subs 数组 / cuts 对象），与真机 EP.947 同形。 */
+function mockTimelineCard(doc) {
+  const scenes = Array.isArray(doc?.scenes) ? doc.scenes : []
+  if (scenes.length === 0) return null
+  const card = { duration: 0, scenes: {}, voice: [], subs: [], cuts: {}, timelineVersion: doc?.version ?? 'mock' }
+  scenes.forEach((scene, index) => {
+    const start = Number(scene.start) || 0
+    const end = Number(scene.end) || start
+    card.scenes[scene.key] = [start, end]
+    card.duration = Math.max(card.duration, end)
+    if (scene.silent) return
+    const s0 = Math.round((start + 0.3) * 100) / 100
+    const s1 = Math.round(Math.max(s0, end - 0.25) * 100) / 100
+    card.voice.push({ key: scene.key, file: `${String(index).padStart(2, '0')}-${scene.key}.wav`, start: s0, dur: Math.round((s1 - s0) * 100) / 100, speech: [s0, s1] })
+    const text = String(scene.text || scene.key).replace(/[|^]/g, '')
+    const mid = Math.round(((s0 + s1) / 2) * 100) / 100
+    const parts = text.length > 12 ? [text.slice(0, Math.ceil(text.length / 2)), text.slice(Math.ceil(text.length / 2))] : [text]
+    if (parts.length === 2) card.subs.push([parts[0], s0, mid, scene.key], [parts[1], mid, s1, scene.key])
+    else card.subs.push([parts[0], s0, s1, scene.key])
+    if (/^ex\d/.test(scene.key) && end - start > 3) card.cuts[scene.key] = { tc: Math.round((start + (end - start) * 0.55) * 1000) / 1000, aHold: Math.round((end - start) * 0.55 * 1000) / 1000 }
+  })
+  return card
 }
 
 /** 同 core.normalizeScenes：按 start 排序、补 duration、收敛小数。 */

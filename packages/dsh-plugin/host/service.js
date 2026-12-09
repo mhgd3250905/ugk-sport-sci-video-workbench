@@ -1387,7 +1387,7 @@ export function createService({ config = {}, logger = console } = {}) {
           stale: timelineStaleMark.stale === true || timelineOlder,
           staleReason: timelineOlder ? '配音比时间线新' : timelineStaleMark.reason || '',
         },
-        picture: { source: source.kind, ...picture },
+        picture: { source: source.kind, ...picture, contactSheet: contactSheetView(project) },
         mix: {
           plan,
           finalExists: final?.exists === true,
@@ -1410,9 +1410,9 @@ export function createService({ config = {}, logger = console } = {}) {
         if (!existsSync(join(src, 'index.html'))) {
           throw new Error(`没有画面源：项目里没有 src 模板、也没导入 run，默认模板 ${src} 也找不到 index.html。先到素材页准备画面。`)
         }
-        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true }) }
+        return { via: 'template', ...this.startTemplateRender(slug, { src, reuseMix: true, force: options?.force === true, allowPlaceholders: options?.allowPlaceholders === true, contactSheet: true }) }
       }
-      return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true }) }
+      return { via: 'produce', ...this.startProduce(slug, { steps: ['mix', 'render'], force: options?.force === true, allowPlaceholders: options?.allowPlaceholders === true, contactSheet: true }) }
     },
 
     /** 合成成片：一个重任务按计划跑 混音 → 渲染 → QC（跳过的不跑，失败停在当期步）。 */
@@ -1434,6 +1434,10 @@ export function createService({ config = {}, logger = console } = {}) {
       const plan = steps ? core.limitPlan(base.full, steps) : base.full
       const args = [cliPath(), 'produce', project.dir, '--root', roots.projectsRoot]
       if (options?.force === true) args.push('--force')
+      // 用户在⑤确认过「缺素材用占位框出片」才带；不带时缺素材照旧报错
+      if (options?.allowPlaceholders === true) args.push('--allow-placeholders')
+      // ⑤「渲染画面」：先自动出 6 帧关键帧拼图（画面步第一小步），再整片渲染；不用 --force 绕过
+      if (options?.contactSheet === true) args.push('--contact-sheet')
       if (steps) args.push('--steps', steps.join(','))
       const pictureOnly = Array.isArray(steps) && !steps.includes('qc')
       const job = queueOf(roots).enqueue({
@@ -1664,11 +1668,16 @@ export function createService({ config = {}, logger = console } = {}) {
       const project = resolveProject(slug)
       const timeline = core.readTimeline(project)
       const buckets = Number(options.buckets) > 0 ? Number(options.buckets) : 160
+      // 卡结构（timeline.py 写的 assets/tl-zh.json 原样 + 版本）：⑤时间线页三条轨按它画（口播/字幕/切点都在里面）
+      const cardFile = join(project.dir, 'assets', 'tl-zh.json')
+      const cardDoc = existsSync(cardFile) ? core.readJson(cardFile, null) : null
+      const card = cardDoc && typeof cardDoc === 'object' && cardDoc.scenes ? { ...cardDoc, version: timeline.version ?? null } : null
       return {
         timeline: {
           ...timeline,
           scenes: core.attachPeaks(project, timeline.scenes, { buckets }),
         },
+        card,
       }
     },
 
@@ -1843,6 +1852,8 @@ export function createService({ config = {}, logger = console } = {}) {
         mix,
         qc,
         placeholder: final.exists ? final.mode === 'placeholder-subtitles' : true,
+        // 用户确认后用占位框出片的镜（⑥醒目提示「本片 N 镜为占位框」）
+        placeholders: final.exists && Array.isArray(final.placeholders) ? final.placeholders : [],
       }
     },
 
@@ -1885,6 +1896,8 @@ export function createService({ config = {}, logger = console } = {}) {
       const args = [cliPath(), 'render', project.dir, '--root', roots.projectsRoot, '--picture', 'template', '--src', src]
       if (options?.reuseMix !== false) args.push('--reuse-mix')
       if (options?.force) args.push('--force')
+      if (options?.allowPlaceholders === true) args.push('--allow-placeholders')
+      if (options?.contactSheet === true) args.push('--contact-sheet')
       const queue = queueOf(roots)
       // 连点去重（Hark 2026-12-08 #3）：同项目已有排队/运行中的模板渲染任务 → 直接返回它
       const existing = queue.list().find((item) => item.label === `模板渲染成片 ${project.slug}` && ['queued', 'running'].includes(item.status))
@@ -2231,6 +2244,17 @@ function shotMidSeconds(project, key, item) {
 }
 
 /** 逐镜引擎的输入（shots.json + tl-zh.json + TEMPLATE/engine）；缺一个就不走这条路。 */
+/** 最新关键帧拼图（⑤画面页顶部缩略图）：rel + 帧数 + 占位框镜。 */
+function contactSheetView(project) {
+  try {
+    const sheet = core.readContactSheet(project)
+    if (!sheet) return null
+    return { version: sheet.version, rel: sheet.sheet, frames: sheet.frames, createdAt: sheet.createdAt, placeholders: sheet.placeholders ?? [], renderer: sheet.renderer ?? 'template' }
+  } catch {
+    return null
+  }
+}
+
 function shotEngineInputs(project) {
   const shots = [
     join(project.dir, 'shots.json'),

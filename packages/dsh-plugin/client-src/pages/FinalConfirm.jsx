@@ -7,7 +7,7 @@
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
-import { playerState, qcSummary, filmGateState, timeToShot, changeTag, stageAdviceFromReply } from '../lib/final-confirm.js'
+import { playerState, qcSummary, filmGateState, timeToShot, changeTag, stageAdviceFromReply, placeholderNotice } from '../lib/final-confirm.js'
 import { buildTimelineView } from '../lib/timeline.js'
 
 function messageOf(cause) {
@@ -49,6 +49,7 @@ export default function FinalConfirm({ slug, project, chat, pushToast, onApprove
   const qc = bundle?.qc ?? null
   const player = useMemo(() => playerState(final), [final])
   const summary = useMemo(() => qcSummary(qc), [qc])
+  const placeholders = useMemo(() => placeholderNotice(bundle), [bundle])
   // mock 演示开关：强制「未通过」以便截可通过态；真机不用
   const mockReadyDemo = typeof window !== 'undefined' && window.__VWB_MOCK_FINAL_READY__ === true
   const approved = mockReadyDemo ? false : chat?.gates?.film === true || (project?.stages ?? []).find((stage) => stage.id === 'qc')?.state === 'done'
@@ -104,6 +105,12 @@ export default function FinalConfirm({ slug, project, chat, pushToast, onApprove
   return (
     <div className="vwb-final2">
       {error ? <p className="vwb-inline-error">{error}</p> : null}
+      {placeholders ? (
+        <p className="vwb-final2-placeholders" role="alert">
+          <Icon name="alert" size={14} /> <strong>本片 {placeholders.count} 镜为占位框</strong>
+          <span>（{placeholders.keys.join('、')}）这几镜缺素材，补齐后重出画面才是正式成片。</span>
+        </p>
+      ) : null}
 
       <section className="vwb-final2-card">
         <h4 className="vwb-final2-title">

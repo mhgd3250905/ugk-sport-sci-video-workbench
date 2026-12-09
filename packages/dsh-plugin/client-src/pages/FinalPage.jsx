@@ -65,6 +65,7 @@ const MODE_LABEL = {
   'imported-run-video': '导入画面（渲染机 run）',
   'rendered-frames': '真实渲帧',
   'template-frames': '模板渲帧',
+  'shots-engine': '逐镜引擎渲帧',
 }
 
 function messageOf(cause) {

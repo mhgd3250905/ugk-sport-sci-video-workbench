@@ -20,7 +20,7 @@ import {
   jobFinished,
   jobFailure,
 } from '../lib/produce.js'
-import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, cutLeftPercent } from '../lib/timeline.js'
+import { buildTimelineView, buildFallbackTimeline, timelineRefs, segmentWidthPercent, segmentLeftPercent, cutLeftPercent } from '../lib/timeline.js'
 import { planMixSteps, qcProblemCard, MIX_STEPS } from '../lib/mix.js'
 
 function messageOf(cause) {
@@ -111,6 +111,9 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const [stepErrors, setStepErrors] = useState({})
   const [runningAll, setRunningAll] = useState(false)
   const [confirmMissing, setConfirmMissing] = useState(null)
+  // 用户在「还缺素材，继续出片吗？」点了继续 → 画面/合成请求带 allowPlaceholders（缺素材的镜用占位框）
+  const allowPlaceholdersRef = useRef(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const runningRef = useRef(false)
 
   const load = useCallback(async () => {
@@ -155,7 +158,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   const voiceJobs = jobs.filter((job) => String(job.stage ?? '') === 'voice')
   const renderStage = tabStatus(project, 'render')
   const timelineView = useMemo(() => {
-    const raw = timelineData?.timeline ?? timelineData ?? null
+    // 卡结构（timeline.py 的 tl-zh.json 原样）优先：口播/字幕都在里面；没有才用 core 同步版
+    const raw = timelineData?.card ?? timelineData?.timeline ?? timelineData ?? null
     const built = raw ? buildTimelineView(raw) : { duration: 0, timelineVersion: '', tracks: [], cuts: [] }
     const emptyTrack = (kind) => (built.tracks.find((track) => track.kind === kind)?.segments?.length ?? 0) === 0
     const needFallback = built.tracks.length === 0 || emptyTrack('voice') || emptyTrack('subtitle')
@@ -255,8 +259,9 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
         await api.buildTimeline(slug)
         return null
       }
-      if (key === 'render') return (await api.startPictureRender(slug, {}))?.job ?? null
-      if (key === 'mix') return (await api.startProduce(slug, {}))?.job ?? null
+      const allow = allowPlaceholdersRef.current ? { allowPlaceholders: true } : {}
+      if (key === 'render') return (await api.startPictureRender(slug, allow))?.job ?? null
+      if (key === 'mix') return (await api.startProduce(slug, allow))?.job ?? null
       throw new Error(`未知步骤 ${key}`)
     },
     [slug],
@@ -367,6 +372,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
       setConfirmMissing({ count: matStats.missing, keys: null })
       return
     }
+    allowPlaceholdersRef.current = false
     runSteps(null)
   }, [matStats.missing, oneClickPlan, runSteps])
 
@@ -514,6 +520,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           onConfirm={() => {
             const keys = confirmMissing.keys
             setConfirmMissing(null)
+            allowPlaceholdersRef.current = true
             runSteps(keys)
           }}
         />
@@ -568,11 +575,30 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           onStart={() => startSingle('timeline')}
         />
       ) : null}
+      {tab === 'render' && flow?.picture?.contactSheet?.rel ? (
+        <section className="vwb-produce-sheet" aria-label="关键帧自查拼图">
+          <button type="button" className="vwb-produce-sheet-thumb" title="点开看大图" onClick={() => setSheetOpen(true)}>
+            <img src={api.mediaUrl(slug, flow.picture.contactSheet.rel)} alt="关键帧 6 帧拼图" />
+          </button>
+          <div className="vwb-produce-sheet-text">
+            <strong>关键帧自查 · {flow.picture.contactSheet.frames ?? 6} 帧拼图</strong>
+            <span className="vwb-muted">画面步第一小步，整片渲染前先看有没有画错{flow.picture.contactSheet.createdAt ? ` · ${flow.picture.contactSheet.createdAt}` : ''}</span>
+            {flow.picture.contactSheet.placeholders?.length ? (
+              <span className="vwb-produce-sheet-warn">{flow.picture.contactSheet.placeholders.length} 镜为占位框（{flow.picture.contactSheet.placeholders.join('、')}）</span>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+      {sheetOpen && flow?.picture?.contactSheet?.rel ? (
+        <div className="vwb-produce-sheet-overlay" role="dialog" aria-label="关键帧拼图大图" onClick={() => setSheetOpen(false)}>
+          <img src={api.mediaUrl(slug, flow.picture.contactSheet.rel)} alt="关键帧 6 帧拼图（大图）" />
+        </div>
+      ) : null}
       {tab === 'render' && (!flow?.picture?.done || stepErrors.render || flowRun?.key === 'render') ? (
         <StepStart
           stepKey="render"
           title="还没渲画面"
-          text="先混音，再逐帧渲 3D 画面、烧字幕（整片要几分钟以上）。"
+          text="先混音，再出 6 帧关键帧拼图自查，然后逐帧渲 3D 画面、烧字幕（整片要几分钟以上）。"
           label="渲染画面"
           gate={stepGate(flow, 'render')}
           running={flowRun?.key === 'render'}
@@ -581,7 +607,10 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
           extra={matStats.missing > 0 ? `${matStats.missing} 镜缺素材，会用占位框渲染` : ''}
           onStart={() => {
             if (matStats.missing > 0) setConfirmMissing({ count: matStats.missing, keys: ['render'] })
-            else startSingle('render')
+            else {
+              allowPlaceholdersRef.current = false
+              startSingle('render')
+            }
           }}
         />
       ) : null}
@@ -715,12 +744,12 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                     data-track={track.kind}
                     data-vwb-ref={segment.id}
                     data-selected={selected?.includes(segment.id) ? 'true' : 'false'}
-                    style={{ width: `${segmentWidthPercent(segment, timelineView.duration)}%` }}
+                    style={{ left: `${segmentLeftPercent(segment, timelineView.duration)}%`, width: `${segmentWidthPercent(segment, timelineView.duration)}%` }}
                     data-silent={segment.silent ? 'true' : 'false'}
-                    title={`${track.label} · ${segment.id}${segment.silent ? '（静音）' : ''} · ${segment.duration.toFixed(2)} s`}
+                    title={`${track.label} · ${segment.label ?? segment.id}${segment.silent ? '（静音）' : ''} · ${segment.start.toFixed(2)}–${(segment.start + segment.duration).toFixed(2)} s`}
                     onClick={() => toggleSelect(segment.id)}
                   >
-                    {segment.silent ? '静音' : segment.id}
+                    {segment.silent ? '静音' : segment.label ?? segment.id}
                   </button>
                 ))}
                 {track.kind === 'shot'
@@ -729,6 +758,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
                         type="button"
                         key={cut.id}
                         className="vwb-timeline-cut"
+                        data-ab={cut.ab ? 'true' : 'false'}
                         data-kind="cut"
                         data-vwb-ref={cut.id}
                         style={{ left: `${cutLeftPercent(cut.at, timelineView.duration)}%` }}

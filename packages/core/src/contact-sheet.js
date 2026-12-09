@@ -3,13 +3,13 @@
  *
  * 用 TEMPLATE 真渲染器出图（不是从成片里截），所以能在"还没渲整片"时就发现画面问题。
  */
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { readTimeline } from './timeline.js'
 import { prepareTemplateWorkspace, renderTemplateFrames } from './template.js'
-import { createVersion } from './versions.js'
+import { createVersion, currentVersionDir } from './versions.js'
 import { formatShanghaiFull, formatShanghaiShort } from './time.js'
 
 /**
@@ -200,6 +200,9 @@ export async function buildContactSheet(project, options) {
     framesDir: sheetDir,
     roots: options.roots,
     onLog: options.onLog,
+    // 逐镜引擎（⑤成片走 render-shots.mjs 时）：同一引擎、同一 style、同一占位框
+    ...(options.engine ? { renderer: options.engine.renderer, rendererArgs: options.engine.rendererArgs, env: options.engine.env } : {}),
+    ...(options.gpu === false ? { gpu: false } : {}),
   })
 
   // 模板渲染器按 t<秒>.jpg 命名，排序后统一改成 f000.jpg… 给 ffmpeg tile 用
@@ -249,6 +252,7 @@ export async function buildContactSheet(project, options) {
     timelineVersion: timeline.version,
     lang,
     note: '关键帧自查拼图：整片渲染前先看有没有画面错',
+    ...(options.engine ? { renderer: 'shots-engine', placeholders: options.engine.placeholders ?? [], templateId: options.engine.templateId ?? null } : {}),
   }
   const created = await createVersion(project, 'contact-sheet', (dir) => writeJson(join(dir, 'contact-sheet.json'), manifest), {
     note: `关键帧 ${rendered.length} 张（${times.join('/')}s）`,
@@ -267,4 +271,21 @@ export async function buildContactSheet(project, options) {
 
 function round2(value) {
   return Math.round(Number(value) * 100) / 100
+}
+
+/** 最新一版关键帧拼图（⑤画面页顶部缩略图用）；没有返回 null。 */
+export function readContactSheet(project) {
+  const dir = currentVersionDir(project, 'contact-sheet')
+  if (!dir) return null
+  const doc = readJsonSafe(join(dir, 'contact-sheet.json'))
+  if (!doc?.sheet || !existsSync(join(project.dir, doc.sheet))) return null
+  return { version: project.stage('contact-sheet').version ?? null, ...doc }
+}
+
+function readJsonSafe(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
 }

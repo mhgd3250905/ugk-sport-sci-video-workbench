@@ -11,7 +11,8 @@
  * 以及 assets/pose/<id>/*.webp 之类的画面资源（缺了模板会画占位，但渲染照样跑得通）。
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readJson, writeJson } from './atomic.js'
 import { runProcess } from './exec.js'
 import { assertRenderPrerequisites } from './render.js'
@@ -23,7 +24,11 @@ import { readCopy } from './copy.js'
 import { readVoice } from './voice.js'
 import { readTimeline } from './timeline.js'
 import { createVersion } from './versions.js'
+import { buildContactSheet } from './contact-sheet.js'
 import { formatShanghaiShort } from './time.js'
+import { readStoryboard } from './storyboard.js'
+import { prepareShotRoot } from './shot-root.js'
+import { DEFAULT_TEMPLATE_ID, projectTemplateId, readTemplate, templatesRoot } from './video-templates.js'
 
 /** 渲染器需要的环境（本机默认值，可用 env 覆盖）。 */
 export const RENDER_ENV = Object.freeze({
@@ -107,7 +112,8 @@ export async function renderTemplateFrames(options) {
   }
   mkdirSync(framesDir, { recursive: true })
 
-  const renderer = join(workspace, 'render.mjs')
+  // 默认跑工作区的 render.mjs（旧 TEMPLATE index.html）；逐镜引擎传 renderer=render-shots.mjs、rendererArgs=[shots.json]
+  const renderer = options.renderer ?? join(workspace, 'render.mjs')
   if (!existsSync(renderer)) throw new Error(`TEMPLATE 里没有 render.mjs：${workspace}`)
 
   const env = {
@@ -122,13 +128,14 @@ export async function renderTemplateFrames(options) {
     TMP: join(RENDER_ENV.CACHE, 'tmp'),
     PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? 'E:\\DevCaches\\playwright',
     ...(options.gpu === false ? {} : { GPU: '1' }),
+    ...(options.env ?? {}),
   }
   mkdirSync(env.TEMP, { recursive: true })
 
   const startedAt = Date.now()
   const result = await runProcess({
     file: process.execPath,
-    args: [renderer, lang, framesDir, which],
+    args: [renderer, ...(options.rendererArgs ?? [lang]), framesDir, which],
     cwd: workspace,
     env,
     roots: options.roots,
@@ -232,13 +239,16 @@ export async function encodeFramesToVideo(options) {
  * @param {any} [options.roots]
  */
 export async function renderFilmWithTemplate(project, options) {
-  assertRenderPrerequisites(project, { force: options?.force })
   const lang = options.lang ?? 'zh'
-  // 模板段落校验：文案键对不上模板场景时直接报错（不再静默渲出字幕-only 成片）
-  const templateMeta = readTemplateScenes(options.src)
-  const copyDoc = readCopy(project)
-  const sceneCheck = validateCopyScenes(copyDoc?.lines ?? [], templateMeta.scenes)
-  if (!sceneCheck.ok) throw new Error(sceneCheck.message)
+  const route = planFilmRoute(project, options)
+  const { template, templateMeta } = route
+  // 关键帧自查（Hark 2026-12-09，开哥 EP.947）：⑤「渲染画面」先自动出 6 帧拼图，再整片渲染；不用 --force 绕过
+  if (options.autoContactSheet) await runFilmContactSheet(project, options, route)
+  assertRenderPrerequisites(project, { force: options?.force })
+  if (route.engine) {
+    options.onLog?.(`成片走逐镜引擎（${route.why}）`)
+    return renderFilmWithShotEngine(project, { ...options, template, why: route.why, autoContactSheet: false })
+  }
   const timelineNow = readTimeline(project)
   const timelineKeySet = new Set((timelineNow?.scenes ?? []).map((scene) => scene.key))
   const usedKeys = templateMeta.keys.filter((key) => timelineKeySet.has(key))
@@ -251,18 +261,7 @@ export async function renderFilmWithTemplate(project, options) {
   options.onLog?.(reuseWorkspace ? '复用已合成的工作区 render/template…' : '准备渲染工作区（复制到项目 render/template）…')
   const workspace = reuseWorkspace ? composedWorkspace : prepareTemplateWorkspace(project, { src: options.src })
 
-  options.onLog?.('混音（保证与当前时间线一致）…')
-  // 复用混音的前提：混音记录的时间线版本 == 当前时间线版本；否则说明配音/时间线改过了，必须重建混音
-  const currentTimeline = readTimeline(project)
-  const existingMix = readMix(project)
-  const mixTimeline = String(existingMix?.timelineVersion ?? '')
-  const mixStale = existingMix.exists && Boolean(currentTimeline.version) && mixTimeline !== '' && mixTimeline !== String(currentTimeline.version)
-  if (mixStale) options.onLog?.(`混音用的是旧时间线（${mixTimeline}）→ 重建混音（当前 ${currentTimeline.version}）`)
-  const mix = options.reuseMix && existingMix.exists && !mixStale
-    ? existingMix
-    : await buildMix(project, { roots: options.roots })
-  const audioFile = join(project.dir, 'out', 'mix-zh.wav')
-  if (!existsSync(audioFile)) throw new Error('混音文件不存在：out/mix-zh.wav')
+  const { mix, audioFile } = await ensureFilmMix(project, options)
 
   // #7 画面/音轨时长对齐：合成工作区里的 tl 与当前混音时长不一致（容差 1 帧）时，
   // 自动用当前配音/时间线重新生成 tl（不拒绝用户），并让界面提示「配音已更新…」。
@@ -302,7 +301,14 @@ export async function renderFilmWithTemplate(project, options) {
   if (usedKeys.length > 0) {
     const assetCheck = checkTemplateAssets(workspace, usedKeys)
     options.onLog?.(`素材核对：${usedKeys.length} 段 / 检查 ${assetCheck.checked} 个素材引用`)
-    if (!assetCheck.ok) throw new Error(describeMissing(assetCheck.missing))
+    if (!assetCheck.ok) {
+      if (options.allowPlaceholders) {
+        // 用户已确认「用占位框出片」：缺素材的镜换成④同款占位框（逐镜引擎），有素材的镜照常
+        options.onLog?.(`缺素材 ${assetCheck.missing.length} 项，按确认改用占位框出片（逐镜引擎）`)
+        return renderFilmWithShotEngine(project, { ...options, template, why: '缺素材，用户确认占位框出片', reuseMix: true })
+      }
+      throw new Error(describeMissing(assetCheck.missing) + '\n' + missingHint([...new Set(assetCheck.missing.map((item) => item.key))]))
+    }
   } else {
     throw new Error('模板渲染没有任何段落可画（时间线里的段落键都与模板对不上）。')
   }
@@ -316,10 +322,166 @@ export async function renderFilmWithTemplate(project, options) {
     onLog: options.onLog,
   })
 
+  return finishFilm(project, {
+    options,
+    lang,
+    rendered,
+    audioFile,
+    mix,
+    fileTag: 'template',
+    note: `TEMPLATE 逐帧重渲 ${rendered.frames} 帧`,
+    historyNote: 'TEMPLATE 重渲',
+    recomposed,
+    meta: (base) => ({
+      ...base,
+      mode: 'template-frames',
+      note: '画面由工作台本机跑 TEMPLATE index.html 逐帧渲出（真渲染器）；音轨用工作台自己的混音',
+      picture: {
+        source: 'template',
+        src: options.src,
+        workspace: 'render/template',
+        framesDir: rendered.framesDir,
+        version: options.pictureVersion ?? null,
+      },
+      templateScenes: {
+        required: templateMeta.keys,
+        used: usedKeys,
+        missing: templateMeta.keys.filter((key) => !usedKeys.includes(key)),
+        matchedScenes: usedKeys.length,
+        requiredScenes: templateMeta.keys.length,
+      },
+    }),
+  })
+}
+
+/**
+ * 成片走哪条画法（Hark 2026-12-09）：
+ *  - 旧 TEMPLATE index.html（EP.05 定制画法、不认 style）：只在「默认模板 + 文案键对得上模板段落」时用，默认模板像素不变；
+ *  - 逐镜引擎（与④草稿样帧同一引擎、同一套 style）：选了别的模板 / 文案键是本期自己的 /
+ *    旧画法缺素材且用户确认了占位框（allowPlaceholders）。
+ */
+export function planFilmRoute(project, options = {}) {
+  const template = resolveFilmTemplate(project, options)
+  const defaultLook = !template || template.id === DEFAULT_TEMPLATE_ID
+  const templateMeta = readTemplateScenes(options.src)
+  const copyDoc = readCopy(project)
+  const sceneCheck = validateCopyScenes(copyDoc?.lines ?? [], templateMeta.scenes)
+  if (options.engine === 'shots') return { engine: true, why: '指定逐镜引擎', template, templateMeta, sceneCheck }
+  if (!defaultLook) return { engine: true, why: `项目模板「${template.name || template.id}」`, template, templateMeta, sceneCheck }
+  if (!sceneCheck.ok) return { engine: true, why: '文案段落是本期自己的（旧模板画法认不出）', template, templateMeta, sceneCheck }
+  if (options.allowPlaceholders) {
+    const composed = join(project.dir, 'render', 'template')
+    if (existsSync(join(composed, 'episode.json'))) {
+      const keys = new Set((readTimeline(project)?.scenes ?? []).map((scene) => scene.key))
+      const check = checkTemplateAssets(composed, templateMeta.keys.filter((key) => keys.has(key)))
+      if (!check.ok) return { engine: true, why: '缺素材，用户确认占位框出片', template, templateMeta, sceneCheck }
+    }
+  }
+  return { engine: false, why: '', template, templateMeta, sceneCheck }
+}
+
+/** 搭成片的逐镜引擎根（render/shot-film）；缺素材且没确认占位框 → 报错写明哪几镜。 */
+function prepareFilmShotRoot(project, options, template) {
+  const lang = options.lang ?? 'zh'
+  const timeline = readTimeline(project, { lang })
+  if (!timeline.version || !Array.isArray(timeline.scenes) || timeline.scenes.length === 0) {
+    throw new Error('还没有时间线：先在⑤出片跑完「配音 → 时间线」再渲画面。')
+  }
+  let rows = []
+  try {
+    rows = readStoryboard(project)?.rows ?? []
+  } catch {
+    rows = []
+  }
+  const copy = readCopy(project)
+  const copyLines = new Map((copy?.lines ?? []).map((line) => [String(line.key), String(line.text ?? '')]))
+  const root = prepareShotRoot({
+    project,
+    rows,
+    copyLines,
+    templateDir: options.templateDir ?? defaultTemplateRoot(),
+    template,
+    rootName: 'shot-film',
+    timeline,
+    wordMap: voiceWordMap(project, lang),
+    film: true,
+  })
+  if (!root) throw new Error('逐镜引擎没搭起来：仓库 TEMPLATE/engine 或 TEMPLATE/src 缺失。')
+  if (root.placeholders.length > 0 && !options.allowPlaceholders) {
+    throw new Error(`成片缺素材，已停止（不允许悄悄出没有 3D 的成片）。\n${missingHint(root.placeholders)}`)
+  }
+  return root
+}
+
+const engineEnv = (root) => ({ ENGINE_ROOT: root.templateRoot, DATA_DIR: join(root.templateRoot, 'src'), TL: root.tlFile })
+
+/** 画面步第一小步：6 帧关键帧拼图（与整片同一画法、同一占位框规则）。失败报它自己的原因。 */
+export async function runFilmContactSheet(project, options, route = planFilmRoute(project, options)) {
+  options.onLog?.('第 1 步：关键帧自查（6 帧拼图）…')
+  try {
+    let result
+    if (route.engine) {
+      const root = prepareFilmShotRoot(project, options, route.template)
+      result = await buildContactSheet(project, {
+        src: options.src,
+        workspace: root.templateRoot,
+        engine: { renderer: root.engine, rendererArgs: [root.shots], env: engineEnv(root), placeholders: root.placeholders, templateId: route.template?.id ?? null },
+        gpu: options.gpu,
+        roots: options.roots,
+        onLog: options.onLog,
+      })
+    } else {
+      result = await buildContactSheet(project, { src: options.src, gpu: options.gpu, roots: options.roots, onLog: options.onLog })
+    }
+    options.onLog?.(`关键帧拼图已出：${result.sheet}（${result.frames} 帧）`)
+    options.onLog?.('第 2 步：整片渲染…')
+    return result
+  } catch (error) {
+    throw new Error(`关键帧自查（6 帧拼图）失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/** 项目所选视频模板（options.template 优先；找不到/软删 → 内置 breaking-science）。 */
+export function resolveFilmTemplate(project, options = {}) {
+  if (options.template !== undefined) return options.template
+  try {
+    const root = templatesRoot(options.roots?.projectsRoot ?? dirname(project.dir))
+    const tpl = readTemplate(root, projectTemplateId(project))
+    return tpl && !tpl.deletedAt ? tpl : readTemplate(root, DEFAULT_TEMPLATE_ID)
+  } catch {
+    return null
+  }
+}
+
+/** 缺素材报错的补救提示（写明哪几镜、去哪补）。 */
+export function missingHint(keys) {
+  return `缺素材的镜：${keys.join('、')}。去④预览的「制作清单」补这几镜素材；或在⑤出片点「继续出片」确认用占位框出片。`
+}
+
+/** 混音：复用的前提是混音的时间线版本 == 当前时间线版本，否则重建。 */
+async function ensureFilmMix(project, options) {
+  options.onLog?.('混音（保证与当前时间线一致）…')
+  // 复用混音的前提：混音记录的时间线版本 == 当前时间线版本；否则说明配音/时间线改过了，必须重建混音
+  const currentTimeline = readTimeline(project)
+  const existingMix = readMix(project)
+  const mixTimeline = String(existingMix?.timelineVersion ?? '')
+  const mixStale = existingMix.exists && Boolean(currentTimeline.version) && mixTimeline !== '' && mixTimeline !== String(currentTimeline.version)
+  if (mixStale) options.onLog?.(`混音用的是旧时间线（${mixTimeline}）→ 重建混音（当前 ${currentTimeline.version}）`)
+  const mix = options.reuseMix && existingMix.exists && !mixStale
+    ? existingMix
+    : await buildMix(project, { roots: options.roots })
+  const audioFile = join(project.dir, 'out', 'mix-zh.wav')
+  if (!existsSync(audioFile)) throw new Error('混音文件不存在：out/mix-zh.wav')
+
+  return { mix, audioFile }
+}
+
+/** 编码 + 6 帧抽图 + 写 final.meta.json + 记版本（旧模板路径与逐镜引擎共用）。 */
+async function finishFilm(project, { options, lang, rendered, audioFile, mix, fileTag, note, historyNote, recomposed = false, meta: shape }) {
   const outDir = join(project.dir, 'out')
   mkdirSync(outDir, { recursive: true })
   const stamp = formatShanghaiShort().replace(/[: ]/g, '-')
-  const fileName = `breaking-sci-${project.slug}-${lang}-${1080}x${1920}-template-${stamp}.mp4`
+  const fileName = `breaking-sci-${project.slug}-${lang}-${1080}x${1920}-${fileTag}-${stamp}.mp4`
   const finalFile = join(outDir, fileName)
 
   options.onLog?.(`编码 ${rendered.frames} 帧 → ${fileName} …`)
@@ -350,7 +512,7 @@ export async function renderFilmWithTemplate(project, options) {
     timeoutMs: 10 * 60 * 1000,
   })
 
-  const meta = {
+  const meta = shape({
     createdAt: formatShanghaiShort(),
     file: `out/${fileName}`,
     name: fileName,
@@ -359,15 +521,6 @@ export async function renderFilmWithTemplate(project, options) {
     fps: rendered.fps,
     frames: rendered.frames,
     durationSeconds: rendered.durationSeconds,
-    mode: 'template-frames',
-    note: '画面由工作台本机跑 TEMPLATE index.html 逐帧渲出（真渲染器）；音轨用工作台自己的混音',
-    picture: {
-      source: 'template',
-      src: options.src,
-      workspace: 'render/template',
-      framesDir: rendered.framesDir,
-      version: options.pictureVersion ?? null,
-    },
     mix: {
       version: mixIdentity(mix) || null,
       timelineVersion: mix.timelineVersion ?? null,
@@ -375,30 +528,105 @@ export async function renderFilmWithTemplate(project, options) {
       truePeak: mix.truePeak ?? null,
       tightened: Boolean(mix.tightened),
     },
-    templateScenes: {
-      required: templateMeta.keys,
-      used: usedKeys,
-      missing: templateMeta.keys.filter((key) => !usedKeys.includes(key)),
-      matchedScenes: usedKeys.length,
-      requiredScenes: templateMeta.keys.length,
-    },
     renderCostMs: rendered.costMs,
     sizeBytes: encoded.bytes,
     contactSheet: existsSync(contactSheetFile) ? `out/check/${contactSheetFile.split(/[\\/]/).pop()}` : null,
     recomposed,
-  }
+  })
   writeJson(join(outDir, 'final.meta.json'), meta)
 
-  const version = await createVersion(project, 'mux', (dir) => writeJson(join(dir, 'final.json'), meta), {
-    note: `TEMPLATE 逐帧重渲 ${rendered.frames} 帧`,
-  })
+  const version = await createVersion(project, 'mux', (dir) => writeJson(join(dir, 'final.json'), meta), { note })
   project.completeStage('render')
-  project.recordHistory({ action: 'run', stage: 'render', version: version.id, note: `TEMPLATE 重渲 ${fileName}` })
+  project.recordHistory({ action: 'run', stage: 'render', version: version.id, note: `${historyNote} ${fileName}` })
   project.completeStage('mux')
   project.recordHistory({ action: 'run', stage: 'mux', version: version.id, note: `mux ${fileName}` })
   project.save()
 
   return { version: version.id, ...meta, recomposed, path: finalFile, framesDir: rendered.framesDir, costMs: rendered.costMs }
+}
+
+/** 仓库 TEMPLATE 目录（engine/ + src/）。 */
+export function defaultTemplateRoot() {
+  return fileURLToPath(new URL('../../../TEMPLATE', import.meta.url))
+}
+
+/**
+ * ⑤成片走逐镜引擎（Hark 2026-12-09）：真时间线 + 每镜素材 → render/shot-film → render-shots.mjs 逐帧 → 编码套混音。
+ * - 模板 style 写进 render/shot-film/src/assets/style.json，引擎启动读取（与④草稿样帧同一段代码）；
+ * - 有素材的镜：shot-materials 导入的 `shot-<key>` 优先，其次分镜填的动作 id；
+ * - 缺素材的镜：没带 allowPlaceholders → 报错（写明哪几镜）；带了 → ④同款占位框，记进 meta.placeholders。
+ *
+ * @param {import('./project.js').Project} project
+ * @param {object} options 同 renderFilmWithTemplate，另：template、allowPlaceholders、templateDir、why
+ */
+export async function renderFilmWithShotEngine(project, options = {}) {
+  const template = options.template !== undefined ? options.template : resolveFilmTemplate(project, options)
+  if (options.autoContactSheet) await runFilmContactSheet(project, options, { engine: true, template, why: options.why ?? '逐镜引擎' })
+  assertRenderPrerequisites(project, { force: options?.force })
+  const lang = options.lang ?? 'zh'
+  const root = prepareFilmShotRoot(project, options, template)
+  const placeholders = root.placeholders
+  if (placeholders.length > 0) options.onLog?.(`占位框出片：${placeholders.length} 镜（${placeholders.join('、')}）`)
+  options.onLog?.(`模板：${template?.name || template?.id || '默认'}（style → render/shot-film/src/assets/style.json）`)
+
+  const { mix, audioFile } = await ensureFilmMix(project, options)
+
+  options.onLog?.('起 Chromium 逐帧渲染（逐镜引擎 render-shots.mjs）…')
+  const rendered = await renderTemplateFrames({
+    workspace: root.templateRoot,
+    renderer: root.engine,
+    rendererArgs: [root.shots],
+    env: engineEnv(root),
+    lang,
+    which: options.which,
+    gpu: options.gpu,
+    framesDir: join(root.templateRoot, 'frames'),
+    roots: options.roots,
+    onLog: options.onLog,
+  })
+
+  return finishFilm(project, {
+    options,
+    lang,
+    rendered,
+    audioFile,
+    mix,
+    fileTag: 'shots',
+    note: `逐镜引擎渲染 ${rendered.frames} 帧${placeholders.length ? `（${placeholders.length} 镜占位框）` : ''}`,
+    historyNote: '逐镜引擎成片',
+    meta: (base) => ({
+      ...base,
+      mode: 'shots-engine',
+      note: `画面由逐镜引擎（TEMPLATE/engine）逐帧渲出，模板 ${template?.id ?? DEFAULT_TEMPLATE_ID}；音轨用工作台自己的混音` + (placeholders.length ? `；${placeholders.length} 镜为占位框` : ''),
+      picture: {
+        source: 'shots-engine',
+        workspace: 'render/shot-film',
+        framesDir: rendered.framesDir,
+        version: options.pictureVersion ?? null,
+        templateId: template?.id ?? DEFAULT_TEMPLATE_ID,
+        subtitlesBurned: true,
+        why: options.why ?? '',
+      },
+      template: { id: template?.id ?? DEFAULT_TEMPLATE_ID, name: template?.name ?? '' },
+      shotKeys: root.keys,
+      placeholders,
+    }),
+  })
+}
+
+/** 配音逐字时间（时间线字幕逐词出现用）。 */
+function voiceWordMap(project, lang) {
+  const voice = readVoice(project, { lang })
+  /** @type {Map<string, any>} */
+  const wordMap = new Map()
+  for (const line of voice.lines ?? []) {
+    if (!line.words) continue
+    const file = join(project.dir, 'stages', 'voice', voice.version, line.words)
+    if (!existsSync(file)) continue
+    const doc = readJson(file, null)
+    if (doc?.words?.length) wordMap.set(line.key, doc)
+  }
+  return wordMap
 }
 
 function tail(text, length) {
@@ -423,16 +651,7 @@ async function rewriteTimelineWorkspace(project, workspace, lang) {
   const copy = readCopy(project)
   /** @type {Map<string, string>} */
   const copyLines = new Map((copy?.lines ?? []).map((line) => [line.key, String(line.text ?? '')]))
-  const voice = readVoice(project, { lang })
-  /** @type {Map<string, any>} */
-  const wordMap = new Map()
-  for (const line of voice.lines ?? []) {
-    if (!line.words) continue
-    const file = join(project.dir, 'stages', 'voice', voice.version, line.words)
-    if (!existsSync(file)) continue
-    const doc = readJson(file, null)
-    if (doc?.words?.length) wordMap.set(line.key, doc)
-  }
+  const wordMap = voiceWordMap(project, lang)
   const assetsDir = join(workspace, 'assets')
   const shape = readJson(join(assetsDir, `tl-${lang}.json`), {})?.beats ?? {}
   const asset = buildTimelineAsset(timeline, copyLines, shape, wordMap)

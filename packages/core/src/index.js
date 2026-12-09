@@ -30,6 +30,7 @@ export {
 } from './versions.js'
 export { importRun, inspectRun, readImportedRun } from './import-run.js'
 export { extractTemplateScenes, readTemplateScenes, validateCopyScenes } from './template-scenes.js'
+export { buildDraftShots, estimateSeconds, pickDraftAsset, prepareDraftShotRoot, prepareShotRoot, withFontFallback, writeShotStyle } from './shot-root.js'
 export { APP_ASSETS, importAppClips, keyFrameAlpha } from './app-assets.js'
 export { POSEHUB, POSEHUB_CHANNELS, downloadVerified, findAction, importPoseHubAction, loadCatalog, parseActionRef, readChannel, searchCatalog } from './posehub.js'
 export { computeHands, handsOfFrame } from './import-assets.js'
@@ -39,14 +40,20 @@ export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArch
 export { MATERIAL_STATUS_LABEL, SHOT_MATERIALS, buildMaterialList, estimateShotSeconds, findInboxMaterial, materialPaths, materialSha, materialSlotId, materialStatus, readMaterialState, refreshMaterials, renderMaterialListMarkdown } from './shot-materials.js'
 export { buildAssetSpec, latestAssetSpecDir, listSampleFrames, readSampleReview, recordSampleReview, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
 export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
-export { buildContactSheet, buildContactSheetFromVideo, defaultSampleTimes, sceneSampleTimes } from './contact-sheet.js'
+export { buildContactSheet, buildContactSheetFromVideo, defaultSampleTimes, readContactSheet, sceneSampleTimes } from './contact-sheet.js'
 export {
   RENDER_ENV,
   encodeFramesToVideo,
   inspectTemplate,
   prepareTemplateWorkspace,
+  defaultTemplateRoot,
+  missingHint,
+  planFilmRoute,
+  runFilmContactSheet,
+  renderFilmWithShotEngine,
   renderFilmWithTemplate,
   renderTemplateFrames,
+  resolveFilmTemplate,
 } from './template.js'
 export { DEFAULT_TIMEOUTS, JOB_STATUS, Queue } from './queue.js'
 export { planProduce, produceFilm, limitPlan, pickPictureSource, PRODUCE_STEP_KEYS } from './produce.js'

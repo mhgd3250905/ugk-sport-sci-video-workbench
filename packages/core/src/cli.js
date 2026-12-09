@@ -1141,6 +1141,8 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
     which: flags.which ? String(flags.which) : 'all',
     reuseMix: Boolean(flags['reuse-mix']),
     force: Boolean(flags.force),
+    allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
     roots,
     onLog: (line) => {
       if (!json) out(`  ${line}`)
@@ -1154,7 +1156,8 @@ async function cmdTemplateRender(positionals, flags, roots, { out, json }) {
   out('✓ 逐帧重渲完成')
   out(`  ${result.file}`)
   out(`  ${result.frames} 帧 · ${result.durationSeconds}s · 渲染耗时 ${(result.renderCostMs / 1000).toFixed(1)}s`)
-  out(`  画面来源：${result.picture.source}（TEMPLATE index.html）`)
+  out(`  画面来源：${result.picture.source}（${result.mode === 'shots-engine' ? '逐镜引擎' : 'TEMPLATE index.html'}）`)
+  if (result.placeholders?.length) out(`  占位框：${result.placeholders.length} 镜（${result.placeholders.join('、')}）`)
   return 0
 }
 
@@ -1295,6 +1298,8 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
       which: flags.which ? String(flags.which) : 'all',
       force: Boolean(flags.force),
       reuseMix: Boolean(flags['reuse-mix']),
+      allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
       roots,
       onLog: (line) => { if (!json) out('  ' + line) },
     })
@@ -1303,7 +1308,8 @@ async function cmdRender(positionals, flags, roots, { out, json }) {
     out('')
     out('✓ 模板逐帧重渲完成（耗时 ' + costT + 's）')
     out('  ' + resultT.file)
-    out('  ' + resultT.frames + ' 帧 · ' + resultT.durationSeconds + 's · 画面=template-frames')
+    out('  ' + resultT.frames + ' 帧 · ' + resultT.durationSeconds + 's · 画面=' + resultT.mode)
+    if (resultT.placeholders?.length) out('  占位框：' + resultT.placeholders.length + ' 镜（' + resultT.placeholders.join('、') + '）')
     return 0
   }
   if (flags.picture === 'run') {
@@ -2076,6 +2082,10 @@ async function cmdProduce(positionals, flags, roots, { out, json }) {
     const result = await produceFilm(project, {
       plan,
       force: Boolean(flags.force),
+      allowPlaceholders: Boolean(flags['allow-placeholders']),
+      autoContactSheet: Boolean(flags['contact-sheet']),
+      // 画面步的小步（关键帧拼图 → 整片渲染）以纯文本行出给队列，进度条显示最后一行
+      onLog: (line) => out(String(line)),
       onStep: (event) => {
         // 进度 = 已结束步数 / 总步数（跳过也算结束）；running 显示开始前的值；结束前封顶 99，done 行才 100
         const at = Math.max(0, plan.findIndex((step) => step.key === event.key))

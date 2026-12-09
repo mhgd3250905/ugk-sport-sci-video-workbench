@@ -10008,3 +10008,21 @@
 .vwb-produce-start .vwb-btn { flex: none; }
 .vwb-produce-start-note { color: var(--vwb-warn); font-size: var(--vwb-fs-12); }
 .vwb-produce-start .vwb-inline-error { white-space: pre-wrap; word-break: break-all; }
+
+/* ⑥ 占位框醒目提示（Hark 2026-12-09） */
+.vwb-final2-placeholders { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--vwb-warn, #e0a100); border-radius: var(--vwb-radius-sm); background: color-mix(in srgb, var(--vwb-warn, #e0a100) 14%, transparent); color: var(--vwb-text); font-size: var(--vwb-fs-13, 13px); }
+.vwb-final2-placeholders strong { color: var(--vwb-warn, #e0a100); }
+
+/* ⑤画面页顶部：关键帧自查拼图（Hark 2026-12-09） */
+.vwb-produce-sheet { display: flex; gap: 12px; align-items: center; padding: 10px 12px; margin: 0 0 10px; border: 1px solid var(--vwb-hairline); border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); }
+.vwb-produce-sheet-thumb { flex: 0 0 auto; padding: 0; border: 1px solid var(--vwb-hairline); border-radius: 6px; background: #000; cursor: zoom-in; overflow: hidden; }
+.vwb-produce-sheet-thumb img { display: block; height: 72px; width: auto; }
+.vwb-produce-sheet-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--vwb-fs-12, 12px); }
+.vwb-produce-sheet-warn { color: var(--vwb-warn); }
+.vwb-produce-sheet-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.78); cursor: zoom-out; }
+.vwb-produce-sheet-overlay img { max-width: 92vw; max-height: 90vh; border-radius: 6px; }
+
+/* ⑤时间线：段按真实秒数绝对定位（Hark 2026-12-09，修挤在左边） */
+.vwb-timeline-lane { display: block; }
+.vwb-timeline-lane .vwb-timeline-seg { position: absolute; top: 0; bottom: 0; padding: 0 6px; text-align: left; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vwb-timeline-cut[data-ab='true'] { background: var(--vwb-warn); opacity: .85; }
