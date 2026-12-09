@@ -1685,19 +1685,25 @@ function renderShotFrame(project, key, seconds, inputs, nodePath) {
 function filmCandidates(project) {
   const result = []
   const meta = core.readJson(join(project.dir, 'out', 'final.meta.json'), null)
+  const metaMode = String(meta?.mode ?? '') + ' ' + String(meta?.picture?.source ?? '')
+  const metaIsPlaceholder = /placeholder/i.test(metaMode)
+  let metaFile = null
   if (meta?.file) {
-    const file = join(project.dir, ...String(meta.file).replace(/\\/g, '/').split('/'))
+    const file = join(project.dir, ...String(meta.file).replace(/\\\\/g, '/').split('/'))
     try {
-      if (existsSync(file) && statSync(file).isFile()) result.push(file)
+      if (existsSync(file) && statSync(file).isFile()) metaFile = file
     } catch {
       /* 忽略坏路径 */
     }
   }
+  // final.meta 正常时优先；若它是「占位字幕片」（深色底+字幕，抽帧多为黑场），降级到最后，
+  // 让真正的 3D 成片（通常文件更大）优先。现场证据：EP.05 10-14 mode=placeholder-subtitles。
+  if (metaFile && !metaIsPlaceholder) result.push(metaFile)
   const outDir = join(project.dir, 'out')
   if (existsSync(outDir)) {
     try {
       const videos = readdirSync(outDir, { withFileTypes: true })
-        .filter((entry) => entry.isFile() && /\.mp4$/i.test(entry.name))
+        .filter((entry) => entry.isFile() && /\\.mp4$/i.test(entry.name))
         .map((entry) => {
           const file = join(outDir, entry.name)
           return { file, size: statSync(file).size }
@@ -1708,6 +1714,7 @@ function filmCandidates(project) {
       /* 忽略 */
     }
   }
+  if (metaFile && metaIsPlaceholder && !result.includes(metaFile)) result.push(metaFile)
   return result
 }
 
