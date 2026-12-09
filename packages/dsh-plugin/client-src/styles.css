@@ -10182,3 +10182,22 @@
 .vwb-preflight-list li[data-state='rerender'] .vwb-preflight-mark,
 .vwb-preflight-list li[data-state='fallback'] .vwb-preflight-mark,
 .vwb-preflight-list li[data-state='warn'] .vwb-preflight-mark { color: var(--vwb-warn, #c98a12); }
+
+/* ⑤终稿：两条交接路 + 兜底（开哥 2026-12-10） */
+.vwb-finalcut-routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.vwb-finalcut-route { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--vwb-hairline); border-radius: var(--vwb-radius-sm); background: var(--vwb-surface); }
+.vwb-finalcut-route p { margin: 0; flex: 1; font-size: var(--vwb-fs-12); line-height: 1.55; }
+.vwb-finalcut-route .vwb-btn { align-self: flex-start; }
+.vwb-finalcut-route--quiet { background: transparent; border-style: dashed; }
+.vwb-finalcut-route-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.vwb-finalcut-route-head .vwb-muted { font-size: var(--vwb-fs-12); }
+.vwb-finalcut-handoff { display: grid; gap: 6px; padding: 12px; border-left: 3px solid var(--vwb-brand); border-radius: var(--vwb-radius-xs); background: var(--vwb-brand-soft); }
+.vwb-finalcut-handoff p { margin: 0; }
+.vwb-finalcut-path { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--vwb-fs-12); }
+.vwb-finalcut-path > .vwb-muted { flex: 0 0 auto; min-width: 3em; }
+.vwb-finalcut-path code { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vwb-finalcut-manual summary { cursor: pointer; font-size: var(--vwb-fs-12); color: var(--vwb-text-dim); }
+.vwb-finalcut-manual[open] summary { margin-bottom: 8px; }
+.vwb-small { font-size: var(--vwb-fs-12); }
+.vwb-error-text { margin: 0; color: var(--vwb-bad); font-size: var(--vwb-fs-12); }
+.vwb-finalcut .vwb-preflight ul { margin: 4px 0 0; padding-left: 18px; font-size: var(--vwb-fs-12); }

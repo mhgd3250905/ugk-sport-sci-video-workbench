@@ -413,6 +413,8 @@ function registerOn(ctx, webServer, { service, logger }) {
         // 成片导演：查看 / 重新导演整片 / 重新导演一镜；成片制作包导出
         if (action === 'director') return sendJson(res, 200, { ok: true, ...(body.mode === 'get' ? service.getDirector(slug) : await service.redirectFilm(slug, body)) })
         if (action === 'final-cut') return sendJson(res, 200, { ok: true, ...(body.mode === 'import' ? await service.importFinalCut(slug, body) : service.getFinalCut(slug)) })
+        if (action === 'final/handoff') return sendJson(res, 200, { ok: true, ...(await service.createFinalHandoff(slug, body)) })
+        if (action === 'final/inbox') return sendJson(res, 200, { ok: true, ...(await service.checkFinalInbox(slug)) })
         if (action === 'brief/export') return sendJson(res, 200, { ok: true, ...(await service.exportFilmBrief(slug, body)) })
         if (action === 'produce') return sendJson(res, 200, { ok: true, ...service.startProduce(slug, body) })
         if (action === 'picture-render') return sendJson(res, 200, { ok: true, ...service.startPictureRender(slug, body) })

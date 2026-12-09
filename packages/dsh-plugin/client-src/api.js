@@ -4531,8 +4531,18 @@ export async function exportFilmBrief(slug) {
 }
 /** POST final-cut { mode:'get' } → 最新导入终稿 + QC */
 export async function getFinalCut(slug) {
-  if (isMockMode()) return offline(() => ({ final: null, versions: [], brief: null }))
+  if (isMockMode()) return offline(() => ({ final: null, versions: [], brief: null, handoff: null, inbox: { dirAbs: 'E:\\demo\\stages\\final\\inbox', files: [] }, preflight: { ok: true, problems: [] }, agent: { available: true, label: 'DSH 会话' } }))
   return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'get' } })
+}
+/** POST final/handoff { target:'agent'|'external' } → 生成终稿交接包（agent = 再派给工作台内负责的 AI） */
+export async function createFinalHandoff(slug, target) {
+  if (isMockMode()) return offline(() => ({ final: null, versions: [], brief: null, handoff: { id: 'h001', target, status: 'waiting', dirAbs: 'E:\\demo\\stages\\final\\handoff\\h001', handoffAbs: 'E:\\demo\\stages\\final\\handoff\\h001\\HANDOFF.md', expectedFile: 'EP.X-final-h001.mp4', inbox: 'E:\\demo\\stages\\final\\inbox', agent: target === 'agent' ? { sessionId: 'demo', state: 'running' } : null }, inbox: { dirAbs: 'E:\\demo\\stages\\final\\inbox', files: [] }, preflight: { ok: true, problems: [] }, agent: { available: true }, message: '交接包 h001 已导出（演示）' }))
+  return request(`/projects/${encodeURIComponent(slug)}/final/handoff`, { method: 'POST', body: { target } })
+}
+/** POST final/inbox → 收件箱里写完的终稿自动导入 + QC；刷新负责 AI 状态 */
+export async function checkFinalInbox(slug) {
+  if (isMockMode()) return offline(() => ({ importedNow: [], message: '' }))
+  return request(`/projects/${encodeURIComponent(slug)}/final/inbox`, { method: 'POST', body: {} })
 }
 /** POST final-cut { mode:'import', path } → 导入终稿 + 自动 QC */
 export async function importFinalCut(slug, path) {
