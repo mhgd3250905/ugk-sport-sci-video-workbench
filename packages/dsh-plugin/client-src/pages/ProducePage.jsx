@@ -239,7 +239,7 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   }, [timelineData, voiceLines, renderRows])
   const timelineRefList = useMemo(() => timelineRefs(timelineView), [timelineView])
   // 逐镜渲染进度（开哥 22:04：进度放到对应镜头条目上）：引擎每秒打一行「i / n 9.0s t=12.30 @cause」
-  const activeRenderJob = jobs.find((job) => ['queued', 'running'].includes(String(job.status ?? '')) && ['render', 'picture', 'produce'].includes(String(job.stage ?? '')))
+  const activeRenderJob = jobs.find((job) => ['queued', 'running'].includes(String(job.status ?? '')) && ['render', 'picture', 'produce', 'mux'].includes(String(job.stage ?? '')) && (!job.projectSlug || job.projectSlug === slug))
   const renderProgressLine = flowRun?.key === 'render' ? String(flowRun.line ?? '') : String(activeRenderJob?.progress?.line ?? '')
   const renderFrameMatch = /(\d+)\s*\/\s*(\d+)\s+[\d.]+s(?:\s+t=([\d.]+))?(?:\s+@([A-Za-z0-9_-]+))?/.exec(renderProgressLine)
   const renderRunning = flowRun?.key === 'render' || Boolean(activeRenderJob)
@@ -252,6 +252,28 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
   // 帧渲完后任务还要编码整片（+6 帧抽图、写记录），这段不是「渲染中」：单独标「编码整片中」
   const renderEncoding = renderRunning && /^(done\s+\d+|编码\s|\s*编码)/m.test(renderProgressLine.trim())
   const renderPhase = !renderRunning ? '' : renderEncoding ? 'encode' : 'frames'
+  // 切走再回来（开哥 23:23）：页面重挂后 waitJob 的轮询没了，进度停在旧值。
+  // 只要本项目还有渲染/合成任务在跑、且不是本页正在等的那个，就自己轮询队列；任务结束后重新拉一次数据。
+  const watchJobId = !flowRun && !mixRun?.running ? String(activeRenderJob?.id ?? '') : ''
+  useEffect(() => {
+    if (!watchJobId) return undefined
+    let stopped = false
+    const timer = setInterval(async () => {
+      const queue = await api.getQueue().catch(() => null)
+      if (stopped || !Array.isArray(queue?.jobs)) return
+      setJobs(queue.jobs)
+      const found = queue.jobs.find((item) => String(item.id) === watchJobId)
+      if (!found || !['queued', 'running'].includes(String(found.status ?? ''))) {
+        stopped = true
+        clearInterval(timer)
+        load()
+      }
+    }, 1500)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [watchJobId, load])
   const renderStateOf = (key) => {
     if (singleShotKey && key !== singleShotKey) return { state: '' }
     if (renderEncoding) return { state: 'done' }

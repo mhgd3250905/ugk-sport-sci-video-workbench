@@ -7502,7 +7502,7 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
     };
   }, [timelineData, voiceLines, renderRows]);
   const timelineRefList = (0, import_react21.useMemo)(() => timelineRefs(timelineView), [timelineView]);
-  const activeRenderJob = jobs.find((job) => ["queued", "running"].includes(String(job.status ?? "")) && ["render", "picture", "produce"].includes(String(job.stage ?? "")));
+  const activeRenderJob = jobs.find((job) => ["queued", "running"].includes(String(job.status ?? "")) && ["render", "picture", "produce", "mux"].includes(String(job.stage ?? "")) && (!job.projectSlug || job.projectSlug === slug));
   const renderProgressLine = flowRun?.key === "render" ? String(flowRun.line ?? "") : String(activeRenderJob?.progress?.line ?? "");
   const renderFrameMatch = /(\d+)\s*\/\s*(\d+)\s+[\d.]+s(?:\s+t=([\d.]+))?(?:\s+@([A-Za-z0-9_-]+))?/.exec(renderProgressLine);
   const renderRunning = flowRun?.key === "render" || Boolean(activeRenderJob);
@@ -7512,6 +7512,26 @@ function ProducePage({ slug, project, chat, selected, onSelectedChange, pushToas
   const singleShotKey = /^单镜重渲 @([A-Za-z0-9_-]+)/.exec(String(activeRenderJob?.label ?? ""))?.[1] ?? "";
   const renderEncoding = renderRunning && /^(done\s+\d+|编码\s|\s*编码)/m.test(renderProgressLine.trim());
   const renderPhase = !renderRunning ? "" : renderEncoding ? "encode" : "frames";
+  const watchJobId = !flowRun && !mixRun?.running ? String(activeRenderJob?.id ?? "") : "";
+  (0, import_react21.useEffect)(() => {
+    if (!watchJobId) return void 0;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      const queue = await getQueue().catch(() => null);
+      if (stopped || !Array.isArray(queue?.jobs)) return;
+      setJobs(queue.jobs);
+      const found = queue.jobs.find((item) => String(item.id) === watchJobId);
+      if (!found || !["queued", "running"].includes(String(found.status ?? ""))) {
+        stopped = true;
+        clearInterval(timer);
+        load2();
+      }
+    }, 1500);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [watchJobId, load2]);
   const renderStateOf = (key) => {
     if (singleShotKey && key !== singleShotKey) return { state: "" };
     if (renderEncoding) return { state: "done" };
