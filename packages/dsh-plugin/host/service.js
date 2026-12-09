@@ -495,17 +495,30 @@ export function createService({ config = {}, logger = console } = {}) {
           }
         }
       }
-      const film = renderedFilmFile(project)
-      if (film) {
+      const films = filmCandidates(project)
+      for (const film of films) {
         const frameRel = extractFilmFrame(project, key, seconds, film, settings.ffmpegPath || 'ffmpeg')
+        const abs = join(project.dir, ...frameRel.split('/'))
+        if (frameIsBlank(abs, settings.ffmpegPath || 'ffmpeg')) {
+          try {
+            fsUnlinkSync(abs)
+          } catch {
+            /* ignore */
+          }
+          continue
+        }
         return {
           key,
           frameRel,
           generated: true,
           mode: 'film',
+          source: film.split(/[\\/]/).pop(),
           estimated: midpoint.estimated,
           message: `整片渲一帧（从已渲成片 ${formatSeconds(seconds)} s 抽帧${midpoint.estimated ? '，估算位置' : '，时间线中点'}）；后续可逐镜。`,
         }
+      }
+      if (films.length > 0) {
+        throw new Error(`成片抽帧全是黑场/空底（候选 ${films.length} 个），请确认成片文件或重渲后再试。`)
       }
       const job = enqueueWholeFilmRender(project)
       return {
@@ -1668,30 +1681,51 @@ function renderShotFrame(project, key, seconds, inputs, nodePath) {
   }
 }
 
-/** 已渲好的整片（out/final.meta.json 的 file，其次 out 下最新的 .mp4）。 */
-function renderedFilmFile(project) {
+/** 已渲好的整片候选：final.meta 优先，其余按**文件大小**降序（最新小文件常是黑场废片）。 */
+function filmCandidates(project) {
+  const result = []
   const meta = core.readJson(join(project.dir, 'out', 'final.meta.json'), null)
-  const listed = meta?.file ? [join(project.dir, ...String(meta.file).replace(/\\/g, '/').split('/'))] : []
-  for (const file of listed) {
+  if (meta?.file) {
+    const file = join(project.dir, ...String(meta.file).replace(/\\/g, '/').split('/'))
     try {
-      if (existsSync(file) && statSync(file).isFile()) return file
+      if (existsSync(file) && statSync(file).isFile()) result.push(file)
     } catch {
-      /* 忽略单个坏路径 */
+      /* 忽略坏路径 */
     }
   }
   const outDir = join(project.dir, 'out')
-  if (!existsSync(outDir)) return null
+  if (existsSync(outDir)) {
+    try {
+      const videos = readdirSync(outDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.mp4$/i.test(entry.name))
+        .map((entry) => {
+          const file = join(outDir, entry.name)
+          return { file, size: statSync(file).size }
+        })
+        .sort((left, right) => right.size - left.size)
+      for (const item of videos) if (!result.includes(item.file)) result.push(item.file)
+    } catch {
+      /* 忽略 */
+    }
+  }
+  return result
+}
+
+/** 一帧是不是黑场/空底：读灰度 YMIN/YMAX/YAVG（ffmpeg signalstats）。 */
+function frameIsBlank(file, ffmpegPath) {
   try {
-    const videos = readdirSync(outDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.mp4$/i.test(entry.name))
-      .map((entry) => {
-        const file = join(outDir, entry.name)
-        return { file, mtime: statSync(file).mtimeMs }
-      })
-      .sort((left, right) => right.mtime - left.mtime)
-    return videos[0]?.file ?? null
+    const result = spawnSync(
+      ffmpegPath || 'ffmpeg',
+      ['-hide_banner', '-i', file, '-vf', 'format=gray,signalstats,metadata=print:file=-', '-frames:v', '1', '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null'],
+      { encoding: 'utf8', timeout: 30000 },
+    )
+    const text = String(result.stdout ?? '') + String(result.stderr ?? '')
+    const ymin = Number(/YMIN=(\d+)/.exec(text)?.[1])
+    const ymax = Number(/YMAX=(\d+)/.exec(text)?.[1])
+    if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return false
+    return ymax < 45 || ymax - ymin < 15
   } catch {
-    return null
+    return false
   }
 }
 

@@ -353,7 +353,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           const shot = progress?.shots?.[item.id] ?? null
           const state = shot?.ok === true ? 'pass' : shot?.ok === false ? 'reject' : 'pending'
           const reason = state === 'reject' ? String(shot?.note ?? '').trim() : ''
-          const caption = String(item.say ?? '').replace(/[|^]/g, '').trim()
+          const caption = shotSayLabel(item).silent ? '（静音）' : String(item.say ?? '').replace(/[|^]/g, '').trim()
           const busy = busyKey === item.id
           return (
             <article className="vwb-ref-card vwb-preview-card" data-state={state} data-vwb-ref={item.id} key={item.id}>
