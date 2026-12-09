@@ -16,6 +16,7 @@ import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar from '../components/StageBar.jsx'
 import ChatDock from '../components/ChatDock.jsx'
+import ProducePage from './ProducePage.jsx'
 import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
 import { countNeedsReview, shotSayLabel } from '../lib/shot-flags.js'
 import SelectionHint from '../components/SelectionHint.jsx'
@@ -1324,13 +1325,13 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           </header>
 
           {uiStage === 'produce' ? (
-            <RearProgress
-              key={`${slug}-produce`}
+            <ProducePage
               slug={slug}
-              embedded
+              project={project}
+              chat={chat}
+              selected={selected}
+              onSelectedChange={(ids) => setSelected(ids)}
               pushToast={pushToast}
-              onNavigate={onNavigate}
-              onProjectUpdated={handleRearProjectUpdated}
             />
           ) : uiStage === 'final' ? (
             <FinalPanel

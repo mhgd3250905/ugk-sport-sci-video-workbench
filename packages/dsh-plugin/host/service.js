@@ -908,6 +908,11 @@ export function createService({ config = {}, logger = console } = {}) {
         return { queued: false, reason: '所有句子都已配好，无需重配。', plan }
       }
       const queue = queueOf(roots)
+      // P4-A：重任务串行——本项目配音任务在跑/排队时拒绝再起一个
+      const activeVoice = queue.list().find(
+        (item) => item.stage === 'voice' && ['queued', 'running'].includes(item.status) && String(item.label ?? '').includes(project.slug),
+      )
+      if (activeVoice) throw new Error('已有配音任务在跑（一次只跑一个重任务），等它结束再点。')
       const args = [cliPath(), 'voice', project.dir, '--root', roots.projectsRoot]
       if (options.force) args.push('--force')
       if (keys.length > 0) args.push('--keys', keys.join(','))
