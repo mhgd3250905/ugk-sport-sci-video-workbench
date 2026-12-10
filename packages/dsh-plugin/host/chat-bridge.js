@@ -171,6 +171,7 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
           skills.register({
             name: SKILL_LABEL[stage],
             description: SKILL_DESCRIPTION[stage],
+            source: 'runtime',
             content,
             invocation: { modelInvocable: true, userInvocable: true },
           }),
