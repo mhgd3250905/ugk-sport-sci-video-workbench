@@ -11,12 +11,12 @@ import {applyLevels,  countChars, stripPunct, findBannedZh, pass, fail, summariz
 
 export const stationId = 'S01-brief'
 
-const FIELDS = ['topic', 'slug', 'audience', 'claim', 'hook', 'structure', 'style', 'app', 'facts', 'questions']
+// Hark 12-10 开哥：选题只定方向，取消「结构」卡；structure 不再是必填字段（老项目有也照读）
+const FIELDS = ['topic', 'slug', 'audience', 'claim', 'hook', 'style', 'app', 'facts', 'questions']
 const SLUG_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+){0,2}$/
 const GENERIC_AUDIENCE = ['breaking爱好者', 'bboy', 'bgirl', '舞者', '练托马斯的人', '练breaking的人', '初学者']
 const STAGE_WORDS = ['还', '没', '不', '总', '卡', '难', '疼', '酸', '僵', '紧', '费劲', '塌']
 const ABSOLUTE_WORDS = ['一定', '绝对', '100%', '完全没事', '根本不', '没事，']
-const STYLES = ['常规', '甩卖腔']
 const APP_NAMES = ['Flare', '手腕训练助手', 'HipLab', '无']
 const BBOY_WORDS = ['横叉', '一字马']
 
@@ -91,9 +91,6 @@ export function runChecks(ctx) {
       wrongType.push(`${field} 不是非空字符串`)
     }
   }
-  if (!missing.includes('structure') && (!Array.isArray(brief.structure) || brief.structure.length === 0)) {
-    wrongType.push('structure 不是非空数组')
-  }
   for (const field of ['facts', 'questions']) {
     if (!missing.includes(field) && !Array.isArray(brief[field])) wrongType.push(`${field} 不是数组`)
   }
@@ -162,11 +159,11 @@ export function runChecks(ctx) {
       : fail('absolute', `claim/hook 出现绝对说法：${absoluteHits.join('、')}`, '改成「尤其」「多半」「可能」，不写「一定」「绝对」「根本不」'),
   )
 
-  // style：只能二选一
+  // style：自由文字（如「风趣幽默 流畅自然」），非空即可（Hark 12-10 开哥：风格不再二选一）
   results.push(
-    STYLES.includes(String(brief.style))
+    typeof brief.style === 'string' && brief.style.trim()
       ? pass('style', `style=${brief.style}`)
-      : fail('style', `style 不合法：${JSON.stringify(brief.style ?? null)}`, '只能填「常规」或「甩卖腔」'),
+      : fail('style', `style 为空：${JSON.stringify(brief.style ?? null)}`, '用一句话写语言风格，如「风趣幽默 流畅自然」或「甩卖腔」'),
   )
 
   // app：name 四选一；不是「无」时 feature 非空

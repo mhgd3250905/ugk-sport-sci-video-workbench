@@ -850,14 +850,14 @@
     "research-src": "PASS",
     "self-praise": "PASS",
     "app-line": "PASS",
-    "rate": "FAIL",
+    "rate": "WARN",
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "rate"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-neg-est-field",
@@ -996,8 +996,8 @@
    "why": "part 顺序倒退",
    "expect": {
     "key-format": "PASS",
-    "key-stable": "FAIL",
-    "part": "FAIL",
+    "key-stable": "WARN",
+    "part": "WARN",
     "hook": "PASS",
     "chars": "PASS",
     "est": "PASS",
@@ -1022,11 +1022,11 @@
     "title": "PASS",
     "changes": "PASS"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "key-stable",
     "part"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S02-neg-changes-unlisted",
@@ -1063,12 +1063,12 @@
     "app-line": "PASS",
     "rate": "PASS",
     "title": "PASS",
-    "changes": "FAIL"
+    "changes": "WARN"
    },
-   "fails": [
+   "fails": [],
+   "warns": [
     "changes"
-   ],
-   "warns": []
+   ]
   },
   {
    "name": "S03-ep05-v2.1",

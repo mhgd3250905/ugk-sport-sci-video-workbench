@@ -132,7 +132,7 @@ test('S01 坏例：泛受众/绝对说法/禁词/无出处 facts 被拦', async 
     hook: '这招绝对有效',
     claim: '康复训练一定要做',
     facts: [{ text: '没出处' }],
-    style: '科普',
+    style: '',
     app: { name: 'None' },
   }
   const result = await runStation({ stationId: 'S01-brief', files: { 'brief.json': bad } })
@@ -141,22 +141,23 @@ test('S01 坏例：泛受众/绝对说法/禁词/无出处 facts 被拦', async 
   assertShape(result)
 })
 
-test('S01 kai 输入：结构/钩子对不上被拦；不给输入时跳过', async () => {
+test('S01 kai 输入：结构/钩子只做提示（Hark 12-10 开哥：选题只定方向），不挡定题', async () => {
   const brief = exampleOf('S01-brief')
   const mismatch = await runStation({
     stationId: 'S01-brief',
     files: { 'brief.json': brief },
     inputs: { kaiStructure: ['钩子', '别的段'], kaiHook: '开哥给的钩子' },
   })
-  assert.equal(mismatch.ok, false)
-  expectFailed(mismatch, 'kai-structure', 'kai-hook')
+  assert.equal(mismatch.ok, true, JSON.stringify(mismatch.results))
+  for (const id of ['kai-structure', 'kai-hook']) assert.equal(resultOf(mismatch, id).level, 'warn')
+})
 
-  const matched = await runStation({
-    stationId: 'S01-brief',
-    files: { 'brief.json': brief },
-    inputs: { kaiStructure: brief.structure, kaiHook: brief.hook },
-  })
-  assert.equal(matched.ok, true, JSON.stringify(matched.results))
+test('S01 无结构卡、风格自由文字：可以定题', async () => {
+  const brief = clone(exampleOf('S01-brief'))
+  delete brief.structure
+  brief.style = '风趣幽默 流畅自然'
+  const result = await runStation({ stationId: 'S01-brief', files: { 'brief.json': brief } })
+  assert.equal(result.ok, true, JSON.stringify(result.results))
 })
 
 test('S01 坏 JSON / 空对象：不崩，返回带 fix 的 fail', async () => {

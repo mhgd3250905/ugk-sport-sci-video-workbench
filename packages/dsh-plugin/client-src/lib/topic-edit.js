@@ -7,7 +7,7 @@
  *   这样就算模型越界重写了钩子/论点/结构/App，界面上也不会变。
  */
 
-export const TOPIC_FIELDS = ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'assets']
+export const TOPIC_FIELDS = ['title', 'audience', 'hook', 'claim', 'style', 'app', 'assets']
 
 export const TOPIC_FIELD_LABEL = {
   title: '标题',
@@ -15,6 +15,7 @@ export const TOPIC_FIELD_LABEL = {
   hook: '钩子',
   claim: '论点',
   structure: '结构',
+  style: '语言风格',
   app: '片尾App',
   assets: '素材',
 }
@@ -25,6 +26,7 @@ const ALIASES = {
   hook: ['hook', '钩子', '开头', '开头句'],
   claim: ['claim', '论点', '观点'],
   structure: ['structure', '结构'],
+  style: ['style', '语言风格', '风格'],
   app: ['app', '片尾app', '片尾', '片尾 app'],
   assets: ['assets', '素材', '动作库素材', '动作'],
 }

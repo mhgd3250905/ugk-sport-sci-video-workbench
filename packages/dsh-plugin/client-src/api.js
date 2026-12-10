@@ -3489,7 +3489,6 @@ const CHAT_TOPIC_FIELDS = [
   { id: 'audience', label: '受众' },
   { id: 'hook', label: '钩子' },
   { id: 'claim', label: '论点' },
-  { id: 'structure', label: '结构' },
   { id: 'app', label: '片尾 App' },
   { id: 'style', label: '语言风格' },
 ]

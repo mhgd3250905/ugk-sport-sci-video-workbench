@@ -3103,7 +3103,6 @@ var CHAT_TOPIC_FIELDS = [
   { id: "audience", label: "受众" },
   { id: "hook", label: "钩子" },
   { id: "claim", label: "论点" },
-  { id: "structure", label: "结构" },
   { id: "app", label: "片尾 App" },
   { id: "style", label: "语言风格" }
 ];
@@ -5796,13 +5795,14 @@ function defaultActionForStage(stageKey) {
 }
 
 // packages/dsh-plugin/client-src/lib/topic-edit.js
-var TOPIC_FIELDS = ["title", "audience", "hook", "claim", "structure", "app", "assets"];
+var TOPIC_FIELDS = ["title", "audience", "hook", "claim", "style", "app", "assets"];
 var TOPIC_FIELD_LABEL = {
   title: "标题",
   audience: "受众",
   hook: "钩子",
   claim: "论点",
   structure: "结构",
+  style: "语言风格",
   app: "片尾App",
   assets: "素材"
 };
@@ -5812,6 +5812,7 @@ var ALIASES = {
   hook: ["hook", "钩子", "开头", "开头句"],
   claim: ["claim", "论点", "观点"],
   structure: ["structure", "结构"],
+  style: ["style", "语言风格", "风格"],
   app: ["app", "片尾app", "片尾", "片尾 app"],
   assets: ["assets", "素材", "动作库素材", "动作"]
 };
