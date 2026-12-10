@@ -36,7 +36,7 @@ function fieldText(value) {
 /** 从口播技能里只取外部 AI 用得上的段（时长、节拍标记），不带补丁/关卡那些对话坞专用规则。 */
 function skillSections(text) {
   const parts = String(text).split(/\n(?=## )/)
-  return parts.filter((part) => /^## (写得顺|时长|节拍标记)/.test(part)).join('\n\n').trim()
+  return parts.filter((part) => /^## (写得顺|时长)/.test(part)).join('\n\n').trim()
 }
 
 function readText(url) {
@@ -77,15 +77,17 @@ export function renderScriptExternalBrief(project, dirAbs) {
     '只写这一个文件，不要改这个文件夹以外的任何东西。文件内容是一个数组，每段一项，按播出顺序：',
     '```json',
     '[',
-    '  {"key":"hook","text":"开口第一句，|第二个字幕块。"},',
-    '  {"key":"cause","text":"……|……"},',
-    '  {"key":"ex1","text":"……|……"},',
+    '  {"key":"hook","text":"开口第一句，接着说下去。"},',
+    '  {"key":"cause","text":"……"},',
+    '  {"key":"ex1","text":"……"},',
     '  {"key":"tag","text":"","silent":2.6}',
     ']',
     '```',
     '- key 用英文字母数字（hook、cause、ex1、ex2、outro…），不重复；最后一项固定是 tag（text 空、silent 2.6）。',
-    '- 段内用 `|` 切字幕块（每块 ≤13 字），`^` 只用于画面节拍，规则见上面「节拍标记」。',
-    '- 写完后估一下时长（≤90 秒、≤410 字）。不要在 JSON 里加注释。',
+    '- **text 就写正常说话的句子，用正常标点，不要加 `|` `^` 这类标记**（字幕切点工作台导入时按标点自动切，画面节拍到分镜再定）。先保证一口气念下来顺、像人说话。',
+    '- 篇幅：全稿 280–340 字（约 60–75 秒），宁短勿满；一段最多一个专业词，并紧跟一句大白话。',
+    '- 每个动作段的写法别套同一个模板（不要每段都「别……那是……对的是……」），错误示范最多挑一个最常见的说。',
+    '- 不要在 JSON 里加注释。',
     '',
   ].join('\n')
 }
@@ -104,8 +106,19 @@ export function createScriptExternal(project, { now = new Date() } = {}) {
   return { id, dirAbs: dir, fileAbs: join(dir, SCRIPT_EXTERNAL_FILE), text }
 }
 
+/** 没打 `|` 的段，按标点自动切字幕块（标点后切，段尾不切）。已打过标记的段原样保留。 */
+export function autoBeats(text) {
+  const raw = String(text ?? '')
+  if (raw.trim() === '' || /[|^]/.test(raw)) return raw
+  return raw.replace(/([，。？！；：,?!;])(?=\S)/g, '$1|').replace(/\|+$/, '')
+}
+
 /** 解析外部稿：优先 JSON 数组；退回「key: 文本」逐行。 */
 export function parseExternalScript(raw) {
+  return parseExternalScriptRaw(raw).map((line) => ({ ...line, text: autoBeats(line.text) }))
+}
+
+function parseExternalScriptRaw(raw) {
   const text = String(raw ?? '').replace(/^\uFEFF/, '').trim()
   if (text === '') throw new Error('文件是空的')
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text)
