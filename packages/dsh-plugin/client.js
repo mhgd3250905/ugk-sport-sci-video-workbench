@@ -5419,7 +5419,7 @@ function StageBar({ stages = [], current: current2 = "", onSelect, gates = [] })
 function GateAction({ gate, busy = false, progressError = "", onApprove, onPassPreview, showButton = true }) {
   if (!gate) return null;
   const meta = gateMeta(gate.state);
-  const isPreview = gate.key === "preview";
+  const isPreview = gate.preview === true || gate.key === "preview";
   const done = gate.state === "done";
   const allPassed = Boolean(gate.progress?.allPassed);
   const canClick = isPreview ? allPassed && !done : gate.state === "needs_review";
@@ -9276,16 +9276,15 @@ function ScriptExternalPanel({ slug, pushToast, onImported, onClose }) {
 var UI_STAGES = [
   { key: "topic", chat: "topic", label: "选题", hint: "标准对话流：AI 给选题卡，你点「定题」才往下走" },
   { key: "script", chat: "script", label: "口播稿", hint: "每句一张卡；选中 @ 给 AI，只改这几句" },
-  { key: "storyboard", chat: "storyboard", label: "分镜", heading: "画面草稿", hint: "画面草稿·成片时 AI 再导演：每镜只定内容骨架（台词/画面要点/素材/意图），仅供参考，不约束成片；批注写给导演" },
-  { key: "preview", chat: "preview", label: "分镜预览", hint: "画面草稿·成片时 AI 再导演：逐镜卡（样帧 / 口播 / 字幕 / 时长），样帧是简单草稿画法，仅供参考" },
+  // 开哥 12-10 21:11：分镜与分镜预览合成一页（草稿图 + 内容骨架 + 逐镜通过），两道门合一
+  { key: "storyboard", chat: "storyboard", label: "分镜", heading: "画面草稿", hint: "画面草稿·成片时 AI 再导演：每镜看草稿图、口播、画面要点、素材，批注写给导演，逐镜点通过；仅供参考，不约束成片" },
   { key: "produce", chat: "produce", label: "出片", hint: "配音 → 时间线 → 样片 → 终稿；样片=草稿动起来看节奏，终稿=AI 按制作包重新制作" },
   { key: "final", chat: "produce", label: "成片确认", hint: "成片通过 → 归档；只有人点才生效" }
 ];
 var STAGE_TASK = {
   topic: "和 AI 聊出选题卡，满意后点「定题」",
   script: "逐句看口播，要改就选中句子让 AI 改；满意后点「口播定稿」",
-  storyboard: "逐镜看画面与口播对应；满意后点「分镜定稿」",
-  preview: "逐镜看样帧，一镜一镜点通过；全过后点「预览通过」",
+  storyboard: "逐镜看草稿图、口播和画面，一镜一镜点通过；全过后点「分镜定稿」进出片",
   produce: "配音 → 时间线 → 画面 → 合成，跑完去成片确认",
   final: "看成片和质检，没问题点「成片通过」"
 };
@@ -9293,8 +9292,8 @@ var GATE_OF_STAGE = { topic: "topic", script: "script", storyboard: "storyboard"
 var GATE_DEFS = [
   { key: "topic", label: "定题", stateId: "brief", chatKey: "topic" },
   { key: "script", label: "口播定稿", stateId: "copy", chatKey: "script" },
-  { key: "storyboard", label: "分镜定稿", stateId: "storyboard", chatKey: "storyboard" },
-  { key: "preview", label: "预览通过", stateId: "", chatKey: "preview", preview: true },
+  // 合一后的分镜定稿：逐镜全过才可点；点了同时记 storyboard 定稿 + 预览通过
+  { key: "storyboard", label: "分镜定稿", stateId: "storyboard", chatKey: "storyboard", preview: true },
   { key: "film", label: "成片通过", stateId: "qc", chatKey: "produce" }
 ];
 function gateStateOf(passed, status, isPreview) {
@@ -9323,7 +9322,7 @@ function deriveUiStage(project) {
   if (next === "brief") return "topic";
   if (next === "copy") return "script";
   if (next === "storyboard") return "storyboard";
-  if (next === "asset-spec" || next === "scaffold") return "preview";
+  if (next === "asset-spec" || next === "scaffold") return "storyboard";
   if (["voice", "timeline", "compose", "contact-sheet", "render", "mux", "qc"].includes(next)) {
     return "produce";
   }
@@ -9332,7 +9331,7 @@ function deriveUiStage(project) {
 function messageOf4(cause) {
   return cause instanceof Error ? cause.message : String(cause);
 }
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast, frameState }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast, frameState, previewState = "", frameSrc = "", headExtra = null, frameExtra = null, footer = null }) {
   const kind = stage === "storyboard" || stage === "preview" ? "shot" : stage === "topic" ? "field" : "line";
   const label = kind === "field" ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id;
   const silent = Number(item.silent);
@@ -9386,6 +9385,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       "data-stage": stage,
       "data-needs-review": kind === "shot" && item.needsReview ? "true" : "false",
       "data-problem": lineProblems.length > 0 ? "true" : "false",
+      "data-state": previewState || void 0,
       role: "option",
       "aria-selected": selected,
       tabIndex: 0,
@@ -9404,7 +9404,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         }
       }
     },
-    /* @__PURE__ */ import_react29.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-no", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-title" }, label), silent > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip" }, "静音 ", silent, " s") : null, kind === "shot" && item.needsReview ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--need", title: "上游改过引用这一镜的口播句（命中才标黄）" }, "需重看") : null, needsNewAsset ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--warn", title: "素材为空或 demo-/new- 前缀：这一镜的素材还没做" }, "需新做素材") : null, item.version && item.version !== version ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-version vwb-mono", title: "这一条的版本和整份不同" }, item.version) : null, kind === "shot" && String(item.notes ?? "").trim() ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-memo", title: `批注：${item.notes}`, "aria-label": "有批注" }, "✎") : null, /* @__PURE__ */ import_react29.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id)),
+    /* @__PURE__ */ import_react29.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-no", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-title" }, label), headExtra, silent > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip" }, "静音 ", silent, " s") : null, kind === "shot" && item.needsReview ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--need", title: "上游改过引用这一镜的口播句（命中才标黄）" }, "需重看") : null, needsNewAsset ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--warn", title: "素材为空或 demo-/new- 前缀：这一镜的素材还没做" }, "需新做素材") : null, item.version && item.version !== version ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-version vwb-mono", title: "这一条的版本和整份不同" }, item.version) : null, kind === "shot" && String(item.notes ?? "").trim() ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-memo", title: `批注：${item.notes}`, "aria-label": "有批注" }, "✎") : null, /* @__PURE__ */ import_react29.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id)),
     editing ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-edit", onClick: (event) => event.stopPropagation() }, /* @__PURE__ */ import_react29.default.createElement(
       "textarea",
       {
@@ -9439,7 +9439,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         disabled: saving
       },
       "取消"
-    ), saveError ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-inline-error" }, saveError) : null), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-inline-note" }, kind === "field" ? "只改这一项，其余不动；Ctrl+Enter 保存，Esc 取消。" : "保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。")) : kind === "shot" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, stage === "storyboard" && slug ? item.frameRel ? /* @__PURE__ */ import_react29.default.createElement("figure", { className: "vwb-preview-frame vwb-shot-frame", "data-has-frame": "true" }, /* @__PURE__ */ import_react29.default.createElement("a", { className: "vwb-preview-frame-link", href: mediaUrl(slug, item.frameRel), target: "_blank", rel: "noreferrer", title: "点开看原图" }, /* @__PURE__ */ import_react29.default.createElement("img", { className: "vwb-preview-frame-img vwb-shot-frame-img", src: mediaUrl(slug, item.frameRel), alt: `${item.id} 的草稿图`, loading: "lazy" }))) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-preview-frame vwb-shot-frame", "data-empty": "true" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-preview-frame-empty" }, frameState?.error ? `草稿图没出来：${frameState.error}` : frameState?.busy ? "草稿图生成中…" : "等待生成草稿图")) : null, item.sayChanged ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-say vwb-ref-card-say--changed" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播已变"), /* @__PURE__ */ import_react29.default.createElement("s", { className: "vwb-muted" }, item.sayOld), /* @__PURE__ */ import_react29.default.createElement("span", null, " → ", item.say)) : /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（这一镜没有口播句）")), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-picture", "data-clamped": stage === "storyboard" && !specOpen ? "true" : "false" }, item.text || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（还没有画面描述）")), stage === "storyboard" && String(item.text ?? "").length > 60 ? /* @__PURE__ */ import_react29.default.createElement(
+    ), saveError ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-inline-error" }, saveError) : null), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-inline-note" }, kind === "field" ? "只改这一项，其余不动；Ctrl+Enter 保存，Esc 取消。" : "保存走 POST /chat/apply：服务端校验 before 与当前文本一致，成功才生成新版本。")) : kind === "shot" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, stage === "storyboard" && slug ? item.frameRel ? /* @__PURE__ */ import_react29.default.createElement("figure", { className: "vwb-preview-frame vwb-shot-frame", "data-has-frame": "true" }, /* @__PURE__ */ import_react29.default.createElement("a", { className: "vwb-preview-frame-link", href: frameSrc || mediaUrl(slug, item.frameRel), target: "_blank", rel: "noreferrer", title: "点开看原图", onClick: (event) => event.stopPropagation() }, /* @__PURE__ */ import_react29.default.createElement("img", { className: "vwb-preview-frame-img vwb-shot-frame-img", src: frameSrc || mediaUrl(slug, item.frameRel), alt: `${item.id} 的草稿图`, loading: "lazy" })), frameExtra ? /* @__PURE__ */ import_react29.default.createElement("figcaption", { onClick: (event) => event.stopPropagation() }, frameExtra) : null) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-preview-frame vwb-shot-frame", "data-empty": "true" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-preview-frame-empty" }, frameState?.error ? `草稿图没出来：${frameState.error}` : frameState?.busy ? "草稿图生成中…" : "等待生成草稿图"), frameExtra ? /* @__PURE__ */ import_react29.default.createElement("span", { onClick: (event) => event.stopPropagation() }, frameExtra) : null) : null, item.sayChanged ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-say vwb-ref-card-say--changed" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播已变"), /* @__PURE__ */ import_react29.default.createElement("s", { className: "vwb-muted" }, item.sayOld), /* @__PURE__ */ import_react29.default.createElement("span", null, " → ", item.say)) : /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), item.say || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（这一镜没有口播句）")), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-picture", "data-clamped": stage === "storyboard" && !specOpen ? "true" : "false" }, item.text || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（还没有画面描述）")), stage === "storyboard" && String(item.text ?? "").length > 60 ? /* @__PURE__ */ import_react29.default.createElement(
       "button",
       {
         type: "button",
@@ -9463,7 +9463,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         }
       },
       "用作画面"
-    ) : null) : null, slug ? /* @__PURE__ */ import_react29.default.createElement(ShotNotes, { slug, item, pushToast }) : null) : /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" && silent <= 0 && Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-est", title: "服务端 core S02 checkCopy 的逐句估时（前端不自算）" }, " ", "≈ ", Number(item.seconds).toFixed(1), " s") : null, lineProblems.length > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-inline-error" }, " ", lineProblems.join("；")) : null)
+    ) : null) : null, footer ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-ref-card-preview", onClick: (event) => event.stopPropagation(), onKeyDown: (event) => event.stopPropagation() }, footer) : null, slug ? /* @__PURE__ */ import_react29.default.createElement(ShotNotes, { slug, item, pushToast }) : null) : /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-text" }, item.text || /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "（空，等 AI 或你补）"), kind === "line" && silent <= 0 && Number.isFinite(Number(item.seconds)) && Number(item.seconds) > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-est", title: "服务端 core S02 checkCopy 的逐句估时（前端不自算）" }, " ", "≈ ", Number(item.seconds).toFixed(1), " s") : null, lineProblems.length > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-inline-error" }, " ", lineProblems.join("；")) : null)
   );
 }
 var MATERIAL_CHIP = {
@@ -9549,7 +9549,7 @@ function PoseHubDispatchModal({ ask, busy, onConfirm, onClose }) {
     /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-posehub-ask" }, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-posehub-ask-row" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-posehub-ask-label" }, "做哪几镜"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-posehub-ask-keys" }, ask.keys.map((k) => /* @__PURE__ */ import_react29.default.createElement("code", { key: k, className: "vwb-mono" }, k)))), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-posehub-ask-row" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-posehub-ask-label" }, "这一单用的 AI"), /* @__PURE__ */ import_react29.default.createElement(ModelPicker, { stage: "posehub", stageLabel: "这一单", placement: "down", disabled: busy, value: route, onChange: setRoute })), /* @__PURE__ */ import_react29.default.createElement("ul", { className: "vwb-posehub-ask-rules" }, /* @__PURE__ */ import_react29.default.createElement("li", null, "PoseHub 已有的东西一点不改"), /* @__PURE__ */ import_react29.default.createElement("li", null, "新增素材只存独立分支，不合主线、不上传")), error ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-dialog-error", role: "alert" }, "派单失败：", error) : null)
   );
 }
-function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
+function PreviewPanel({ slug, items, version, selected = [], onSelect, onInlineSave, frameStates = {}, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
   const derived = derivePreviewProgress(progress);
   const [rejecting, setRejecting] = (0, import_react29.useState)("");
   const [rejectNote, setRejectNote] = (0, import_react29.useState)("");
@@ -9562,36 +9562,6 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [materialBusy, setMaterialBusy] = (0, import_react29.useState)("");
   const [materialModal, setMaterialModal] = (0, import_react29.useState)(null);
   const [frameTick, setFrameTick] = (0, import_react29.useState)({});
-  const [specOpen, setSpecOpen] = (0, import_react29.useState)({});
-  const autoTried = (0, import_react29.useRef)(/* @__PURE__ */ new Set());
-  (0, import_react29.useEffect)(() => {
-    if (!slug) return void 0;
-    const missing = items.filter((item) => item?.id && !item.frameRel && !autoTried.current.has(`${slug}:${item.id}`));
-    if (!missing.length) return void 0;
-    let cancelled = false;
-    (async () => {
-      let made = 0;
-      for (const item of missing) {
-        if (cancelled) break;
-        autoTried.current.add(`${slug}:${item.id}`);
-        setFrameBusy(item.id);
-        try {
-          const result = await renderPreviewFrame(slug, item.id, { draftOnly: true });
-          if (result?.frameRel) {
-            made += 1;
-            setFrameEstimated((previous) => ({ ...previous, [item.id]: true }));
-          } else if (result?.error) setFrameError((previous) => ({ ...previous, [item.id]: result.error }));
-        } catch (cause) {
-          setFrameError((previous) => ({ ...previous, [item.id]: messageOf4(cause) }));
-        }
-      }
-      setFrameBusy("");
-      if (!cancelled && made) onFrameReady?.({});
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [slug, items, onFrameReady]);
   const loadMaterials = (0, import_react29.useCallback)(async () => {
     if (!slug) return;
     try {
@@ -9728,7 +9698,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     const ready = all.filter((shot) => shot.status === "ready").length;
     const waiting = all.filter((shot) => shot.status === "inbox" || shot.status === "stale").length;
     return all.length ? `已到 ${ready}/${all.length}${waiting ? ` · ${waiting} 镜待刷新` : ""}` : "还没有分镜";
-  })()), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: Boolean(materialBusy), onClick: () => openMaterialList(""), title: "每镜要什么素材、放哪、叫什么；可复制发给别的 agent，或下载 .md" }, materialBusy === "list:*" ? "整理中…" : "导出全部素材清单"), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: Boolean(materialBusy), onClick: () => refreshMaterialsFor(""), title: "扫投放目录，把新放的素材导入" }, materialBusy === "refresh:*" ? "刷新中…" : "全部刷新"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-materials-bar-posehub" }, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs vwb-btn--primary", disabled: Boolean(materialBusy), onClick: () => dispatchPoseHubFor(""), title: "在 PoseHub 目录开 DSH 会话，基于 PoseHub 已有动作把缺的素材做出来" }, materialBusy === "posehub:*" ? "派单中…" : "缺的派给 PoseHub"))), poseHubAsk ? /* @__PURE__ */ import_react29.default.createElement(PoseHubDispatchModal, { ask: poseHubAsk, busy: materialBusy.startsWith("posehub:"), onConfirm: confirmPoseHub, onClose: () => setPoseHubAsk(null) }) : null, materialModal ? /* @__PURE__ */ import_react29.default.createElement(MaterialListModal, { data: materialModal, onClose: () => setMaterialModal(null), pushToast }) : null, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-v2-grid", role: "list", "aria-label": "逐镜检查" }, items.map((item, index) => {
+  })()), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: Boolean(materialBusy), onClick: () => openMaterialList(""), title: "每镜要什么素材、放哪、叫什么；可复制发给别的 agent，或下载 .md" }, materialBusy === "list:*" ? "整理中…" : "导出全部素材清单"), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: Boolean(materialBusy), onClick: () => refreshMaterialsFor(""), title: "扫投放目录，把新放的素材导入" }, materialBusy === "refresh:*" ? "刷新中…" : "全部刷新"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-materials-bar-posehub" }, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs vwb-btn--primary", disabled: Boolean(materialBusy), onClick: () => dispatchPoseHubFor(""), title: "在 PoseHub 目录开 DSH 会话，基于 PoseHub 已有动作把缺的素材做出来" }, materialBusy === "posehub:*" ? "派单中…" : "缺的派给 PoseHub"))), poseHubAsk ? /* @__PURE__ */ import_react29.default.createElement(PoseHubDispatchModal, { ask: poseHubAsk, busy: materialBusy.startsWith("posehub:"), onConfirm: confirmPoseHub, onClose: () => setPoseHubAsk(null) }) : null, materialModal ? /* @__PURE__ */ import_react29.default.createElement(MaterialListModal, { data: materialModal, onClose: () => setMaterialModal(null), pushToast }) : null, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-v2-grid", role: "listbox", "aria-multiselectable": "true", "aria-label": "逐镜检查" }, items.map((item, index) => {
     const shot = progress?.shots?.[item.id] ?? null;
     const state2 = shot?.ok === true ? "pass" : shot?.ok === false ? "reject" : "pending";
     const reason = state2 === "reject" ? String(shot?.note ?? "").trim() : "";
@@ -9736,87 +9706,99 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     const busy = busyKey === item.id;
     const material = materials[item.id] ?? null;
     const materialChip = MATERIAL_CHIP[material?.status] ?? null;
-    return /* @__PURE__ */ import_react29.default.createElement("article", { className: "vwb-ref-card vwb-preview-card", "data-state": state2, "data-vwb-ref": item.id, key: item.id }, /* @__PURE__ */ import_react29.default.createElement("header", { className: "vwb-ref-card-head" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-no" }, String(index + 1).padStart(2, "0")), /* @__PURE__ */ import_react29.default.createElement("code", { className: "vwb-ref-card-id" }, "@", item.id), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip " + (state2 === "pass" ? "vwb-chip--ok" : state2 === "reject" ? "vwb-chip--warn" : "") }, state2 === "pass" ? "已通过 ✓" : shotStateLabel(shot)), item.id === "tag" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip" }, "片尾 Tag") : null, frameEstimated[item.id] ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--warn" }, "估算位置") : null, Number(item.seconds) > 0 ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, Number(item.seconds).toFixed(1), " s") : null, String(item.notes ?? "").trim() ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-memo", title: `批注：${item.notes}`, "aria-label": "有批注" }, "✎") : null), item.frameRel ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("figure", { className: "vwb-preview-frame", "data-has-frame": "true" }, /* @__PURE__ */ import_react29.default.createElement("a", { className: "vwb-preview-frame-link", href: frameSrc(item), target: "_blank", rel: "noreferrer", title: "点开看原图" }, /* @__PURE__ */ import_react29.default.createElement(
-      "img",
+    return /* @__PURE__ */ import_react29.default.createElement(
+      RefCard,
       {
-        className: "vwb-preview-frame-img",
-        src: frameSrc(item),
-        alt: `${item.id} 的关键帧 / 样帧`,
-        loading: "lazy"
+        key: item.id,
+        item,
+        index,
+        stage: "storyboard",
+        version,
+        selected: selected.includes(item.id),
+        onSelect,
+        onInlineSave,
+        slug,
+        pushToast,
+        previewState: state2,
+        frameSrc: item.frameRel ? frameSrc(item) : "",
+        frameState: { busy: frameBusy === item.id || frameStates[item.id]?.busy, error: frameError[item.id] || frameStates[item.id]?.error },
+        headExtra: /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip " + (state2 === "pass" ? "vwb-chip--ok" : state2 === "reject" ? "vwb-chip--warn" : "") }, state2 === "pass" ? "已通过 ✓" : shotStateLabel(shot)), item.id === "tag" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip" }, "片尾 Tag") : null, frameEstimated[item.id] ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--warn" }, "估算位置") : null),
+        frameExtra: /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, !item.frameRel ? /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            disabled: frameBusy === item.id,
+            onClick: () => generateFrame(item),
+            "aria-label": `生成 @${item.id} 的样帧`,
+            title: "配音前按分镜秒数出草稿样帧；配音、镜头数据生成后出正式帧"
+          },
+          frameBusy === item.id ? "生成中…" : "重出草稿图"
+        ) : null, frameNote[item.id] ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null),
+        footer: /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-material-row", "data-status": material?.status ?? "unknown" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), materialChip ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip " + materialChip.tone }, materialChip.text) : /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "—"), material?.delivered && material.status !== "ready" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-material-file", title: material.delivered.name }, material.delivered.name) : null, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-material-actions" }, /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            disabled: Boolean(materialBusy),
+            onClick: () => openMaterialList(item.id),
+            "aria-label": `@${item.id} 素材制作清单`
+          },
+          materialBusy === "list:" + item.id ? "整理中…" : "制作清单"
+        ), /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            disabled: Boolean(materialBusy),
+            onClick: () => refreshMaterialsFor(item.id),
+            "aria-label": `刷新 @${item.id} 的素材`
+          },
+          materialBusy === "refresh:" + item.id ? "刷新中…" : "刷新素材"
+        ), material?.status === "missing" ? /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            disabled: Boolean(materialBusy),
+            onClick: () => dispatchPoseHubFor(item.id),
+            "aria-label": `@${item.id} 派给 PoseHub 做`
+          },
+          materialBusy === "posehub:" + item.id ? "派单中…" : "派给 PoseHub"
+        ) : null)), caption && caption !== String(shotSayLabel(item).text ?? "").trim() ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption) : null, state2 === "reject" ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react29.default.createElement(
+          "textarea",
+          {
+            className: "vwb-textarea",
+            rows: 2,
+            placeholder: "哪里不对？写清楚（会存进 preview-state，并一起交给 AI）",
+            value: rejectNote,
+            onChange: (event) => setRejectNote(event.target.value),
+            autoFocus: true
+          }
+        ), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-actions" }, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs vwb-btn--primary", disabled: busy, onClick: () => submitReject(item) }, "提交要改"), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", onClick: () => setRejecting("") }, "取消"))) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-actions" }, state2 === "pass" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onWithdraw?.(item) }, "撤回")) : state2 === "reject" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onPass?.(item) }, "重新通过"), /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            onClick: () => onAskAi?.(item),
+            title: "把这一镜放进对话坞引用（@id），直接在下面说要改什么"
+          },
+          "@ 给 AI 改"
+        )) : /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onPass?.(item) }, "通过"), /* @__PURE__ */ import_react29.default.createElement(
+          "button",
+          {
+            type: "button",
+            className: "vwb-btn vwb-btn--xs",
+            disabled: busy,
+            onClick: () => {
+              setRejecting(item.id);
+              setRejectNote("");
+            }
+          },
+          "要改"
+        ))))
       }
-    )), frameNote[item.id] ? /* @__PURE__ */ import_react29.default.createElement("figcaption", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null)) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-preview-frame", "data-empty": "true" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-preview-frame-empty" }, "未生成样帧"), /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        disabled: frameBusy === item.id,
-        onClick: () => generateFrame(item),
-        "aria-label": `生成 @${item.id} 的样帧`,
-        title: "配音前按分镜秒数出草稿样帧；配音、镜头数据生成后出正式帧"
-      },
-      frameBusy === item.id ? "生成中…" : "生成样帧"
-    ), frameError[item.id] ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-inline-error" }, frameError[item.id]) : null, !frameError[item.id] && frameNote[item.id] ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-preview-frame-note" }, frameNote[item.id]) : null), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-say" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "口播"), shotSayLabel(item).text), /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-text" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "画面"), /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-picture", "data-clamped": specOpen[item.id] ? "false" : "true" }, item.text || "（无画面描述）"), String(item.text ?? "").length > 60 ? /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--ghost vwb-btn--xs", onClick: () => setSpecOpen((previous) => ({ ...previous, [item.id]: !previous[item.id] })) }, specOpen[item.id] ? "收起规格" : "展开给渲染机的规格") : null), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-material-row", "data-status": material?.status ?? "unknown" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "素材"), materialChip ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip " + materialChip.tone }, materialChip.text) : /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted" }, "—"), material?.delivered && material.status !== "ready" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-muted vwb-material-file", title: material.delivered.name }, material.delivered.name) : null, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-material-actions" }, /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        disabled: Boolean(materialBusy),
-        onClick: () => openMaterialList(item.id),
-        "aria-label": `@${item.id} 素材制作清单`
-      },
-      materialBusy === "list:" + item.id ? "整理中…" : "制作清单"
-    ), /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        disabled: Boolean(materialBusy),
-        onClick: () => refreshMaterialsFor(item.id),
-        "aria-label": `刷新 @${item.id} 的素材`
-      },
-      materialBusy === "refresh:" + item.id ? "刷新中…" : "刷新素材"
-    ), material?.status === "missing" ? /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        disabled: Boolean(materialBusy),
-        onClick: () => dispatchPoseHubFor(item.id),
-        "aria-label": `@${item.id} 派给 PoseHub 做`
-      },
-      materialBusy === "posehub:" + item.id ? "派单中…" : "派给 PoseHub"
-    ) : null)), caption && caption !== String(shotSayLabel(item).text ?? "").trim() ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-ref-card-meta" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "字幕"), caption) : null, state2 === "reject" ? /* @__PURE__ */ import_react29.default.createElement("p", { className: "vwb-preview-reason" }, /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-ref-card-tag" }, "要改原因"), reason || "（没写原因，点「@ 给 AI 改」补一句哪里不对）") : null, rejecting === item.id ? /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-edit" }, /* @__PURE__ */ import_react29.default.createElement(
-      "textarea",
-      {
-        className: "vwb-textarea",
-        rows: 2,
-        placeholder: "哪里不对？写清楚（会存进 preview-state，并一起交给 AI）",
-        value: rejectNote,
-        onChange: (event) => setRejectNote(event.target.value),
-        autoFocus: true
-      }
-    ), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-actions" }, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs vwb-btn--primary", disabled: busy, onClick: () => submitReject(item) }, "提交要改"), /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", onClick: () => setRejecting("") }, "取消"))) : /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-inline-actions" }, state2 === "pass" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onWithdraw?.(item) }, "撤回")) : state2 === "reject" ? /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onPass?.(item) }, "重新通过"), /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        onClick: () => onAskAi?.(item),
-        title: "把这一镜放进对话坞引用（@id），直接在下面说要改什么"
-      },
-      "@ 给 AI 改"
-    )) : /* @__PURE__ */ import_react29.default.createElement(import_react29.default.Fragment, null, /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--xs", disabled: busy, onClick: () => onPass?.(item) }, "通过"), /* @__PURE__ */ import_react29.default.createElement(
-      "button",
-      {
-        type: "button",
-        className: "vwb-btn vwb-btn--xs",
-        disabled: busy,
-        onClick: () => {
-          setRejecting(item.id);
-          setRejectNote("");
-        }
-      },
-      "要改"
-    ))), /* @__PURE__ */ import_react29.default.createElement(ShotNotes, { slug, item, pushToast }));
+    );
   })));
 }
 function SectionDivider({ selectedCount, busy, onCreate }) {
@@ -10364,7 +10346,8 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
     };
   }, [uiStage, slug, currentVersion, items, refreshAfterFrame]);
   const switchStage = (0, import_react29.useCallback)(
-    (next) => {
+    (rawNext) => {
+      const next = rawNext === "preview" ? "storyboard" : rawNext;
       if (!STAGE_BY_KEY[next] || next === activeUiStage.current) return;
       activeUiStage.current = next;
       setUiStage(next);
@@ -10504,16 +10487,27 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
   );
   const passPreview = (0, import_react29.useCallback)(async () => {
     const summary = progress ? `${progress.passed}/${progress.total} 逐镜全过` : "逐镜全过";
-    if (!progress?.allPassed) return;
+    if (!progress?.allPassed || gateBusy) return;
+    setGateBusy("storyboard");
     try {
+      if (chatGates?.storyboard !== true) {
+        const result = await approveStage(slug, "storyboard", "");
+        if (result?.project) {
+          setProject(result.project);
+          setHistory(result.history ?? []);
+          onProjectUpdated?.(result.project);
+        }
+      }
       await saveChatState(slug, { previewConfirmed: true });
       setPreviewConfirmed(true);
-      pushToast?.(`预览通过（${summary}）：关卡已确认，进入出片。出片接口会再检查一次逐镜状态。`, "ok");
+      pushToast?.(`分镜定稿（${summary}）：进入出片。出片接口会再检查一次逐镜状态。`, "ok");
       switchStage("produce");
     } catch (cause) {
-      pushToast?.(`记录「预览通过」失败：${messageOf4(cause)}`, "bad");
+      pushToast?.(`分镜定稿失败：${messageOf4(cause)}`, "bad");
+    } finally {
+      setGateBusy("");
     }
-  }, [progress, pushToast, slug, switchStage]);
+  }, [chatGates, gateBusy, onProjectUpdated, progress, pushToast, slug, switchStage]);
   const restoreStageId = uiStage === "topic" ? "brief" : uiStage === "script" ? "copy" : uiStage === "storyboard" || uiStage === "preview" ? "storyboard" : "";
   const versionStage = restoreStageId === "copy" ? scriptVersions : (versions?.stages ?? []).find((stage) => stage.id === restoreStageId) ?? null;
   const versionIndex = versionStage?.versions?.findIndex((item) => item.id === versionStage.current) ?? -1;
@@ -10561,7 +10555,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
   const gates = (0, import_react29.useMemo)(
     () => GATE_DEFS.map((def) => {
       const stationState = chatStages?.[def.chatKey] ?? null;
-      const previewOk = previewConfirmed && progress?.allPassed === true;
+      const previewOk = previewConfirmed && progress?.allPassed === true && chatGates?.[def.key] === true;
       const passed = def.preview ? previewOk : chatGates?.[def.key] === true;
       const state2 = def.preview ? previewOk ? "done" : progress?.allPassed ? "needs_review" : "waiting" : gateStateOf(passed, stationState?.status, false);
       return {
@@ -10572,6 +10566,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
         state: state2,
         version: stationState?.version ?? "",
         passed,
+        preview: def.preview === true,
         progress: def.preview ? progress : null
       };
     }),
@@ -10625,7 +10620,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
         onPassPreview: passPreview,
         showButton: uiStage !== "final"
       }
-    ) : null, uiStage === "topic" && currentGate?.state === "done" ? /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--primary vwb-btn--sm", onClick: () => switchStage("script") }, "去写口播稿 →") : null), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-v2-canvas-tools" }, uiStage === "storyboard" || uiStage === "preview" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--draft", title: "画面草稿：仅供参考，不约束成片；构图、动效、转场在成片时由 AI 再导演" }, "草稿·成片时 AI 再导演") : null, /* @__PURE__ */ import_react29.default.createElement(TemplateChip, { slug, pushToast, onChanged: () => uiStage === "preview" && refresh() }), uiStage === "storyboard" && onNavigate ? /* @__PURE__ */ import_react29.default.createElement(
+    ) : null, uiStage === "topic" && currentGate?.state === "done" ? /* @__PURE__ */ import_react29.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--primary vwb-btn--sm", onClick: () => switchStage("script") }, "去写口播稿 →") : null), /* @__PURE__ */ import_react29.default.createElement("div", { className: "vwb-v2-canvas-tools" }, uiStage === "storyboard" || uiStage === "preview" ? /* @__PURE__ */ import_react29.default.createElement("span", { className: "vwb-chip vwb-chip--draft", title: "画面草稿：仅供参考，不约束成片；构图、动效、转场在成片时由 AI 再导演" }, "草稿·成片时 AI 再导演") : null, /* @__PURE__ */ import_react29.default.createElement(TemplateChip, { slug, pushToast, onChanged: () => uiStage === "storyboard" && refresh() }), uiStage === "storyboard" && onNavigate ? /* @__PURE__ */ import_react29.default.createElement(
       "button",
       {
         type: "button",
@@ -10841,11 +10836,16 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
           );
         })
       )));
-    })) : uiStage === "preview" ? /* @__PURE__ */ import_react29.default.createElement(
+    })) : uiStage === "storyboard" ? /* @__PURE__ */ import_react29.default.createElement(
       PreviewPanel,
       {
         slug,
-        items,
+        items: items.map((item) => ({ ...item, needsReview: needsReview(item.id) })),
+        version: currentVersion,
+        selected,
+        onSelect: handleSelect,
+        onInlineSave: saveInline,
+        frameStates: shotFrames,
         progress,
         busyKey: previewBusyKey,
         pushToast,
