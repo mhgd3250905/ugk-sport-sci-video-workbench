@@ -198,7 +198,14 @@ export function createService({ config = {}, logger = console } = {}) {
       if (snap.count > before && snap.lastText) {
         return { text: snap.lastText, model: route?.model ?? null, provider: route?.provider ?? null, effort: route?.effort ?? null, sessionId }
       }
-      if (sawRunning && ++idleNoText >= 5) throw Object.assign(new Error('DSH 会话这一轮结束了但没有文字回复'), { code: 'model-empty' })
+      if (sawRunning && ++idleNoText >= 5) {
+        try {
+          diag({ kind: 'chat-session-empty', slug: project.slug, stage: prompt.stage, sessionId, before, count: snap.count, state: snap.state, shape: snap.shape })
+        } catch {
+          /* ignore */
+        }
+        throw Object.assign(new Error('DSH 会话这一轮结束了但没有文字回复'), { code: 'model-empty' })
+      }
     }
   }
 
