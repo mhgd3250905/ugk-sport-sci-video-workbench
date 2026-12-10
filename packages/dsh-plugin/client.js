@@ -6326,6 +6326,7 @@ function ChatDock({
     const chatCard = stageKey === "topic" ? latestTopicCard(messagesByStage[stageKey] ?? []) : null;
     const canvasFields = stageKey === "topic" && topicCanvas ? Object.fromEntries(Object.entries(topicCanvas).filter(([, v]) => String(v ?? "").trim() !== "")) : {};
     const currentCard = stageKey === "topic" && (chatCard || Object.keys(canvasFields).length > 0) ? { ...chatCard ?? {}, ...canvasFields } : null;
+    const editedFields = stageKey === "topic" && chatCard ? Object.keys(canvasFields).filter((key) => TOPIC_FIELD_LABEL[key] && String(fieldText(chatCard[key]) ?? "").replace(/\s+/g, "") !== String(canvasFields[key]).replace(/\s+/g, "")) : [];
     const focusFields = stageKey === "topic" ? [.../* @__PURE__ */ new Set([...snapshot.filter((id) => TOPIC_FIELD_LABEL[id]), ...parseFieldMentions(text)])] : [];
     setInput("");
     setBusy(true);
@@ -6373,7 +6374,8 @@ function ChatDock({
         text,
         comment: prompt,
         currentCard: currentCard ?? void 0,
-        focusFields: focusFields.length ? focusFields : void 0
+        focusFields: focusFields.length ? focusFields : void 0,
+        editedFields: editedFields.length ? editedFields : void 0
       });
       const raw = String(result?.text ?? "");
       const blocks = parseBlocks(raw).map((block) => {
