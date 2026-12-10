@@ -46,20 +46,20 @@ export function lastAssistantText(events) {
 }
 
 /** 「视频工作台」分组：拿不到就返回 null，退回按 cwd 建（落未分组）。 */
-export async function ensureWorkspace(ctx, root, logger = console) {
+export async function ensureWorkspace(ctx, root, logger = console, title = FINAL_WORKSPACE_TITLE, { rename = true } = {}) {
   const registry = get(ctx, 'workspaceRegistry')
   if (!root || !registry || typeof registry.create !== 'function') return null
   try {
-    const workspace = await registry.create(root, FINAL_WORKSPACE_TITLE)
+    const workspace = await registry.create(root, title)
     if (!workspace?.id) return null
     const base = String(workspace.path ?? root).split(/[\\/]/).filter(Boolean).pop()
     // 已存在的同路径 Workspace 不会改名；还是默认目录名时才改，开哥自己改过的名字不动
-    if (workspace.title !== FINAL_WORKSPACE_TITLE && (!workspace.title || workspace.title === base) && typeof workspace.setTitle === 'function') {
-      await workspace.setTitle(FINAL_WORKSPACE_TITLE)
+    if (rename && workspace.title !== title && (!workspace.title || workspace.title === base) && typeof workspace.setTitle === 'function') {
+      await workspace.setTitle(title)
     }
     return workspace.id
   } catch (error) {
-    logger.warn?.(`video-workbench: 建「${FINAL_WORKSPACE_TITLE}」分组失败，会话会落在未分组：${error?.message ?? error}`)
+    logger.warn?.(`video-workbench: 建「${title}」分组失败，会话会落在未分组：${error?.message ?? error}`)
     return null
   }
 }
@@ -76,20 +76,22 @@ export function createFinalAgent(ctx, options = {}) {
       const sc = get(ctx, 'sessionController')
       return Boolean(sc && typeof sc.create === 'function' && typeof sc.prompt === 'function')
     },
-    async start({ title, prompt, cwd, workspaceRoot }) {
+    /** route / workspaceTitle / renameWorkspace 可按次覆盖（派给 PoseHub 用自己的模型和分组，且不改已有分组名）。 */
+    async start({ title, prompt, cwd, workspaceRoot, route: routeOverride, workspaceTitle, renameWorkspace = true }) {
       const sc = get(ctx, 'sessionController')
       if (!sc) throw new Error('DSH 没有 sessionController 服务')
-      const workspaceId = await ensureWorkspace(ctx, workspaceRoot, logger)
+      const groupTitle = workspaceTitle || FINAL_WORKSPACE_TITLE
+      const workspaceId = await ensureWorkspace(ctx, workspaceRoot, logger, groupTitle, { rename: renameWorkspace })
       const preset = options.agentPreset ? { agentPreset: options.agentPreset } : {}
       const created = await sc.create(workspaceId ? { workspaceId, ...preset } : { cwd, ...preset })
       const sessionId = created?.sessionId
       if (!sessionId) throw new Error('DSH 建会话没返回 sessionId')
-      const route = options.route?.() ?? null
+      const route = routeOverride ?? options.route?.() ?? null
       if (route?.provider && route?.model && typeof sc.selectModel === 'function') {
         try {
           await sc.selectModel({ sessionId, provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: route.effort } : {}) })
         } catch (error) {
-          logger.warn?.(`video-workbench: 终稿会话选模型失败，用默认模型：${error?.message ?? error}`)
+          logger.warn?.(`video-workbench: 会话选模型失败，用默认模型：${error?.message ?? error}`)
         }
       }
       if (title && typeof sc.rename === 'function') {
@@ -103,7 +105,7 @@ export function createFinalAgent(ctx, options = {}) {
       const text = title ? `【${title}】\n${prompt}` : prompt
       const accepted = await sc.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text }], clientTimeZone: 'Asia/Shanghai' }, controller.signal)
       if (accepted && accepted.accepted === false) throw new Error('DSH 没接受这条消息')
-      return { sessionId, url: null, group: workspaceId ? FINAL_WORKSPACE_TITLE : null }
+      return { sessionId, url: null, group: workspaceId ? groupTitle : null }
     },
     async status(sessionId) {
       const agents = get(ctx, 'agents')

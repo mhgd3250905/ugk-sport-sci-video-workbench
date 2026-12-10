@@ -38,6 +38,7 @@ export { ASSET_IMPORT, computeAlphaBox, convertKeypoints, dirSizeBytes, gitShowT
 export { EN_PRESET, EN_TITLE_MAX_WIDTH, applySwaps, buildEn, buildEnMix, checkEnLines, countMarks, estimateWidth, prepareEnWorkspace, saveEnCopy } from './en.js'
 export { PLATFORM_SPECS, buildArchive, renderArchiveReadme, sha256Of, verifyArchive } from './archive.js'
 export { MATERIAL_STATUS_LABEL, SHOT_MATERIALS, buildMaterialList, estimateShotSeconds, findInboxMaterial, materialPaths, materialSha, materialSlotId, materialStatus, readMaterialState, refreshMaterials, renderMaterialListMarkdown } from './shot-materials.js'
+export { POSEHUB_REPORT_FILE, POSEHUB_TASK_FILE, createPoseHubTask, episodeTag, listPoseHubTasks, poseHubTaskRoot, renderPoseHubTask, updatePoseHubTask } from './posehub-task.js'
 export { buildAssetSpec, latestAssetSpecDir, listSampleFrames, readSampleReview, recordSampleReview, renderAssetSpecMarkdown, saveAssetSpec } from './asset-spec.js'
 export { buildTimelineAsset, composeProject, scaffoldProject } from './compose.js'
 export { buildContactSheet, buildContactSheetFromVideo, defaultSampleTimes, readContactSheet, sceneSampleTimes } from './contact-sheet.js'

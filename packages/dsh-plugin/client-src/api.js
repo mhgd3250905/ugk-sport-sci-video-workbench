@@ -4195,6 +4195,15 @@ export async function refreshMaterials(slug, key = '') {
 }
 
 /**
+ * POST /projects/<slug>/materials/posehub { keys? } → { id, keys, branch, sessionTitle, message }
+ * 在 PoseHub 目录开 DSH 会话做素材；keys 空 = 所有缺素材的镜。
+ */
+export async function dispatchPoseHub(slug, keys = []) {
+  if (isMockMode()) return offline(() => ({ id: 'mock', keys, branch: 'video/mock', sessionTitle: 'mock', message: '（离线预览）已派给 PoseHub。' }))
+  return request(`/projects/${encodeURIComponent(slug)}/materials/posehub`, { method: 'POST', body: keys.length ? { keys } : {} })
+}
+
+/**
  * GET /projects/<slug>/chat/history?stage= → { stage, messages }
  * messages: [{ id, at, role, text, kind, meta }]；kind='patch-adopted' 是补丁采用记录。
  */

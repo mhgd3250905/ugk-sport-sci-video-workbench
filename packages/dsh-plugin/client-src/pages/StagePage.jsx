@@ -28,6 +28,7 @@ import Modal from '../components/Modal.jsx'
 import { TemplateChip } from '../components/TemplatePicker.jsx'
 import ShotNotes from '../components/ShotNotes.jsx'
 import ScriptExternalPanel from '../components/ScriptExternalPanel.jsx'
+import ModelPicker from '../components/ModelPicker.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
@@ -477,6 +478,30 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     [materialBusy, pushToast, slug],
   )
 
+  /** 派给 PoseHub 做素材（开哥 12-10）：key 空 = 所有缺素材的镜。会话开在 PoseHub 目录，模型用旁边的选择器。 */
+  const dispatchPoseHubFor = useCallback(
+    async (key = '') => {
+      if (!slug || materialBusy) return
+      const missing = Object.values(materials).filter((shot) => shot.status === 'missing').map((shot) => '@' + shot.key)
+      const what = key ? '@' + key : missing.join(' ')
+      if (!key && missing.length === 0) {
+        pushToast?.('没有缺素材的镜', 'warn')
+        return
+      }
+      if (!window.confirm(`派给 PoseHub 做：${what}\n\n会在 PoseHub 目录开一个 DSH 会话，基于 PoseHub 已有动作做素材；新增的只存在独立分支，不改 PoseHub 已有的东西。`)) return
+      setMaterialBusy(key ? 'posehub:' + key : 'posehub:*')
+      try {
+        const result = await api.dispatchPoseHub(slug, key ? [key] : [])
+        pushToast?.(result?.message ?? '已派给 PoseHub', 'ok')
+      } catch (cause) {
+        pushToast?.('派给 PoseHub 失败：' + messageOf(cause), 'bad')
+      } finally {
+        setMaterialBusy('')
+      }
+    },
+    [materialBusy, materials, pushToast, slug],
+  )
+
   const refreshMaterialsFor = useCallback(
     async (key = '') => {
       if (!slug || materialBusy) return
@@ -581,6 +606,12 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
         <button type="button" className="vwb-btn vwb-btn--xs" disabled={Boolean(materialBusy)} onClick={() => refreshMaterialsFor('')} title="扫投放目录，把新放的素材导入">
           {materialBusy === 'refresh:*' ? '刷新中…' : '全部刷新'}
         </button>
+        <span className="vwb-materials-bar-posehub">
+          <ModelPicker stage="posehub" stageLabel="PoseHub" placement="down" disabled={Boolean(materialBusy)} />
+          <button type="button" className="vwb-btn vwb-btn--xs vwb-btn--primary" disabled={Boolean(materialBusy)} onClick={() => dispatchPoseHubFor('')} title="在 PoseHub 目录开 DSH 会话，基于 PoseHub 已有动作把缺的素材做出来">
+            {materialBusy === 'posehub:*' ? '派单中…' : '缺的派给 PoseHub'}
+          </button>
+        </span>
       </div>
       {materialModal ? <MaterialListModal data={materialModal} onClose={() => setMaterialModal(null)} pushToast={pushToast} /> : null}
       <div className="vwb-v2-grid" role="list" aria-label="逐镜检查">
@@ -673,6 +704,17 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                   >
                     {materialBusy === 'refresh:' + item.id ? '刷新中…' : '刷新素材'}
                   </button>
+                  {material?.status === 'missing' ? (
+                    <button
+                      type="button"
+                      className="vwb-btn vwb-btn--xs"
+                      disabled={Boolean(materialBusy)}
+                      onClick={() => dispatchPoseHubFor(item.id)}
+                      aria-label={`@${item.id} 派给 PoseHub 做`}
+                    >
+                      {materialBusy === 'posehub:' + item.id ? '派单中…' : '派给 PoseHub'}
+                    </button>
+                  ) : null}
                 </span>
               </div>
               {caption && caption !== String(shotSayLabel(item).text ?? '').trim() ? (

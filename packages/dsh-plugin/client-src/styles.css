@@ -10232,3 +10232,6 @@
 .vwb-mention-hint { color: var(--vwb-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .vwb-btn--danger-ghost { color: var(--vwb-bad, #c0392b); }
 .vwb-btn--danger-ghost:hover:not(:disabled) { background: rgba(192,57,43,.08); border-color: rgba(192,57,43,.35); }
+
+/* 派给 PoseHub（开哥 12-10）：模型选择器 + 按钮靠右成组 */
+.vwb-materials-bar-posehub { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }

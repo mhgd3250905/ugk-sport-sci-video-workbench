@@ -595,6 +595,41 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     /**
+     * 派给 PoseHub 做素材（开哥 2026-12-10）：出任务书 → 在 PoseHub 目录开 DSH 会话（模型 = 「posehub」环节选的）。
+     * keys 空 = 本期所有缺素材的镜。
+     * @param {string} slug
+     * @param {{keys?: string[]}} [body]
+     */
+    async dispatchPoseHub(slug, body = {}) {
+      const project = resolveProject(slug)
+      if (!finalAgent?.available?.()) throw new Error('这台 DSH 还接不上会话接口：先用「制作清单」复制给别的 AI。')
+      const poseHubDir = String(settings.poseHubDir || '').trim()
+      if (!poseHubDir || !existsSync(poseHubDir)) throw new Error(`PoseHub 目录不存在：${poseHubDir || '（没设）'}。到设置里改「PoseHub 目录」。`)
+      const { rows, copyLines } = storyboardInputs(project)
+      const full = core.buildMaterialList(project, { rows, copyLines })
+      const wanted = Array.isArray(body.keys) && body.keys.length ? new Set(body.keys.map((k) => String(k).trim())) : null
+      const shots = full.shots.filter((shot) => (wanted ? wanted.has(shot.key) : shot.status === 'missing'))
+      if (shots.length === 0) throw new Error(wanted ? '选的镜不在本期分镜里' : '没有缺素材的镜')
+      const list = { ...full, shots }
+      const made = core.createPoseHubTask(project, list, { poseHubDir })
+      const title = `${project.data.episode || project.slug} 素材 ${shots.map((s) => '@' + s.key).join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80)
+      const route = stageRoute('posehub')
+      const prompt = [
+        `这是视频工作台派来的素材任务：基于 PoseHub 已有的动作素材，制作这期视频缺的 ${shots.length} 镜画面。`,
+        `完整任务书：${made.file}。先完整读任务书（尤其「铁规矩」：PoseHub 已有的东西一点都不能改，新增的只放分支 ${made.branch} 的 ${made.saveRel}/），再开工。`,
+      ].join('\n')
+      try {
+        const started = await finalAgent.start({ title, prompt, cwd: poseHubDir, workspaceRoot: poseHubDir, workspaceTitle: 'PoseHub 素材', renameWorkspace: false, route })
+        core.updatePoseHubTask(project, made.id, { agent: { sessionId: started?.sessionId ?? null, title, group: started?.group ?? null, route, startedAt: new Date().toISOString() } })
+      } catch (error) {
+        core.updatePoseHubTask(project, made.id, { agent: { error: String(error?.message ?? error).slice(0, 300) } })
+        throw new Error('会话没开起来：' + String(error?.message ?? error))
+      }
+      const model = route?.model ? `${route.model}${route.effort ? ' · ' + route.effort : ''}` : 'DSH 默认模型'
+      return { id: made.id, keys: made.keys, branch: made.branch, sessionTitle: title, taskFile: made.file, message: `已派给 PoseHub（${model}）：${made.keys.map((k) => '@' + k).join(' ')}。去 DSH 左侧「PoseHub 素材」找会话「${title}」；做完点「刷新素材」。` }
+    },
+
+    /**
      * 刷新素材：扫 materials/inbox，导入新的/变了的；有新导入且该镜已有草稿样帧时顺手重出草稿帧。
      * @param {string} slug
      * @param {{key?: string}} [body]
