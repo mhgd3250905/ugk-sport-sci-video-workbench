@@ -10221,3 +10221,12 @@
 .vwb-ext-lines { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
 .vwb-ext-problems { margin: 6px 0 0; padding-left: 18px; color: var(--vwb-text-dim); }
 .vwb-ext-problems li[data-level='error'] { color: var(--vwb-bad, #c0392b); }
+
+/* 对话坞 @ 节点菜单（Hark 12-10） */
+.vwb-dock-box { position: relative; }
+.vwb-mention-menu { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); z-index: 20; list-style: none; margin: 0; padding: 4px; max-height: 260px; overflow: auto; border: 1px solid var(--vwb-hairline); border-radius: 8px; background: var(--vwb-surface, #fff); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.vwb-mention-item { display: flex; align-items: baseline; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 8px; border-radius: 6px; cursor: pointer; text-align: left; font-size: var(--vwb-fs-12); color: var(--vwb-text); min-width: 0; }
+.vwb-mention-item[aria-selected='true'], .vwb-mention-item:hover { background: var(--vwb-hairline); }
+.vwb-mention-id { font-family: var(--vwb-font-mono, monospace); font-weight: 600; white-space: nowrap; }
+.vwb-mention-label { white-space: nowrap; }
+.vwb-mention-hint { color: var(--vwb-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

@@ -974,6 +974,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   }, [])
 
   const [externalOpen, setExternalOpen] = useState(false)
+  // 对话坞里打 @ 弹出的节点（Hark 12-10 开哥：像群聊一样 @ 出节点再描述）
+  const mentionOptions = useMemo(() => {
+    const list = items.length > 0 ? items : uiStage === 'topic' ? Object.keys(TOPIC_LABEL).map((id) => ({ id })) : []
+    return list.map((item) => ({
+      id: String(item.id),
+      label: TOPIC_LABEL[item.id] ?? item.label ?? '',
+      hint: String(item.text ?? '').replace(/[|｜]/g, '').slice(0, 28),
+    }))
+  }, [items, uiStage])
   const [sectionBusy, setSectionBusy] = useState(false)
   const [renaming, setRenaming] = useState({ start: '', name: '' })
 
@@ -2101,6 +2110,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             pushToast?.(`已同步到卡片：${Object.keys(fields).map((key) => TOPIC_LABEL[key] ?? key).join('、')}`, 'ok')
           }}
           stageLabel={stageDef.label}
+          mentionOptions={mentionOptions}
+          onMention={(id) => setSelected((prev) => (prev.includes(id) ? prev : [...prev, id]))}
           selected={selected}
           onRemoveSelected={removeSelected}
           onClearSelected={() => setSelected([])}
