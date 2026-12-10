@@ -1007,6 +1007,37 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     [slug, uiStage, pushToast],
   )
 
+  /** 删选中的句子（Hark 12-10 开哥：空的、不空的节点都要能删）：存成新版本，「上一版」可找回。 */
+  const deleteLines = useCallback(
+    async (ids) => {
+      if (!slug || ids.length === 0) return
+      const byId = new Map(items.map((it) => [String(it.id), it]))
+      const filled = ids.filter((id) => String(byId.get(String(id))?.text ?? '').trim() !== '')
+      if (ids.length >= items.length) {
+        pushToast?.('至少要留一句，不能全删', 'err')
+        return
+      }
+      if (filled.length > 0 && !window.confirm(`删掉 ${ids.length} 句（其中 ${filled.length} 句有台词：${filled.map((id) => '@' + id).join('、')}）？\n会存成新版本，点「上一版」能找回。`)) return
+      setSectionBusy(true)
+      try {
+        const data = await api.getCopy(slug)
+        const lines = Array.isArray(data?.copy?.lines) ? data.copy.lines : []
+        const drop = new Set(ids.map(String))
+        await api.saveCopy(slug, lines.filter((line) => !drop.has(String(line.key))), `删掉 ${ids.map((id) => '@' + id).join('、')}`, { review: true })
+        setSelected([])
+        await loadStageData(uiStage, { silent: true })
+        reloadVersions()
+        pushToast?.(`已删掉 ${ids.length} 句`, 'ok')
+      } catch (cause) {
+        pushToast?.(messageOf(cause), 'err')
+      } finally {
+        setSectionBusy(false)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug, items, uiStage, pushToast],
+  )
+
   /** 删段落：段里只有空句（误点「加段落」加出来的）→ 连空句一起删（出新版）；有台词 → 只删段头。 */
   const removeSection = useCallback(
     async (segment, segmentItems) => {
@@ -2085,6 +2116,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             selected={selected}
             onAsk={() => setFocusToken((token) => token + 1)}
             onClear={() => setSelected([])}
+            onDelete={uiStage === 'script' && currentVersion ? deleteLines : undefined}
           />
 
           {dragBox ? (
