@@ -4206,11 +4206,11 @@ export async function markChatPreviewShot(slug, body = {}) {
  * 「生成样帧」：Host 先试逐镜引擎（render-shots.mjs），再用已渲成片 ffmpeg 抽一帧，
  * 都没有才入现有渲染队列（整片渲一帧，后续可逐镜）。
  */
-export async function renderPreviewFrame(slug, key) {
+export async function renderPreviewFrame(slug, key, options = {}) {
   if (isMockMode()) return offline(() => mockRenderPreviewFrame(slug, { key }))
   return request(`/projects/${encodeURIComponent(slug)}/preview-frame`, {
     method: 'POST',
-    body: { key },
+    body: options.draftOnly ? { key, draftOnly: true } : { key },
   })
 }
 
