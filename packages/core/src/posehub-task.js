@@ -75,8 +75,9 @@ export function createPoseHubTask(project, list, { poseHubDir, now = new Date() 
   const branch = `video/${tag}-${id}`
   const saveRel = `video-assets/${tag}`
   const parent = String(poseHubDir).replace(/[\\/]+$/, '')
-  const groupDir = `${parent}-video`
-  const worktree = `${groupDir}/${tag}-${id}`
+  // 每单一个目录 = DSH 里一个分组（分组按目录认）；工作树放在它下面的 repo/
+  const groupDir = `${parent}-video/${tag}-${id}`
+  const worktree = `${groupDir}/repo`
   const text = renderPoseHubTask(list, { poseHubDir, branch, saveRel, worktree, groupDir, taskDir: dir, id })
   writeText(join(dir, POSEHUB_TASK_FILE), text)
   const record = { id, keys: list.shots.map((s) => s.key), branch, saveRel, worktree, groupDir, poseHubDir, createdAt: now.toISOString(), agent: null }
