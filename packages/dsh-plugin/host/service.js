@@ -711,7 +711,7 @@ export function createService({ config = {}, logger = console } = {}) {
         // 自己的分组（开哥 12-10 14:15/14:27）：每单一个目录 <PoseHub>-video/<期>-<id>，分组名「素材制作-项目-分镜」，方便核对
         const groupDir = made.groupDir
         mkdirSync(groupDir, { recursive: true })
-        const started = await finalAgent.start({ title, prompt, cwd: groupDir, workspaceRoot: groupDir, workspaceTitle: groupTitle, renameWorkspace: true, route })
+        const started = await finalAgent.start({ title, prompt, cwd: groupDir, workspaceRoot: groupDir, workspaceTitle: groupTitle, renameWorkspace: true, route, permission: 'danger-full-access' })
         core.updatePoseHubTask(project, made.id, { agent: { sessionId: started?.sessionId ?? null, title, group: started?.group ?? null, route, startedAt: new Date().toISOString() } })
       } catch (error) {
         core.updatePoseHubTask(project, made.id, { agent: { error: String(error?.message ?? error).slice(0, 300) } })
