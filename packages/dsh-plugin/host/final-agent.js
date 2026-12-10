@@ -27,22 +27,56 @@ const get = (ctx, name) => {
   }
 }
 
-/** 从会话事件里尽力取最后一条助手文字。事件形状随版本变，只收字符串文本。 */
+const SKIP_KEYS = new Set(['reasoning', 'thinking', 'thought', 'reasoningText', 'signature', 'redacted', 'toolCalls', 'tool_calls', 'input', 'arguments', 'id', 'seq', 'role', 'kind', 'type'])
+
+/** 从一个事件/消息里取正文文字：认 text/content/blocks/parts/message/payload/data 各层，跳过 reasoning/thinking/工具参数。 */
+export function eventText(node, depth = 0) {
+  if (node == null || depth > 6) return ''
+  if (typeof node === 'string') return node
+  if (Array.isArray(node)) return node.map((p) => {
+    if (p && typeof p === 'object' && /^(reasoning|thinking|tool)/i.test(String(p.type ?? ''))) return ''
+    return eventText(p, depth + 1)
+  }).join('')
+  if (typeof node !== 'object') return ''
+  for (const key of ['text', 'content', 'blocks', 'parts', 'message', 'payload', 'data', 'value', 'delta']) {
+    if (SKIP_KEYS.has(key) || !(key in node)) continue
+    const t = eventText(node[key], depth + 1)
+    if (t.trim()) return t
+  }
+  return ''
+}
+
+const isAssistantEvent = (e) => {
+  const role = e.role ?? e.message?.role ?? e.payload?.role ?? e.data?.role ?? e.payload?.message?.role ?? ''
+  const kind = String(e.kind ?? e.type ?? e.event ?? e.name ?? '')
+  return role === 'assistant' || /assistant/i.test(kind)
+}
+
+/** 从会话事件里尽力取最后一条助手文字。事件形状随版本变（role/content、kind=assistant/message + payload.text 等都认）。 */
 export function lastAssistantText(events) {
   if (!Array.isArray(events)) return null
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i] ?? {}
-    const role = e.role ?? e.message?.role ?? e.payload?.role ?? ''
-    const kind = String(e.kind ?? e.type ?? '')
-    if (role !== 'assistant' && !/assistant/i.test(kind)) continue
-    const parts = e.content ?? e.message?.content ?? e.payload?.content ?? e.blocks ?? e.text
-    if (typeof parts === 'string' && parts.trim()) return parts.trim()
-    if (Array.isArray(parts)) {
-      const text = parts.map((p) => (typeof p === 'string' ? p : p?.type === 'text' || typeof p?.text === 'string' ? p.text ?? '' : '')).join('').trim()
-      if (text) return text
-    }
+    if (typeof e !== 'object' || !isAssistantEvent(e)) continue
+    const text = eventText(e).trim()
+    if (text) return text
   }
   return null
+}
+
+/** readSurface 的返回：events / items / messages / entries，或本身就是数组。 */
+export function surfaceEvents(surface) {
+  if (Array.isArray(surface)) return surface
+  if (!surface || typeof surface !== 'object') return null
+  for (const key of ['events', 'items', 'messages', 'entries', 'turns']) if (Array.isArray(surface[key])) return surface[key]
+  return null
+}
+
+/** 诊断用：最后几条事件的形状（键名 + kind/type/role），不含正文。 */
+export function describeEvents(events, n = 4) {
+  if (!Array.isArray(events)) return { isArray: false, type: events === null ? 'null' : typeof events }
+  const shape = (v, d = 0) => (v && typeof v === 'object' && !Array.isArray(v) && d < 2 ? Object.fromEntries(Object.keys(v).slice(0, 12).map((k) => [k, shape(v[k], d + 1)])) : Array.isArray(v) ? `array(${v.length})` : typeof v)
+  return { length: events.length, tail: events.slice(-n).map((e) => ({ kind: e?.kind ?? e?.type ?? null, role: e?.role ?? e?.payload?.role ?? null, shape: shape(e) })) }
 }
 
 
@@ -143,11 +177,11 @@ export function createFinalAgent(ctx, options = {}) {
       const agent = get(ctx, 'agents')?.get?.(sessionId)
       let events = null
       try {
-        events = (await get(ctx, 'sessionQuery')?.readSurface?.(sessionId))?.events ?? null
+        events = surfaceEvents(await get(ctx, 'sessionQuery')?.readSurface?.(sessionId))
       } catch {
         events = null
       }
-      return { exists: Boolean(agent || events), state: agent?.status ?? (agent ? 'idle' : 'unknown'), count: countAssistantTexts(events), lastText: lastAssistantText(events) }
+      return { exists: Boolean(agent || events), state: agent?.status ?? (agent ? 'idle' : 'unknown'), count: countAssistantTexts(events), lastText: lastAssistantText(events), shape: describeEvents(events) }
     },
     /** 停掉会话当前这一轮（DSH 各版本接口名不同，挨个试）。 */
     async interrupt(sessionId) {
@@ -179,7 +213,7 @@ export function createFinalAgent(ctx, options = {}) {
       let lastText = null
       try {
         const surface = await get(ctx, 'sessionQuery')?.readSurface?.(sessionId)
-        lastText = lastAssistantText(surface?.events)
+        lastText = lastAssistantText(surfaceEvents(surface))
       } catch {
         lastText = null
       }

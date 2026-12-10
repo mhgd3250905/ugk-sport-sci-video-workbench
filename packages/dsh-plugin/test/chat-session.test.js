@@ -42,3 +42,17 @@ test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会
 test('countAssistantTexts 只数助手文字', () => {
   assert.equal(countAssistantTexts([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'assistant', content: [{ type: 'text', text: 'c' }] }]), 2)
 })
+
+test('lastAssistantText 认 kind=assistant/message + payload.text，跳过 reasoning', async () => {
+  const { lastAssistantText, countAssistantTexts, surfaceEvents } = await import('../host/final-agent.js')
+  const events = [
+    { seq: 10, kind: 'user/message', payload: { text: '要求：重做' } },
+    { seq: 16, kind: 'assistant/message', payload: { reasoning: '想一想', text: '全稿按句重写' } },
+    { seq: 18, kind: 'turn/end', payload: { kind: 'completed' } },
+  ]
+  assert.equal(lastAssistantText(events), '全稿按句重写')
+  assert.equal(countAssistantTexts(events), 1)
+  assert.equal(lastAssistantText([{ type: 'assistant/message', data: { content: [{ type: 'reasoning', text: 'x' }, { type: 'text', text: '正文' }] } }]), '正文')
+  assert.equal(lastAssistantText([{ kind: 'assistant/message', payload: { reasoning: '只有思考' } }]), null)
+  assert.deepEqual(surfaceEvents({ items: [1] }), [1])
+})
