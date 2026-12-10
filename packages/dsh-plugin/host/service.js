@@ -718,8 +718,9 @@ export function createService({ config = {}, logger = console } = {}) {
       if (target === 'agent') {
         const prompt = finalAgentPrompt(project, made)
         try {
-          const started = await finalAgent.start({ title: `终稿 ${project.data.episode ?? project.slug} ${made.id}`, prompt, cwd: project.dir, project: project.slug })
-          core.updateHandoff(project, made.id, { agent: { sessionId: started?.sessionId ?? null, url: started?.url ?? null, via: finalAgent.label ?? null, startedAt: new Date().toISOString(), state: 'running' } })
+          const sessionTitle = `${project.data.episode || project.slug} ${project.data.title || ''} 终稿 ${made.id}`.replace(/\s+/g, ' ').trim()
+          const started = await finalAgent.start({ title: sessionTitle, prompt, cwd: project.dir, workspaceRoot: roots.projectsRoot, project: project.slug })
+          core.updateHandoff(project, made.id, { agent: { sessionId: started?.sessionId ?? null, title: sessionTitle, group: started?.group ?? null, url: started?.url ?? null, via: finalAgent.label ?? null, startedAt: new Date().toISOString(), state: 'running' } })
         } catch (error) {
           core.updateHandoff(project, made.id, { status: 'dispatch-failed', agent: { error: String(error?.message ?? error).slice(0, 300) } })
           throw new Error(`交接包 ${made.id} 已生成，但派给 AI 失败：${error?.message ?? error}。可以改用「导出交接包」发给外部 AI。`)
