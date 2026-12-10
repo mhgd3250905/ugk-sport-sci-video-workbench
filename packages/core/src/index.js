@@ -256,3 +256,4 @@ export {
 
 export { importFinalCut, readImportedFinal, listFinalVersions, detectBlackAndSilence, finalDir } from './final-import.js'
 export { createFinalHandoff, readHandoff, listHandoffs, updateHandoff, handoffPreflight, scanFinalInbox, importFinalInbox, inboxDir, handoffRoot, renderHandoffMd } from './final-handoff.js'
+export { createScriptExternal, renderScriptExternalBrief, scanScriptExternal, importScriptExternal, parseExternalScript, scriptExternalRoot, SCRIPT_EXTERNAL_FILE } from './script-external.js'

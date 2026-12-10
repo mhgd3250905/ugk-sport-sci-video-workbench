@@ -67,11 +67,17 @@ export function buildChatPrompt(project, input = {}) {
       : copyLines.length === 0
         ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
         : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 必须是一个字符串（不要写成对象），每镜不超过 100 字：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加）；用到动作库素材就另加字段 "asset":"标准名"。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
-  const system = [skill, format, editedNote, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
+  // Hark 12-10 开哥：「他不知道我选题里面涉及好的那些草稿吗」——口播/分镜阶段原来只带当前稿 refs，没带已定的选题卡
+  const topicLines = stage === 'topic' ? [] : topicRefs(project).items.filter((item) => String(item.text ?? '').trim() !== '').map((item) => `- ${TOPIC_FIELD_CN[item.id] ?? item.id}（${item.id}）：${item.text}`)
+  const topicRule = stage === 'script' && topicLines.length
+    ? '「已定的选题卡」是开哥定好的：钩子原句逐字用作 hook 段开头，段落顺序照「结构」走，受众、论点、语言风格、片尾 App 都按卡上写，不要自己另起结构。开哥说「用我定好的钩子/结构」时，就从选题卡里取，不要让他再贴。'
+    : ''
+  const system = [skill, format, editedNote, topicRule, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
     `阶段：${stage}`,
     `选中 id：${[...selected, ...focusFields.filter((f) => !selected.includes(f))].join('、') || '无'}`,
+    topicLines.length ? `已定的选题卡：\n${topicLines.join('\n').slice(0, 4000)}` : '',
     currentCard ? `当前选题卡（上一张，还没定题）：\n${JSON.stringify(currentCard).slice(0, 6000)}` : '',
     stage === 'topic' && chosen.length === 0 ? (currentCard ? '' : '当前选题卡：还是空的（新项目，正常，不用提）。') : '当前 refs（只含选中项）：',
     stage === 'topic' && chosen.length === 0 ? '' : JSON.stringify(chosen, null, 1).slice(0, 12000),
@@ -297,6 +303,8 @@ export function briefFieldText(value) {
   }
   return String(value)
 }
+
+const TOPIC_FIELD_CN = { title: '标题', audience: '受众', hook: '钩子', claim: '论点', structure: '结构', app: '片尾 App', style: '语言风格' }
 
 function topicRefs(project) {
   const version = project.stage('brief')?.version

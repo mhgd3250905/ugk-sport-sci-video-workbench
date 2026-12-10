@@ -27,6 +27,7 @@ import { PageLoading } from '../components/Skeleton.jsx'
 import Modal from '../components/Modal.jsx'
 import { TemplateChip } from '../components/TemplatePicker.jsx'
 import ShotNotes from '../components/ShotNotes.jsx'
+import ScriptExternalPanel from '../components/ScriptExternalPanel.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
@@ -960,6 +961,9 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         name: segment.name ?? '段',
         ids: Array.isArray(segment.ids) ? segment.ids.map(String) : [],
         seconds: Number(segment.seconds ?? 0),
+        // Hark 12-10 开哥「新增的章节误点之后没法删除」：这里原来丢了 start/custom，× 按钮永远不出
+        start: segment.start ?? (Array.isArray(segment.ids) ? String(segment.ids[0] ?? '') : ''),
+        custom: segment.custom === true,
       }))
     }
     return [{ name: '全稿', ids: items.map((item) => item.id), seconds: Number(refs.metrics?.estimatedSeconds ?? 0) }]
@@ -969,6 +973,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     setCollapsedSegments((previous) => ({ ...previous, [name]: !previous[name] }))
   }, [])
 
+  const [externalOpen, setExternalOpen] = useState(false)
   const [sectionBusy, setSectionBusy] = useState(false)
   const [renaming, setRenaming] = useState({ start: '', name: '' })
 
@@ -991,6 +996,34 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [slug, uiStage, pushToast],
+  )
+
+  /** 删段落：段里只有空句（误点「加段落」加出来的）→ 连空句一起删（出新版）；有台词 → 只删段头。 */
+  const removeSection = useCallback(
+    async (segment, segmentItems) => {
+      const start = segment.start ?? segment.ids[0]
+      const emptyKeys = segmentItems.filter((it) => !String(it.text ?? '').trim() && it.id !== 'tag').map((it) => it.id)
+      if (emptyKeys.length === 0 || emptyKeys.length !== segmentItems.length) return saveSectionName(start, '')
+      if (!slug) return false
+      setSectionBusy(true)
+      try {
+        const data = await api.getCopy(slug)
+        const lines = Array.isArray(data?.copy?.lines) ? data.copy.lines : []
+        await api.setCopySection(slug, { key: start, name: '' })
+        await api.saveCopy(slug, lines.filter((line) => !emptyKeys.includes(line.key)), `删掉段落「${segment.name}」（空句 ${emptyKeys.join('、')}）`, { review: true })
+        setSelected([])
+        await loadStageData(uiStage, { silent: true })
+        pushToast?.(`已删掉段落「${segment.name}」`, 'ok')
+        return true
+      } catch (cause) {
+        pushToast?.(messageOf(cause), 'err')
+        return false
+      } finally {
+        setSectionBusy(false)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug, uiStage, pushToast, saveSectionName],
   )
 
   /**
@@ -1757,6 +1790,19 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     : '上一版'}
                 </button>
               ) : null}
+              {uiStage === 'script' ? (
+                <button
+                  type="button"
+                  className="vwb-btn vwb-btn--ghost vwb-btn--xs"
+                  data-testid="script-external-toggle"
+                  aria-pressed={externalOpen}
+                  title="复制一份说明给别的 AI 写口播稿，写完放回来，在这里选用（存成新版本，不覆盖）"
+                  onClick={() => setExternalOpen((v) => !v)}
+                >
+                  <Icon name="folder" size={12} />
+                  外部生成
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="vwb-btn vwb-btn--ghost vwb-btn--xs"
@@ -1791,6 +1837,17 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
             </div>
           </header>
 
+          {uiStage === 'script' && externalOpen ? (
+            <ScriptExternalPanel
+              slug={slug}
+              pushToast={pushToast}
+              onClose={() => setExternalOpen(false)}
+              onImported={async () => {
+                await loadStageData('script', { silent: true })
+                reloadVersions()
+              }}
+            />
+          ) : null}
           {uiStage === 'produce' ? (
             <ProducePage
               slug={slug}
@@ -1840,6 +1897,12 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 >
                   <Icon name="spark" size={13} />
                   {uiStage === 'script' ? '生成第一版口播稿' : '生成第一版分镜'}
+                </button>
+              ) : null}
+              {uiStage === 'script' && !externalOpen ? (
+                <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--sm" onClick={() => setExternalOpen(true)}>
+                  <Icon name="folder" size={12} />
+                  用别的 AI 写（外部生成）
                 </button>
               ) : null}
             </div>
@@ -1932,8 +1995,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                             type="button"
                             className="vwb-seg-tool"
                             disabled={sectionBusy}
-                            title="取消这个段头（句子并回上一段，台词不变）"
-                            onClick={() => saveSectionName(start, '')}
+                            title={segmentItems.every((it) => !String(it.text ?? '').trim()) ? '删掉这个段落（里面只有空句，一起删掉）' : '删掉这个段头（句子并回上一段，台词不变）'}
+                            onClick={() => removeSection(segment, segmentItems)}
                           >
                             ×
                           </button>
