@@ -367,6 +367,7 @@ function registerOn(ctx, webServer, { service, logger }) {
             return sendJson(res, 500, { ok: false, code: 'chat-ai-failed', message: '对话坞 AI 失败：' + message + (stack ? '（' + stack + '）' : '') })
           }
         }
+        if (action === 'chat/cancel') return sendJson(res, 200, { ok: true, ...service.cancelChatAi(slug, body) })
         if (action === 'chat/message') return sendJson(res, 200, { ok: true, ...service.appendChat(slug, body) })
         if (action === 'chat/preview-shot') {
           if (body.withdraw === true) {
