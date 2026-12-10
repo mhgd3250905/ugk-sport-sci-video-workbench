@@ -19,7 +19,14 @@ test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会
   let count = 0
   service.setFinalAgent({
     label: 'fake', available: () => true,
-    async start(args) { calls.push(['start', args]); count++; return { sessionId: 's-1' } },
+    async start(args) {
+      calls.push(['start', args])
+      args.onCreated('s-1')
+      const mapping = service.scriptSessionDraft('s-1', args.title)
+      assert.equal(mapping?.slug, project.slug, '第一条 prompt 投递前就有口播映射')
+      count++
+      return { sessionId: 's-1' }
+    },
     async send(args) { calls.push(['send', args]); count++; return true },
     async snapshot() { return { exists: true, state: 'idle', count, lastText: `回复${count}` } },
     async interrupt() { return true },
