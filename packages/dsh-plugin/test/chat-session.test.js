@@ -1,0 +1,44 @@
+/**
+ * 对话坞复用 DSH 会话（开哥 12-10）：每项目每阶段一个会话，第二轮往同一会话里发。
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createService } from '../host/service.js'
+import { countAssistantTexts } from '../host/final-agent.js'
+
+test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会话', async () => {
+  process.env.VWB_LLM_API_KEY = process.env.VWB_LLM_API_KEY || 'test'
+  const root = mkdtempSync(join(tmpdir(), 'vwb-chatsess-'))
+  mkdirSync(join(root, 'projects'), { recursive: true }); mkdirSync(join(root, 'cache'), { recursive: true })
+  const service = createService({ config: { projectsRoot: join(root, 'projects'), cacheRoot: join(root, 'cache') }, logger: { info() {}, warn() {}, error() {} } })
+  const { project } = await service.createProject({ title: '会话测试', episode: 'EP.993', fromTemplate: false })
+  const calls = []
+  let count = 0
+  service.setFinalAgent({
+    label: 'fake', available: () => true,
+    async start(args) { calls.push(['start', args]); count++; return { sessionId: 's-1' } },
+    async send(args) { calls.push(['send', args]); count++; return true },
+    async snapshot() { return { exists: true, state: 'idle', count, lastText: `回复${count}` } },
+    async interrupt() { return true },
+    async status() { return { state: 'idle' } },
+  })
+  const r1 = await service.runChatAi(project.slug, { stage: 'script', requirement: '写第一版' })
+  assert.equal(r1.text, '回复1')
+  assert.equal(calls[0][0], 'start')
+  assert.match(calls[0][1].title, /EP\.993 对话·口播/)
+  assert.match(calls[0][1].prompt, /对话坞/)
+  const r2 = await service.runChatAi(project.slug, { stage: 'script', requirement: '再短一点' })
+  assert.equal(r2.text, '回复2')
+  assert.equal(calls[1][0], 'send')
+  assert.equal(calls[1][1].sessionId, 's-1')
+  assert.match(calls[1][1].text, /再短一点/)
+  const saved = JSON.parse(readFileSync(join(service.roots.projectsRoot, project.slug, 'chat', 'dsh-sessions.json'), 'utf8'))
+  assert.equal(saved.script.sessionId, 's-1')
+})
+
+test('countAssistantTexts 只数助手文字', () => {
+  assert.equal(countAssistantTexts([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'assistant', content: [{ type: 'text', text: 'c' }] }]), 2)
+})
