@@ -746,6 +746,11 @@ export default function ChatDock({
       stageKey === 'topic' && (chatCard || Object.keys(canvasFields).length > 0)
         ? { ...(chatCard ?? {}), ...canvasFields }
         : null
+    // 开哥在左边卡片上手改过、和对话里最后一张卡不一样的字段（Hark 12-10：@结构「根据我修改的其他节点」却还按旧钩子/论点写）
+    const editedFields =
+      stageKey === 'topic' && chatCard
+        ? Object.keys(canvasFields).filter((key) => TOPIC_FIELD_LABEL[key] && String(fieldText(chatCard[key]) ?? '').replace(/\s+/g, '') !== String(canvasFields[key]).replace(/\s+/g, ''))
+        : []
     const focusFields =
       stageKey === 'topic'
         ? [...new Set([...snapshot.filter((id) => TOPIC_FIELD_LABEL[id]), ...parseFieldMentions(text)])]
@@ -801,6 +806,7 @@ export default function ChatDock({
         comment: prompt,
         currentCard: currentCard ?? undefined,
         focusFields: focusFields.length ? focusFields : undefined,
+        editedFields: editedFields.length ? editedFields : undefined,
       })
       const raw = String(result?.text ?? '')
       // 补丁块记住发送时的选中快照：采用时原样带给 /chat/apply（服务端再校验一次）。

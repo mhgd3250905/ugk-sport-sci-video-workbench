@@ -40,8 +40,14 @@ export function buildChatPrompt(project, input = {}) {
   const focusFields = stage === 'topic' && Array.isArray(input.focusFields)
     ? input.focusFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'assets'].includes(f))
     : []
+  const editedFields = stage === 'topic' && Array.isArray(input.editedFields)
+    ? input.editedFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'structure', 'app'].includes(f))
+    : []
+  const editedNote = currentCard && editedFields.length
+    ? `开哥刚在卡片上亲手改过：${editedFields.join('、')}。「当前选题卡」里这几项是他的最新版，以它为准；对话里更早的卡、你之前写的旧内容都作废。`
+    : ''
   const topicFormat = currentCard && focusFields.length
-    ? `开哥这次只 @ 了：${focusFields.join('、')}。输出一张完整的 \`\`\`vwb-card，${focusFields.join('、')} 按他的话改；其余字段（title/audience/hook/claim/structure/app/assets 里没被 @ 的）必须与「当前选题卡」逐字相同，一个字都不许动；questions 只留和被改字段有关的。卡外只说 1 句：改了哪项、怎么改的。不要说「重出一张」，不要替人点「定题」。`
+    ? `开哥这次只 @ 了：${focusFields.join('、')}。输出一张完整的 \`\`\`vwb-card，${focusFields.join('、')} 按他的话改，内容必须和「当前选题卡」其余字段（最新的钩子、论点、受众）对得上：他说「根据其他字段/节点整理」时，就照当前卡的钩子和论点把这一项的内容重写，不能只改格式、断句或拆段；其余字段（title/audience/hook/claim/structure/app/assets 里没被 @ 的）必须与「当前选题卡」逐字相同，一个字都不许动；questions 只留和被改字段有关的。卡外只说 1 句：改了哪项、怎么改的。不要说「重出一张」，不要替人点「定题」。`
     : currentCard
       ? '在「当前选题卡」的基础上改：只改开哥这句话要求改的地方，其余字段逐字保留，输出一张完整 ```vwb-card。卡外最多 2 句说改了什么。不要替人点「定题」。'
       : '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
@@ -61,7 +67,7 @@ export function buildChatPrompt(project, input = {}) {
       : copyLines.length === 0
         ? '【第一版】分镜和口播稿都是空的：说一句「先定口播稿再拆分镜」，不要输出补丁。'
         : '【第一版】分镜现在是空的：按下面「定稿口播」一段一镜，直接输出一个 ```vwb-patch，每段口播一个 patch：id 必须就是那段口播的 key（hook/cause/ex1…，与下面列表逐个对应、顺序相同、不多不少，tag 不用写），不要写 S01/S02，不要把一段拆成多镜；before 一律空串 ""，after 必须是一个字符串（不要写成对象），每镜不超过 100 字：按 | 拍点顺序说每拍画面怎么变（动作/机位/叠加）；用到动作库素材就另加字段 "asset":"标准名"。缺的信息按你的推荐补，不要列缺件、不要追问。卡外最多 2 句。'
-  const system = [skill, format, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
+  const system = [skill, format, editedNote, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
     `项目：${project.slug}（${project.data.episode ?? ''}）${project.data.title ?? ''}`,
     `阶段：${stage}`,
