@@ -81,8 +81,12 @@ test('无宿主 skill 接口时按阶段注入：只在绑定的口播会话注�
   const text = prompt({ agent })
   for (const piece of [`项目 slug：${slug}；`, dir, `当前版本：${version}`, 'zh.json', 'key, text, silent', skillText]) assert.ok(text.includes(piece), piece)
   assert.ok(!text.includes(otherSlug))
+  // 口播会话不再注入 vwb-patch 说明（存稿走 vwb_save_copy，不甩补丁 JSON）
+  assert.doesNotMatch(text, /vwb-patch/, '口播会话注入文本不应含 vwb-patch')
   assert.match(prompt({ agent: storyboard }), /当前阶段：storyboard/)
   assert.doesNotMatch(prompt({ agent: storyboard }), /# 口播改稿/)
+  // 其他阶段（分镜）仍保留 vwb-patch 说明
+  assert.match(prompt({ agent: storyboard }), /vwb-patch/, '分镜会话仍应含 vwb-patch 说明')
   assert.equal(save.when({ agent: storyboard }), false)
   await assert.rejects(save.execute({ lines: original }, { agent: storyboard }), /仅限/)
   for (const change of [{ group: '未分组' }, { title: 'EP.996 对话·分镜' }, { members: ['s-other'] }]) {
