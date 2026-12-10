@@ -1457,7 +1457,7 @@ async function buildModelText(project, action, flags) {
       受众: briefly.audience || '（待补）',
       核心论点: briefly.thesis || '（待补）',
       钩子: briefly.hook || '（待补）',
-      结构: briefly.structure || '钩子 → 怎么做 → 为什么 → 用在哪些 breaking 动作 → 要点/练法 → 收尾',
+      结构: briefly.structure || '钩子 → 怎么做 → 为什么 → 用在哪些场景/动作 → 要点/练法 → 收尾',
       '片尾 App': briefly.app || '（待补）',
       事实与出处: briefly.research || '无',
       '如果是改稿：上一版全文 + 开哥原话意见': lineText

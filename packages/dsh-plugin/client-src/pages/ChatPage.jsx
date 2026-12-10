@@ -30,7 +30,7 @@ const ACTION_LABEL = ACTIONS.reduce((acc, item) => {
 const SUGGESTIONS = [
   '手腕一撑地就响，讲讲怎么练稳支撑，面向练 1–2 年的 bboy',
   '俯卧撑顶端总塌，有没有办法多推一下',
-  '开胯不塌腰：三个动作讲清楚，片尾挂跟练版',
+  '久坐一天腰背发紧，讲讲臀和髋怎么重新动起来',
 ]
 
 function messageOf(cause) {

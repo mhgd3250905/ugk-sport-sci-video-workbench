@@ -4858,7 +4858,7 @@ function WizardPage({ defaults, projects = [], onCancel, onCreated }) {
       wide: true,
       count: audience.trim().length,
       max: 60,
-      hint: "具体到阶段，不要写「健身爱好者」。例：「还没压开、还在练开胯的初学者」。",
+      hint: "具体到阶段，不要写「健身爱好者」。例：「每天坐 8 小时、一站起来腰就发紧的上班族」。",
       error: showErrors ? stepTwoErrors.audience : ""
     },
     /* @__PURE__ */ import_react10.default.createElement(
@@ -4868,7 +4868,7 @@ function WizardPage({ defaults, projects = [], onCancel, onCreated }) {
         className: "vwb-textarea",
         value: audience,
         onChange: (event) => setAudience(event.target.value),
-        placeholder: "例：练了 1–2 年、开始练 powermove，但手腕一直没专门练过的 bboy",
+        placeholder: "例：每天坐 8 小时、下午腰背发紧、还没开始练的上班族",
         "aria-invalid": showErrors && Boolean(stepTwoErrors.audience)
       }
     )
@@ -10656,7 +10656,7 @@ var ACTION_LABEL2 = ACTIONS.reduce((acc, item) => {
 var SUGGESTIONS2 = [
   "手腕一撑地就响，讲讲怎么练稳支撑，面向练 1–2 年的 bboy",
   "俯卧撑顶端总塌，有没有办法多推一下",
-  "开胯不塌腰：三个动作讲清楚，片尾挂跟练版"
+  "久坐一天腰背发紧，讲讲臀和髋怎么重新动起来"
 ];
 function messageOf6(cause) {
   return cause instanceof Error ? cause.message : String(cause);
