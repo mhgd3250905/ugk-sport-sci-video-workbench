@@ -182,6 +182,7 @@ export {
   isChatProject,
   appendChatMessage,
   readChatHistory,
+  buildChatHistoryMessages,
   affectedShotIds,
   readStageSkill,
   buildChatPrompt,

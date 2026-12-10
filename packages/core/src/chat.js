@@ -841,3 +841,57 @@ export function describeGates(project) {
 
 void existsSync
 void listStations
+
+/**
+ * 对话坞多轮记忆（开哥 12-10：「这个对话就不能复用做成一个就像是真实的 dsh 对话吗」）。
+ * 把同一阶段最近几轮对话还原成 user/assistant 交替的消息，放在本轮请求之前；
+ * 本轮的「当前稿 / 选题卡」仍由 buildChatPrompt 现取，旧稿以本轮为准。
+ * - 本轮用户消息发送前已落盘：末尾那条与本轮要求相同的 user 消息去掉，避免重复。
+ * - 「已采用」系统记录并到下一条 user 消息前，让模型知道哪版落到了画布。
+ * - 被停止/没回的 user 消息与下一条 user 合并（保持严格交替）。
+ */
+export function buildChatHistoryMessages(project, stage, requirement = '', options = {}) {
+  const maxTurns = options.maxTurns ?? 8
+  const maxChars = options.maxChars ?? 16000
+  const perMessage = options.perMessage ?? 4000
+  const all = readChatHistory(project, stage)
+  const items = []
+  let pendingNote = []
+  for (const message of all) {
+    const text = String(message?.text ?? '').trim()
+    if (message?.role === 'system') {
+      if (message.kind === 'patch-adopted' && text) pendingNote.push(`（开哥已把上一版采用到画布：${text}）`)
+      continue
+    }
+    if (message?.role !== 'user' && message?.role !== 'assistant') continue
+    if (text === '') continue
+    const body = text.length > perMessage ? text.slice(0, perMessage) + '…（已截断）' : text
+    if (message.role === 'user' && pendingNote.length) {
+      items.push({ role: 'user', content: [...pendingNote, body].join('\n') })
+      pendingNote = []
+    } else {
+      items.push({ role: message.role, content: body })
+    }
+  }
+  const req = String(requirement ?? '').trim()
+  const last = items[items.length - 1]
+  if (last && last.role === 'user' && req && last.content.endsWith(req)) items.pop()
+  // 合并相邻同角色
+  const merged = []
+  for (const item of items) {
+    const prev = merged[merged.length - 1]
+    if (prev && prev.role === item.role) prev.content += '\n\n' + item.content
+    else merged.push({ ...item })
+  }
+  // 只留最近 maxTurns 轮（一轮 = user+assistant），且总字数受限；必须以 user 开头、assistant 结尾
+  let picked = merged.slice(-maxTurns * 2)
+  while (picked.length && picked[0].role !== 'user') picked.shift()
+  while (picked.length && picked[picked.length - 1].role !== 'assistant') picked.pop()
+  let total = picked.reduce((sum, m) => sum + m.content.length, 0)
+  while (picked.length > 2 && total > maxChars) {
+    total -= picked[0].content.length + picked[1].content.length
+    picked = picked.slice(2)
+  }
+  const note = pendingNote.length ? pendingNote.join('\n') : ''
+  return { messages: picked, note }
+}

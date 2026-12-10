@@ -1159,13 +1159,23 @@ export function createService({ config = {}, logger = console } = {}) {
         })
       })
       stopped.catch(() => {})
+      // 多轮记忆（开哥 12-10：要像真实 DSH 对话一样能接着上一条改）：带同阶段最近几轮
+      let memory = { messages: [], note: '' }
+      try {
+        memory = core.buildChatHistoryMessages(project, prompt.stage, String(body.requirement ?? body.text ?? body.prompt ?? ''))
+      } catch {
+        /* 历史读不到就按单轮走 */
+      }
+      const memoryRule = memory.messages.length
+        ? '\n\n---\n\n前面几轮是开哥和你在这一阶段的对话记录，用来理解他说的「上一版」「刚才那句」「再短一点」等指代；但画布上的当前稿以本轮消息里的 refs / 选题卡为准，旧回复里的文本可能没被采用或已被他改过，before 必须照本轮 refs 逐字写。'
+        : ''
       const chatDiag = (kind, extra = {}) => diag({ kind, slug: project.slug, stage: prompt.stage, ...extra })
       const chatStarted = Date.now()
-      chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null })
+      chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null, memoryTurns: memory.messages.length })
       let result
       try {
         result = await Promise.race([
-          core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
+          core.complete({ system: prompt.system + memoryRule, messages: [...memory.messages, { role: 'user', content: memory.note ? memory.note + '\n\n' + prompt.user : prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
           stopped,
         ])
