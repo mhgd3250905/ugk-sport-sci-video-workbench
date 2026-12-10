@@ -177,6 +177,8 @@ export function runChecks(ctx) {
   // part：每段（除 tag）有 part ∈ brief.structure；每项都被用到；序号不递减
   if (briefOk) {
     const structure = Array.isArray(brief.structure) ? brief.structure.map((item) => String(item ?? '')) : []
+    // Hark 12-10 开哥：选题取消「结构」卡，段落怎么排由口播对话定；没有 structure 就不核对 part（老项目有也只提示）
+    if (structure.length === 0) results.push(pass('part', '选题没有结构卡，段名由口播自定'))
     const problems = []
     const used = new Set()
     let lastIndex = -1
@@ -197,10 +199,10 @@ export function runChecks(ctx) {
     structure.forEach((item, index) => {
       if (!used.has(index)) problems.push(`brief.structure 第 ${index + 1} 项「${item}」没有段用到`)
     })
-    results.push(
+    if (structure.length) results.push(
       problems.length === 0
         ? pass('part', `${nonTag.length} 段都按 brief.structure 分段、顺序对`)
-        : fail('part', problems.slice(0, 6).join('；') + (problems.length > 6 ? `；…共 ${problems.length} 处` : ''), '按 brief 结构补段/调顺序，每段 part 照抄 structure 原文'),
+        : fail('part', problems.slice(0, 6).join('；') + (problems.length > 6 ? `；…共 ${problems.length} 处` : ''), '仅提示：老项目的结构卡，段落可按对话自由调整'),
     )
     const hookLine = lines.find((line) => line.key === 'hook')
     const briefHook = typeof brief.hook === 'string' ? brief.hook : ''
@@ -214,7 +216,7 @@ export function runChecks(ctx) {
       results.push(
         actualHook.includes(wantedHook)
           ? pass('hook', 'hook 段用了 brief 的钩子原句')
-          : fail('hook', `hook 段没包含 brief.hook：${briefHook}`, '钩子段用 brief.hook 原句，不改写'),
+          : fail('hook', `hook 段没包含 brief.hook：${briefHook}`, '仅提示：钩子只定方向，口播里可以换说法'),
       )
     }
   }

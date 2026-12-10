@@ -36,10 +36,11 @@ export function stageSessionContext(binding, skillText = '') {
     lines.push(`当前稿 lines.json：${binding.file ?? '暂无'}`)
     lines.push('文案是按播出顺序排列的 {key, text, silent} 数组。silent 为静音秒数或 null，保留已有逐句 rate/pitch。')
   }
-  if (binding.stageId === 'copy' || binding.stageId === 'storyboard') {
+  // Hark 12-10 开哥：口播会话存稿走 vwb_save_copy，不再给开哥甩 vwb-patch JSON
+  if (binding.stageId === 'storyboard') {
     lines.push('如需在工作台展示逐句改动建议，可使用 ```vwb-patch 代码块，结构为 {"patches":[{"id":"原 key","before":"原文","after":"改法","why":"理由"}]}；这只是建议，不是存稿或通过关卡。')
   } else if (binding.stageId === 'brief') {
-    lines.push('如需在工作台展示选题卡，可使用 ```vwb-card JSON 代码块；只有开哥能定题。')
+    lines.push('如需在工作台展示选题卡，可使用 ```vwb-card JSON 代码块（字段 title、audience、hook、claim、style、app、assets、questions，没有 structure）；只有开哥能定题。')
   }
   if (skillText) lines.push('', skillText)
   return lines.join('\n')

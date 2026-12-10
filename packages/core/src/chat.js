@@ -38,19 +38,19 @@ export function buildChatPrompt(project, input = {}) {
   // Hark 2026-12-09：开哥「我分明是@修改受众但是直接当做是改选题了」——带上一张卡，@ 哪项只改哪项
   const currentCard = stage === 'topic' && input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : null
   const focusFields = stage === 'topic' && Array.isArray(input.focusFields)
-    ? input.focusFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'assets'].includes(f))
+    ? input.focusFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'style', 'app', 'assets'].includes(f))
     : []
   const editedFields = stage === 'topic' && Array.isArray(input.editedFields)
-    ? input.editedFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'structure', 'app'].includes(f))
+    ? input.editedFields.map(String).filter((f) => ['title', 'audience', 'hook', 'claim', 'style', 'app'].includes(f))
     : []
   const editedNote = currentCard && editedFields.length
     ? `开哥刚在卡片上亲手改过：${editedFields.join('、')}。「当前选题卡」里这几项是他的最新版，以它为准；对话里更早的卡、你之前写的旧内容都作废。`
     : ''
   const topicFormat = currentCard && focusFields.length
-    ? `开哥这次只 @ 了：${focusFields.join('、')}。输出一张完整的 \`\`\`vwb-card，${focusFields.join('、')} 按他的话改，内容必须和「当前选题卡」其余字段（最新的钩子、论点、受众）对得上：他说「根据其他字段/节点整理」时，就照当前卡的钩子和论点把这一项的内容重写，不能只改格式、断句或拆段；其余字段（title/audience/hook/claim/structure/app/assets 里没被 @ 的）必须与「当前选题卡」逐字相同，一个字都不许动；questions 只留和被改字段有关的。卡外只说 1 句：改了哪项、怎么改的。不要说「重出一张」，不要替人点「定题」。`
+    ? `开哥这次只 @ 了：${focusFields.join('、')}。输出一张完整的 \`\`\`vwb-card，${focusFields.join('、')} 按他的话改，内容必须和「当前选题卡」其余字段（最新的钩子、论点、受众）对得上：他说「根据其他字段/节点整理」时，就照当前卡的钩子和论点把这一项的内容重写，不能只改格式、断句或拆段；其余字段（title/audience/hook/claim/style/app/assets 里没被 @ 的）必须与「当前选题卡」逐字相同，一个字都不许动；questions 只留和被改字段有关的。卡外只说 1 句：改了哪项、怎么改的。不要说「重出一张」，不要替人点「定题」。`
     : currentCard
       ? '在「当前选题卡」的基础上改：只改开哥这句话要求改的地方，其余字段逐字保留，输出一张完整 ```vwb-card。卡外最多 2 句说改了什么。不要替人点「定题」。'
-      : '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,structure,app,assets,questions}；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
+      : '只要开哥给过任何方向（哪怕一个词），这一轮就直接输出一张选题卡：```vwb-card {JSON: title,audience,hook,claim,style,app,assets,questions}（没有结构字段；每项只写方向，不写成句台词）；拿不准的字段先按你的推荐填上，疑问写进 questions，不要先追问再出卡。卡外最多 3 句话。不要替人点「定题」。'
   const format =
     stage === 'topic'
       ? topicFormat
@@ -70,7 +70,7 @@ export function buildChatPrompt(project, input = {}) {
   // Hark 12-10 开哥：「他不知道我选题里面涉及好的那些草稿吗」——口播/分镜阶段原来只带当前稿 refs，没带已定的选题卡
   const topicLines = stage === 'topic' ? [] : topicRefs(project).items.filter((item) => String(item.text ?? '').trim() !== '').map((item) => `- ${TOPIC_FIELD_CN[item.id] ?? item.id}（${item.id}）：${item.text}`)
   const topicRule = stage === 'script' && topicLines.length
-    ? '「已定的选题卡」是开哥定好的：钩子原句逐字用作 hook 段开头，段落顺序照「结构」走，受众、论点、语言风格、片尾 App 都按卡上写，不要自己另起结构。开哥说「用我定好的钩子/结构」时，就从选题卡里取，不要让他再贴。'
+    ? '「已定的选题卡」只定方向（Hark 12-10 开哥）：讲什么、讲给谁、结论、语言风格、片尾 App 照卡走；卡上所有措辞（包括钩子）都不照搬，用嘴里的话重新说；段落怎么排由你和开哥在对话里定。语言风格是硬要求。'
     : ''
   const system = [skill, format, editedNote, topicRule, firstDraftFormat].filter(Boolean).join('\n\n---\n\n')
   const context = [
@@ -312,7 +312,8 @@ function topicRefs(project) {
   const brief = version
     ? readJson(join(project.dir, 'stages', 'brief', version, 'brief.json'), null)
     : null
-  const fields = ['title', 'audience', 'hook', 'claim', 'structure', 'app', 'style']
+  // Hark 12-10 开哥：取消「结构」卡
+  const fields = ['title', 'audience', 'hook', 'claim', 'app', 'style']
   const items = fields.map((id) => {
     const value = brief?.[id] ?? ''
     return { id, label: id, text: briefFieldText(value), kind: 'field' }
