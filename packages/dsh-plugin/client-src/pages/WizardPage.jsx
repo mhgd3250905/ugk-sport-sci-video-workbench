@@ -400,7 +400,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
                 wide
                 count={audience.trim().length}
                 max={60}
-                hint="具体到阶段，不要写「健身爱好者」。例：「还没压开、还在练开胯的初学者」。"
+                hint="具体到阶段，不要写「健身爱好者」。例：「每天坐 8 小时、一站起来腰就发紧的上班族」。"
                 error={showErrors ? stepTwoErrors.audience : ''}
               >
                 <textarea
@@ -408,7 +408,7 @@ export default function WizardPage({ defaults, projects = [], onCancel, onCreate
                   className="vwb-textarea"
                   value={audience}
                   onChange={(event) => setAudience(event.target.value)}
-                  placeholder="例：练了 1–2 年、开始练 powermove，但手腕一直没专门练过的 bboy"
+                  placeholder="例：每天坐 8 小时、下午腰背发紧、还没开始练的上班族"
                   aria-invalid={showErrors && Boolean(stepTwoErrors.audience)}
                 />
               </Field>

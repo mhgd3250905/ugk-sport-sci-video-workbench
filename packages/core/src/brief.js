@@ -24,7 +24,7 @@ export const BRIEF_FIELDS = Object.freeze([
 ])
 
 const DEFAULT_STRUCTURE =
-  '钩子 → 怎么做 → 为什么（专业概念 + 大白话）→ 用在哪些 breaking 动作 → 要点/练法 → 收尾'
+  '钩子 → 怎么做 → 为什么（专业概念 + 大白话）→ 用在哪些场景/动作 → 要点/练法 → 收尾'
 
 /**
  * 渲染 brief.md。字段缺省写「待补充」，绝不假装填过。
