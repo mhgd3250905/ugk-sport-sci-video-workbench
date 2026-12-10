@@ -695,6 +695,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const shots = full.shots.filter((shot) => (wanted ? wanted.has(shot.key) : shot.status === 'missing'))
       if (shots.length === 0) throw new Error(wanted ? '选的镜不在本期分镜里' : '没有缺素材的镜')
       const list = { ...full, shots }
+      list.context = poseHubContext(project, rows, copyLines, shots)
       const made = core.createPoseHubTask(project, list, { poseHubDir })
       const title = `${project.data.episode || project.slug} 素材 ${shots.map((s) => '@' + s.key).join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80)
       // 这一单临时选的 AI（派单弹窗里选）；没传就用 PoseHub 环节已存的，传 null = DSH 默认
@@ -705,21 +706,7 @@ export function createService({ config = {}, logger = console } = {}) {
       ].join('\n')
       const keysText = shots.map((s) => '@' + s.key).join(' ')
       const groupTitle = `素材制作-${project.data.episode || project.slug}-${keysText.length > 40 ? keysText.slice(0, 40) + '…' : keysText}`
-      // 开哥 12-10 19:09：素材活优先派给本期「对话·分镜」会话（写分镜的那个，有完整上下文）；没有该会话或指定 newSession 才另开
-      const storyboardSession = body.newSession === true ? null : readChatSessions(project).storyboard?.sessionId
-      if (storyboardSession) {
-        const alive = await finalAgent.snapshot(storyboardSession).catch(() => null)
-        if (alive?.exists) {
-          const text = [
-            '〔来自工作台：素材制作〕这几镜的分镜是你写的，现在请你接着把缺的素材做出来。',
-            `PoseHub 目录：${poseHubDir}（在那里操作，不在本项目目录改 PoseHub）。`,
-            prompt,
-          ].join('\n')
-          await finalAgent.send({ sessionId: storyboardSession, text, route: 'route' in body ? route : null })
-          core.updatePoseHubTask(project, made.id, { agent: { sessionId: storyboardSession, title: readChatSessions(project).storyboard?.title ?? null, reused: 'storyboard', startedAt: new Date().toISOString() } })
-          return { id: made.id, keys: made.keys, branch: made.branch, sessionTitle: readChatSessions(project).storyboard?.title ?? '对话·分镜', taskFile: made.file, message: `已派给本期「对话·分镜」会话（写分镜的那个）：${made.keys.map((k) => '@' + k).join(' ')}。做完点「刷新素材」。` }
-        }
-      }
+      // 开哥 12-10 21:47：素材一律另开会话并行做，不再续在「对话·分镜」会话上；分镜上下文由任务书带（list.context）。
       try {
         // 自己的分组（开哥 12-10 14:15/14:27）：每单一个目录 <PoseHub>-video/<期>-<id>，分组名「素材制作-项目-分镜」，方便核对
         const groupDir = made.groupDir
@@ -2853,6 +2840,44 @@ function isDraftFrameRel(rel) {
 }
 
 /** 分镜行 + 口播（素材清单、草稿镜头共用）。 */
+/**
+ * 素材任务书的上下文（开哥 12-10 21:47：新会话没有分镜会话的记忆，这里转述）：
+ * 本期论点/钩子、整期分镜（标出本单的镜）、开哥对本单这几镜的批注与退回意见。
+ */
+function poseHubContext(project, rows, copyLines, shots) {
+  let brief = null
+  try {
+    const version = project.stage('brief')?.version
+    brief = version ? JSON.parse(readFileSync(join(project.dir, 'stages', 'brief', version, 'brief.json'), 'utf8')) : null
+  } catch {
+    brief = null
+  }
+  const text = (v) => (typeof v === 'string' ? v.trim() : '')
+  let preview = { shots: {} }
+  try {
+    preview = core.readPreviewState(project) ?? preview
+  } catch {
+    /* 没有就算了 */
+  }
+  const mine = new Set(shots.map((s) => s.key))
+  const board = rows
+    .map((row, i) => {
+      const key = String(row?.scene ?? row?.key ?? '').trim()
+      if (!key) return null
+      return { index: i + 1, key, mine: mine.has(key), picture: String(row?.picture ?? '').trim(), voice: String(copyLines.get(key) ?? row?.copy ?? '').replace(/[|^]/g, '').trim(), asset: String(row?.asset ?? '').trim() }
+    })
+    .filter(Boolean)
+  const notes = []
+  for (const row of rows) {
+    const key = String(row?.scene ?? row?.key ?? '').trim()
+    if (!mine.has(key)) continue
+    if (text(row?.notes)) notes.push({ key, kind: '批注', text: text(row.notes) })
+    const shot = preview.shots?.[key]
+    if (shot && shot.ok === false && text(shot.note)) notes.push({ key, kind: '退回意见', text: text(shot.note) })
+  }
+  return { thesis: text(brief?.thesis) || text(brief?.claim), hook: text(brief?.hook), audience: text(brief?.audience), board, notes }
+}
+
 function storyboardInputs(project) {
   const rows = core.readStoryboard(project)?.rows ?? []
   const copyLines = new Map((core.readCopy(project)?.lines ?? []).map((line) => [String(line.key), String(line.text ?? '')]))

@@ -56,10 +56,39 @@ export function renderPoseHubTask(list, o) {
     '## 做完交付',
     `写 \`${join(o.taskDir, POSEHUB_REPORT_FILE)}\`：每镜一行——用了 PoseHub 哪个动作（id@版本、起止帧）还是新做草稿、交付文件放哪、没做成的原因；最后写分支名和提交号。写完在会话里回一句「已交付」。`,
     '',
+    ...renderContext(list.context),
     '---',
     '',
     renderMaterialListMarkdown(list),
   ].join('\n')
+}
+
+/** 本期上下文（新会话没有分镜会话的记忆，由工作台转述）。 */
+function renderContext(ctx) {
+  if (!ctx) return []
+  const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—'
+  const out = ['## 这期在讲什么（先读，决定画面怎么做）']
+  if (ctx.thesis) out.push(`- 核心论点：${ctx.thesis}`)
+  if (ctx.hook) out.push(`- 钩子：${ctx.hook}`)
+  if (ctx.audience) out.push(`- 给谁看：${ctx.audience}`)
+  out.push('- 每镜的画面要帮观众看懂这一句口播在说什么；动作幅度要在手机上一眼看得出。')
+  out.push('')
+  if (ctx.board?.length) {
+    out.push('## 整期分镜（★ = 这一单要做的镜）')
+    out.push('')
+    out.push('| # | 镜 | 画面 | 口播 | 素材 |')
+    out.push('|---|---|---|---|---|')
+    for (const row of ctx.board) out.push(`| ${row.index} | ${row.mine ? '★ ' : ''}@${row.key} | ${cell(row.picture)} | ${cell(row.voice)} | ${cell(row.asset)} |`)
+    out.push('')
+    out.push('前后镜要接得上：同一期的人物模型、画法、机位习惯、道具（比如同一把椅子）尽量一致。本期其他镜已交付的素材在工作台收件箱里，可以对照着做。')
+    out.push('')
+  }
+  if (ctx.notes?.length) {
+    out.push('## 开哥对这几镜的要求（必须照做）')
+    for (const note of ctx.notes) out.push(`- @${note.key}（${note.kind}）：${note.text}`)
+    out.push('')
+  }
+  return out
 }
 
 /** 新建一份任务书（每次新文件夹，不覆盖）。 */
