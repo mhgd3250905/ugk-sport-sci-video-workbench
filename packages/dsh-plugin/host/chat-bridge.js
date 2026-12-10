@@ -15,6 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { registerScriptSessionTool, scriptSessionDraft, scriptSessionPrompt } from './script-session.js'
 
 const STAGES = ['topic', 'script', 'storyboard', 'preview', 'produce']
 
@@ -181,7 +182,11 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
     logger?.info?.('video-workbench: 宿主没有 skills 服务，阶段技能不注册。')
   }
 
-  // 2) 系统提示上下文（只注入项目/阶段/关卡/选中）
+  // 2) 口播会话的存稿工具及提示，同一个会话/分组匹配器；不使用界面当前项目。
+  const tools = ctx.get?.('tools')
+  const saveTool = tools?.register && safe(() => registerScriptSessionTool(ctx, tools, service), logger, 'tool vwb_save_copy')
+  if (saveTool) disposers.push(saveTool)
+  const draftOf = (agent) => saveTool ? scriptSessionDraft(ctx, service, agent) : null
   const systemPrompt = ctx.get?.('systemPrompt')
   if (systemPrompt?.context) {
     const disposer = safe(
@@ -189,7 +194,10 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
         systemPrompt.context({
           name: 'vwb-active-stage',
           order: 950,
-          text: () => buildStageContext(service),
+          text: ({ agent } = {}) => {
+            const draft = draftOf(agent)
+            return draft ? scriptSessionPrompt(draft) : buildStageContext(service)
+          },
         }),
       logger,
       'systemPrompt.context',
@@ -199,8 +207,7 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
     logger?.info?.('video-workbench: 宿主没有 systemPrompt 服务，项目上下文不注入。')
   }
 
-  // 3) refs / patch 两个工具（不给「通过关卡」）
-  const tools = ctx.get?.('tools')
+  // 3) refs / patch（不给「通过关卡」）
   if (tools?.register) {
     const refsTool = safe(
       () =>
@@ -254,8 +261,11 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
             additionalProperties: false,
           },
           output: { schema: TOOL_OUTPUT, render: (_args, value) => textBlocks(value) },
-          execute: (args) => patchValue(service, args),
-        }),
+          execute: (args, exec) => {
+            if (draftOf(exec?.agent)) throw new Error('口播会话只在明确收到存稿指令后用 vwb_save_copy 保存。')
+            return patchValue(service, args)
+          },
+        }, { when: ({ agent }) => !draftOf(agent) }),
       logger,
       'tool vwb_patch_apply',
     )

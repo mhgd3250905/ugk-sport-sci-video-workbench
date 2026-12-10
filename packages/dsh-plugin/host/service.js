@@ -158,7 +158,8 @@ export function createService({ config = {}, logger = console } = {}) {
     mkdirSync(join(project.dir, 'chat'), { recursive: true })
     writeFileSync(chatSessionFile(project), JSON.stringify(map, null, 2))
   }
-  const CHAT_SESSION_INTRO = '这个会话是视频工作台「对话坞」专用的：每一轮我都会带上画布当前稿（refs / 选题卡）和开哥这句要求。只用文字回复：不要调用工具、不要读写文件、不要运行命令；要改稿就按格式输出 ```vwb-patch 或 ```vwb-card 代码块，由工作台给开哥采用。画布当前稿永远以最新一轮消息为准（之前的版本可能没被采用或被他手改过）。'
+  const CHAT_SESSION_INTRO = '这是视频工作台「对话坞」会话。对话坞转发的轮次会带上画布当前稿（refs / 选题卡）和开哥这句要求，这些轮次只用文字回复：不要调用工具、不要读写文件、不要运行命令；需要改稿按格式输出 ```vwb-patch 或 ```vwb-card，由工作台给开哥采用。用画布随本轮发来的当前稿，不要假定以前的版本已采用。'
+  const SCRIPT_SESSION_INTRO = '开哥若直接在本 DSH 口播会话里发消息（不是对话坞转发），按系统提示的口播会话规则讨论；仅在开哥明确要求保存时存一版。'
   async function runChatTurnInSession(project, prompt, route, signal, onSession) {
     const sessions = readChatSessions(project)
     let entry = sessions[prompt.stage]
@@ -172,11 +173,16 @@ export function createService({ config = {}, logger = console } = {}) {
     if (!sessionId) {
       const label = String(project.data.episode ?? project.slug)
       const title = `${label} 对话·${CHAT_STAGE_CN[prompt.stage] ?? prompt.stage}`
-      const first = [CHAT_SESSION_INTRO, prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
-      const started = await finalAgent.start({ title, prompt: first, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {} })
+      const first = [CHAT_SESSION_INTRO, prompt.stage === 'script' ? SCRIPT_SESSION_INTRO : '', prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
+      const rememberSession = (id) => {
+        if (sessions[prompt.stage]?.sessionId === id) return
+        const current = readChatSessions(project)
+        sessions[prompt.stage] = current[prompt.stage] = { sessionId: id, title, createdAt: new Date().toISOString() }
+        writeChatSessions(project, current)
+      }
+      const started = await finalAgent.start({ title, prompt: first, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {}, onCreated: rememberSession })
       sessionId = started.sessionId
-      sessions[prompt.stage] = { sessionId, title, createdAt: new Date().toISOString() }
-      writeChatSessions(project, sessions)
+      rememberSession(sessionId)
       onSession?.(sessionId)
     } else {
       onSession?.(sessionId)
@@ -1503,6 +1509,48 @@ export function createService({ config = {}, logger = console } = {}) {
     getCopy(slug) {
       const project = resolveProject(slug)
       return { copy: copyDoc(project), versions: core.listCopyVersions(project) }
+    },
+
+    /** 用持久的 script 会话映射找项目，绝不用浏览器当前选择或模型提供的 slug。 */
+    scriptSessionDraft(sessionId, title) {
+      if (!sessionId || !existsSync(roots.projectsRoot)) return null
+      let match = null
+      for (const entry of readdirSync(roots.projectsRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !core.isValidSlug(entry.name)) continue
+        const stored = readChatSessions({ dir: projectDirOf(entry.name) }).script
+        if (stored?.sessionId !== sessionId || stored.title !== title) continue
+        const project = resolveProject(entry.name)
+        if (title !== `${project.data.episode} 对话·口播`) continue
+        if (match) return null // 重复映射不猜写入目标
+        const versionDir = core.currentVersionDir(project, 'copy')
+        match = { slug: project.slug, dir: project.dir, version: project.stage('copy').version ?? null, file: versionDir ? join(versionDir, 'lines', 'zh.json') : null }
+      }
+      return match
+    },
+
+    /** 存整份会话稿：使用 CLI copy-save 的同一 core 函数，但只进待确认。 */
+    async saveScriptSessionDraft(slug, lines, note) {
+      const project = resolveProject(slug)
+      const previous = new Map(core.readCopy(project).lines.map((line) => [line.key, line]))
+      if (!Array.isArray(lines) || !lines.length) throw new Error('请提交整份口播稿。')
+      const keys = new Set()
+      const complete = lines.map((line) => {
+        const key = typeof line?.key === 'string' ? line.key.trim() : ''
+        if (!key || keys.has(key) || typeof line.text !== 'string' || !(line.silent === null || (Number.isFinite(line.silent) && line.silent > 0))) {
+          throw new Error('每句须有唯一 key、text 与 silent（正秒数或 null）。')
+        }
+        keys.add(key)
+        const saved = previous.get(key)
+        return { key, text: line.text, silent: line.silent, rate: line.rate ?? saved?.rate, pitch: line.pitch ?? saved?.pitch }
+      })
+      const missing = [...previous.keys()].filter((key) => !keys.has(key))
+      if (missing.length) throw new Error(`请提交整份口播稿，缺少原稿句：${missing.join('、')}`)
+      if (!complete.some((line) => line.silent === null && line.text.trim())) throw new Error('口播稿不能没有口播正文。')
+      const detail = typeof note === 'string' ? note.trim().replace(/\s+/g, ' ').slice(0, 160) : ''
+      const { version, metrics } = await core.saveCopyVersion(project, complete, {
+        note: detail ? `DSH 会话改稿：${detail}` : 'DSH 会话改稿', review: true,
+      })
+      return { version, chars: metrics.chars, estimatedSeconds: metrics.estimatedSeconds, overBudget: metrics.overChars > 0 || metrics.overSeconds > 0 }
     },
 
     /** 实时分析（不落盘）。 */

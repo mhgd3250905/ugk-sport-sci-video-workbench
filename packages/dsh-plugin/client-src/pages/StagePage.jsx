@@ -9,7 +9,7 @@
  *  - 底部 ChatDock：输入 + 消息流 + ```vwb-card / ```vwb-patch 渲染；补丁先 preview 再 apply；
  *    对话历史走 GET/POST chat/history + chat/message（刷新后仍在）。
  *  - 出片页复用 RearProgress（P4 占位）；成片确认页展示成片路径 + 「成片通过」（人点 approve）。
- *  - 版本：卡片上显示当前版本；「恢复上一版」只调现有 GET/POST /versions，不编接口。
+ *  - 版本：口播从 GET /copy 重读版本列表；切换版本沿用 POST /versions。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
@@ -20,6 +20,7 @@ import ProducePage from './ProducePage.jsx'
 import FinalConfirm from './FinalConfirm.jsx'
 import { derivePreviewProgress, shotStateLabel } from '../lib/preview-gate.js'
 import { countNeedsReview, shotSayLabel } from '../lib/shot-flags.js'
+import { readScriptVersions } from '../lib/script-versions.js'
 import SelectionHint from '../components/SelectionHint.jsx'
 import RearProgress from '../components/RearProgress.jsx'
 import { ErrorPanel } from '../components/EmptyState.jsx'
@@ -1016,6 +1017,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const [previewConfirmed, setPreviewConfirmed] = useState(false)
   const [selected, setSelected] = useState([])
   const [versions, setVersions] = useState(null)
+  const [scriptVersions, setScriptVersions] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -1036,6 +1038,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const lastIndexRef = useRef(null)
   const bootedFor = useRef('')
   const selectionTimer = useRef(0)
+  const activeUiStage = useRef('script')
+  const stageLoadSeq = useRef(0)
 
   const stageDef = STAGE_BY_KEY[uiStage] ?? UI_STAGES[1]
   const chatStage = stageDef.chat
@@ -1135,7 +1139,6 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         await api.saveCopy(slug, lines.filter((line) => !drop.has(String(line.key))), `删掉 ${ids.map((id) => '@' + id).join('、')}`, { review: true })
         setSelected([])
         await loadStageData(uiStage, { silent: true })
-        reloadVersions()
         pushToast?.(`已删掉 ${ids.length} 句`, 'ok')
       } catch (cause) {
         pushToast?.(messageOf(cause), 'err')
@@ -1288,22 +1291,31 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
 
   const loadStageData = useCallback(
     async (nextUi, options = {}) => {
-      if (!slug) return
+      if (!slug || nextUi !== activeUiStage.current) return
+      const loadSeq = ++stageLoadSeq.current
       const def = STAGE_BY_KEY[nextUi] ?? UI_STAGES[1]
       if (options.silent) setRefreshing(true)
       else setLoading(true)
       setError('')
       try {
         const wantsBoard = def.chat === 'storyboard' || def.chat === 'preview'
-        const [chatData, detail, progressData, boardData] = await Promise.all([
+        const [chatData, detail, progressData, boardData, copyData] = await Promise.all([
           api.getChat(slug, def.chat),
           options.detail ? Promise.resolve(options.detail) : api.getProject(slug),
           // ④预览进度单独读：读不到也不该整页崩（按钮会禁用并提示重试）。
           api.getChatProgress(slug).catch((cause) => ({ __error: messageOf(cause) })),
           // 旧 Host 的 refs.items 只有 key/口播/画面：这里用现成的 GET /projects/<slug>/storyboard
           // （同一份 storyboard.json 的 rows）补 seconds/asset/say，不另算、不编新接口。
-          wantsBoard ? api.getStoryboard(slug).catch(() => null) : Promise.resolve(null),
+          wantsBoard ? api.getStoryboard(slug).catch(() => null) : null,
+          def.chat === 'script' ? readScriptVersions(slug).catch((cause) => ({ __error: messageOf(cause) })) : null,
         ])
+        // 刷新时切了阶段／触发更新的加载，不用较旧的结果覆盖画布。
+        if (loadSeq !== stageLoadSeq.current) return
+        if (copyData?.__error) {
+          if (options.reportVersionError) pushToast?.(`刷新口播版本失败：${copyData.__error}`, 'bad')
+        } else if (copyData) {
+          setScriptVersions(copyData)
+        }
         setProject(detail?.project ?? null)
         setHistory(Array.isArray(detail?.history) ? detail.history : [])
         if (progressData?.__error) {
@@ -1352,13 +1364,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           })
         }
       } catch (cause) {
-        setError(messageOf(cause))
+        if (loadSeq === stageLoadSeq.current) setError(messageOf(cause))
       } finally {
-        setLoading(false)
-        setRefreshing(false)
+        if (loadSeq === stageLoadSeq.current) {
+          setLoading(false)
+          setRefreshing(false)
+        }
       }
     },
-    [onProjectUpdated, slug],
+    [onProjectUpdated, pushToast, slug],
   )
 
   const boot = useCallback(async () => {
@@ -1371,6 +1385,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       const saved = await api.getChat(slug, '').catch(() => null)
       const initialUi =
         saved?.savedStage && STAGE_BY_KEY[saved.savedStage] ? saved.savedStage : deriveUiStage(detail.project)
+      activeUiStage.current = initialUi
       setUiStage(initialUi)
       await loadStageData(initialUi, { silent: true, detail })
     } catch (cause) {
@@ -1385,7 +1400,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     boot()
   }, [boot, slug])
 
-  // 版本列表只读现有 GET /versions；没有数据就只展示 project/refs 里的版本号。
+  // 其他阶段仍从 GET /versions 读版本记录；口播版本随画布单独加载。
   useEffect(() => {
     if (!slug) return
     let alive = true
@@ -1543,7 +1558,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
 
   const switchStage = useCallback(
     (next) => {
-      if (!STAGE_BY_KEY[next] || next === uiStage) return
+      if (!STAGE_BY_KEY[next] || next === activeUiStage.current) return
+      activeUiStage.current = next
       setUiStage(next)
       setSelected([])
       setCollapsedSegments({})
@@ -1552,7 +1568,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
       api.saveChatState(slug, { stage: def.chat, selected: [] }).catch(() => {})
       loadStageData(next, { silent: true, clearSelection: true })
     },
-    [loadStageData, slug, uiStage],
+    [loadStageData, slug],
   )
 
   const refresh = useCallback(
@@ -1598,7 +1614,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     if (event.button !== 0) return
     const target = event.target
     if (!target || typeof target.closest !== 'function') return
-    if (target.closest('[data-vwb-ref]') || target.closest('button, a, input, textarea')) return
+    if (target.closest('[data-vwb-ref]') || target.closest('button, a, input, textarea, select')) return
     const container = canvasRef.current
     if (!container || !container.contains(target)) return
     dragRef.current = {
@@ -1710,7 +1726,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     }
   }, [progress, pushToast, slug, switchStage])
 
-  // ── 版本恢复（只调现有 /versions，不编接口）────────────────────────────────
+  // ── 版本切换（只在用户点击后调用现有 POST /versions）──────────────────────────
   const restoreStageId =
     uiStage === 'topic'
       ? 'brief'
@@ -1719,43 +1735,27 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         : uiStage === 'storyboard' || uiStage === 'preview'
           ? 'storyboard'
           : ''
-  const versionStage = restoreStageId
-    ? (versions?.stages ?? []).find((stage) => stage.id === restoreStageId) ?? null
-    : null
-  const previousVersion = useMemo(() => {
-    if (!versionStage || !Array.isArray(versionStage.versions)) return null
-    const index = versionStage.versions.findIndex((item) => item.id === versionStage.current)
-    if (index < 0) return null
-    return versionStage.versions[index + 1] ?? null
-  }, [versionStage])
+  const versionStage = restoreStageId === 'copy'
+    ? scriptVersions
+    : (versions?.stages ?? []).find((stage) => stage.id === restoreStageId) ?? null
+  const versionIndex = versionStage?.versions?.findIndex((item) => item.id === versionStage.current) ?? -1
+  const previousVersion = versionIndex >= 0 ? versionStage.versions[versionIndex + 1] : null
+  const scriptVersionBadge = restoreStageId === 'copy' && versionIndex >= 0 ? scriptVersions.versions[versionIndex].badge : ''
 
-  const restoreVersion = useCallback(async () => {
-    if (!versionStage || !previousVersion || restoring) return
+  const restoreVersion = useCallback(async (id) => {
+    if (!restoreStageId || !id || restoring) return
     setRestoring(true)
     try {
-      await api.setCurrentVersion(slug, versionStage.id, previousVersion.id)
-      pushToast?.(
-        `已把「${stageDef.label}」恢复到 ${previousVersion.id}（只挪版本指针，旧文件不删）`,
-        'ok',
-      )
+      await api.setCurrentVersion(slug, restoreStageId, id)
+      pushToast?.(`已把「${stageDef.label}」切换到 ${id}（只挪版本指针，旧文件不删）`, 'ok')
       await loadStageData(uiStage, { silent: true, keepSelection: true })
-      reloadVersions()
+      if (restoreStageId !== 'copy') reloadVersions()
     } catch (cause) {
-      pushToast?.(`恢复失败：${messageOf(cause)}`, 'bad')
+      pushToast?.(`切换版本失败：${messageOf(cause)}`, 'bad')
     } finally {
       setRestoring(false)
     }
-  }, [
-    loadStageData,
-    previousVersion,
-    pushToast,
-    reloadVersions,
-    restoring,
-    slug,
-    stageDef.label,
-    uiStage,
-    versionStage,
-  ])
+  }, [loadStageData, pushToast, reloadVersions, restoreStageId, restoring, slug, stageDef.label, uiStage])
 
   // ── 组装阶段条 / 确认点数据（只从服务端数据映射，不编）──────────────────────
   const projectStages = project?.stages ?? []
@@ -1914,23 +1914,42 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                   改分镜
                 </button>
               ) : null}
-              {isRefStage && currentVersion ? (
+              {uiStage === 'script' && scriptVersions?.versions.length > 0 ? (
+                <select
+                  className="vwb-select vwb-select--sm vwb-script-version-select"
+                  aria-label="切换当前口播版本"
+                  title="切换当前口播版本，不删除或覆盖任何版本"
+                  value={versionIndex >= 0 ? scriptVersions.current : ''}
+                  onChange={(event) => restoreVersion(event.target.value)}
+                  disabled={refreshing || restoring}
+                >
+                  {versionIndex < 0 ? <option value="" disabled>选择口播版本</option> : null}
+                  {scriptVersions.versions.map((item) => (
+                    <option key={item.id} value={item.id} title={item.note}>
+                      {item.id}{item.id === scriptVersions.current ? '（当前）' : item.badge ? ` · ${item.badge}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : isRefStage && currentVersion ? (
                 <span className="vwb-chip vwb-mono" title="当前阶段版本（来自 refs.source）">
                   当前 {currentVersion}
                 </span>
+              ) : null}
+              {scriptVersionBadge ? (
+                <span className="vwb-ref-card-tag vwb-ref-card-tag--actual" title="DSH 会话改稿">{scriptVersionBadge}</span>
               ) : null}
               {canRestore ? (
                 <button
                   type="button"
                   className="vwb-btn vwb-btn--ghost vwb-btn--xs"
-                  disabled={!previousVersion || restoring}
-                  onClick={restoreVersion}
+                  disabled={!previousVersion || restoring || (uiStage === 'script' && refreshing)}
+                  onClick={() => restoreVersion(previousVersion?.id)}
                   title={
                     versionStage == null
                       ? '版本接口没有这一阶段的版本记录（界面只展示现有版本号，不编接口）'
                       : previousVersion == null
-                        ? '已经是最早的一版，没有可恢复的上一版'
-                        : `恢复 ${versionStage.title ?? restoreStageId} 到 ${previousVersion.id}`
+                        ? '没有可恢复的上一版'
+                        : `恢复 ${versionStage.title ?? stageDef.label} 到 ${previousVersion.id}`
                   }
                 >
                   <Icon name="left" size={12} />
@@ -1956,14 +1975,14 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 type="button"
                 className="vwb-btn vwb-btn--ghost vwb-btn--xs"
                 onClick={() => {
-                  refresh()
-                  reloadVersions()
+                  refresh({ reportVersionError: uiStage === 'script' })
+                  if (uiStage !== 'script') reloadVersions()
                 }}
-                disabled={refreshing}
-                aria-label="刷新画布"
+                disabled={refreshing || (uiStage === 'script' && restoring)}
+                aria-label={uiStage === 'script' ? '刷新口播版本' : '刷新画布'}
               >
                 <Icon name="refresh" size={13} className={refreshing ? 'vwb-spin' : ''} />
-                
+                {uiStage === 'script' ? '刷新版本' : null}
               </button>
               <span className="vwb-v2-canvas-tools-spacer" aria-hidden="true" />
               {isRefStage && uiStage !== 'preview' ? (
@@ -1991,10 +2010,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               slug={slug}
               pushToast={pushToast}
               onClose={() => setExternalOpen(false)}
-              onImported={async () => {
-                await loadStageData('script', { silent: true })
-                reloadVersions()
-              }}
+              onImported={() => loadStageData('script', { silent: true })}
             />
           ) : null}
           {uiStage === 'produce' ? (
@@ -2261,7 +2277,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           runRequest={runRequest}
           onApplied={() => {
             refresh({ clearSelection: true })
-            reloadVersions()
+            if (uiStage !== 'script') reloadVersions()
             // 采用后服务端会落一条 patch-adopted：重读对话历史，镜级「需重看」跟着更新。
             setHistoryShotTick((tick) => tick + 1)
           }}

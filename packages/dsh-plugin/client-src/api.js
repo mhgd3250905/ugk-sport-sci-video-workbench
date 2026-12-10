@@ -1746,10 +1746,26 @@ function mockGetVersions(slug) {
 function mockSetCurrentVersion(slug, stageId, versionId) {
   const state = mockState()
   const bundle = state.versions?.[slug] ?? null
-  if (!bundle) throw new Error('这个项目还没有任何版本，不能切当前版本。')
-  const stage = (bundle.stages ?? []).find((item) => item.id === stageId)
-  if (!stage) throw new Error(`项目里没有阶段「${stageId}」的版本记录。`)
+  const stage = (bundle?.stages ?? []).find((item) => item.id === stageId)
   const version = String(versionId ?? '')
+  if (stageId === 'copy') {
+    // 口播下拉与画布都读同一份文案；切指针不产出新稿、不改关卡。
+    const entry = mockCopyEntry(slug)
+    if (!Object.hasOwn(entry.history, version)) throw new Error(`版本不存在：copy/${version}`)
+    const lines = entry.history[version]
+    const { metrics, problems } = mockAnalyze(lines)
+    entry.doc = { version, lines: clone(lines), metrics, problems, updatedAtLabel: entry.labels[version] ?? '' }
+    mockRebuildCopyVersions(entry)
+    const copyStage = mockProjectStageOf(slug, 'copy')
+    if (copyStage) copyStage.version = version
+    if (stage) {
+      stage.current = version
+      stage.versions = stage.versions.map((item) => ({ ...item, current: item.id === version }))
+    }
+    return { stage: stageId, current: version }
+  }
+  if (!bundle) throw new Error('这个项目还没有任何版本，不能切当前版本。')
+  if (!stage) throw new Error(`项目里没有阶段「${stageId}」的版本记录。`)
   if (!(stage.versions ?? []).some((item) => item.id === version)) {
     throw new Error(`版本不存在：${stageId}/${version}（现有：${(stage.versions ?? []).map((item) => item.id).join('、') || '无'}）`)
   }

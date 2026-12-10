@@ -61,7 +61,7 @@ test('工具：vwb_refs 返回 refs；vwb_patch_apply 走服务端；没有「�
   const { ctx, captured } = fakeCtx()
   installDshChat(ctx, { service: fakeService, logger: { info() {}, warn() {} } })
   const names = captured.tools.map((tool) => tool.name).sort()
-  assert.deepEqual(names, ['vwb_patch_apply', 'vwb_refs'])
+  assert.deepEqual(names, ['vwb_patch_apply', 'vwb_refs', 'vwb_save_copy'])
   const refsTool = captured.tools.find((tool) => tool.name === 'vwb_refs')
   const value = await refsTool.execute({ stage: 'script' })
   assert.equal(value.items[0].id, 'hook')

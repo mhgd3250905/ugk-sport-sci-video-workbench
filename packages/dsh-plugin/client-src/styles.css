@@ -10088,6 +10088,7 @@
 }
 .vwb-v2-canvas-tools > * { flex: none; white-space: nowrap; }
 .vwb-v2-canvas-tools .vwb-btn { white-space: nowrap; }
+.vwb-script-version-select { width: auto; }
 .vwb-v2-canvas-tools-spacer { flex: 1 1 auto !important; min-width: 8px; }
 .vwb-v2-canvas-tools .vwb-v2-canvas-help,
 .vwb-v2-canvas-tools .vwb-need-source { font-size: var(--vwb-fs-12); white-space: nowrap; }
