@@ -120,7 +120,7 @@ export function createFinalAgent(ctx, options = {}) {
       return Boolean(sc && typeof sc.create === 'function' && typeof sc.prompt === 'function')
     },
     /** route / workspaceTitle / renameWorkspace 可按次覆盖（派给 PoseHub 用自己的模型和分组，且不改已有分组名）。 */
-    async start({ title, prompt, cwd, workspaceRoot, route: routeOverride, workspaceTitle, renameWorkspace = true, onCreated, rawPrompt = false }) {
+    async start({ title, prompt, cwd, workspaceRoot, route: routeOverride, workspaceTitle, renameWorkspace = true, onCreated, rawPrompt = false, permission = null }) {
       const sc = get(ctx, 'sessionController')
       if (!sc) throw new Error('DSH 没有 sessionController 服务')
       const groupTitle = workspaceTitle || FINAL_WORKSPACE_TITLE
@@ -135,6 +135,18 @@ export function createFinalAgent(ctx, options = {}) {
           await sc.selectModel({ sessionId, provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: route.effort } : {}) })
         } catch (error) {
           logger.warn?.(`video-workbench: 会话选模型失败，用默认模型：${error?.message ?? error}`)
+        }
+      }
+      // 权限档（12-10 22:14 开哥：素材会话要「完全权限」）：create 没有权限字段，建好后用 permissionPresets.set 切
+      if (permission) {
+        try {
+          const presets = get(ctx, 'permissionPresets')
+          const agent = typeof sc.resolveAgent === 'function' ? await sc.resolveAgent(sessionId) : get(ctx, 'agents')?.get?.(sessionId)
+          const session = agent?.session ?? agent
+          if (!presets?.set || !session) throw new Error('拿不到 permissionPresets 或会话')
+          presets.set(session, permission)
+        } catch (error) {
+          logger.warn?.(`video-workbench: 会话切权限「${permission}」失败，用默认档：${error?.message ?? error}`)
         }
       }
       if (title && typeof sc.rename === 'function') {

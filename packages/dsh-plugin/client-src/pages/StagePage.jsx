@@ -510,6 +510,7 @@ function PoseHubDispatchModal({ ask, busy, onConfirm, onClose }) {
         <ul className="vwb-posehub-ask-rules">
           <li>PoseHub 已有的东西一点不改</li>
           <li>新增素材只存独立分支，不合主线、不上传</li>
+          <li>会话开「完全权限」，好把成品放进工作台收件箱</li>
         </ul>
         {error ? (
           <p className="vwb-dialog-error" role="alert">
