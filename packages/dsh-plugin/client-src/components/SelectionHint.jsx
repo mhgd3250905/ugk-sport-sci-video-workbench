@@ -72,7 +72,7 @@ function useAnchoredPosition(anchorId, hintRef, enabled) {
   return pos
 }
 
-export default function SelectionHint({ selected = [], onAsk, onClear }) {
+export default function SelectionHint({ selected = [], onAsk, onClear, onDelete }) {
   const count = Array.isArray(selected) ? selected.length : 0
   const hintRef = useRef(null)
   const anchorId = count > 0 ? selected[count - 1] : null
@@ -132,6 +132,18 @@ export default function SelectionHint({ selected = [], onAsk, onClear }) {
           <Icon name="spark" size={11} />
           @ 发给 AI
         </button>
+        {onDelete ? (
+          <button
+            type="button"
+            className="vwb-btn vwb-btn--xs vwb-btn--danger-ghost"
+            data-testid="selection-delete"
+            onClick={() => onDelete(selected.slice())}
+            title="删掉选中的句子（存成新版本，可用「上一版」找回）"
+          >
+            <Icon name="close" size={11} />
+            删除
+          </button>
+        ) : null}
         <button type="button" className="vwb-btn vwb-btn--xs" onClick={() => onClear?.()}>
           取消选择
         </button>

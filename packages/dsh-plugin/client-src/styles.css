@@ -10230,3 +10230,5 @@
 .vwb-mention-id { font-family: var(--vwb-font-mono, monospace); font-weight: 600; white-space: nowrap; }
 .vwb-mention-label { white-space: nowrap; }
 .vwb-mention-hint { color: var(--vwb-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vwb-btn--danger-ghost { color: var(--vwb-bad, #c0392b); }
+.vwb-btn--danger-ghost:hover:not(:disabled) { background: rgba(192,57,43,.08); border-color: rgba(192,57,43,.35); }
