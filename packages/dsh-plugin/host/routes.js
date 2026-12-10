@@ -377,6 +377,8 @@ function registerOn(ctx, webServer, { service, logger }) {
         // P3：给一镜生成样帧（逐镜引擎 → 成片抽帧 → 现有渲染队列，见 service.previewFrame）。
         // 分镜素材：扫 materials/inbox 导入（见 service.refreshMaterials）
         if (action === 'materials/refresh') return sendJson(res, 200, { ok: true, ...(await service.refreshMaterials(slug, body)) })
+        // 派给 PoseHub 做素材（见 service.dispatchPoseHub）
+        if (action === 'materials/posehub') return sendJson(res, 200, { ok: true, ...(await service.dispatchPoseHub(slug, body)) })
         if (action === 'preview-frame') return sendJson(res, 200, { ok: true, ...service.previewFrame(slug, body) })
         // 视频模板库：选用 / AI 新建 / 试帧 / 存入 / 放弃 / 软删
         if (action === 'templates/select') return sendJson(res, 200, { ok: true, ...service.selectVideoTemplate(slug, body) })

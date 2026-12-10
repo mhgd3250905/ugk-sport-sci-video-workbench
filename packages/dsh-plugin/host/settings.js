@@ -24,6 +24,7 @@ const EDITABLE = new Set([
   'height',
   'fps',
   'stageModels',
+  'poseHubDir',
 ])
 
 /**
@@ -96,6 +97,8 @@ function defaults(baseRoots) {
     height: 1920,
     fps: 30,
     stageModels: {},
+    // 派给 PoseHub 做素材时会话开在这个目录（开哥本机 PoseHub 主目录）
+    poseHubDir: 'E:/AII-3D/3D-Pose-Hub',
   }
 }
 
@@ -129,6 +132,7 @@ function normalize(settings, baseRoots) {
     height: num('height', 320, 4096),
     fps: num('fps', 1, 120),
     stageModels: normalizeStageModels(settings.stageModels),
+    poseHubDir: str('poseHubDir'),
   }
 }
 
