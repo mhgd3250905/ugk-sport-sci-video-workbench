@@ -480,7 +480,7 @@ function PoseHubDispatchModal({ ask, busy, onConfirm, onClose }) {
   return (
     <Modal
       title={`派给 PoseHub 做 ${ask.keys.length} 镜素材`}
-      description="在 PoseHub 目录开一个 DSH 会话，基于 PoseHub 已有的动作做素材。"
+      description="另开一个 DSH 会话，基于 PoseHub 已有的动作做素材；每单一个会话，可以同时派好几单。本期论点、整期分镜和你的批注会写进任务书。"
       onClose={onClose}
       busy={busy}
       footer={
