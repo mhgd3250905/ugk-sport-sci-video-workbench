@@ -16,7 +16,7 @@
  *  - 历史加载失败不崩：消息区给原因 + 「重试」；
  *  - AI 回复里的关卡动作一律忽略，关卡按钮只有画布/阶段条上的人点按钮。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from './Icons.jsx'
 import PatchDiffCard from './PatchDiffCard.jsx'
@@ -561,6 +561,8 @@ export default function ChatDock({
   stage = 'script',
   stageLabel = '',
   selected = [],
+  mentionOptions = [],
+  onMention,
   onRemoveSelected,
   onClearSelected,
   pushToast,
@@ -588,6 +590,41 @@ export default function ChatDock({
   const [action, setAction] = useState(() => defaultActionForStage(stage))
   const [busy, setBusy] = useState(false)
   const textareaRef = useRef(null)
+  // @ 弹出菜单：{start: @ 在 input 里的位置, query, index}
+  const [mention, setMention] = useState(null)
+  const mentionList = useMemo(() => {
+    if (!mention) return []
+    const q = mention.query.toLowerCase()
+    return mentionOptions
+      .filter((o) => !q || o.id.toLowerCase().includes(q) || String(o.label).includes(mention.query) || String(o.hint).includes(mention.query))
+      .slice(0, 8)
+  }, [mention, mentionOptions])
+  const syncMention = useCallback(
+    (value, caret) => {
+      const before = value.slice(0, caret)
+      const m = /(^|[\s，。、,；;：:（(])[@＠]([\w\u4e00-\u9fa5-]{0,16})$/.exec(before)
+      if (m && mentionOptions.length > 0) setMention((prev) => ({ start: caret - m[2].length - 1, query: m[2], index: prev && prev.start === caret - m[2].length - 1 ? prev.index : 0 }))
+      else setMention(null)
+    },
+    [mentionOptions.length],
+  )
+  const pickMention = useCallback(
+    (option) => {
+      if (!mention || !option) return
+      const ta = textareaRef.current
+      const caret = ta ? ta.selectionStart : input.length
+      const next = `${input.slice(0, mention.start)}@${option.id} ${input.slice(caret)}`
+      const pos = mention.start + option.id.length + 2
+      setInput(next)
+      setMention(null)
+      onMention?.(option.id)
+      requestAnimationFrame(() => {
+        ta?.focus()
+        ta?.setSelectionRange(pos, pos)
+      })
+    },
+    [input, mention, onMention],
+  )
   const logEndRef = useRef(null)
   const seq = useRef(0)
   const loadSeq = useRef({})
@@ -732,7 +769,8 @@ export default function ChatDock({
     const text = (ov ? ov.text : input).trim()
     if (text === '' || busy || historyLoading || !slug) return
     const stageKey = stage
-    const snapshot = selected.slice()
+    const typed = mentionOptions.length > 0 ? [...text.matchAll(/[@＠]([\w-]+)/g)].map((m) => m[1]).filter((id) => mentionOptions.some((o) => o.id === id)) : []
+    const snapshot = [...new Set([...selected, ...typed])]
     const actionId = ov?.action || action
     const prompt = buildPrompt(stageKey, stageShort, snapshot, text)
     // 选题卡：@字段 = 只改那几项；上一张卡一起带给模型，回来后非 @ 字段用旧卡兜底
@@ -1216,13 +1254,58 @@ export default function ChatDock({
               </button>
             </div>
           ) : null}
+          {mention && mentionList.length > 0 ? (
+            <ul className="vwb-mention-menu" role="listbox" aria-label="@ 节点">
+              {mentionList.map((option, i) => (
+                <li key={option.id}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={i === mention.index}
+                    className="vwb-mention-item"
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      pickMention(option)
+                    }}
+                  >
+                    <span className="vwb-mention-id">@{option.id}</span>
+                    {option.label ? <span className="vwb-mention-label">{option.label}</span> : null}
+                    {option.hint ? <span className="vwb-mention-hint">{option.hint}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <textarea
             ref={textareaRef}
             className="vwb-dock-ta"
             rows={2}
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => {
+              setInput(event.target.value)
+              syncMention(event.target.value, event.target.selectionStart)
+            }}
+            onClick={(event) => syncMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+            onBlur={() => setTimeout(() => setMention(null), 150)}
             onKeyDown={(event) => {
+              if (mention && mentionList.length > 0 && !event.nativeEvent?.isComposing) {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  const d = event.key === 'ArrowDown' ? 1 : -1
+                  setMention((prev) => (prev ? { ...prev, index: (prev.index + d + mentionList.length) % mentionList.length } : prev))
+                  return
+                }
+                if (event.key === 'Enter' || event.key === 'Tab') {
+                  event.preventDefault()
+                  pickMention(mentionList[Math.min(mention.index, mentionList.length - 1)])
+                  return
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setMention(null)
+                  return
+                }
+              }
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
                 event.preventDefault()
                 send()
@@ -1231,7 +1314,7 @@ export default function ChatDock({
             placeholder={
               selected.length > 0
                 ? `说说 @ 的这几项要怎么改；Enter 发送，Shift+Enter 换行`
-                : `在「${stageShort}」说要求；在画布点卡片可 @ 引用（Ctrl/⌘ 多选）；Enter 发送`
+                : `在「${stageShort}」说要求；打 @ 选节点，或在画布点卡片引用；Enter 发送`
             }
             aria-label="对话坞输入"
             disabled={busy || historyLoading}
