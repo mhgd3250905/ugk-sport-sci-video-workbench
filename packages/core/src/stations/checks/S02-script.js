@@ -259,7 +259,7 @@ export function runChecks(ctx) {
   results.push(
     longSentences.length === 0
       ? pass('sentence-len', '每句都 ≤45 字')
-      : fail('sentence-len', `句子 >45 字：${longSentences.slice(0, 5).join('、')}`, '拆句：一句只说一件事'),
+      : fail('sentence-len', `句子 >45 字：${longSentences.slice(0, 5).join('、')}`, '拆成两句，用连接词接上'),
   )
 
   // caption-len：字幕块 ≤13；14–15 WARN；≥16 FAIL
