@@ -49,6 +49,19 @@ export function TemplateChip({ slug, pushToast, onChanged }) {
   useEffect(() => {
     load()
   }, [load])
+  const [making, setMaking] = useState('')
+  useEffect(() => {
+    if (!slug) return undefined
+    const run = api.resumeTemplateRun(slug)
+    if (!run) {
+      setMaking('')
+      return undefined
+    }
+    const sync = (r) => setMaking(r.state === 'running' ? 'running' : r.state === 'done' ? 'done' : '')
+    sync(run)
+    run.listeners.add(sync)
+    return () => run.listeners.delete(sync)
+  }, [slug, open])
   const stale = view?.staleKeys?.length ?? 0
   return (
     <>
@@ -61,11 +74,13 @@ export function TemplateChip({ slug, pushToast, onChanged }) {
         <span className="vwb-tpl-chip-k">模板</span>
         <span className="vwb-tpl-chip-v">{view?.current?.name ?? '…'}</span>
         {stale ? <span className="vwb-tpl-chip-stale">{stale} 镜过期</span> : null}
+        {making === 'running' ? <span className="vwb-tpl-chip-stale">做模板中…</span> : making === 'done' ? <span className="vwb-tpl-chip-stale">新模板好了</span> : null}
       </button>
       {open ? portalToApp(
         <TemplateLibraryModal
           slug={slug}
           initial={view}
+          startCreate={Boolean(api.peekTemplateRun(slug))}
           pushToast={pushToast}
           onClose={() => setOpen(false)}
           onChanged={(next) => {
@@ -84,7 +99,7 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
   const [busy, setBusy] = useState('')
   const [confirmFor, setConfirmFor] = useState(null)
   const [mode, setMode] = useState(startCreate ? 'create' : 'list')
-  const [base, setBase] = useState(null)
+  const [base, setBase] = useState(() => (startCreate ? api.peekTemplateRun(slug)?.base ?? null : null))
   const [rerender, setRerender] = useState(null)
 
   useEffect(() => {
@@ -273,22 +288,60 @@ function AiTemplateCreator({ slug, base = null, fonts, onBack, onClose, onSaved,
     }
   }
 
-  const generate = async () => {
-    const description = text.trim()
-    if (!description) return
-    setBusy('gen')
-    try {
-      const result = await api.generateVideoTemplate(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null, baseTemplateId: draft ? null : base?.id ?? null })
+  // 会话在做时弹窗可以关：任务在后台继续，做好了再打开模板就接着出试帧。
+  const mounted = React.useRef(true)
+  const takeRun = React.useCallback(
+    async (run) => {
+      api.clearTemplateRun(slug, run)
+      if (run.state === 'error') {
+        pushToast?.(run.error?.message ?? '模板没做出来', 'error')
+        setBusy('')
+        return
+      }
+      const result = run.result
       setDraft(result.draft)
       setFixes(result.fixes ?? [])
       setText('')
       setBusy('trial')
-      await runTrials(result.draft, result.trialKeys ?? [])
-    } catch (error) {
-      pushToast?.(error.message, 'error')
-    } finally {
-      setBusy('')
+      try {
+        await runTrials(result.draft, result.trialKeys ?? [])
+      } finally {
+        if (mounted.current) setBusy('')
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slug],
+  )
+  const watch = React.useCallback(
+    (run) => {
+      if (run.state !== 'running') return takeRun(run)
+      setBusy('gen')
+      const done = (r) => {
+        run.listeners.delete(done)
+        if (mounted.current) takeRun(r)
+      }
+      run.listeners.add(done)
+      return undefined
+    },
+    [takeRun],
+  )
+  useEffect(() => {
+    mounted.current = true
+    const run = api.resumeTemplateRun(slug)
+    if (run) watch(run)
+    return () => {
+      mounted.current = false
     }
+  }, [slug, watch])
+
+  const generate = () => {
+    const description = text.trim()
+    if (!description) return
+    const run = api.startTemplateRun(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null, baseTemplateId: draft ? null : base?.id ?? null, base })
+    run.listeners.add((r) => {
+      if (!mounted.current) pushToast?.(r.state === 'done' ? '新模板做好了，点页头「模板」看试帧' : r.error?.message ?? '模板没做出来', r.state === 'done' ? 'ok' : 'error')
+    })
+    watch(run)
   }
 
   const save = async (confirm = false) => {
@@ -316,10 +369,10 @@ function AiTemplateCreator({ slug, base = null, fonts, onBack, onClose, onSaved,
   const style = draft?.style
   return (
     <Modal
-      title={base ? `让 AI 改「${base.name}」` : 'AI 新建模板'}
+      title={base ? (base.name ? `让 AI 改「${base.name}」` : '让 AI 改模板') : 'AI 新建模板'}
       description={
         busy === 'gen'
-          ? '已交给本期「对话·模板」会话在做，可以在会话里继续跟它说；做好自动出 3 张试帧。'
+          ? '已交给本期「对话·模板」会话在做。可以先关掉弹窗去会话里看或干别的，做好了页头「模板」会提示，再点开自动出 3 张试帧。'
           : draft
             ? '看看试帧，满意就存进模板库（另存新模板，不覆盖原版）；不满意再说一句怎么改。'
             : base
@@ -327,9 +380,13 @@ function AiTemplateCreator({ slug, base = null, fonts, onBack, onClose, onSaved,
               : '一句话说想要什么感觉，比如「暖色复古胶片，字幕用宋体」。'
       }
       onClose={onClose}
-      busy={Boolean(busy)}
+      busy={Boolean(busy) && busy !== 'gen'}
       footer={
-        draft ? (
+        busy === 'gen' ? (
+          <button type="button" className="vwb-btn vwb-btn--sm vwb-btn--primary" onClick={onClose} data-autofocus>
+            先关掉，做好再看
+          </button>
+        ) : draft ? (
           <>
             <button type="button" className="vwb-btn vwb-btn--sm vwb-btn--ghost" disabled={Boolean(busy)} onClick={discard}>
               放弃
