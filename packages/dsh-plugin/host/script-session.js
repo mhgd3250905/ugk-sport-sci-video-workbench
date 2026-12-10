@@ -1,6 +1,12 @@
 import { stageSessionBinding } from './stage-session.js'
 
+/** 本期任一阶段会话都能存口播（开哥 12-10：各会话可管全阶段，只是优先管自己那步）。 */
 export function scriptSessionDraft(ctx, service, agent) {
+  return stageSessionBinding(ctx, service, agent)
+}
+
+/** 绑定为口播阶段的会话。 */
+export function copySessionDraft(ctx, service, agent) {
   const binding = stageSessionBinding(ctx, service, agent)
   return binding?.stageId === 'copy' ? binding : null
 }
@@ -29,7 +35,7 @@ export function registerScriptSessionTool(ctx, tools, service) {
   const savedTurn = new WeakMap()
   return tools.register({
     name: 'vwb_save_copy',
-    description: '按本会话的口播改稿技能，把完整文案存成新版本并返回版本与预算。',
+    description: '把完整口播稿存成新版本并返回版本与预算；本期任一阶段会话可用，口播改稿一律走这里。',
     parameters: {
       type: 'object',
       properties: {
@@ -50,10 +56,10 @@ export function registerScriptSessionTool(ctx, tools, service) {
     },
     async execute(args, exec) {
       const draft = scriptSessionDraft(ctx, service, exec?.agent)
-      if (!draft) throw new Error('仅限「视频工作台」下与项目绑定的口播会话。')
+      if (!draft) throw new Error('仅限「视频工作台」下与项目绑定的阶段会话。')
       const session = exec.agent.session
       const turn = openTurn(session)
-      if (turn == null) throw new Error('只能在当前口播会话轮次内存稿。')
+      if (turn == null) throw new Error('只能在当前会话轮次内存稿。')
       if (savedTurn.get(session) === turn) throw new Error('本轮已存稿或正在保存，不要重复存稿。')
       exec.signal?.throwIfAborted()
       savedTurn.set(session, turn)

@@ -32,16 +32,12 @@ export function stageSessionContext(binding, skillText = '') {
     `项目 slug：${binding.slug}；项目目录：${binding.dir}`,
     `当前阶段：${binding.stageId}；当前版本：${binding.version ?? '无'}`,
   ]
-  if (binding.stageId === 'copy') {
-    lines.push(`当前稿 lines.json：${binding.file ?? '暂无'}`)
-    lines.push('文案是按播出顺序排列的 {key, text, silent} 数组。silent 为静音秒数或 null，保留已有逐句 rate/pitch。')
-  }
-  // Hark 12-10 开哥：口播会话存稿走 vwb_save_copy，不再给开哥甩 vwb-patch JSON
-  if (binding.stageId === 'storyboard') {
-    lines.push('如需在工作台展示逐句改动建议，可使用 ```vwb-patch 代码块，结构为 {"patches":[{"id":"原 key","before":"原文","after":"改法","why":"理由"}]}；这只是建议，不是存稿或通过关卡。')
-  } else if (binding.stageId === 'brief') {
-    lines.push('如需在工作台展示选题卡，可使用 ```vwb-card JSON 代码块（字段 title、audience、hook、claim、style、app、assets、questions，没有 structure）；只有开哥能定题。')
-  }
+  const STAGE_CN = { brief: '选题', copy: '口播', storyboard: '分镜' }
+  lines.push(`本会话优先管「${STAGE_CN[binding.stageId] ?? binding.stageId}」，但开哥在这里聊别的阶段也直接接，不要让他换会话。切到别的阶段时先说一句现在改的是哪一步，需要那一步的规则就用 Skill 加载 vwb-topic / vwb-script / vwb-storyboard。`)
+  lines.push(`当前口播稿 lines.json：${binding.file ?? '暂无'}（每轮以磁盘为准）`)
+  lines.push('口播是按播出顺序排列的 {key, text, silent} 数组，silent 为静音秒数或 null，保留已有逐句 rate/pitch。改口播在开哥确认后用 vwb_save_copy 存整份稿（同轮只存一次），不用 vwb-patch。')
+  lines.push('选题卡用 ```vwb-card JSON 代码块展示（字段 title、audience、hook、claim、style、app、assets、questions，没有 structure）；只有开哥能定题。')
+  lines.push('分镜改动可用 ```vwb-patch 代码块展示，结构为 {"patches":[{"id":"原 key","before":"原文","after":"改法","why":"理由"}]}；这只是建议，不是存稿或通过关卡。')
   if (skillText) lines.push('', skillText)
   return lines.join('\n')
 }

@@ -83,8 +83,11 @@ test('无宿主 skill 接口时按阶段注入：只在绑定的口播会话注�
   assert.ok(!text.includes(otherSlug))
   assert.match(prompt({ agent: storyboard }), /当前阶段：storyboard/)
   assert.doesNotMatch(prompt({ agent: storyboard }), /# 口播改稿/)
-  assert.equal(save.when({ agent: storyboard }), false)
-  await assert.rejects(save.execute({ lines: original }, { agent: storyboard }), /仅限/)
+  // 开哥 12-10：各阶段会话都能管全阶段，分镜会话也能存口播，但补丁不能改口播
+  assert.equal(save.when({ agent: storyboard }), true)
+  assert.match(prompt({ agent: storyboard }), /vwb_save_copy/)
+  assert.equal(tools.get('vwb_patch_apply').when({ agent: storyboard }), true)
+  assert.throws(() => tools.get('vwb_patch_apply').execute({ stage: 'script', patches: [] }, { agent: storyboard }), /vwb_save_copy/)
   for (const change of [{ group: '未分组' }, { title: 'EP.996 对话·分镜' }, { members: ['s-other'] }]) {
     Object.assign(state, { title, group: '视频工作台', members: ['s-script'] }, change)
     assert.equal(save.when({ agent }), false)
@@ -126,7 +129,7 @@ test('技能判断意图：没有固定短语也能存，旧稿不覆盖且不�
   const oldData = readFileSync(oldFile, 'utf8')
   ask('这就挺好，照这个来。')
   state.events.push({ type: 'turn/end', seq: 6 })
-  await assert.rejects(save({ lines: revised }, exec), /只能在当前口播会话轮次内存稿/)
+  await assert.rejects(save({ lines: revised }, exec), /只能在当前会话轮次内存稿/)
   ask('这就挺好，照这个来。')
   await assert.rejects(save({ lines: [revised[0]] }, exec), /缺少原稿句：tag/)
   assert.equal(service.getCopy(slug).copy.version, version)

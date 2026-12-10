@@ -1530,7 +1530,8 @@ export function createService({ config = {}, logger = console } = {}) {
           const prefix = `${project.data.episode} 对话·`
           if (title !== `${prefix}${CHAT_STAGE_CN[stage]}` && title !== `${prefix}${stage}`) continue
           if (match) return null // 重复映射不猜写入目标
-          const versionDir = stageId === 'copy' ? core.currentVersionDir(project, stageId) : null
+          let versionDir = null
+          try { versionDir = core.currentVersionDir(project, 'copy') } catch { versionDir = null }
           match = { slug: project.slug, dir: project.dir, stageId, version: project.stage(stageId).version ?? null, file: versionDir ? join(versionDir, 'lines', 'zh.json') : null }
         }
       }
