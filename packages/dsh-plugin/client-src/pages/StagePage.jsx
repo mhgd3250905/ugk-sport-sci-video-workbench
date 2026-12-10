@@ -36,8 +36,8 @@ import { askConfirm } from '../components/AppConfirm.jsx'
 const UI_STAGES = [
   { key: 'topic', chat: 'topic', label: '选题', hint: '标准对话流：AI 给选题卡，你点「定题」才往下走' },
   { key: 'script', chat: 'script', label: '口播稿', hint: '每句一张卡；选中 @ 给 AI，只改这几句' },
-  { key: 'storyboard', chat: 'storyboard', label: '分镜', heading: '画面草稿', hint: '画面草稿·成片时 AI 再导演：每镜只定内容骨架（台词/画面要点/素材/意图），仅供参考，不约束成片；批注写给导演' },
-  { key: 'preview', chat: 'preview', label: '分镜预览', hint: '画面草稿·成片时 AI 再导演：逐镜卡（样帧 / 口播 / 字幕 / 时长），样帧是简单草稿画法，仅供参考' },
+  // 开哥 12-10 21:11：分镜与分镜预览合成一页（草稿图 + 内容骨架 + 逐镜通过），两道门合一
+  { key: 'storyboard', chat: 'storyboard', label: '分镜', heading: '画面草稿', hint: '画面草稿·成片时 AI 再导演：每镜看草稿图、口播、画面要点、素材，批注写给导演，逐镜点通过；仅供参考，不约束成片' },
   { key: 'produce', chat: 'produce', label: '出片', hint: '配音 → 时间线 → 样片 → 终稿；样片=草稿动起来看节奏，终稿=AI 按制作包重新制作' },
   { key: 'final', chat: 'produce', label: '成片确认', hint: '成片通过 → 归档；只有人点才生效' },
 ]
@@ -52,8 +52,7 @@ const UI_STAGES = [
 const STAGE_TASK = {
   topic: '和 AI 聊出选题卡，满意后点「定题」',
   script: '逐句看口播，要改就选中句子让 AI 改；满意后点「口播定稿」',
-  storyboard: '逐镜看画面与口播对应；满意后点「分镜定稿」',
-  preview: '逐镜看样帧，一镜一镜点通过；全过后点「预览通过」',
+  storyboard: '逐镜看草稿图、口播和画面，一镜一镜点通过；全过后点「分镜定稿」进出片',
   produce: '配音 → 时间线 → 画面 → 合成，跑完去成片确认',
   final: '看成片和质检，没问题点「成片通过」',
 }
@@ -62,8 +61,8 @@ const GATE_OF_STAGE = { topic: 'topic', script: 'script', storyboard: 'storyboar
 const GATE_DEFS = [
   { key: 'topic', label: '定题', stateId: 'brief', chatKey: 'topic' },
   { key: 'script', label: '口播定稿', stateId: 'copy', chatKey: 'script' },
-  { key: 'storyboard', label: '分镜定稿', stateId: 'storyboard', chatKey: 'storyboard' },
-  { key: 'preview', label: '预览通过', stateId: '', chatKey: 'preview', preview: true },
+  // 合一后的分镜定稿：逐镜全过才可点；点了同时记 storyboard 定稿 + 预览通过
+  { key: 'storyboard', label: '分镜定稿', stateId: 'storyboard', chatKey: 'storyboard', preview: true },
   { key: 'film', label: '成片通过', stateId: 'qc', chatKey: 'produce' },
 ]
 
@@ -98,7 +97,7 @@ function deriveUiStage(project) {
   if (next === 'brief') return 'topic'
   if (next === 'copy') return 'script'
   if (next === 'storyboard') return 'storyboard'
-  if (next === 'asset-spec' || next === 'scaffold') return 'preview'
+  if (next === 'asset-spec' || next === 'scaffold') return 'storyboard'
   if (['voice', 'timeline', 'compose', 'contact-sheet', 'render', 'mux', 'qc'].includes(next)) {
     return 'produce'
   }
@@ -118,7 +117,7 @@ function messageOf(cause) {
  *  - 内联编辑：口播句「改字」、镜「改画面」，都保存 `onInlineSave` → POST /chat/apply（单条补丁），
  *    失败把服务端原文红字显示，成功由调用方刷新 refs 并给出新版本号。
  */
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast, frameState }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast, frameState, previewState = '', frameSrc = '', headExtra = null, frameExtra = null, footer = null }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
@@ -174,6 +173,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
       data-stage={stage}
       data-needs-review={kind === 'shot' && item.needsReview ? 'true' : 'false'}
       data-problem={lineProblems.length > 0 ? 'true' : 'false'}
+      data-state={previewState || undefined}
       role="option"
       aria-selected={selected}
       tabIndex={0}
@@ -197,6 +197,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           {String(index + 1).padStart(2, '0')}
         </span>
         <span className="vwb-ref-card-title">{label}</span>
+        {headExtra}
         {silent > 0 ? <span className="vwb-chip">静音 {silent} s</span> : null}
         {kind === 'shot' && item.needsReview ? (
           <span className="vwb-chip vwb-chip--need" title="上游改过引用这一镜的口播句（命中才标黄）">
@@ -269,15 +270,17 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           {stage === 'storyboard' && slug ? (
             item.frameRel ? (
               <figure className="vwb-preview-frame vwb-shot-frame" data-has-frame="true">
-                <a className="vwb-preview-frame-link" href={api.mediaUrl(slug, item.frameRel)} target="_blank" rel="noreferrer" title="点开看原图">
-                  <img className="vwb-preview-frame-img vwb-shot-frame-img" src={api.mediaUrl(slug, item.frameRel)} alt={`${item.id} 的草稿图`} loading="lazy" />
+                <a className="vwb-preview-frame-link" href={frameSrc || api.mediaUrl(slug, item.frameRel)} target="_blank" rel="noreferrer" title="点开看原图" onClick={(event) => event.stopPropagation()}>
+                  <img className="vwb-preview-frame-img vwb-shot-frame-img" src={frameSrc || api.mediaUrl(slug, item.frameRel)} alt={`${item.id} 的草稿图`} loading="lazy" />
                 </a>
+                {frameExtra ? <figcaption onClick={(event) => event.stopPropagation()}>{frameExtra}</figcaption> : null}
               </figure>
             ) : (
               <div className="vwb-preview-frame vwb-shot-frame" data-empty="true">
                 <span className="vwb-preview-frame-empty">
                   {frameState?.error ? `草稿图没出来：${frameState.error}` : frameState?.busy ? '草稿图生成中…' : '等待生成草稿图'}
                 </span>
+                {frameExtra ? <span onClick={(event) => event.stopPropagation()}>{frameExtra}</span> : null}
               </div>
             )
           ) : null}
@@ -339,6 +342,11 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
                   用作画面
                 </button>
               ) : null}
+            </div>
+          ) : null}
+          {footer ? (
+            <div className="vwb-ref-card-preview" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+              {footer}
             </div>
           ) : null}
           {slug ? <ShotNotes slug={slug} item={item} pushToast={pushToast} /> : null}
@@ -513,7 +521,7 @@ function PoseHubDispatchModal({ ask, busy, onConfirm, onClose }) {
   )
 }
 
-function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
+function PreviewPanel({ slug, items, version, selected = [], onSelect, onInlineSave, frameStates = {}, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
   const derived = derivePreviewProgress(progress)
   const [rejecting, setRejecting] = useState('')
   const [rejectNote, setRejectNote] = useState('')
@@ -526,38 +534,6 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [materialBusy, setMaterialBusy] = useState('')
   const [materialModal, setMaterialModal] = useState(null)
   const [frameTick, setFrameTick] = useState({})
-  const [specOpen, setSpecOpen] = useState({})
-  // 开哥 12-10：进预览页就自动给没图的镜出草稿图（只走草稿帧，不排整片渲染），每镜每次进页只试一次
-  const autoTried = useRef(new Set())
-  useEffect(() => {
-    if (!slug) return undefined
-    const missing = items.filter((item) => item?.id && !item.frameRel && !autoTried.current.has(`${slug}:${item.id}`))
-    if (!missing.length) return undefined
-    let cancelled = false
-    ;(async () => {
-      let made = 0
-      for (const item of missing) {
-        if (cancelled) break
-        autoTried.current.add(`${slug}:${item.id}`)
-        setFrameBusy(item.id)
-        try {
-          const result = await api.renderPreviewFrame(slug, item.id, { draftOnly: true })
-          if (result?.frameRel) {
-            made += 1
-            setFrameEstimated((previous) => ({ ...previous, [item.id]: true }))
-          } else if (result?.error) setFrameError((previous) => ({ ...previous, [item.id]: result.error }))
-        } catch (cause) {
-          setFrameError((previous) => ({ ...previous, [item.id]: messageOf(cause) }))
-        }
-      }
-      setFrameBusy('')
-      if (!cancelled && made) onFrameReady?.({})
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [slug, items, onFrameReady])
-
   /** 素材状态（每镜一个槽，按 materials/inbox 与已导入记录算）。 */
   const loadMaterials = useCallback(async () => {
     if (!slug) return
@@ -741,7 +717,7 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
       </div>
       {poseHubAsk ? <PoseHubDispatchModal ask={poseHubAsk} busy={materialBusy.startsWith('posehub:')} onConfirm={confirmPoseHub} onClose={() => setPoseHubAsk(null)} /> : null}
       {materialModal ? <MaterialListModal data={materialModal} onClose={() => setMaterialModal(null)} pushToast={pushToast} /> : null}
-      <div className="vwb-v2-grid" role="list" aria-label="逐镜检查">
+      <div className="vwb-v2-grid" role="listbox" aria-multiselectable="true" aria-label="逐镜检查">
         {items.map((item, index) => {
           const shot = progress?.shots?.[item.id] ?? null
           const state = shot?.ok === true ? 'pass' : shot?.ok === false ? 'reject' : 'pending'
@@ -751,66 +727,48 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           const material = materials[item.id] ?? null
           const materialChip = MATERIAL_CHIP[material?.status] ?? null
           return (
-            <article className="vwb-ref-card vwb-preview-card" data-state={state} data-vwb-ref={item.id} key={item.id}>
-              <header className="vwb-ref-card-head">
-                <span className="vwb-ref-card-no">{String(index + 1).padStart(2, '0')}</span>
-                <code className="vwb-ref-card-id">@{item.id}</code>
-                <span className={'vwb-chip ' + (state === 'pass' ? 'vwb-chip--ok' : state === 'reject' ? 'vwb-chip--warn' : '')}>
-                  {state === 'pass' ? '已通过 ✓' : shotStateLabel(shot)}
-                </span>
-                {item.id === 'tag' ? <span className="vwb-chip">片尾 Tag</span> : null}
-                {frameEstimated[item.id] ? <span className="vwb-chip vwb-chip--warn">估算位置</span> : null}
-                {Number(item.seconds) > 0 ? <span className="vwb-muted">{Number(item.seconds).toFixed(1)} s</span> : null}
-                {String(item.notes ?? '').trim() ? <span className="vwb-ref-card-memo" title={`批注：${item.notes}`} aria-label="有批注">✎</span> : null}
-              </header>
-
-              {item.frameRel ? (
+            <RefCard
+              key={item.id}
+              item={item}
+              index={index}
+              stage="storyboard"
+              version={version}
+              selected={selected.includes(item.id)}
+              onSelect={onSelect}
+              onInlineSave={onInlineSave}
+              slug={slug}
+              pushToast={pushToast}
+              previewState={state}
+              frameSrc={item.frameRel ? frameSrc(item) : ''}
+              frameState={{ busy: frameBusy === item.id || frameStates[item.id]?.busy, error: frameError[item.id] || frameStates[item.id]?.error }}
+              headExtra={
                 <>
-                  <figure className="vwb-preview-frame" data-has-frame="true">
-                    <a className="vwb-preview-frame-link" href={frameSrc(item)} target="_blank" rel="noreferrer" title="点开看原图">
-                      <img
-                        className="vwb-preview-frame-img"
-                        src={frameSrc(item)}
-                        alt={`${item.id} 的关键帧 / 样帧`}
-                        loading="lazy"
-                      />
-                    </a>
-                    {frameNote[item.id] ? <figcaption className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</figcaption> : null}
-                  </figure>
+                  <span className={'vwb-chip ' + (state === 'pass' ? 'vwb-chip--ok' : state === 'reject' ? 'vwb-chip--warn' : '')}>
+                    {state === 'pass' ? '已通过 ✓' : shotStateLabel(shot)}
+                  </span>
+                  {item.id === 'tag' ? <span className="vwb-chip">片尾 Tag</span> : null}
+                  {frameEstimated[item.id] ? <span className="vwb-chip vwb-chip--warn">估算位置</span> : null}
                 </>
-              ) : (
-                <div className="vwb-preview-frame" data-empty="true">
-                  <span className="vwb-preview-frame-empty">未生成样帧</span>
-                  <button
-                    type="button"
-                    className="vwb-btn vwb-btn--xs"
-                    disabled={frameBusy === item.id}
-                    onClick={() => generateFrame(item)}
-                    aria-label={`生成 @${item.id} 的样帧`}
-                    title="配音前按分镜秒数出草稿样帧；配音、镜头数据生成后出正式帧"
-                  >
-                    {frameBusy === item.id ? '生成中…' : '生成样帧'}
-                  </button>
-                  {frameError[item.id] ? <span className="vwb-inline-error">{frameError[item.id]}</span> : null}
-                  {!frameError[item.id] && frameNote[item.id] ? (
-                    <span className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</span>
+              }
+              frameExtra={
+                <>
+                  {!item.frameRel ? (
+                    <button
+                      type="button"
+                      className="vwb-btn vwb-btn--xs"
+                      disabled={frameBusy === item.id}
+                      onClick={() => generateFrame(item)}
+                      aria-label={`生成 @${item.id} 的样帧`}
+                      title="配音前按分镜秒数出草稿样帧；配音、镜头数据生成后出正式帧"
+                    >
+                      {frameBusy === item.id ? '生成中…' : '重出草稿图'}
+                    </button>
                   ) : null}
-                </div>
-              )}
-
-              <p className="vwb-ref-card-say">
-                <span className="vwb-ref-card-tag">口播</span>
-                {shotSayLabel(item).text}
-              </p>
-              <p className="vwb-ref-card-text">
-                <span className="vwb-ref-card-tag">画面</span>
-                <span className="vwb-ref-card-picture" data-clamped={specOpen[item.id] ? 'false' : 'true'}>{item.text || '（无画面描述）'}</span>
-                {String(item.text ?? '').length > 60 ? (
-                  <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--xs" onClick={() => setSpecOpen((previous) => ({ ...previous, [item.id]: !previous[item.id] }))}>
-                    {specOpen[item.id] ? '收起规格' : '展开给渲染机的规格'}
-                  </button>
-                ) : null}
-              </p>
+                  {frameNote[item.id] ? <span className="vwb-muted vwb-preview-frame-note">{frameNote[item.id]}</span> : null}
+                </>
+              }
+              footer={
+                <>
               <div className="vwb-material-row" data-status={material?.status ?? 'unknown'}>
                 <span className="vwb-ref-card-tag">素材</span>
                 {materialChip ? <span className={'vwb-chip ' + materialChip.tone}>{materialChip.text}</span> : <span className="vwb-muted">—</span>}
@@ -923,8 +881,9 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
                   )}
                 </div>
               )}
-              <ShotNotes slug={slug} item={item} pushToast={pushToast} />
-            </article>
+                </>
+              }
+            />
           )
         })}
       </div>
@@ -1659,7 +1618,8 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   }, [uiStage, slug, currentVersion, items, refreshAfterFrame])
 
   const switchStage = useCallback(
-    (next) => {
+    (rawNext) => {
+      const next = rawNext === 'preview' ? 'storyboard' : rawNext
       if (!STAGE_BY_KEY[next] || next === activeUiStage.current) return
       activeUiStage.current = next
       setUiStage(next)
@@ -1822,16 +1782,28 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   /** ④「预览通过」：逐镜全过才可点；点了才把这个关卡记成「已确认」→ 进 ⑤出片。 */
   const passPreview = useCallback(async () => {
     const summary = progress ? `${progress.passed}/${progress.total} 逐镜全过` : '逐镜全过'
-    if (!progress?.allPassed) return
+    if (!progress?.allPassed || gateBusy) return
+    setGateBusy('storyboard')
     try {
+      // 合一关卡：先记分镜定稿（已定过则跳过），再记预览通过
+      if (chatGates?.storyboard !== true) {
+        const result = await api.approveStage(slug, 'storyboard', '')
+        if (result?.project) {
+          setProject(result.project)
+          setHistory(result.history ?? [])
+          onProjectUpdated?.(result.project)
+        }
+      }
       await api.saveChatState(slug, { previewConfirmed: true })
       setPreviewConfirmed(true)
-      pushToast?.(`预览通过（${summary}）：关卡已确认，进入出片。出片接口会再检查一次逐镜状态。`, 'ok')
+      pushToast?.(`分镜定稿（${summary}）：进入出片。出片接口会再检查一次逐镜状态。`, 'ok')
       switchStage('produce')
     } catch (cause) {
-      pushToast?.(`记录「预览通过」失败：${messageOf(cause)}`, 'bad')
+      pushToast?.(`分镜定稿失败：${messageOf(cause)}`, 'bad')
+    } finally {
+      setGateBusy('')
     }
-  }, [progress, pushToast, slug, switchStage])
+  }, [chatGates, gateBusy, onProjectUpdated, progress, pushToast, slug, switchStage])
 
   // ── 版本切换（只在用户点击后调用现有 POST /versions）──────────────────────────
   const restoreStageId =
@@ -1908,7 +1880,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         const stationState = chatStages?.[def.chatKey] ?? null
         // ④预览：逐镜全过只让按钮亮；关卡状态要等开哥点「预览通过」才变「已确认」。
         // 已确认也要逐镜仍全过：撤回/退回一镜后立即回到未过，不等后端刷新
-        const previewOk = previewConfirmed && progress?.allPassed === true
+        const previewOk = previewConfirmed && progress?.allPassed === true && chatGates?.[def.key] === true
         const passed = def.preview ? previewOk : chatGates?.[def.key] === true
         const state = def.preview
           ? previewOk
@@ -1925,6 +1897,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           state,
           version: stationState?.version ?? '',
           passed,
+          preview: def.preview === true,
           progress: def.preview ? progress : null,
         }
       }),
@@ -2009,7 +1982,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
               {uiStage === 'storyboard' || uiStage === 'preview' ? (
                 <span className="vwb-chip vwb-chip--draft" title="画面草稿：仅供参考，不约束成片；构图、动效、转场在成片时由 AI 再导演">草稿·成片时 AI 再导演</span>
               ) : null}
-              <TemplateChip slug={slug} pushToast={pushToast} onChanged={() => uiStage === 'preview' && refresh()} />
+              <TemplateChip slug={slug} pushToast={pushToast} onChanged={() => uiStage === 'storyboard' && refresh()} />
               {uiStage === 'storyboard' && onNavigate ? (
                 <button
                   type="button"
@@ -2305,10 +2278,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                 )
               })}
             </div>
-          ) : uiStage === 'preview' ? (
+          ) : uiStage === 'storyboard' ? (
             <PreviewPanel
               slug={slug}
-              items={items}
+              items={items.map((item) => ({ ...item, needsReview: needsReview(item.id) }))}
+              version={currentVersion}
+              selected={selected}
+              onSelect={handleSelect}
+              onInlineSave={saveInline}
+              frameStates={shotFrames}
               progress={progress}
               busyKey={previewBusyKey}
               pushToast={pushToast}

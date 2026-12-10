@@ -106,7 +106,7 @@ export default function StageBar({ stages = [], current = '', onSelect, gates = 
 export function GateAction({ gate, busy = false, progressError = '', onApprove, onPassPreview, showButton = true }) {
   if (!gate) return null
   const meta = gateMeta(gate.state)
-  const isPreview = gate.key === 'preview'
+  const isPreview = gate.preview === true || gate.key === 'preview'
   const done = gate.state === 'done'
   const allPassed = Boolean(gate.progress?.allPassed)
   const canClick = isPreview ? allPassed && !done : gate.state === 'needs_review'
