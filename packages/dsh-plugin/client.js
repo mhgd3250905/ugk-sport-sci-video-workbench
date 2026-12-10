@@ -3812,7 +3812,7 @@ async function selectVideoTemplate(slug, templateId, { confirm = false } = {}) {
   }
   return request(`/projects/${encodeURIComponent(slug)}/templates/select`, { method: "POST", body: { templateId, confirm } });
 }
-async function generateVideoTemplate(slug, { description = "", refImage = "", previousId = null } = {}) {
+async function generateVideoTemplate(slug, { description = "", refImage = "", previousId = null, baseTemplateId = null } = {}) {
   if (isMockMode()) {
     return offline(() => {
       const rt = mockTplRuntime();
@@ -3822,7 +3822,16 @@ async function generateVideoTemplate(slug, { description = "", refImage = "", pr
       return { draft, fixes: ["字幕强调色（yellow #FFE45C）对比度够，没改", "英文字体 mono 在可用字体里"].slice(0, previousId ? 0 : 1), trialKeys: ["hook", "ex1", "dose"], fonts: MOCK_TPL_FONTS, message: "生成好了。" };
     });
   }
-  return request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: "POST", body: { description, refImage, previousId }, timeoutMs: 18e4 });
+  const first = await request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: "POST", body: { description, refImage, previousId, baseTemplateId }, timeoutMs: 18e4 });
+  if (!first?.pending) return first;
+  const deadline = Date.now() + 20 * 6e4;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const job = await request(`/projects/${encodeURIComponent(slug)}/templates/job`, { method: "POST", body: { jobId: first.jobId }, timeoutMs: 3e4 });
+    if (job.state === "done") return { ...job, sessionTitle: first.sessionTitle };
+    if (job.state === "error") throw new Error(`「${first.sessionTitle}」没给出可用模板：${job.error}`);
+  }
+  throw new Error(`「${first.sessionTitle}」20 分钟没出结果，去会话里看看`);
 }
 async function renderTemplateTrial(slug, { key, draftId = null, templateId = null }) {
   if (isMockMode()) {
@@ -8896,6 +8905,7 @@ function TemplateLibraryModal({ slug, initial = null, onClose, onChanged, pushTo
   const [busy, setBusy] = (0, import_react26.useState)("");
   const [confirmFor, setConfirmFor] = (0, import_react26.useState)(null);
   const [mode, setMode] = (0, import_react26.useState)(startCreate ? "create" : "list");
+  const [base, setBase] = (0, import_react26.useState)(null);
   const [rerender, setRerender] = (0, import_react26.useState)(null);
   (0, import_react26.useEffect)(() => {
     let alive = true;
@@ -8949,12 +8959,17 @@ function TemplateLibraryModal({ slug, initial = null, onClose, onChanged, pushTo
       AiTemplateCreator,
       {
         slug,
+        base,
         fonts: view?.fonts,
         pushToast,
-        onBack: () => setMode("list"),
+        onBack: () => {
+          setBase(null);
+          setMode("list");
+        },
         onClose,
         onSaved: (next) => {
           apply2(next);
+          setBase(null);
           setMode("list");
         }
       }
@@ -8982,11 +8997,24 @@ function TemplateLibraryModal({ slug, initial = null, onClose, onChanged, pushTo
           onClick: () => choose(tpl)
         },
         current2 ? "本期在用" : busy === "select:" + tpl.id ? "切换中…" : "选用"
+      ), /* @__PURE__ */ import_react26.default.createElement(
+        "button",
+        {
+          type: "button",
+          className: "vwb-btn vwb-btn--xs vwb-btn--ghost",
+          disabled: Boolean(busy),
+          title: "在这个模板基础上让 AI 改，存为新模板，原版不动",
+          onClick: () => {
+            setBase(tpl);
+            setMode("create");
+          }
+        },
+        "让 AI 改"
       )));
     }), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-tpl-card vwb-tpl-new", onClick: () => setMode("create") }, /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-tpl-new-plus", "aria-hidden": "true" }, "＋"), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-tpl-name" }, "AI 新建模板"), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-muted" }, "一句话说想要什么感觉，先出 3 张试帧看看"))))
   );
 }
-function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast }) {
+function AiTemplateCreator({ slug, base = null, fonts, onBack, onClose, onSaved, pushToast }) {
   const [text, setText] = (0, import_react26.useState)("");
   const [refImage, setRefImage] = (0, import_react26.useState)("");
   const [draft, setDraft] = (0, import_react26.useState)(null);
@@ -9012,7 +9040,7 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
     if (!description) return;
     setBusy("gen");
     try {
-      const result = await generateVideoTemplate(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null });
+      const result = await generateVideoTemplate(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null, baseTemplateId: draft ? null : base?.id ?? null });
       setDraft(result.draft);
       setFixes(result.fixes ?? []);
       setText("");
@@ -9049,11 +9077,11 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
   return /* @__PURE__ */ import_react26.default.createElement(
     Modal,
     {
-      title: "AI 新建模板",
-      description: draft ? "看看试帧，满意就存进模板库；不满意再说一句怎么改。" : "一句话说想要什么感觉，比如「暖色复古胶片，字幕用宋体」。",
+      title: base ? `让 AI 改「${base.name}」` : "AI 新建模板",
+      description: busy === "gen" ? "已交给本期「对话·模板」会话在做，可以在会话里继续跟它说；做好自动出 3 张试帧。" : draft ? "看看试帧，满意就存进模板库（另存新模板，不覆盖原版）；不满意再说一句怎么改。" : base ? "说一句想怎么改，比如「字幕换宋体，背景暖一点」。改完另存新模板，原版不动。" : "一句话说想要什么感觉，比如「暖色复古胶片，字幕用宋体」。",
       onClose,
       busy: Boolean(busy),
-      footer: draft ? /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--ghost", disabled: Boolean(busy), onClick: discard }, "放弃"), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--primary", disabled: Boolean(busy), onClick: () => save(confirmSave) }, busy === "save" ? "存入中…" : confirmSave ? "确定存入并换模板" : "存入模板库并选用")) : /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", disabled: Boolean(busy), onClick: onBack }, "返回模板库"), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--primary", disabled: !text.trim() || Boolean(busy), onClick: generate }, busy === "gen" ? "生成中…" : "生成"))
+      footer: draft ? /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--ghost", disabled: Boolean(busy), onClick: discard }, "放弃"), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--primary", disabled: Boolean(busy), onClick: () => save(confirmSave) }, busy === "save" ? "存入中…" : confirmSave ? "确定存入并换模板" : "存入模板库并选用")) : /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm", disabled: Boolean(busy), onClick: onBack }, "返回模板库"), /* @__PURE__ */ import_react26.default.createElement("button", { type: "button", className: "vwb-btn vwb-btn--sm vwb-btn--primary", disabled: !text.trim() || Boolean(busy), onClick: generate }, busy === "gen" ? "会话在做…" : "生成"))
     },
     /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-tpl-ai" }, draft ? /* @__PURE__ */ import_react26.default.createElement(import_react26.default.Fragment, null, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-tpl-ai-head" }, /* @__PURE__ */ import_react26.default.createElement("strong", null, draft.name), /* @__PURE__ */ import_react26.default.createElement(Swatches, { style }), /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-muted" }, fontLabel(fonts, "cn", style?.fonts?.cn), " · ", fontLabel(fonts, "en", style?.fonts?.en)), draft.summary ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-tpl-summary" }, draft.summary) : null), /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-tpl-trials" }, trials.map((trial) => /* @__PURE__ */ import_react26.default.createElement("figure", { className: "vwb-tpl-trial", key: trial.key, "data-state": trial.state }, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-tpl-thumb" }, trial.state === "ok" ? /* @__PURE__ */ import_react26.default.createElement("img", { src: trial.url || mediaUrl(slug, trial.frameRel), alt: `${trial.key} 试帧` }) : trial.state === "busy" ? /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-muted" }, "出帧中…") : /* @__PURE__ */ import_react26.default.createElement("span", { className: "vwb-muted", title: trial.error }, "没出来")), /* @__PURE__ */ import_react26.default.createElement("figcaption", { className: "vwb-mono" }, "@", trial.key)))), draft.guidance ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-tpl-guide-full" }, draft.guidance) : null, fixes.length ? /* @__PURE__ */ import_react26.default.createElement("details", { className: "vwb-tpl-fixes" }, /* @__PURE__ */ import_react26.default.createElement("summary", null, "自动纠正了 ", fixes.length, " 处"), /* @__PURE__ */ import_react26.default.createElement("ul", null, fixes.map((fix, i) => /* @__PURE__ */ import_react26.default.createElement("li", { key: i }, fix)))) : null, confirmSave ? /* @__PURE__ */ import_react26.default.createElement("p", { className: "vwb-tpl-confirm" }, "分镜已定稿，存入后换模板会让成片画面变化；再点一次「确定存入并换模板」。") : null, /* @__PURE__ */ import_react26.default.createElement("div", { className: "vwb-tpl-ai-input" }, /* @__PURE__ */ import_react26.default.createElement(
       "input",

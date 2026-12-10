@@ -143,9 +143,11 @@ export function createService({ config = {}, logger = console } = {}) {
   let roots = rootsOf(settings)
   /** 「派给负责 AI 做终稿」的会话接口：{ label, available(), start({title,prompt,cwd,project}) → {sessionId,url}, status?(id) → {state,lastText} }。 */
   let finalAgent = null
+  /** 模板会话任务（开哥 12-10 19:16：AI 新建模板单拎「对话·模板」会话）：jobId → { state, result?, error?, sessionTitle } */
+  const templateJobs = new Map()
 
   // ── 对话坞 ↔ DSH 会话（开哥 12-10）──
-  const CHAT_STAGE_CN = { topic: '选题', script: '口播', storyboard: '分镜', preview: '预览', produce: '出片' }
+  const CHAT_STAGE_CN = { topic: '选题', script: '口播', storyboard: '分镜', preview: '预览', produce: '出片', template: '模板' }
   const CHAT_STAGE_ID = { topic: 'brief', script: 'copy', storyboard: 'storyboard', preview: 'contact-sheet', produce: 'render' }
   const chatSessionFile = (project) => join(project.dir, 'chat', 'dsh-sessions.json')
   const readChatSessions = (project) => {
@@ -167,7 +169,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const snap = await finalAgent.snapshot(sessionId).catch(() => null)
       if (!snap?.exists) sessionId = null
     }
-    const turn = `〔来自工作台对话坞〕\n${prompt.requirement}`
+    const turn = `${prompt.prefix ?? '〔来自工作台对话坞〕'}\n${prompt.requirement}`
     let before = 0
     if (!sessionId) {
       const label = String(project.data.episode ?? project.slug)
@@ -351,6 +353,16 @@ export function createService({ config = {}, logger = console } = {}) {
   const draftFile = (draftId) => {
     if (!/^d-[a-z0-9-]{4,40}$/.test(String(draftId ?? ''))) throw new Error('模板草稿标识无效')
     return join(templateLib(), '_drafts', `${draftId}.json`)
+  }
+  /** AI 回复的模板 JSON → 校验纠正 → 存成草稿（templates/_drafts）→ 返回草稿 + 3 个试帧镜。 */
+  const finishTemplateDraft = (project, doc, { description, previous, body, model }) => {
+    const { draft, fixes } = core.templateDraftFromReply(doc, { previous, current: templateOf(project), description })
+    const draftId = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+    const record = { ...draft, draftId, prompt: description, refImage: String(body.refImage ?? ''), previousId: body.previousId ?? null, baseTemplateId: previous?.baseTemplateId ?? null, slug: project.slug, model, createdAt: core.isoShanghai(), trial: {} }
+    mkdirSync(join(templateLib(), '_drafts'), { recursive: true })
+    core.writeJson(draftFile(draftId), record)
+    const keys = core.previewShots(project)
+    return { draft: record, fixes, trialKeys: core.pickTrialKeys(keys, 3), fonts: core.FONT_OPTIONS, message: fixes.length ? `生成好了，自动纠正了 ${fixes.length} 处。` : '生成好了。' }
   }
   /** 把项目所选模板的 style 写进所有已存在的正式渲染根。 */
   const syncProjectStyle = (project) => {
@@ -967,8 +979,42 @@ export function createService({ config = {}, logger = console } = {}) {
       if (!description && !body.previousId) throw new Error('先用一句话说说想要什么样的模板')
       let previous = null
       if (body.previousId) previous = core.readJson(draftFile(body.previousId), null)
+      // 「让 AI 改」库里已有模板：以它为上一版，存入时另起新模板，不覆盖原版
+      if (!previous && body.baseTemplateId) {
+        const base = core.readTemplate(templateLib(), String(body.baseTemplateId))
+        if (!base || base.deletedAt) throw new Error('要改的模板不存在')
+        if (!description) throw new Error('说一句想怎么改')
+        previous = { name: base.name, style: base.style, look: base.look, guidance: base.guidance, baseTemplateId: base.id }
+      }
       let doc
       let model = 'mock'
+      const useSession = body.mock !== true && process.env.VWB_TEMPLATE_MOCK !== '1' && process.env.VWB_TEMPLATE_DIRECT !== '1' && Boolean(finalAgent?.available?.() && typeof finalAgent.send === 'function' && typeof finalAgent.snapshot === 'function')
+      if (useSession) {
+        // 走本期「对话·模板」会话：同一会话来回改，有上下文；回复里的模板 JSON 由工作台校验后存进 templates/_drafts
+        const prompt = core.buildTemplatePrompt({ description, refImage: String(body.refImage ?? '').slice(0, 300), previous, current: templateOf(project) })
+        const requirement = [
+          prompt.system,
+          '当前目录是本期项目目录：设计前可以先看本期口播和分镜，让模板贴合这期内容。不要改项目里的任何文件；模板由工作台校验后存进模板库。',
+          prompt.messages[0].content,
+          '最后一条回复只放模板 JSON。',
+        ].join('\n\n')
+        const jobId = 'tj-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+        const sessionTitle = `${project.data.episode ?? project.slug} 对话·模板`
+        const job = { state: 'running', sessionTitle, startedAt: Date.now() }
+        templateJobs.set(jobId, job)
+        for (const [id, old] of templateJobs) if (Date.now() - old.startedAt > 6 * 3600e3) templateJobs.delete(id)
+        const route = stageRoute('storyboard')
+        runChatTurnInSession(project, { stage: 'template', requirement, prefix: '〔来自工作台模板库〕' }, route, null, null)
+          .then((reply) => {
+            job.result = finishTemplateDraft(project, core.parseTemplateReply(reply.text), { description, previous, body, model: reply.model ?? route?.model ?? 'DSH 会话' })
+            job.state = 'done'
+          })
+          .catch((error) => {
+            job.state = 'error'
+            job.error = String(error?.message ?? error).slice(0, 300)
+          })
+        return { pending: true, jobId, sessionTitle, message: `已交给「${sessionTitle}」会话，做好自动出试帧。` }
+      }
       if (body.mock === true || process.env.VWB_TEMPLATE_MOCK === '1') {
         doc = JSON.parse(JSON.stringify(core.MOCK_AI_TEMPLATE))
       } else {
@@ -984,13 +1030,14 @@ export function createService({ config = {}, logger = console } = {}) {
         doc = core.parseTemplateReply(ensureModelText(result, status.provider ?? ''))
         model = result.model ?? status.model ?? ''
       }
-      const { draft, fixes } = core.templateDraftFromReply(doc, { previous, current: templateOf(project), description })
-      const draftId = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
-      const record = { ...draft, draftId, prompt: description, refImage: String(body.refImage ?? ''), previousId: body.previousId ?? null, slug: project.slug, model, createdAt: core.isoShanghai(), trial: {} }
-      mkdirSync(join(templateLib(), '_drafts'), { recursive: true })
-      core.writeJson(draftFile(draftId), record)
-      const keys = core.previewShots(project)
-      return { draft: record, fixes, trialKeys: core.pickTrialKeys(keys, 3), fonts: core.FONT_OPTIONS, message: fixes.length ? `生成好了，自动纠正了 ${fixes.length} 处。` : '生成好了。' }
+      return finishTemplateDraft(project, doc, { description, previous, body, model })
+    },
+
+    /** 模板会话任务进度：running → done（带草稿与试帧镜）/ error。 */
+    templateJobStatus(body = {}) {
+      const job = templateJobs.get(String(body.jobId ?? ''))
+      if (!job) throw new Error('模板任务不存在（工作台可能重启过），请重新生成')
+      return { jobId: body.jobId, state: job.state, sessionTitle: job.sessionTitle, ...(job.state === 'done' ? job.result : {}), ...(job.state === 'error' ? { error: job.error } : {}) }
     },
 
     /** 用模板草稿（draftId）或已存模板（templateId）给本项目一镜出试帧（不动正式草稿帧）。 */

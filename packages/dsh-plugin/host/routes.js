@@ -384,6 +384,7 @@ function registerOn(ctx, webServer, { service, logger }) {
         // 视频模板库：选用 / AI 新建 / 试帧 / 存入 / 放弃 / 软删
         if (action === 'templates/select') return sendJson(res, 200, { ok: true, ...service.selectVideoTemplate(slug, body) })
         if (action === 'templates/generate') return sendJson(res, 200, { ok: true, ...(await service.generateVideoTemplate(slug, body)) })
+        if (action === 'templates/job') return sendJson(res, 200, { ok: true, ...service.templateJobStatus(body) })
         if (action === 'templates/trial') return sendJson(res, 200, { ok: true, ...service.renderTemplateTrial(slug, body) })
         if (action === 'templates/save') return sendJson(res, 200, { ok: true, ...service.saveVideoTemplate(slug, body) })
         if (action === 'templates/discard') return sendJson(res, 200, { ok: true, ...service.discardTemplateDraft(body) })
