@@ -6246,6 +6246,7 @@ function ChatDock({
   onClearSelected,
   pushToast,
   onApplied,
+  onSavedCopy,
   onGateChanged,
   onAdvanceStage,
   topicCanvas = null,
@@ -6482,7 +6483,8 @@ function ChatDock({
         editedFields: editedFields.length ? editedFields : void 0
       });
       const raw = String(result?.text ?? "");
-      const blocks = parseBlocks(raw).map((block) => {
+      const saveRequested = stageKey === "script" && result?.saveRequested === true;
+      const blocks = (saveRequested ? [{ type: "text", text: raw }] : parseBlocks(raw)).map((block) => {
         if (block.type === "patch") return { ...block, selected: snapshot };
         if (block.type === "card" && currentCard && block.value && !block.error) {
           const merged = focusFields.length ? mergeTopicCard(currentCard, block.value, focusFields) : block.value;
@@ -6519,6 +6521,10 @@ function ChatDock({
           blocks: serializeBlocks(blocks)
         }
       });
+      if (saveRequested) {
+        if (typeof result.savedCopyVersion === "string") onSavedCopy?.();
+        return;
+      }
       blocks.forEach((block, index) => {
         if (block.type === "patch") previewPatch(stageKey, aiId, index, block, snapshot);
       });
@@ -6544,6 +6550,7 @@ function ChatDock({
     messagesByStage,
     topicCanvas,
     onAdoptTopic,
+    onSavedCopy,
     action,
     busy,
     historyLoading,
@@ -9806,6 +9813,14 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
   const selectionTimer = (0, import_react29.useRef)(0);
   const activeUiStage = (0, import_react29.useRef)("script");
   const stageLoadSeq = (0, import_react29.useRef)(0);
+  const activeSlug = (0, import_react29.useRef)(null);
+  (0, import_react29.useLayoutEffect)(() => {
+    activeSlug.current = slug;
+    return () => {
+      activeSlug.current = null;
+      ++stageLoadSeq.current;
+    };
+  }, [slug]);
   const stageDef = STAGE_BY_KEY[uiStage] ?? UI_STAGES[1];
   const chatStage = stageDef.chat;
   const refs = chat?.refs ?? {};
@@ -10024,7 +10039,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
   }, [slug, historyShotTick]);
   const loadStageData = (0, import_react29.useCallback)(
     async (nextUi, options = {}) => {
-      if (!slug || nextUi !== activeUiStage.current) return;
+      if (!slug || slug !== activeSlug.current || nextUi !== activeUiStage.current) return;
       const loadSeq = ++stageLoadSeq.current;
       const def = STAGE_BY_KEY[nextUi] ?? UI_STAGES[1];
       if (options.silent) setRefreshing(true);
@@ -10805,6 +10820,7 @@ function StagePage({ slug, pushToast, onNavigate, onProjectUpdated }) {
       pushToast,
       focusToken,
       runRequest,
+      onSavedCopy: () => refresh({ reportVersionError: true }),
       onApplied: () => {
         refresh({ clearSelection: true });
         if (uiStage !== "script") reloadVersions();

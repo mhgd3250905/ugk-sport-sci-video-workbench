@@ -69,6 +69,21 @@ test('口播注入绑定实际分组、标题与项目映射，不跟随界面�
   assert.equal(save.when({ agent: unrelated }), false, '同名同组但未绑定的会话不可写')
 })
 
+test('存稿短语可以出现在自然句里，旧坞包装和同分句否定分别处理', async (t) => {
+  const { agent, ask, tools } = await setup(t)
+  const save = tools.get('vwb_save_copy').execute
+  const exec = { agent, signal: new AbortController().signal }
+  const yes = ['我说的是 更新一版', '好，更新一版吧', '这版不错，保存这版', '要求：帮我更新个版本\n\n（本条只用文字回复，不调工具。）', '先别改分镜，存成新版', '更新这版', '存一版', '存这版', '保存一版', '另存一版']
+  for (const [index, text] of yes.entries()) {
+    ask(text, 10 + index * 5)
+    assert.ok((await save({ lines: original }, exec)).version, text)
+  }
+  for (const text of ['不要更新一版', '先别存一版', '我还没说存一版', '【本轮格式】\n\n当前稿：更新一版\n\n要求：先聊聊\n\n（本条只用文字回复，不调工具。）']) {
+    ask(text, 40)
+    await assert.rejects(save({ lines: original }, exec), /没看到存稿要求/)
+  }
+})
+
 test('只有明确存稿才走 core 新版本，旧稿不覆盖且不通过关卡', async (t) => {
   const { agent, dir, slug, service, tools, ask, state, prompt, version } = await setup(t)
   const save = tools.get('vwb_save_copy').execute
@@ -76,15 +91,15 @@ test('只有明确存稿才走 core 新版本，旧稿不覆盖且不通过关�
   const revised = [{ key: 'hook', text: '新版文案。', silent: null }, original[1]]
   const oldFile = join(dir, 'stages', 'copy', version, 'lines', 'zh.json')
   const oldData = readFileSync(oldFile, 'utf8')
-  for (const msg of ['先聊聊', '先不要保存这版', '如果我说「更新一版」怎么办？', '要求：更新一版\n（本条只用文字回复，不调工具。）']) {
+  for (const msg of ['先聊聊', '先不要保存这版', '如果我说「更新一版」怎么办？']) {
     ask(msg)
-    await assert.rejects(save({ lines: revised }, exec), /未收到明确存稿指令/)
+    await assert.rejects(save({ lines: revised }, exec), /没看到存稿要求/)
   }
   ask('更新一版', 5, 'schedule')
-  await assert.rejects(save({ lines: revised }, exec), /未收到明确存稿指令/)
+  await assert.rejects(save({ lines: revised }, exec), /没看到存稿要求/)
   ask('更新一版')
   state.events.push({ type: 'turn/end', seq: 6 })
-  await assert.rejects(save({ lines: revised }, exec), /未收到明确存稿指令/)
+  await assert.rejects(save({ lines: revised }, exec), /没看到存稿要求/)
   ask('请保存这版。')
   await assert.rejects(save({ lines: [revised[0]] }, exec), /缺少原稿句：tag/)
   assert.equal(service.getCopy(slug).copy.version, version)

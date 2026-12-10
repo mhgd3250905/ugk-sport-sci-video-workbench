@@ -11,7 +11,7 @@
  *  - 出片页复用 RearProgress（P4 占位）；成片确认页展示成片路径 + 「成片通过」（人点 approve）。
  *  - 版本：口播从 GET /copy 重读版本列表；切换版本沿用 POST /versions。
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar, { GateAction } from '../components/StageBar.jsx'
@@ -1040,6 +1040,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const selectionTimer = useRef(0)
   const activeUiStage = useRef('script')
   const stageLoadSeq = useRef(0)
+  const activeSlug = useRef(null)
+  // 换项目时同步失效：旧对话回包不应启动刷新，已开始的读盘也不应更新页面。
+  useLayoutEffect(() => {
+    activeSlug.current = slug
+    return () => {
+      activeSlug.current = null
+      ++stageLoadSeq.current
+    }
+  }, [slug])
 
   const stageDef = STAGE_BY_KEY[uiStage] ?? UI_STAGES[1]
   const chatStage = stageDef.chat
@@ -1291,7 +1300,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
 
   const loadStageData = useCallback(
     async (nextUi, options = {}) => {
-      if (!slug || nextUi !== activeUiStage.current) return
+      if (!slug || slug !== activeSlug.current || nextUi !== activeUiStage.current) return
       const loadSeq = ++stageLoadSeq.current
       const def = STAGE_BY_KEY[nextUi] ?? UI_STAGES[1]
       if (options.silent) setRefreshing(true)
@@ -2275,6 +2284,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           pushToast={pushToast}
           focusToken={focusToken}
           runRequest={runRequest}
+          onSavedCopy={() => refresh({ reportVersionError: true })}
           onApplied={() => {
             refresh({ clearSelection: true })
             if (uiStage !== 'script') reloadVersions()

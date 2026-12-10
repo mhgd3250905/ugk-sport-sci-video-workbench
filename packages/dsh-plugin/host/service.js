@@ -14,6 +14,7 @@ import { core } from './core.js'
 import { prepareDraftShotRoot } from './draft-shots.js'
 import { pickFrameRel } from '../client-src/lib/frame-rel.js'
 import { loadSettings, rootsOf, saveSettings } from './settings.js'
+import { DOCK_TEXT_ONLY_SUFFIX, isCopySaveRequest } from './script-session.js'
 
 /** 模型动作定义（界面与校验共用一份）。 */
 
@@ -158,9 +159,9 @@ export function createService({ config = {}, logger = console } = {}) {
     mkdirSync(join(project.dir, 'chat'), { recursive: true })
     writeFileSync(chatSessionFile(project), JSON.stringify(map, null, 2))
   }
-  const CHAT_SESSION_INTRO = '这是视频工作台「对话坞」会话。对话坞转发的轮次会带上画布当前稿（refs / 选题卡）和开哥这句要求，这些轮次只用文字回复：不要调用工具、不要读写文件、不要运行命令；需要改稿按格式输出 ```vwb-patch 或 ```vwb-card，由工作台给开哥采用。用画布随本轮发来的当前稿，不要假定以前的版本已采用。'
-  const SCRIPT_SESSION_INTRO = '开哥若直接在本 DSH 口播会话里发消息（不是对话坞转发），按系统提示的口播会话规则讨论；仅在开哥明确要求保存时存一版。'
-  async function runChatTurnInSession(project, prompt, route, signal, onSession) {
+  const CHAT_SESSION_INTRO = '这是视频工作台「对话坞」会话。对话坞转发的普通改稿会带上画布当前稿（refs / 选题卡）和开哥这句要求，这些轮次只用文字回复：不要调用工具、不要读写文件、不要运行命令；需要改稿按格式输出 ```vwb-patch 或 ```vwb-card，由工作台给开哥采用。用画布随本轮发来的当前稿，不要假定以前的版本已采用。'
+  const SCRIPT_SESSION_INTRO = '在口播会话或对话坞明确收到存稿要求时，按系统提示的口播会话规则存一版。'
+  async function runChatTurnInSession(project, prompt, route, signal, onSession, saveRequested) {
     const sessions = readChatSessions(project)
     let entry = sessions[prompt.stage]
     let sessionId = entry?.sessionId ?? null
@@ -168,19 +169,21 @@ export function createService({ config = {}, logger = console } = {}) {
       const snap = await finalAgent.snapshot(sessionId).catch(() => null)
       if (!snap?.exists) sessionId = null
     }
-    const turn = [prompt.rules ? `【本轮格式】\n${prompt.rules}` : '', prompt.context, `要求：${prompt.requirement}`, '（本条只用文字回复，不调工具。）'].filter(Boolean).join('\n\n')
+    const turn = saveRequested
+      ? prompt.requirement
+      : [prompt.rules ? `【本轮格式】\n${prompt.rules}` : '', prompt.context, `要求：${prompt.requirement}`, DOCK_TEXT_ONLY_SUFFIX].filter(Boolean).join('\n\n')
     let before = 0
     if (!sessionId) {
       const label = String(project.data.episode ?? project.slug)
       const title = `${label} 对话·${CHAT_STAGE_CN[prompt.stage] ?? prompt.stage}`
-      const first = [CHAT_SESSION_INTRO, prompt.stage === 'script' ? SCRIPT_SESSION_INTRO : '', prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
+      const first = saveRequested ? turn : [CHAT_SESSION_INTRO, prompt.stage === 'script' ? SCRIPT_SESSION_INTRO : '', prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
       const rememberSession = (id) => {
         if (sessions[prompt.stage]?.sessionId === id) return
         const current = readChatSessions(project)
         sessions[prompt.stage] = current[prompt.stage] = { sessionId: id, title, createdAt: new Date().toISOString() }
         writeChatSessions(project, current)
       }
-      const started = await finalAgent.start({ title, prompt: first, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {}, onCreated: rememberSession })
+      const started = await finalAgent.start({ title, prompt: first, rawPrompt: saveRequested, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {}, onCreated: rememberSession })
       sessionId = started.sessionId
       rememberSession(sessionId)
       onSession?.(sessionId)
@@ -1202,6 +1205,8 @@ export function createService({ config = {}, logger = console } = {}) {
       const stageNow = body.stage ?? core.readChatState(project).stage
       const catalogSummary = stageNow === 'topic' || stageNow === 'storyboard' ? await chatCatalogSummary() : ''
       const prompt = core.buildChatPrompt(project, { ...body, catalogSummary })
+      const saveRequested = prompt.stage === 'script' && isCopySaveRequest(prompt.requirement)
+      const existingCopyVersions = saveRequested ? new Set(core.listVersionIds(project, 'copy')) : null
       // Hark 2026-12-09：DS 实测第 3 轮「臀大肌」90 秒无回复也无报错——模型调用没有超时，挂住就永远不回。
       // 给 150 秒上限：到点报错，界面显示「AI 没回，再发一次」，不再无声卡住。
       // 各环节指定了较高推理等级时放宽到 290 秒（Max 档会慢）
@@ -1253,9 +1258,10 @@ export function createService({ config = {}, logger = console } = {}) {
       const viaSession = () => runChatTurnInSession(project, prompt, route, controller.signal, (id) => {
         const run = requestId ? chatRuns.get(requestId) : null
         if (run) run.sessionId = id
-      })
+      }, saveRequested)
       let result
       try {
+        if (saveRequested && !useSession) throw new Error('当前没有可用的 DSH 口播会话，未保存口播稿。')
         result = await Promise.race([
           useSession ? viaSession() : core.complete({ system: prompt.system + memoryRule, messages: [...memory.messages, { role: 'user', content: memory.note ? memory.note + '\n\n' + prompt.user : prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
@@ -1271,7 +1277,14 @@ export function createService({ config = {}, logger = console } = {}) {
       }
       const text = ensureModelText(result, status.provider ?? '')
       chatDiag('chat-ai-text', { chars: text.length, hasPatch: text.includes('vwb-patch'), head: text.slice(0, 160) })
-      return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null }
+      let saveResult = {}
+      if (saveRequested) {
+        const copy = core.Project.load(project.dir).stage('copy')
+        const newVersion = copy.versions?.find(({ id }) => id === copy.version && !existingCopyVersions.has(id))
+        // 以磁盘上的会话版为准，不把 AI 文本里的「已保存」当成写盘成功。
+        saveResult = { saveRequested: true, ...(newVersion?.note?.startsWith('DSH 会话改稿') ? { savedCopyVersion: newVersion.id } : {}) }
+      }
+      return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null, ...saveResult }
     },
 
     listProjects() {
