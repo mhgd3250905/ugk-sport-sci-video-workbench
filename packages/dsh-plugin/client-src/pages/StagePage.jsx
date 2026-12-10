@@ -118,7 +118,7 @@ function messageOf(cause) {
  *  - 内联编辑：口播句「改字」、镜「改画面」，都保存 `onInlineSave` → POST /chat/apply（单条补丁），
  *    失败把服务端原文红字显示，成功由调用方刷新 refs 并给出新版本号。
  */
-function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast }) {
+function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave, slug, pushToast, frameState }) {
   const kind = stage === 'storyboard' || stage === 'preview' ? 'shot' : stage === 'topic' ? 'field' : 'line'
   const label = kind === 'field' ? TOPIC_LABEL[item.id] ?? item.label ?? item.id : item.label ?? item.id
   const silent = Number(item.silent)
@@ -138,6 +138,7 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
   const assetText = String(item.asset ?? '').trim()
   const needsNewAsset = kind === 'shot' && (assetText === '' || /^(demo-|new-)/i.test(assetText))
   const shotSeconds = Number(item.seconds)
+  const [specOpen, setSpecOpen] = React.useState(false)
   // 「改」按钮放在选中浮条里（SelectionHint），点它会往这张卡派发 vwb-edit 事件
   const cardRef = React.useRef(null)
   React.useEffect(() => {
@@ -265,6 +266,21 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
         </div>
       ) : kind === 'shot' ? (
         <>
+          {stage === 'storyboard' && slug ? (
+            item.frameRel ? (
+              <figure className="vwb-preview-frame vwb-shot-frame" data-has-frame="true">
+                <a className="vwb-preview-frame-link" href={api.mediaUrl(slug, item.frameRel)} target="_blank" rel="noreferrer" title="点开看原图">
+                  <img className="vwb-preview-frame-img vwb-shot-frame-img" src={api.mediaUrl(slug, item.frameRel)} alt={`${item.id} 的草稿图`} loading="lazy" />
+                </a>
+              </figure>
+            ) : (
+              <div className="vwb-preview-frame vwb-shot-frame" data-empty="true">
+                <span className="vwb-preview-frame-empty">
+                  {frameState?.error ? `草稿图没出来：${frameState.error}` : frameState?.busy ? '草稿图生成中…' : '等待生成草稿图'}
+                </span>
+              </div>
+            )
+          ) : null}
           {item.sayChanged ? (
             <p className="vwb-ref-card-say vwb-ref-card-say--changed">
               <span className="vwb-ref-card-tag">口播已变</span>
@@ -279,18 +295,30 @@ function RefCard({ item, index, stage, version, selected, onSelect, onInlineSave
           )}
           <p className="vwb-ref-card-text">
             <span className="vwb-ref-card-tag">画面</span>
-            <span className="vwb-ref-card-picture">
+            <span className="vwb-ref-card-picture" data-clamped={stage === 'storyboard' && !specOpen ? 'true' : 'false'}>
               {item.text || <span className="vwb-muted">（还没有画面描述）</span>}
             </span>
+            {stage === 'storyboard' && String(item.text ?? '').length > 60 ? (
+              <button
+                type="button"
+                className="vwb-btn vwb-btn--ghost vwb-btn--xs"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setSpecOpen((open) => !open)
+                }}
+              >
+                {specOpen ? '收起规格' : '展开给渲染机的规格'}
+              </button>
+            ) : null}
           </p>
           <p className="vwb-ref-card-meta">
             <span className="vwb-ref-card-tag">素材</span>
             {assetText ? <code>{assetText}</code> : <span className="vwb-muted">（缺，需新做）</span>}
             <span className="vwb-ref-card-tag">时长</span>
             {Number.isFinite(shotSeconds) && shotSeconds > 0 ? (
-              <span className="vwb-mono">{shotSeconds} s</span>
+              <span className="vwb-mono">{item.secondsEstimated ? `约 ${shotSeconds} s` : `${shotSeconds} s`}</span>
             ) : (
-              <span className="vwb-muted">（接口没给）</span>
+              <span className="vwb-muted">（还没口播）</span>
             )}
           </p>
           {item.actual && String(item.actual.text ?? '').trim() ? (
@@ -498,6 +526,37 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
   const [materialBusy, setMaterialBusy] = useState('')
   const [materialModal, setMaterialModal] = useState(null)
   const [frameTick, setFrameTick] = useState({})
+  const [specOpen, setSpecOpen] = useState({})
+  // 开哥 12-10：进预览页就自动给没图的镜出草稿图（只走草稿帧，不排整片渲染），每镜每次进页只试一次
+  const autoTried = useRef(new Set())
+  useEffect(() => {
+    if (!slug) return undefined
+    const missing = items.filter((item) => item?.id && !item.frameRel && !autoTried.current.has(`${slug}:${item.id}`))
+    if (!missing.length) return undefined
+    let cancelled = false
+    ;(async () => {
+      let made = 0
+      for (const item of missing) {
+        if (cancelled) break
+        autoTried.current.add(`${slug}:${item.id}`)
+        setFrameBusy(item.id)
+        try {
+          const result = await api.renderPreviewFrame(slug, item.id, { draftOnly: true })
+          if (result?.frameRel) {
+            made += 1
+            setFrameEstimated((previous) => ({ ...previous, [item.id]: true }))
+          } else if (result?.error) setFrameError((previous) => ({ ...previous, [item.id]: result.error }))
+        } catch (cause) {
+          setFrameError((previous) => ({ ...previous, [item.id]: messageOf(cause) }))
+        }
+      }
+      setFrameBusy('')
+      if (!cancelled && made) onFrameReady?.({})
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [slug, items, onFrameReady])
 
   /** 素材状态（每镜一个槽，按 materials/inbox 与已导入记录算）。 */
   const loadMaterials = useCallback(async () => {
@@ -745,7 +804,12 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
               </p>
               <p className="vwb-ref-card-text">
                 <span className="vwb-ref-card-tag">画面</span>
-                {item.text || '（无画面描述）'}
+                <span className="vwb-ref-card-picture" data-clamped={specOpen[item.id] ? 'false' : 'true'}>{item.text || '（无画面描述）'}</span>
+                {String(item.text ?? '').length > 60 ? (
+                  <button type="button" className="vwb-btn vwb-btn--ghost vwb-btn--xs" onClick={() => setSpecOpen((previous) => ({ ...previous, [item.id]: !previous[item.id] }))}>
+                    {specOpen[item.id] ? '收起规格' : '展开给渲染机的规格'}
+                  </button>
+                ) : null}
               </p>
               <div className="vwb-material-row" data-status={material?.status ?? 'unknown'}>
                 <span className="vwb-ref-card-tag">素材</span>
@@ -1565,6 +1629,35 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
     loadStageData(uiStage, { silent: true, keepSelection: true })
   }, [loadStageData, uiStage])
 
+  // 画面草稿页：缺草稿图的镜自动逐个出图（开哥 12-10：分镜阶段先看图再批注）；每个版本每镜只试一次
+  const [shotFrames, setShotFrames] = useState({})
+  const triedFrames = useRef(new Set())
+  useEffect(() => {
+    if (uiStage !== 'storyboard' || !slug) return undefined
+    const missing = items.filter((item) => item?.id && !item.frameRel && !triedFrames.current.has(`${slug}:${currentVersion}:${item.id}`))
+    if (!missing.length) return undefined
+    let cancelled = false
+    ;(async () => {
+      let made = 0
+      for (const item of missing) {
+        if (cancelled) break
+        triedFrames.current.add(`${slug}:${currentVersion}:${item.id}`)
+        setShotFrames((previous) => ({ ...previous, [item.id]: { busy: true } }))
+        try {
+          const result = await api.renderPreviewFrame(slug, item.id, { draftOnly: true })
+          if (result?.frameRel) made += 1
+          setShotFrames((previous) => ({ ...previous, [item.id]: result?.frameRel ? {} : { error: result?.error || '没出来' } }))
+        } catch (cause) {
+          setShotFrames((previous) => ({ ...previous, [item.id]: { error: messageOf(cause) } }))
+        }
+      }
+      if (!cancelled && made) refreshAfterFrame()
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [uiStage, slug, currentVersion, items, refreshAfterFrame])
+
   const switchStage = useCallback(
     (next) => {
       if (!STAGE_BY_KEY[next] || next === activeUiStage.current) return
@@ -2245,6 +2338,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
                     onInlineSave={uiStage === 'storyboard' || uiStage === 'topic' ? saveInline : undefined}
                     slug={uiStage === 'storyboard' ? slug : undefined}
                     pushToast={pushToast}
+                    frameState={uiStage === 'storyboard' ? shotFrames[item.id] : undefined}
                   />
                 ),
               )}

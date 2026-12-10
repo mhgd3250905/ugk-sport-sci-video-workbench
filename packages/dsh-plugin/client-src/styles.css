@@ -10247,3 +10247,13 @@
 .vwb-confirm-line { margin: 0; color: var(--vwb-text); font-size: var(--vwb-fs-13); line-height: 1.6; white-space: pre-wrap; }
 .vwb-dock-stop-btn { border-color: var(--vwb-hairline); color: var(--vwb-text); }
 .vwb-dock-stop-btn:hover { border-color: var(--vwb-danger, #d9534f); color: var(--vwb-danger, #d9534f); }
+
+/* 画面草稿页：卡片顶部草稿图 + 规格默认收起（开哥 12-10） */
+.vwb-shot-frame { margin-bottom: 8px; }
+.vwb-shot-frame-img { height: 240px; }
+.vwb-ref-card-picture[data-clamped='true'] {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

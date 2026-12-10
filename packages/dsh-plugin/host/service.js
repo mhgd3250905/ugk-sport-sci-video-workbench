@@ -550,7 +550,7 @@ export function createService({ config = {}, logger = console } = {}) {
       // 扫描口径见 client-src/lib/frame-rel.js（纯函数，单测覆盖）。
       const withFrames =
         stage === 'storyboard' || stage === 'preview'
-          ? { ...refs, items: attachFrameRels(project, refs.items) }
+          ? { ...refs, items: withShotSeconds(attachFrameRels(project, refs.items)) }
           : refs
       return {
         stage,
@@ -693,6 +693,21 @@ export function createService({ config = {}, logger = console } = {}) {
       ].join('\n')
       const keysText = shots.map((s) => '@' + s.key).join(' ')
       const groupTitle = `素材制作-${project.data.episode || project.slug}-${keysText.length > 40 ? keysText.slice(0, 40) + '…' : keysText}`
+      // 开哥 12-10 19:09：素材活优先派给本期「对话·分镜」会话（写分镜的那个，有完整上下文）；没有该会话或指定 newSession 才另开
+      const storyboardSession = body.newSession === true ? null : readChatSessions(project).storyboard?.sessionId
+      if (storyboardSession) {
+        const alive = await finalAgent.snapshot(storyboardSession).catch(() => null)
+        if (alive?.exists) {
+          const text = [
+            '〔来自工作台：素材制作〕这几镜的分镜是你写的，现在请你接着把缺的素材做出来。',
+            `PoseHub 目录：${poseHubDir}（在那里操作，不在本项目目录改 PoseHub）。`,
+            prompt,
+          ].join('\n')
+          await finalAgent.send({ sessionId: storyboardSession, text, route: 'route' in body ? route : null })
+          core.updatePoseHubTask(project, made.id, { agent: { sessionId: storyboardSession, title: readChatSessions(project).storyboard?.title ?? null, reused: 'storyboard', startedAt: new Date().toISOString() } })
+          return { id: made.id, keys: made.keys, branch: made.branch, sessionTitle: readChatSessions(project).storyboard?.title ?? '对话·分镜', taskFile: made.file, message: `已派给本期「对话·分镜」会话（写分镜的那个）：${made.keys.map((k) => '@' + k).join(' ')}。做完点「刷新素材」。` }
+        }
+      }
       try {
         // 自己的分组（开哥 12-10 14:15/14:27）：每单一个目录 <PoseHub>-video/<期>-<id>，分组名「素材制作-项目-分镜」，方便核对
         const groupDir = made.groupDir
@@ -1081,6 +1096,13 @@ export function createService({ config = {}, logger = console } = {}) {
         } catch {
           /* ignore */
         }
+      }
+      // 画面草稿页自动出图（开哥 12-10：分镜阶段要直接看图）：只走草稿帧，不入整片渲染队列
+      if (body.draftOnly === true) {
+        if (existing && isDraftFrameRel(existing)) return { key, frameRel: existing, generated: false, mode: 'existing' }
+        const drafted = renderDraftFrame(project, key, existing, settings.nodePath, { template: templateOf(project) })
+        if (drafted.frameRel) return drafted
+        return { key, frameRel: null, mode: 'draft', error: String(drafted.error || '草稿图没出来').slice(0, 300) }
       }
       const midpoint = shotMidSeconds(project, key, item)
       const seconds = midpoint.seconds
@@ -2640,6 +2662,16 @@ function listProjectFrameFiles(project) {
 /** 单镜的 frameRel（存在才返回，否则 null）。 */
 function frameRelOf(project, item) {
   return pickFrameRel({ id: item?.id, asset: item?.asset, files: listProjectFrameFiles(project) })
+}
+
+/** 镜没给时长时，按口播句估（开哥 12-10：卡片别写「接口没给」）。 */
+function withShotSeconds(items) {
+  return items.map((item) => {
+    if (Number(item?.seconds) > 0 || !String(item?.say ?? '').trim()) return item
+    let seconds = 0
+    try { seconds = Number(core.estimateSeconds(String(item.say).replace(/[|^]/g, ''))) } catch { seconds = 0 }
+    return seconds > 0 ? { ...item, seconds: Math.round(seconds * 10) / 10, secondsEstimated: true } : item
+  })
 }
 
 /** 给 refs.items 批量附 frameRel（分镜 / 预览页用）。 */
