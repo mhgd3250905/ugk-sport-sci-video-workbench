@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { registerScriptSessionTool, scriptSessionDraft } from './script-session.js'
+import { copySessionDraft, registerScriptSessionTool, scriptSessionDraft } from './script-session.js'
 import { installStageSessionSkills, readStageSessionSkill, stageSessionBinding, stageSessionContext } from './stage-session.js'
 
 const STAGES = ['topic', 'script', 'storyboard', 'preview', 'produce']
@@ -190,7 +190,8 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
   const tools = ctx.get?.('tools')
   const saveTool = tools?.register && safe(() => registerScriptSessionTool(ctx, tools, service), logger, 'tool vwb_save_copy')
   if (saveTool) disposers.push(saveTool)
-  const draftOf = (agent) => saveTool ? scriptSessionDraft(ctx, service, agent) : null
+  const draftOf = (agent) => saveTool ? copySessionDraft(ctx, service, agent) : null
+  const boundOf = (agent) => saveTool ? scriptSessionDraft(ctx, service, agent) : null
   const systemPrompt = ctx.get?.('systemPrompt')
   if (systemPrompt?.context) {
     const disposer = safe(
@@ -269,6 +270,7 @@ export function installDshChat(ctx, { service, logger = console } = {}) {
           output: { schema: TOOL_OUTPUT, render: (_args, value) => textBlocks(value) },
           execute: (args, exec) => {
             if (draftOf(exec?.agent)) throw new Error('口播会话按技能用 vwb_save_copy 保存；可将补丁作为文字建议。')
+            if (boundOf(exec?.agent) && (args?.stage ?? 'script') === 'script') throw new Error('口播改稿用 vwb_save_copy 存整份稿，不走补丁。')
             return patchValue(service, args)
           },
         }, { when: ({ agent }) => !draftOf(agent) }),
