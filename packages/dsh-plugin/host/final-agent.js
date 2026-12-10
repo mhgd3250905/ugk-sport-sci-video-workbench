@@ -45,6 +45,15 @@ export function lastAssistantText(events) {
   return null
 }
 
+
+/** 会话事件里助手文字条数（判断这一轮是否有新回复）。 */
+export function countAssistantTexts(events) {
+  if (!Array.isArray(events)) return 0
+  let n = 0
+  for (let i = 0; i < events.length; i++) if (lastAssistantText([events[i]])) n++
+  return n
+}
+
 /** 「视频工作台」分组：拿不到就返回 null，退回按 cwd 建（落未分组）。 */
 export async function ensureWorkspace(ctx, root, logger = console, title = FINAL_WORKSPACE_TITLE, { rename = true } = {}) {
   const registry = get(ctx, 'workspaceRegistry')
@@ -106,6 +115,63 @@ export function createFinalAgent(ctx, options = {}) {
       const accepted = await sc.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text }], clientTimeZone: 'Asia/Shanghai' }, controller.signal)
       if (accepted && accepted.accepted === false) throw new Error('DSH 没接受这条消息')
       return { sessionId, url: null, group: workspaceId ? groupTitle : null }
+    },
+    /** 往已有会话再发一条（对话坞复用 DSH 会话，开哥 12-10）。 */
+    async send({ sessionId, text, route }) {
+      const sc = get(ctx, 'sessionController')
+      if (!sc) throw new Error('DSH 没有 sessionController 服务')
+      if (route?.provider && route?.model && typeof sc.selectModel === 'function') {
+        try {
+          await sc.selectModel({ sessionId, provider: route.provider, model: route.model, ...(route.effort ? { reasoningEffort: route.effort } : {}) })
+        } catch {
+          /* 用会话当前模型 */
+        }
+      }
+      if (typeof sc.resolveAgent === 'function') {
+        try {
+          await sc.resolveAgent(sessionId) // 冷恢复（DSH 重启后会话未加载）
+        } catch {
+          /* prompt 自己会报 */
+        }
+      }
+      const accepted = await sc.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text }], clientTimeZone: 'Asia/Shanghai' }, new AbortController().signal)
+      if (accepted && accepted.accepted === false) throw new Error('DSH 没接受这条消息')
+      return true
+    },
+    /** 会话快照：状态 + 助手回复条数 + 最后一条助手文字。 */
+    async snapshot(sessionId) {
+      const agent = get(ctx, 'agents')?.get?.(sessionId)
+      let events = null
+      try {
+        events = (await get(ctx, 'sessionQuery')?.readSurface?.(sessionId))?.events ?? null
+      } catch {
+        events = null
+      }
+      return { exists: Boolean(agent || events), state: agent?.status ?? (agent ? 'idle' : 'unknown'), count: countAssistantTexts(events), lastText: lastAssistantText(events) }
+    },
+    /** 停掉会话当前这一轮（DSH 各版本接口名不同，挨个试）。 */
+    async interrupt(sessionId) {
+      const sc = get(ctx, 'sessionController')
+      const agent = get(ctx, 'agents')?.get?.(sessionId)
+      const tries = [
+        () => sc?.interrupt?.({ sessionId }),
+        () => sc?.cancel?.({ sessionId }),
+        () => sc?.stop?.({ sessionId }),
+        () => agent?.interrupt?.(),
+        () => agent?.abort?.(),
+        () => agent?.cancel?.(),
+      ]
+      for (const attempt of tries) {
+        try {
+          const r = attempt()
+          if (r === undefined) continue
+          await r
+          return true
+        } catch (error) {
+          logger.warn?.(`video-workbench: 停会话失败：${error?.message ?? error}`)
+        }
+      }
+      return false
     },
     async status(sessionId) {
       const agents = get(ctx, 'agents')

@@ -84,7 +84,8 @@ export function buildChatPrompt(project, input = {}) {
     copyLines.length > 0 && emptyCanvas ? `定稿口播（key：文本）：\n${copyLines.map((line) => `${line.key}：${line.text}`).join('\n').slice(0, 8000)}` : '',
     input.catalogSummary ? `动作库摘要（PoseHub，id 标准名）：\n${String(input.catalogSummary).slice(0, 9000)}` : '',
   ].filter((line) => line !== '').join('\n')
-  return { stage, system, user: `${context}\n\n要求：${requirement}`, selected, refs: chosen }
+  const rules = [format, editedNote, topicRule, firstDraftFormat].filter(Boolean).join('\n\n')
+  return { stage, system, skill, rules, context, requirement, user: `${context}\n\n要求：${requirement}`, selected, refs: chosen }
 }
 
 function assertStageImport(stage) {

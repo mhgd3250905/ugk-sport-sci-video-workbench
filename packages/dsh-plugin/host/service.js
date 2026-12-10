@@ -143,6 +143,65 @@ export function createService({ config = {}, logger = console } = {}) {
   let roots = rootsOf(settings)
   /** 「派给负责 AI 做终稿」的会话接口：{ label, available(), start({title,prompt,cwd,project}) → {sessionId,url}, status?(id) → {state,lastText} }。 */
   let finalAgent = null
+
+  // ── 对话坞 ↔ DSH 会话（开哥 12-10）──
+  const CHAT_STAGE_CN = { topic: '选题', script: '口播', storyboard: '分镜', preview: '预览', out: '出片' }
+  const chatSessionFile = (project) => join(project.dir, 'chat', 'dsh-sessions.json')
+  const readChatSessions = (project) => {
+    try {
+      return JSON.parse(readFileSync(chatSessionFile(project), 'utf8')) ?? {}
+    } catch {
+      return {}
+    }
+  }
+  const writeChatSessions = (project, map) => {
+    mkdirSync(join(project.dir, 'chat'), { recursive: true })
+    writeFileSync(chatSessionFile(project), JSON.stringify(map, null, 2))
+  }
+  const CHAT_SESSION_INTRO = '这个会话是视频工作台「对话坞」专用的：每一轮我都会带上画布当前稿（refs / 选题卡）和开哥这句要求。只用文字回复：不要调用工具、不要读写文件、不要运行命令；要改稿就按格式输出 ```vwb-patch 或 ```vwb-card 代码块，由工作台给开哥采用。画布当前稿永远以最新一轮消息为准（之前的版本可能没被采用或被他手改过）。'
+  async function runChatTurnInSession(project, prompt, route, signal, onSession) {
+    const sessions = readChatSessions(project)
+    let entry = sessions[prompt.stage]
+    let sessionId = entry?.sessionId ?? null
+    if (sessionId) {
+      const snap = await finalAgent.snapshot(sessionId).catch(() => null)
+      if (!snap?.exists) sessionId = null
+    }
+    const turn = [prompt.rules ? `【本轮格式】\n${prompt.rules}` : '', prompt.context, `要求：${prompt.requirement}`, '（本条只用文字回复，不调工具。）'].filter(Boolean).join('\n\n')
+    let before = 0
+    if (!sessionId) {
+      const label = String(project.data.episode ?? project.slug)
+      const title = `${label} 对话·${CHAT_STAGE_CN[prompt.stage] ?? prompt.stage}`
+      const first = [CHAT_SESSION_INTRO, prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
+      const started = await finalAgent.start({ title, prompt: first, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {} })
+      sessionId = started.sessionId
+      sessions[prompt.stage] = { sessionId, title, createdAt: new Date().toISOString() }
+      writeChatSessions(project, sessions)
+      onSession?.(sessionId)
+    } else {
+      onSession?.(sessionId)
+      before = (await finalAgent.snapshot(sessionId).catch(() => null))?.count ?? 0
+      await finalAgent.send({ sessionId, text: turn, route })
+    }
+    let sawRunning = false
+    let idleNoText = 0
+    for (;;) {
+      if (signal?.aborted) throw Object.assign(new Error('已停止'), { code: 'stopped' })
+      await new Promise((r) => setTimeout(r, 1000))
+      const snap = await finalAgent.snapshot(sessionId).catch(() => null)
+      if (!snap) continue
+      if (snap.state === 'running') {
+        sawRunning = true
+        idleNoText = 0
+        continue
+      }
+      if (snap.count > before && snap.lastText) {
+        return { text: snap.lastText, model: route?.model ?? null, provider: route?.provider ?? null, effort: route?.effort ?? null, sessionId }
+      }
+      if (sawRunning && ++idleNoText >= 5) throw Object.assign(new Error('DSH 会话这一轮结束了但没有文字回复'), { code: 'model-empty' })
+    }
+  }
+
   /** 对话坞正在跑的 AI：requestId → { stop() }。 */
   const chatRuns = new Map()
 
@@ -1112,6 +1171,7 @@ export function createService({ config = {}, logger = console } = {}) {
       const run = chatRuns.get(id)
       if (!run) return { cancelled: false }
       run.stop()
+      if (run.sessionId) Promise.resolve(finalAgent?.interrupt?.(run.sessionId)).catch(() => {})
       chatRuns.delete(id)
       return { cancelled: true }
     },
@@ -1133,12 +1193,14 @@ export function createService({ config = {}, logger = console } = {}) {
       // 给 150 秒上限：到点报错，界面显示「AI 没回，再发一次」，不再无声卡住。
       // 各环节指定了较高推理等级时放宽到 290 秒（Max 档会慢）
       const route = stageRoute(stageNow)
-      const CHAT_AI_TIMEOUT_MS = route?.effort ? 290_000 : 150_000
+      const CHAT_AI_TIMEOUT_MS = route?.effort ? 290_000 : finalAgent?.available?.() ? 240_000 : 150_000
       const controller = new AbortController()
       let timer
       const timeout = new Promise((_, reject) => {
         timer = setTimeout(() => {
           controller.abort()
+          const sid = requestId ? chatRuns.get(requestId)?.sessionId : null
+          if (sid) Promise.resolve(finalAgent?.interrupt?.(sid)).catch(() => {})
           const error = new Error(`AI ${Math.round(CHAT_AI_TIMEOUT_MS / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
           // @ts-expect-error 业务码
           error.code = 'model-timeout'
@@ -1172,10 +1234,17 @@ export function createService({ config = {}, logger = console } = {}) {
       const chatDiag = (kind, extra = {}) => diag({ kind, slug: project.slug, stage: prompt.stage, ...extra })
       const chatStarted = Date.now()
       chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null, memoryTurns: memory.messages.length })
+      // 开哥 12-10：「DSH 里已经有完整的对话功能…复用 DSH 完整功能，以后装不同 skill 也通用」
+      // 有会话接口就走真 DSH 会话（每项目每阶段一个，进「视频工作台」分组）；没有才退回直连模型。
+      const useSession = Boolean(finalAgent?.available?.() && typeof finalAgent.send === 'function' && typeof finalAgent.snapshot === 'function') && process.env.VWB_CHAT_DIRECT !== '1'
+      const viaSession = () => runChatTurnInSession(project, prompt, route, controller.signal, (id) => {
+        const run = requestId ? chatRuns.get(requestId) : null
+        if (run) run.sessionId = id
+      })
       let result
       try {
         result = await Promise.race([
-          core.complete({ system: prompt.system + memoryRule, messages: [...memory.messages, { role: 'user', content: memory.note ? memory.note + '\n\n' + prompt.user : prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
+          useSession ? viaSession() : core.complete({ system: prompt.system + memoryRule, messages: [...memory.messages, { role: 'user', content: memory.note ? memory.note + '\n\n' + prompt.user : prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
           stopped,
         ])
