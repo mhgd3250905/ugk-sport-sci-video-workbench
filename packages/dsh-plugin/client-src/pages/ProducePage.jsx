@@ -1240,7 +1240,7 @@ function FinalCutPanel({ slug, pushToast, finalCut, onChange, busy, onQuick }) {
             <span className="vwb-muted">{handoff.target === 'agent' ? '派给工作台内 AI' : '外部 AI'} · {HANDOFF_STATUS[handoff.status] ?? handoff.status}</span>
           </div>
           {handoff.agent?.sessionId ? (
-            <p className="vwb-muted">AI 会话：{AGENT_STATE[handoff.agent.state] ?? handoff.agent.state ?? '—'}（在 DSH 左侧会话列表找「终稿 {handoff.id}」）{handoff.agent.lastText ? <><br />最近回复：{handoff.agent.lastText}</> : null}</p>
+            <p className="vwb-muted">AI 会话：{AGENT_STATE[handoff.agent.state] ?? handoff.agent.state ?? '—'}（DSH 左侧{handoff.agent.group ? `「${handoff.agent.group}」分组` : '会话列表'}里的「{handoff.agent.title ?? `终稿 ${handoff.id}`}」）{handoff.agent.lastText ? <><br />最近回复：{handoff.agent.lastText}</> : null}</p>
           ) : null}
           {handoff.agent?.error ? <p className="vwb-error-text">派单失败：{handoff.agent.error}</p> : null}
           <CopyPath label="任务书" value={handoff.handoffAbs} pushToast={pushToast} />

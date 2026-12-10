@@ -10,7 +10,13 @@
  *
  * 服务都在调用时 ctx.get 取（不写进 inject）：缺服务时 available() = false，界面只给「导出交接包」。
  * DSH 没有打开单个会话的 URL（SPA 内存态），所以只回 sessionId，会话在 DSH 左侧会话列表里按标题找。
+ *
+ * 分组（开哥 2026-12-10 09:10）：只给 cwd 建的会话落「未分组」。左侧分组 = Workspace.sessionIds，组名 = Workspace.title
+ * （dsh-client-ui-workspace/src/client/tree.ts:26-31、:347）。所以先 workspaceRegistry.create(项目根, '视频工作台')
+ * 拿 id（同路径已存在时原样返回、不改 title，标题还是目录名就 setTitle），再 sessionController.create({ workspaceId })。
+ * 会话标题用 sessionController.rename 钉成「EP.xxx 终稿 h###」，和工作台交接卡对得上。
  */
+export const FINAL_WORKSPACE_TITLE = '视频工作台'
 import { randomUUID } from 'node:crypto'
 
 const get = (ctx, name) => {
@@ -39,6 +45,25 @@ export function lastAssistantText(events) {
   return null
 }
 
+/** 「视频工作台」分组：拿不到就返回 null，退回按 cwd 建（落未分组）。 */
+export async function ensureWorkspace(ctx, root, logger = console) {
+  const registry = get(ctx, 'workspaceRegistry')
+  if (!root || !registry || typeof registry.create !== 'function') return null
+  try {
+    const workspace = await registry.create(root, FINAL_WORKSPACE_TITLE)
+    if (!workspace?.id) return null
+    const base = String(workspace.path ?? root).split(/[\\/]/).filter(Boolean).pop()
+    // 已存在的同路径 Workspace 不会改名；还是默认目录名时才改，开哥自己改过的名字不动
+    if (workspace.title !== FINAL_WORKSPACE_TITLE && (!workspace.title || workspace.title === base) && typeof workspace.setTitle === 'function') {
+      await workspace.setTitle(FINAL_WORKSPACE_TITLE)
+    }
+    return workspace.id
+  } catch (error) {
+    logger.warn?.(`video-workbench: 建「${FINAL_WORKSPACE_TITLE}」分组失败，会话会落在未分组：${error?.message ?? error}`)
+    return null
+  }
+}
+
 /**
  * @param {any} ctx
  * @param {{ logger?: any, route?: () => ({provider: string, model: string} | null), agentPreset?: string }} [options]
@@ -51,10 +76,12 @@ export function createFinalAgent(ctx, options = {}) {
       const sc = get(ctx, 'sessionController')
       return Boolean(sc && typeof sc.create === 'function' && typeof sc.prompt === 'function')
     },
-    async start({ title, prompt, cwd }) {
+    async start({ title, prompt, cwd, workspaceRoot }) {
       const sc = get(ctx, 'sessionController')
       if (!sc) throw new Error('DSH 没有 sessionController 服务')
-      const created = await sc.create({ cwd, ...(options.agentPreset ? { agentPreset: options.agentPreset } : {}) })
+      const workspaceId = await ensureWorkspace(ctx, workspaceRoot, logger)
+      const preset = options.agentPreset ? { agentPreset: options.agentPreset } : {}
+      const created = await sc.create(workspaceId ? { workspaceId, ...preset } : { cwd, ...preset })
       const sessionId = created?.sessionId
       if (!sessionId) throw new Error('DSH 建会话没返回 sessionId')
       const route = options.route?.() ?? null
@@ -65,11 +92,18 @@ export function createFinalAgent(ctx, options = {}) {
           logger.warn?.(`video-workbench: 终稿会话选模型失败，用默认模型：${error?.message ?? error}`)
         }
       }
+      if (title && typeof sc.rename === 'function') {
+        try {
+          await sc.rename({ sessionId, title })
+        } catch (error) {
+          logger.warn?.(`video-workbench: 终稿会话改标题失败：${error?.message ?? error}`)
+        }
+      }
       const controller = new AbortController()
       const text = title ? `【${title}】\n${prompt}` : prompt
       const accepted = await sc.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text }], clientTimeZone: 'Asia/Shanghai' }, controller.signal)
       if (accepted && accepted.accepted === false) throw new Error('DSH 没接受这条消息')
-      return { sessionId, url: null }
+      return { sessionId, url: null, group: workspaceId ? FINAL_WORKSPACE_TITLE : null }
     },
     async status(sessionId) {
       const agents = get(ctx, 'agents')

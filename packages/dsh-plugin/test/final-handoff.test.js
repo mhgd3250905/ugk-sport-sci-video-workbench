@@ -83,6 +83,13 @@ test('派给 AI：建会话、投递任务书提示词、记会话 id；成片�
         async create(req) { calls.push(['create', req]); return { sessionId: 's-1' } },
         async selectModel(req) { calls.push(['select', req]) },
         async prompt(req) { calls.push(['prompt', req]); return { accepted: true } },
+        async rename(req) { calls.push(['rename', req]); return { title: req.title, seq: 1 } },
+      }
+      if (name === 'workspaceRegistry') return {
+        async create(path, title) {
+          calls.push(['ws', path, title])
+          return { id: 'w-1', path, title: path.split(/[\\/]/).pop(), async setTitle(t) { calls.push(['wsTitle', t]) } }
+        },
       }
       if (name === 'agents') return { get: (id) => (id === 's-1' ? { status: 'idle' } : undefined) }
       if (name === 'sessionQuery') return { async readSurface() { return { events: [{ role: 'assistant', content: [{ type: 'text', text: '已放进收件箱' }] }] } } }
@@ -93,13 +100,20 @@ test('派给 AI：建会话、投递任务书提示词、记会话 id；成片�
   assert.equal(service.getFinalCut(slug).agent.available, true)
   const out = await service.createFinalHandoff(slug, { target: 'agent' })
   assert.equal(out.handoff.agent.sessionId, 's-1')
-  assert.equal(calls[0][0], 'create')
-  assert.equal(calls[0][1].cwd, dir)
-  assert.deepEqual(calls[1], ['select', { sessionId: 's-1', provider: 'p', model: 'm' }])
-  assert.equal(calls[2][1].sessionId, 's-1')
-  assert.equal(calls[2][1].mode, 'queue')
-  assert.match(calls[2][1].content[0].text, /HANDOFF\.md/)
-  assert.match(calls[2][1].content[0].text, /不点任何关卡/)
+  const by = (k) => calls.find((c) => c[0] === k)
+  assert.equal(by('ws')[1], service.roots.projectsRoot) // 分组：项目根注册成「视频工作台」
+  assert.equal(by('ws')[2], '视频工作台')
+  assert.deepEqual(by('wsTitle'), ['wsTitle', '视频工作台'])
+  assert.deepEqual(by('create')[1], { workspaceId: 'w-1' })
+  assert.deepEqual(by('select'), ['select', { sessionId: 's-1', provider: 'p', model: 'm' }])
+  assert.equal(by('rename')[1].title, 'EP.992 交接测试 终稿 h001')
+  assert.equal(out.handoff.agent.title, 'EP.992 交接测试 终稿 h001')
+  assert.equal(out.handoff.agent.group, '视频工作台')
+  const prompt = by('prompt')[1]
+  assert.equal(prompt.sessionId, 's-1')
+  assert.equal(prompt.mode, 'queue')
+  assert.match(prompt.content[0].text, /HANDOFF\.md/)
+  assert.match(prompt.content[0].text, /不点任何关卡/)
   // 等成片时不能再派第二份（界面按钮禁用；这里只验状态）
   assert.equal(out.handoff.status, 'waiting')
   // AI 把成片放进收件箱
@@ -121,4 +135,14 @@ test('会话事件里取最后一条助手文字（形状宽松）', () => {
   assert.equal(lastAssistantText([{ role: 'user', content: 'a' }, { role: 'assistant', content: '好的' }, { type: 'tool' }]), '好的')
   assert.equal(lastAssistantText([{ kind: 'assistant-message', message: { content: [{ type: 'text', text: 'x' }, { type: 'text', text: 'y' }] } }]), 'xy')
   assert.equal(lastAssistantText([]), null)
+})
+
+test('没有 workspaceRegistry：退回按项目目录建会话（落未分组），不报错', async () => {
+  const { service, slug, dir } = await makeProject()
+  const calls = []
+  const ctx = { get: (name) => (name === 'sessionController' ? { async create(req) { calls.push(req); return { sessionId: 's-2' } }, async prompt() { return { accepted: true } } } : null) }
+  service.setFinalAgent(createFinalAgent(ctx))
+  const out = await service.createFinalHandoff(slug, { target: 'agent' })
+  assert.deepEqual(calls[0], { cwd: dir })
+  assert.equal(out.handoff.agent.group, null)
 })
