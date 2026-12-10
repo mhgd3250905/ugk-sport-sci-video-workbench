@@ -10244,3 +10244,5 @@
 .vwb-posehub-ask-keys code { padding: 1px 6px; border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); font-size: var(--vwb-fs-12); }
 .vwb-posehub-ask-rules { margin: 0; padding: 8px 10px 8px 26px; border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); color: var(--vwb-text-dim); font-size: var(--vwb-fs-12); line-height: 1.7; }
 .vwb-confirm-line { margin: 0; color: var(--vwb-text); font-size: var(--vwb-fs-13); line-height: 1.6; white-space: pre-wrap; }
+.vwb-dock-stop-btn { border-color: var(--vwb-hairline); color: var(--vwb-text); }
+.vwb-dock-stop-btn:hover { border-color: var(--vwb-danger, #d9534f); color: var(--vwb-danger, #d9534f); }

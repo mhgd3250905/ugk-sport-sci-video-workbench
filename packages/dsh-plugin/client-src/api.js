@@ -18,18 +18,25 @@ export function isMockMode() {
 
 // ── 真实请求 ────────────────────────────────────────────────────────────────
 
-async function request(path, { method = 'GET', body, timeoutMs } = {}) {
+async function request(path, { method = 'GET', body, timeoutMs, signal } = {}) {
   const init = { method, headers: { accept: 'application/json' } }
   // Hark 2026-12-09：对话坞 AI 请求给前端兜底超时——服务端 150 秒超时没回显时，浏览器自己到点报错。
   let timer
   let timedOut = false
-  if (timeoutMs) {
+  if (timeoutMs || signal) {
     const controller = new AbortController()
     init.signal = controller.signal
-    timer = setTimeout(() => {
-      timedOut = true
-      controller.abort()
-    }, timeoutMs)
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, timeoutMs)
+    }
+    // 外部停止（开哥 12-10：发错了要能中断）
+    if (signal) {
+      if (signal.aborted) controller.abort()
+      else signal.addEventListener('abort', () => controller.abort(), { once: true })
+    }
   }
   if (body !== undefined) {
     init.headers['content-type'] = 'application/json'
@@ -40,6 +47,12 @@ async function request(path, { method = 'GET', body, timeoutMs } = {}) {
     response = await fetch(PREFIX + path, init)
   } catch {
     clearTimeout(timer)
+    if (signal?.aborted) {
+      const error = new Error('已停止')
+      error.code = 'stopped'
+      error.status = 0
+      throw error
+    }
     if (timedOut) {
       const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
       error.code = 'model-timeout'
@@ -55,6 +68,12 @@ async function request(path, { method = 'GET', body, timeoutMs } = {}) {
     payload = await response.json()
   } catch {
     clearTimeout(timer)
+    if (signal?.aborted) {
+      const error = new Error('已停止')
+      error.code = 'stopped'
+      error.status = 0
+      throw error
+    }
     if (timedOut) {
       const error = new Error(`AI ${Math.round(timeoutMs / 1000)} 秒没有回复（模型可能卡住了），请再发一次`)
       error.code = 'model-timeout'
@@ -4114,6 +4133,12 @@ export async function applyChatPatches(slug, body = {}) {
  * UI v2 的对话坞：把「阶段 + 选中 @id + 用户要求」一起带过去；
  * `comment` 兼容 Host 现有 write-copy 的改动意见字段，其余阶段忽略即可。
  */
+/** 停掉对话坞正在跑的那次 AI（服务端中止模型调用）。 */
+export async function cancelChatModel(slug, requestId) {
+  if (isMockMode() || !requestId) return { cancelled: false }
+  return request(`/projects/${encodeURIComponent(slug)}/chat/cancel`, { method: 'POST', body: { requestId } }).catch(() => ({ cancelled: false }))
+}
+
 export async function runChatModel(slug, input = {}) {
   if (isMockMode()) return offline(() => mockChatModel(slug, input))
   // 对话坞：走 /chat/ai（服务端会拼阶段技能 + 选中 refs，要求回 vwb-card / vwb-patch）
@@ -4126,7 +4151,9 @@ export async function runChatModel(slug, input = {}) {
         selected: Array.isArray(input.selected) ? input.selected : undefined,
         currentCard: input.currentCard && typeof input.currentCard === 'object' ? input.currentCard : undefined,
         focusFields: Array.isArray(input.focusFields) ? input.focusFields : undefined,
+        requestId: input.requestId || undefined,
       },
+      signal: input.signal,
       timeoutMs: 300_000, // 服务端自己 150 秒（选了高推理等级时 290 秒）报超时
     })
   } catch (error) {

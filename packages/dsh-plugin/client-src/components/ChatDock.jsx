@@ -589,6 +589,8 @@ export default function ChatDock({
   const [input, setInput] = useState('')
   const [action, setAction] = useState(() => defaultActionForStage(stage))
   const [busy, setBusy] = useState(false)
+  // 正在跑的那次：{ controller, requestId, stageKey, aiId, text }，「停止」用
+  const runRef = useRef(null)
   const textareaRef = useRef(null)
   // @ 弹出菜单：{start: @ 在 input 里的位置, query, index}
   const [mention, setMention] = useState(null)
@@ -834,8 +836,13 @@ export default function ChatDock({
       new Promise((resolve) => setTimeout(resolve, 8000)),
     ])
 
+    const controller = new AbortController()
+    const requestId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    runRef.current = { controller, requestId, stageKey, aiId, text }
     try {
       const result = await api.runChatModel(slug, {
+        signal: controller.signal,
+        requestId,
         stage: stageKey,
         action: actionId,
         prompt,
@@ -899,10 +906,15 @@ export default function ChatDock({
         if (ov?.autoAdopt || fresh) adoptRef.current?.(stageKey, aiId, index, block)
       })
     } catch (cause) {
-      const reason = messageOf(cause)
-      patchMessage(stageKey, aiId, { state: 'error', error: reason })
-      pushToast?.(`AI 调用失败：${reason}`, 'bad')
+      if (controller.signal.aborted || cause?.code === 'stopped') {
+        patchMessage(stageKey, aiId, { state: 'stopped' })
+      } else {
+        const reason = messageOf(cause)
+        patchMessage(stageKey, aiId, { state: 'error', error: reason })
+        pushToast?.(`AI 调用失败：${reason}`, 'bad')
+      }
     } finally {
+      if (runRef.current?.aiId === aiId) runRef.current = null
       setBusy(false)
     }
   }, [messagesByStage, topicCanvas, onAdoptTopic,
@@ -919,6 +931,16 @@ export default function ChatDock({
     stage,
     stageShort,
   ])
+
+  /** 停止（开哥 12-10：写错了发出去了要能中断）：断掉请求、让服务端停模型，原话放回输入框。 */
+  const stop = useCallback(() => {
+    const run = runRef.current
+    if (!run) return
+    run.controller.abort()
+    api.cancelChatModel(slug, run.requestId)
+    setInput((previous) => (previous.trim() ? previous : run.text))
+    window.setTimeout(() => textareaRef.current?.focus?.(), 0)
+  }, [slug])
   sendRef.current = send
 
   const adopt = useCallback(
@@ -1174,9 +1196,12 @@ export default function ChatDock({
                     </span>
                     {streaming ? <span className="vwb-dock-live">正在写…<ElapsedSeconds since={message.startedAt} /></span> : null}
                     {message.state === 'error' ? <span className="vwb-dock-live">失败</span> : null}
+                    {message.state === 'stopped' ? <span className="vwb-dock-live">已停止</span> : null}
                   </header>
                   {streaming ? (
                     <p className="vwb-dock-text vwb-muted">AI 正在按阶段技能处理…</p>
+                  ) : message.state === 'stopped' ? (
+                    <p className="vwb-dock-text vwb-muted">已停止，这次没写。原话放回输入框了，改好再发。</p>
                   ) : message.state === 'error' ? (
                     <p className="vwb-dock-error">
                       <Icon name="alert" size={12} />
@@ -1336,6 +1361,11 @@ export default function ChatDock({
               ))}
             </div>
             <ModelPicker stage={stage} stageLabel={stageShort} placement="up" disabled={busy} />
+            {busy ? (
+              <button type="button" className="vwb-btn vwb-dock-send-btn vwb-dock-stop-btn" onClick={stop} title="停掉这次，原话放回输入框">
+                ■ 停止
+              </button>
+            ) : (
             <button
               type="button"
               className="vwb-btn vwb-btn--primary vwb-dock-send-btn"
@@ -1343,8 +1373,9 @@ export default function ChatDock({
               disabled={busy || historyLoading || input.trim() === ''}
               title={`${actionMeta.label} · ${actionMeta.hint}（Enter 发送 · Shift+Enter 换行）`}
             >
-              {busy ? 'AI 在写…' : historyLoading ? '读历史…' : '发送'}
+              {historyLoading ? '读历史…' : '发送'}
             </button>
+            )}
           </div>
         </div>
       </form>

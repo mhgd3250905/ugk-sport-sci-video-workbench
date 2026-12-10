@@ -143,6 +143,8 @@ export function createService({ config = {}, logger = console } = {}) {
   let roots = rootsOf(settings)
   /** 「派给负责 AI 做终稿」的会话接口：{ label, available(), start({title,prompt,cwd,project}) → {sessionId,url}, status?(id) → {state,lastText} }。 */
   let finalAgent = null
+  /** 对话坞正在跑的 AI：requestId → { stop() }。 */
+  const chatRuns = new Map()
 
   /** 诊断：最近 20 条（模型设置/对话起止），GET /stage-models 带回 diag；同时写到 <projectsRoot>/.workbench/vwb-model-diag.log（位置固定，不依赖 TEMP）。 */
   const diagRing = []
@@ -1104,6 +1106,16 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     /** 对话坞 AI：阶段技能 + 选中 refs → 模型（返回可解析的 vwb-card / vwb-patch 文本）。 */
+    /** 停掉对话坞某次 AI（开哥 12-10：发错了要能中断）。 */
+    cancelChatAi(slug, body = {}) {
+      const id = String(body.requestId ?? '')
+      const run = chatRuns.get(id)
+      if (!run) return { cancelled: false }
+      run.stop()
+      chatRuns.delete(id)
+      return { cancelled: true }
+    },
+
     async runChatAi(slug, body = {}) {
       const project = resolveProject(slug)
       activeChatSlug = project.slug
@@ -1133,6 +1145,20 @@ export function createService({ config = {}, logger = console } = {}) {
           reject(error)
         }, CHAT_AI_TIMEOUT_MS)
       })
+      const requestId = String(body.requestId ?? '')
+      const stopped = new Promise((_, reject) => {
+        if (!requestId) return
+        chatRuns.set(requestId, {
+          stop: () => {
+            controller.abort()
+            const error = new Error('已停止')
+            // @ts-expect-error 业务码
+            error.code = 'stopped'
+            reject(error)
+          },
+        })
+      })
+      stopped.catch(() => {})
       const chatDiag = (kind, extra = {}) => diag({ kind, slug: project.slug, stage: prompt.stage, ...extra })
       const chatStarted = Date.now()
       chatDiag('chat-ai-start', { requirement: String(body.requirement ?? '').slice(0, 40), focusFields: body.focusFields ?? null })
@@ -1141,6 +1167,7 @@ export function createService({ config = {}, logger = console } = {}) {
         result = await Promise.race([
           core.complete({ system: prompt.system, messages: [{ role: 'user', content: prompt.user }], maxTokens: route?.effort ? 16384 : 8192, signal: controller.signal, sessionId: 'vwb-' + project.slug + '-' + prompt.stage, route }),
           timeout,
+          stopped,
         ])
         chatDiag('chat-ai-done', { ms: Date.now() - chatStarted })
       } catch (error) {
@@ -1148,6 +1175,7 @@ export function createService({ config = {}, logger = console } = {}) {
         throw error
       } finally {
         clearTimeout(timer)
+        if (requestId) chatRuns.delete(requestId)
       }
       const text = ensureModelText(result, status.provider ?? '')
       chatDiag('chat-ai-text', { chars: text.length, hasPatch: text.includes('vwb-patch'), head: text.slice(0, 160) })
