@@ -98,10 +98,13 @@ export function describeSelection(catalog, sel) {
 }
 
 /**
- * @param {{stage: string, stageLabel?: string, placement?: 'up'|'down', disabled?: boolean}} props
+ * 受控用法（传 onChange）：只把选择交回调用方，不存设置——例如派单弹窗里「这次用哪个 AI」。
+ *   value: undefined = 用 stage 的已存选择；null = 跟随 DSH 默认；{provider, model, effort}
+ * @param {{stage: string, stageLabel?: string, placement?: 'up'|'down', disabled?: boolean, value?: object|null, onChange?: (sel: object|null) => void}} props
  */
-export default function ModelPicker({ stage, stageLabel = '', placement = 'up', disabled = false }) {
+export default function ModelPicker({ stage, stageLabel = '', placement = 'up', disabled = false, value, onChange }) {
   const { state, choose } = useStageModels()
+  const controlled = typeof onChange === 'function'
   const [open, setOpen] = useState(false)
   const [panel, setPanel] = useState('root') // root | model | effort
   const [saving, setSaving] = useState(false)
@@ -147,13 +150,18 @@ export default function ModelPicker({ stage, stageLabel = '', placement = 'up', 
   }, [open])
 
   const catalog = state?.catalog ?? { default: {}, providers: [] }
-  const sel = state?.stageModels?.[stage] ?? null
+  const sel = controlled && value !== undefined ? value : state?.stageModels?.[stage] ?? null
   const shown = describeSelection(catalog, sel)
   const current = sel ?? { provider: catalog.default?.provider, model: catalog.default?.model, effort: null }
   const currentModel = findModel(catalog, current.provider, current.model)
   const efforts = currentModel?.efforts ?? []
 
   const save = async (next) => {
+    if (controlled) {
+      onChange(next)
+      setPanel('root')
+      return
+    }
     setSaving(true)
     setError('')
     try {

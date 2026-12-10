@@ -8,6 +8,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
+import { askConfirm } from '../components/AppConfirm.jsx'
 import Icon from '../components/Icons.jsx'
 import EmptyState, { ErrorPanel } from '../components/EmptyState.jsx'
 import { InlineSkeleton } from '../components/Skeleton.jsx'
@@ -192,7 +193,7 @@ export default function StoryboardPage({ slug, pushToast }) {
       let data = await api.saveStoryboard(slug, toApiRows(rows))
       if (data?.needsConfirm) {
         // 定稿后改分镜：确认一次（会撤回分镜定稿、画面草稿样帧标过期，需要重新点定稿）
-        const ok = typeof window !== 'undefined' && window.confirm(data.message || '分镜已定稿，保存会撤回定稿，确定吗？')
+        const ok = await askConfirm({ title: '保存会撤回分镜定稿', message: data.message || '分镜已定稿，保存会撤回定稿，确定吗？', confirmLabel: '保存并撤回' })
         if (!ok) return
         data = await api.saveStoryboard(slug, toApiRows(rows), undefined, { confirm: true })
         pushToast?.('已撤回分镜定稿：状态回到待确认，改完请重新点定稿。', 'warn')

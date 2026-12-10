@@ -613,7 +613,8 @@ export function createService({ config = {}, logger = console } = {}) {
       const list = { ...full, shots }
       const made = core.createPoseHubTask(project, list, { poseHubDir })
       const title = `${project.data.episode || project.slug} 素材 ${shots.map((s) => '@' + s.key).join(' ')}`.replace(/\s+/g, ' ').trim().slice(0, 80)
-      const route = stageRoute('posehub')
+      // 这一单临时选的 AI（派单弹窗里选）；没传就用 PoseHub 环节已存的，传 null = DSH 默认
+      const route = 'route' in body ? (body.route && body.route.provider && body.route.model ? { provider: String(body.route.provider), model: String(body.route.model), effort: body.route.effort ? String(body.route.effort) : null } : null) : stageRoute('posehub')
       const prompt = [
         `这是视频工作台派来的素材任务：基于 PoseHub 已有的动作素材，制作这期视频缺的 ${shots.length} 镜画面。`,
         `完整任务书：${made.file}。先完整读任务书（尤其「铁规矩」：PoseHub 已有的东西一点都不能改，新增的只放分支 ${made.branch} 的 ${made.saveRel}/），再开工。`,

@@ -48,6 +48,7 @@ import VersionsPage from './pages/VersionsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import { ConfirmGatesPage } from './components/ConfirmGates.jsx'
 import MediaOverlay from './MediaOverlay.jsx'
+import { AppConfirmHost } from './components/AppConfirm.jsx'
 
 /**
  * mock / 示例数据判定必须**在渲染时**做，不能放模块顶层：
@@ -535,6 +536,7 @@ export default function App({ openMedia }) {
         </ErrorBoundary>
       </main>
 
+      <AppConfirmHost />
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
       {/* 右栏不可用（工作台整页时没有会话表面）时的页内预览兜底 */}
       <MediaOverlay />

@@ -7,6 +7,7 @@
 /** @jsx h */
 import { createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
+import { askConfirm } from '../components/AppConfirm.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import {
   PRODUCE_TABS,
@@ -391,8 +392,8 @@ export default function ProducePage({ slug, project, chat, selected, onSelectedC
             throw new Error(`开跑前自检没过：${(check.blockers ?? []).join('；')}`)
           }
           const slow = Array.isArray(check.slow) ? check.slow : []
-          if (slow.length > 0 && !runningAllRef.current && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-            const go = window.confirm(`${slow.join('\n')}\n\n要现在开始吗？取消就先不跑。`)
+          if (slow.length > 0 && !runningAllRef.current) {
+            const go = await askConfirm({ title: '这一步会跑很久，现在开始吗？', message: slow.join('\n'), confirmLabel: '开始' })
             if (!go) {
               shotOnlyRef.current = ''
               return { cancelled: true }
