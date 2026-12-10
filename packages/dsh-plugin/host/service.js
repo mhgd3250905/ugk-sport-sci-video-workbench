@@ -619,18 +619,20 @@ export function createService({ config = {}, logger = console } = {}) {
         `这是视频工作台派来的素材任务：基于 PoseHub 已有的动作素材，制作这期视频缺的 ${shots.length} 镜画面。`,
         `完整任务书：${made.file}。先完整读任务书（尤其「铁规矩」：PoseHub 已有的东西一点都不能改，新增的只放分支 ${made.branch} 的 ${made.saveRel}/），再开工。`,
       ].join('\n')
+      const keysText = shots.map((s) => '@' + s.key).join(' ')
+      const groupTitle = `素材制作-${project.data.episode || project.slug}-${keysText.length > 40 ? keysText.slice(0, 40) + '…' : keysText}`
       try {
-        // 自己的分组（开哥 12-10 14:15）：不复用开哥建的「3D-Pose-Hub」分组，用 PoseHub 旁边的素材目录 <PoseHub>-video 建「PoseHub 素材」分组
-        const groupDir = made.groupDir || poseHubDir + '-video'
+        // 自己的分组（开哥 12-10 14:15/14:27）：每单一个目录 <PoseHub>-video/<期>-<id>，分组名「素材制作-项目-分镜」，方便核对
+        const groupDir = made.groupDir
         mkdirSync(groupDir, { recursive: true })
-        const started = await finalAgent.start({ title, prompt, cwd: groupDir, workspaceRoot: groupDir, workspaceTitle: 'PoseHub 素材', renameWorkspace: true, route })
+        const started = await finalAgent.start({ title, prompt, cwd: groupDir, workspaceRoot: groupDir, workspaceTitle: groupTitle, renameWorkspace: true, route })
         core.updatePoseHubTask(project, made.id, { agent: { sessionId: started?.sessionId ?? null, title, group: started?.group ?? null, route, startedAt: new Date().toISOString() } })
       } catch (error) {
         core.updatePoseHubTask(project, made.id, { agent: { error: String(error?.message ?? error).slice(0, 300) } })
         throw new Error('会话没开起来：' + String(error?.message ?? error))
       }
       const model = route?.model ? `${route.model}${route.effort ? ' · ' + route.effort : ''}` : 'DSH 默认模型'
-      return { id: made.id, keys: made.keys, branch: made.branch, sessionTitle: title, taskFile: made.file, message: `已派给 PoseHub（${model}）：${made.keys.map((k) => '@' + k).join(' ')}。去 DSH 左侧「PoseHub 素材」找会话「${title}」；做完点「刷新素材」。` }
+      return { id: made.id, keys: made.keys, branch: made.branch, sessionTitle: title, taskFile: made.file, message: `已派给 PoseHub（${model}）：${made.keys.map((k) => '@' + k).join(' ')}。去 DSH 左侧分组「${groupTitle}」找会话「${title}」；做完点「刷新素材」。` }
     },
 
     /**
