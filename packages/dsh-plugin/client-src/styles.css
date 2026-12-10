@@ -10103,7 +10103,7 @@
 /* 口播段落：段头工具（改名/取消）+ 段间「＋ 加段落」（Hark 2026-12-09） */
 .vwb-seg-row { display: flex; align-items: center; gap: 6px; }
 .vwb-seg-row > .vwb-seg-head { flex: 1; min-width: 0; }
-.vwb-seg-tools { display: inline-flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.vwb-seg-tools { display: inline-flex; gap: 2px; opacity: .45; transition: opacity .12s; }
 .vwb-segment:hover .vwb-seg-tools, .vwb-seg-tools:focus-within { opacity: 1; }
 .vwb-seg-tool { border: 0; background: transparent; color: var(--vwb-text-dim); cursor: pointer; padding: 2px 6px; border-radius: 6px; font-size: var(--vwb-fs-12); }
 .vwb-seg-tool:hover { background: var(--vwb-hairline); color: var(--vwb-text); }
@@ -10201,3 +10201,23 @@
 .vwb-small { font-size: var(--vwb-fs-12); }
 .vwb-error-text { margin: 0; color: var(--vwb-bad); font-size: var(--vwb-fs-12); }
 .vwb-finalcut .vwb-preflight ul { margin: 4px 0 0; padding-left: 18px; font-size: var(--vwb-fs-12); }
+
+/* ② 口播稿 · 外部生成面板（Hark 12-10） */
+.vwb-ext-panel { margin: 12px 16px 4px; padding: 12px 14px; border: 1px solid var(--vwb-hairline); border-radius: 10px; background: var(--vwb-surface, #fff); }
+.vwb-ext-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--vwb-fs-13, 13px); }
+.vwb-ext-actions { display: inline-flex; gap: 6px; align-items: center; }
+.vwb-ext-empty { margin: 10px 0 0; font-size: var(--vwb-fs-12); }
+.vwb-ext-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vwb-ext-item { border: 1px solid var(--vwb-hairline); border-radius: 8px; padding: 6px 10px; }
+.vwb-ext-item[data-tone='ok'] { border-left: 3px solid var(--vwb-ok, #1a9d55); }
+.vwb-ext-item[data-tone='bad'] { border-left: 3px solid var(--vwb-bad, #c0392b); }
+.vwb-ext-item[data-tone='wait'] { border-left: 3px solid var(--vwb-hairline); }
+.vwb-ext-row { display: flex; align-items: center; gap: 10px; font-size: var(--vwb-fs-12); min-width: 0; }
+.vwb-ext-name { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; cursor: pointer; color: var(--vwb-text); padding: 2px 0; }
+.vwb-ext-status { color: var(--vwb-text); }
+.vwb-ext-metrics { white-space: nowrap; }
+.vwb-ext-detail { margin-top: 6px; font-size: var(--vwb-fs-12); }
+.vwb-ext-path { border: 0; background: var(--vwb-hairline); border-radius: 4px; padding: 1px 6px; cursor: copy; font-size: 11px; word-break: break-all; text-align: left; }
+.vwb-ext-lines { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.vwb-ext-problems { margin: 6px 0 0; padding-left: 18px; color: var(--vwb-text-dim); }
+.vwb-ext-problems li[data-level='error'] { color: var(--vwb-bad, #c0392b); }

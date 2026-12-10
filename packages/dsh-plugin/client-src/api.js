@@ -4549,3 +4549,19 @@ export async function importFinalCut(slug, path) {
   if (isMockMode()) return offline(() => ({ final: { version: 'v001', rel: 'stages/final/v001/final.mp4', qc: { ok: true, exists: true, checks: [], passed: 0, total: 0 } }, message: '终稿已导入 v001（演示）' }))
   return request(`/projects/${encodeURIComponent(slug)}/final-cut`, { method: 'POST', body: { mode: 'import', path } })
 }
+
+/** ② 口播稿外部生成：列出所有外部文件夹（刷新用） */
+export async function listScriptExternal(slug) {
+  if (isMockMode()) return offline(() => ({ rootAbs: 'E:\\demo\\script\\external', items: [] }))
+  return request(`/projects/${encodeURIComponent(slug)}/script/external`, { method: 'POST', body: {} })
+}
+/** 新建一次外部生成：新文件夹 + 说明全文（复制给别的 AI） */
+export async function createScriptExternal(slug) {
+  if (isMockMode()) return offline(() => ({ id: '20261210-100000', dirAbs: 'E:\\demo\\script\\external\\20261210-100000', fileAbs: 'E:\\demo\\script\\external\\20261210-100000\\口播稿.json', text: '# 口播稿外部生成说明（演示）', rootAbs: '', items: [] }))
+  return request(`/projects/${encodeURIComponent(slug)}/script/external/new`, { method: 'POST', body: {} })
+}
+/** 用这一版：外部稿存成口播稿新版本 */
+export async function useScriptExternal(slug, id) {
+  if (isMockMode()) return offline(() => ({ id, version: 'v009', rootAbs: '', items: [] }))
+  return request(`/projects/${encodeURIComponent(slug)}/script/external/use`, { method: 'POST', body: { id } })
+}

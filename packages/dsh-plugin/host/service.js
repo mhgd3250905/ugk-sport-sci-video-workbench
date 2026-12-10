@@ -736,6 +736,28 @@ export function createService({ config = {}, logger = console } = {}) {
     },
 
     /** 收件箱巡检：写完的 mp4 自动导入 + QC；顺带刷新负责 AI 的会话状态。 */
+    // ② 口播稿外部生成（开哥 12-10）：每次新建一个文件夹 + 说明；刷新列出；「用这一版」存成新版本
+    scriptExternalList(slug) {
+      const project = resolveProject(slug)
+      const items = core.scanScriptExternal(project).map(({ id, dirAbs, fileAbs, file, ready, imported, lines, metrics, problems, error, mtime }) => ({
+        id, dirAbs, fileAbs, file, ready, imported, lines, metrics, problems, error, mtime: mtime ?? null,
+        mtimeLabel: mtime ? core.formatShanghaiShort(mtime) : '',
+      }))
+      return { rootAbs: core.scriptExternalRoot(project), items }
+    },
+    scriptExternalCreate(slug) {
+      const project = resolveProject(slug)
+      const out = core.createScriptExternal(project)
+      diag({ kind: 'script-external-create', slug: project.slug, id: out.id })
+      return { ...out, ...this.scriptExternalList(slug) }
+    },
+    async scriptExternalImport(slug, id) {
+      const project = resolveProject(slug)
+      const out = await core.importScriptExternal(project, id)
+      diag({ kind: 'script-external-import', slug: project.slug, id, version: out.version })
+      return { ...out, ...this.scriptExternalList(slug) }
+    },
+
     async checkFinalInbox(slug) {
       const project = resolveProject(slug)
       const results = await core.importFinalInbox(project, { ffmpeg: settings.ffmpegPath || 'ffmpeg' })
