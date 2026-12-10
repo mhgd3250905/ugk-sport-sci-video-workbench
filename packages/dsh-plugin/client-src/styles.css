@@ -10257,3 +10257,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Hark 2026-12-10：分镜卡头不换行时标题被挤成一字一行（@cause 竖排），标题不收缩、整行可折。 */
+.vwb-ref-card[data-kind='shot'] .vwb-ref-card-head { flex-wrap: wrap; }
+.vwb-ref-card[data-kind='shot'] .vwb-ref-card-title { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }

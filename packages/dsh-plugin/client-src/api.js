@@ -4395,15 +4395,81 @@ export async function generateVideoTemplate(slug, { description = '', refImage =
   }
   const first = await request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: 'POST', body: { description, refImage, previousId, baseTemplateId }, timeoutMs: 180000 })
   if (!first?.pending) return first
-  // 走「对话·模板」会话：轮询任务直到出草稿（最多 20 分钟）
+  saveTemplateJob(slug, { jobId: first.jobId, sessionTitle: first.sessionTitle, baseTemplateId, startedAt: Date.now() })
+  try {
+    return await pollTemplateJob(slug, first.jobId, first.sessionTitle)
+  } finally {
+    saveTemplateJob(slug, null)
+  }
+}
+
+/**
+ * 「对话·模板」会话在做的任务记在 localStorage，关掉弹窗、刷新页面都不丢；
+ * 再打开模板弹窗时接着等（Hark 2026-12-10：弹窗不能挡住其他操作）。
+ */
+const TPL_JOB_KEY = (slug) => `vwb.templateJob.${slug}`
+export function loadTemplateJob(slug) {
+  try {
+    const job = JSON.parse(window.localStorage.getItem(TPL_JOB_KEY(slug)) || 'null')
+    if (!job?.jobId || Date.now() - Number(job.startedAt || 0) > 20 * 60e3) return null
+    return job
+  } catch {
+    return null
+  }
+}
+function saveTemplateJob(slug, job) {
+  try {
+    if (job) window.localStorage.setItem(TPL_JOB_KEY(slug), JSON.stringify(job))
+    else window.localStorage.removeItem(TPL_JOB_KEY(slug))
+  } catch {
+    /* 存不了就只在本次页面内有效 */
+  }
+}
+
+/** 轮询「对话·模板」任务直到出草稿（从开始算最多 20 分钟）。 */
+export async function pollTemplateJob(slug, jobId, sessionTitle = '对话·模板') {
   const deadline = Date.now() + 20 * 60e3
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 2500))
-    const job = await request(`/projects/${encodeURIComponent(slug)}/templates/job`, { method: 'POST', body: { jobId: first.jobId }, timeoutMs: 30000 })
-    if (job.state === 'done') return { ...job, sessionTitle: first.sessionTitle }
-    if (job.state === 'error') throw new Error(`「${first.sessionTitle}」没给出可用模板：${job.error}`)
+    const job = await request(`/projects/${encodeURIComponent(slug)}/templates/job`, { method: 'POST', body: { jobId }, timeoutMs: 30000 })
+    if (job.state === 'done') return { ...job, sessionTitle }
+    if (job.state === 'error') throw new Error(`「${sessionTitle}」没给出可用模板：${job.error}`)
   }
-  throw new Error(`「${first.sessionTitle}」20 分钟没出结果，去会话里看看`)
+  throw new Error(`「${sessionTitle}」20 分钟没出结果，去会话里看看`)
+}
+
+/** 同一期同时只跟一个模板任务：关掉弹窗后任务继续，结果留在这里等再打开。 */
+const templateRuns = new Map()
+export function startTemplateRun(slug, args) {
+  const run = { state: 'running', base: args.base ?? null, result: null, error: null, listeners: new Set() }
+  run.promise = generateVideoTemplate(slug, args)
+    .then((result) => Object.assign(run, { state: 'done', result }))
+    .catch((error) => Object.assign(run, { state: 'error', error }))
+    .finally(() => run.listeners.forEach((fn) => fn(run)))
+  templateRuns.set(slug, run)
+  return run
+}
+export function resumeTemplateRun(slug) {
+  const live = templateRuns.get(slug)
+  if (live) return live
+  const saved = loadTemplateJob(slug)
+  if (!saved) return null
+  const run = { state: 'running', base: saved.baseTemplateId ? { id: saved.baseTemplateId } : null, result: null, error: null, listeners: new Set() }
+  run.promise = pollTemplateJob(slug, saved.jobId, saved.sessionTitle)
+    .then((result) => Object.assign(run, { state: 'done', result }))
+    .catch((error) => Object.assign(run, { state: 'error', error }))
+    .finally(() => {
+      saveTemplateJob(slug, null)
+      run.listeners.forEach((fn) => fn(run))
+    })
+  templateRuns.set(slug, run)
+  return run
+}
+export function peekTemplateRun(slug) {
+  return templateRuns.get(slug) ?? null
+}
+export function clearTemplateRun(slug, run) {
+  if (templateRuns.get(slug) === run) templateRuns.delete(slug)
 }
 
 /** POST templates/trial { key, draftId | templateId } → { key, frameRel, error? } */
