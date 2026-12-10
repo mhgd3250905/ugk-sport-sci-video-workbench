@@ -4198,9 +4198,12 @@ export async function refreshMaterials(slug, key = '') {
  * POST /projects/<slug>/materials/posehub { keys? } → { id, keys, branch, sessionTitle, message }
  * 在 PoseHub 目录开 DSH 会话做素材；keys 空 = 所有缺素材的镜。
  */
-export async function dispatchPoseHub(slug, keys = []) {
+/** route: undefined = 用「PoseHub」环节已存的 AI；null = DSH 默认；{provider, model, effort} = 这一单临时用的。 */
+export async function dispatchPoseHub(slug, keys = [], route) {
   if (isMockMode()) return offline(() => ({ id: 'mock', keys, branch: 'video/mock', sessionTitle: 'mock', message: '（离线预览）已派给 PoseHub。' }))
-  return request(`/projects/${encodeURIComponent(slug)}/materials/posehub`, { method: 'POST', body: keys.length ? { keys } : {} })
+  const body = keys.length ? { keys } : {}
+  if (route !== undefined) body.route = route
+  return request(`/projects/${encodeURIComponent(slug)}/materials/posehub`, { method: 'POST', body })
 }
 
 /**

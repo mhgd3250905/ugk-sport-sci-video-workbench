@@ -29,6 +29,7 @@ import { TemplateChip } from '../components/TemplatePicker.jsx'
 import ShotNotes from '../components/ShotNotes.jsx'
 import ScriptExternalPanel from '../components/ScriptExternalPanel.jsx'
 import ModelPicker from '../components/ModelPicker.jsx'
+import { askConfirm } from '../components/AppConfirm.jsx'
 
 /** 6 个界面阶段；chat = 后端 CHAT_STAGES 的键（成片确认复用 produce 的 refs）。 */
 const UI_STAGES = [
@@ -425,6 +426,64 @@ function MaterialListModal({ data, onClose, pushToast }) {
   )
 }
 
+/** 派给 PoseHub 的确认框：这一单做哪几镜、用哪个 AI（只管这一单，不改别的环节）、守什么规矩。 */
+let lastPoseHubRoute // 这次打开页面里上一单选的 AI，下一单默认沿用
+function PoseHubDispatchModal({ ask, busy, onConfirm, onClose }) {
+  const [route, setRoute] = useState(lastPoseHubRoute)
+  const [error, setError] = useState('')
+  const go = async () => {
+    setError('')
+    try {
+      lastPoseHubRoute = route
+      await onConfirm(route)
+    } catch (cause) {
+      setError(String(cause?.message ?? cause))
+    }
+  }
+  return (
+    <Modal
+      title={`派给 PoseHub 做 ${ask.keys.length} 镜素材`}
+      description="在 PoseHub 目录开一个 DSH 会话，基于 PoseHub 已有的动作做素材。"
+      onClose={onClose}
+      busy={busy}
+      footer={
+        <>
+          <button type="button" className="vwb-btn vwb-btn--sm" onClick={onClose} disabled={busy}>
+            先不
+          </button>
+          <button type="button" className="vwb-btn vwb-btn--sm vwb-btn--primary" onClick={go} disabled={busy} data-autofocus>
+            {busy ? '派单中…' : '派单'}
+          </button>
+        </>
+      }
+    >
+      <div className="vwb-posehub-ask">
+        <div className="vwb-posehub-ask-row">
+          <span className="vwb-posehub-ask-label">做哪几镜</span>
+          <span className="vwb-posehub-ask-keys">
+            {ask.keys.map((k) => (
+              <code key={k} className="vwb-mono">{k}</code>
+            ))}
+          </span>
+        </div>
+        <div className="vwb-posehub-ask-row">
+          <span className="vwb-posehub-ask-label">这一单用的 AI</span>
+          <ModelPicker stage="posehub" stageLabel="这一单" placement="down" disabled={busy} value={route} onChange={setRoute} />
+        </div>
+        <ul className="vwb-posehub-ask-rules">
+          <li>PoseHub 已有的东西一点不改</li>
+          <li>新增素材只存独立分支，不合主线、不上传</li>
+        </ul>
+        {error ? (
+          <p className="vwb-dialog-error" role="alert">
+            派单失败：{error}
+          </p>
+        ) : null}
+      </div>
+    </Modal>
+  )
+}
+
 function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWithdraw, onAskAi, onFrameReady, pushToast }) {
   const derived = derivePreviewProgress(progress)
   const [rejecting, setRejecting] = useState('')
@@ -478,28 +537,36 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
     [materialBusy, pushToast, slug],
   )
 
-  /** 派给 PoseHub 做素材（开哥 12-10）：key 空 = 所有缺素材的镜。会话开在 PoseHub 目录，模型用旁边的选择器。 */
+  /** 派给 PoseHub 做素材（开哥 12-10）：key 空 = 所有缺素材的镜。先弹工作台自己的确认框，框里临时选这一单用的 AI。 */
+  const [poseHubAsk, setPoseHubAsk] = useState(null) // { key, keys: ['@a', ...] }
   const dispatchPoseHubFor = useCallback(
-    async (key = '') => {
+    (key = '') => {
       if (!slug || materialBusy) return
       const missing = Object.values(materials).filter((shot) => shot.status === 'missing').map((shot) => '@' + shot.key)
-      const what = key ? '@' + key : missing.join(' ')
       if (!key && missing.length === 0) {
         pushToast?.('没有缺素材的镜', 'warn')
         return
       }
-      if (!window.confirm(`派给 PoseHub 做：${what}\n\n会在 PoseHub 目录开一个 DSH 会话，基于 PoseHub 已有动作做素材；新增的只存在独立分支，不改 PoseHub 已有的东西。`)) return
-      setMaterialBusy(key ? 'posehub:' + key : 'posehub:*')
+      setPoseHubAsk({ key, keys: key ? ['@' + key] : missing })
+    },
+    [materialBusy, materials, pushToast, slug],
+  )
+  const confirmPoseHub = useCallback(
+    async (route) => {
+      const ask = poseHubAsk
+      if (!ask) return
+      setMaterialBusy(ask.key ? 'posehub:' + ask.key : 'posehub:*')
       try {
-        const result = await api.dispatchPoseHub(slug, key ? [key] : [])
+        const result = await api.dispatchPoseHub(slug, ask.key ? [ask.key] : [], route)
         pushToast?.(result?.message ?? '已派给 PoseHub', 'ok')
+        setPoseHubAsk(null)
       } catch (cause) {
-        pushToast?.('派给 PoseHub 失败：' + messageOf(cause), 'bad')
+        throw new Error(messageOf(cause))
       } finally {
         setMaterialBusy('')
       }
     },
-    [materialBusy, materials, pushToast, slug],
+    [poseHubAsk, pushToast, slug],
   )
 
   const refreshMaterialsFor = useCallback(
@@ -607,12 +674,12 @@ function PreviewPanel({ slug, items, progress, busyKey, onPass, onReject, onWith
           {materialBusy === 'refresh:*' ? '刷新中…' : '全部刷新'}
         </button>
         <span className="vwb-materials-bar-posehub">
-          <ModelPicker stage="posehub" stageLabel="PoseHub" placement="down" disabled={Boolean(materialBusy)} />
           <button type="button" className="vwb-btn vwb-btn--xs vwb-btn--primary" disabled={Boolean(materialBusy)} onClick={() => dispatchPoseHubFor('')} title="在 PoseHub 目录开 DSH 会话，基于 PoseHub 已有动作把缺的素材做出来">
             {materialBusy === 'posehub:*' ? '派单中…' : '缺的派给 PoseHub'}
           </button>
         </span>
       </div>
+      {poseHubAsk ? <PoseHubDispatchModal ask={poseHubAsk} busy={materialBusy.startsWith('posehub:')} onConfirm={confirmPoseHub} onClose={() => setPoseHubAsk(null)} /> : null}
       {materialModal ? <MaterialListModal data={materialModal} onClose={() => setMaterialModal(null)} pushToast={pushToast} /> : null}
       <div className="vwb-v2-grid" role="list" aria-label="逐镜检查">
         {items.map((item, index) => {
@@ -1059,7 +1126,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
         pushToast?.('至少要留一句，不能全删', 'err')
         return
       }
-      if (filled.length > 0 && !window.confirm(`删掉 ${ids.length} 句（其中 ${filled.length} 句有台词：${filled.map((id) => '@' + id).join('、')}）？\n会存成新版本，点「上一版」能找回。`)) return
+      if (filled.length > 0 && !(await askConfirm({ title: `删掉 ${ids.length} 句？`, message: `其中 ${filled.length} 句有台词：${filled.map((id) => '@' + id).join('、')}\n会存成新版本，点「上一版」能找回。`, confirmLabel: '删掉', tone: 'danger' }))) return
       setSectionBusy(true)
       try {
         const data = await api.getCopy(slug)

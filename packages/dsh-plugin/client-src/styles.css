@@ -10235,3 +10235,12 @@
 
 /* 派给 PoseHub（开哥 12-10）：模型选择器 + 按钮靠右成组 */
 .vwb-materials-bar-posehub { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+/* 派给 PoseHub 确认框 */
+.vwb-posehub-ask { display: flex; flex-direction: column; gap: 12px; }
+.vwb-posehub-ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vwb-posehub-ask-label { flex: none; color: var(--vwb-text-dim); font-size: var(--vwb-fs-13); }
+.vwb-posehub-ask-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
+.vwb-posehub-ask-keys code { padding: 1px 6px; border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); font-size: var(--vwb-fs-12); }
+.vwb-posehub-ask-rules { margin: 0; padding: 8px 10px 8px 26px; border-radius: var(--vwb-radius-sm); background: var(--vwb-surface-2); color: var(--vwb-text-dim); font-size: var(--vwb-fs-12); line-height: 1.7; }
+.vwb-confirm-line { margin: 0; color: var(--vwb-text); font-size: var(--vwb-fs-13); line-height: 1.6; white-space: pre-wrap; }
