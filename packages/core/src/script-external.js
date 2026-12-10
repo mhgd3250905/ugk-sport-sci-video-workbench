@@ -1,7 +1,7 @@
 /**
  * ② 口播稿 · 外部生成（开哥 2026-12-10）：
  *  - 点「外部生成说明」→ 新建一个带时间的文件夹 <项目>/script/external/<id>/，写入 说明.md；
- *    说明里带已定的选题卡、口播规则、输出格式，只让外部 AI 把稿子写进这个文件夹的 口播稿.json；
+ *    说明里只带目的、已定的选题卡、几条硬底线和输出格式（不塞风格规则），只让外部 AI 把稿子写进这个文件夹的 口播稿.json；
  *  - 界面「刷新」扫所有外部文件夹，解析、检查；开哥点「用这一版」→ 存成口播稿的新版本（不覆盖任何已有版本）。
  *  - 每次生成一个文件夹，互不覆盖；导入记录写在该文件夹的 .imported.json。
  */
@@ -10,8 +10,6 @@ import { join } from 'node:path'
 import { ensureDir, readJson, writeJson, writeText } from './atomic.js'
 import { analyzeCopy, normalizeLines, saveCopy } from './copy.js'
 
-const STYLE_FILE = new URL('../prompts/style.md', import.meta.url)
-const SCRIPT_SKILL = new URL('../prompts/skills/script.md', import.meta.url)
 export const SCRIPT_EXTERNAL_FILE = '口播稿.json'
 const BRIEF_FILE = '说明.md'
 const FIELD_LABEL = { title: '标题', audience: '受众', hook: '钩子', claim: '论点', structure: '结构', app: '片尾 App', style: '语言风格' }
@@ -33,16 +31,6 @@ function fieldText(value) {
   return String(value)
 }
 
-/** 从口播技能里只取外部 AI 用得上的段（时长、节拍标记），不带补丁/关卡那些对话坞专用规则。 */
-function skillSections(text) {
-  const parts = String(text).split(/\n(?=## )/)
-  return parts.filter((part) => /^## (写得顺|时长)/.test(part)).join('\n\n').trim()
-}
-
-function readText(url) {
-  return existsSync(url) ? readFileSync(url, 'utf8') : ''
-}
-
 function newId(now = new Date()) {
   const pad = (n) => String(n).padStart(2, '0')
   // 上海时间命名，开哥看得懂
@@ -50,7 +38,9 @@ function newId(now = new Date()) {
   return `${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}-${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}${pad(t.getUTCSeconds())}`
 }
 
-/** 拼外部生成说明全文（不落盘）。 */
+/** 拼外部生成说明全文（不落盘）。
+ * 开哥 12-10：「不做限制，只告诉参考草稿和书写目的，按分段格式输出，稍微引导但不干扰大模型自己写文章」。
+ * 所以这里不再塞风格规则清单，只给：目的、参考（选题卡）、四条硬底线、输出格式。硬底线导入后由检查再兜底。 */
 export function renderScriptExternalBrief(project, dirAbs) {
   const brief = readBrief(project) ?? {}
   const card = Object.entries(FIELD_LABEL)
@@ -58,36 +48,38 @@ export function renderScriptExternalBrief(project, dirAbs) {
     .filter(([, value]) => value !== '')
     .map(([label, value]) => `- ${label}：${value}`)
     .join('\n')
+  const audience = fieldText(brief.audience).trim()
   const target = join(dirAbs, SCRIPT_EXTERNAL_FILE)
   return [
-    `# 口播稿外部生成说明 · ${project.data.episode ?? ''} ${project.data.title ?? ''}`.trim(),
+    `# 口播稿 · ${project.data.episode ?? ''} ${project.data.title ?? ''}`.trim(),
     '',
-    '请按下面已定的选题卡，写一版可以直接配音的竖屏短视频口播稿。',
+    '## 要写什么',
+    `一条竖屏科普短视频的口播（配 3D 人体动画和大字幕，不超过 90 秒），讲给${audience || '选题卡里的观众'}听。写成一个人对着镜头自然说话的样子，怎么写好听、好懂，按你自己的判断来。`,
     '',
-    '## 已定的选题卡（照这个写，钩子和结构顺序不要改）',
+    '## 参考（开哥定的选题卡）',
     card || '- （选题卡为空）',
+    '选题卡是方向和素材：钩子尽量沿用原句，大致按结构的顺序讲；其余措辞你自由发挥。',
     '',
-    '## 口播规则',
-    readText(STYLE_FILE).trim(),
+    '## 只有这几条必须守',
+    '- 全稿不超过 410 字（按每秒约 5 字念，最后留 2.6 秒片尾）。',
+    '- 不用医疗类说法：医疗 医学 治疗 疗效 治愈 根治 康复 复健 理疗 缓解 止痛 镇痛 消炎 防伤 预防受伤 诊断 处方 药物 保证有效。',
+    '- 动作用标准名；具体数字和研究结论只用选题卡里给了出处的，没有就不说。',
+    '- 片尾提到的 App 只说它真有的功能。',
     '',
-    skillSections(readText(SCRIPT_SKILL)),
-    '',
-    '## 输出（必须照做）',
-    `把稿子写成一个 UTF-8 的 JSON 文件，保存到：\n${target}`,
-    '只写这一个文件，不要改这个文件夹以外的任何东西。文件内容是一个数组，每段一项，按播出顺序：',
+    '## 输出格式',
+    `写成一个 UTF-8 的 JSON 文件，保存到：\n${target}`,
+    '只写这一个文件，不动别的。内容是一个数组，按播出顺序每段一项，最后一项固定是片尾：',
     '```json',
     '[',
-    '  {"key":"hook","text":"开口第一句，接着说下去。"},',
+    '  {"key":"hook","text":"开头这一段要说的话。"},',
     '  {"key":"cause","text":"……"},',
     '  {"key":"ex1","text":"……"},',
+    '  {"key":"outro","text":"……"},',
     '  {"key":"tag","text":"","silent":2.6}',
     ']',
     '```',
-    '- key 用英文字母数字（hook、cause、ex1、ex2、outro…），不重复；最后一项固定是 tag（text 空、silent 2.6）。',
-    '- **text 就写正常说话的句子，用正常标点，不要加 `|` `^` 这类标记**（字幕切点工作台导入时按标点自动切，画面节拍到分镜再定）。先保证一口气念下来顺、像人说话。',
-    '- 篇幅：全稿 280–340 字（约 60–75 秒），宁短勿满；一段最多一个专业词，并紧跟一句大白话。',
-    '- 每个动作段的写法别套同一个模板（不要每段都「别……那是……对的是……」），错误示范最多挑一个最常见的说。',
-    '- 不要在 JSON 里加注释。',
+    '- key 用英文（hook、cause、ex1、ex2、outro…），不重复；分几段按内容自然来。',
+    '- text 就是正常说话的句子和标点，不用加任何标记（字幕工作台会自动切）。',
     '',
   ].join('\n')
 }
