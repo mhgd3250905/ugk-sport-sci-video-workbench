@@ -7,9 +7,9 @@ import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createService } from '../host/service.js'
-import { countAssistantTexts } from '../host/final-agent.js'
+import { countAssistantTexts, createFinalAgent } from '../host/final-agent.js'
 
-test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会话', async () => {
+test('对话坞首轮和后续都只标来源，不强制补丁；确认写盘后回新版号', async () => {
   process.env.VWB_LLM_API_KEY = process.env.VWB_LLM_API_KEY || 'test'
   const root = mkdtempSync(join(tmpdir(), 'vwb-chatsess-'))
   mkdirSync(join(root, 'projects'), { recursive: true }); mkdirSync(join(root, 'cache'), { recursive: true })
@@ -22,12 +22,21 @@ test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会
     async start(args) {
       calls.push(['start', args])
       args.onCreated('s-1')
-      const mapping = service.scriptSessionDraft('s-1', args.title)
+      const mapping = service.stageSessionDraft('s-1', args.title)
       assert.equal(mapping?.slug, project.slug, '第一条 prompt 投递前就有口播映射')
+      assert.equal(mapping.stageId, 'copy')
       count++
       return { sessionId: 's-1' }
     },
-    async send(args) { calls.push(['send', args]); count++; return true },
+    async send(args) {
+      calls.push(['send', args])
+      if (args.text === '〔来自工作台对话坞〕\n这版可以了，我去看看。') {
+        // 模拟会话 AI 按技能决定存稿；服务端不解读这段话。
+        await service.saveScriptSessionDraft(project.slug, [{ key: 'hook', text: '这是存好的新版。', silent: null }])
+      }
+      count++
+      return true
+    },
     async snapshot() { return { exists: true, state: 'idle', count, lastText: `回复${count}` } },
     async interrupt() { return true },
     async status() { return { state: 'idle' } },
@@ -36,14 +45,35 @@ test('对话坞走 DSH 会话：首轮建会话带技能，次轮复用同一会
   assert.equal(r1.text, '回复1')
   assert.equal(calls[0][0], 'start')
   assert.match(calls[0][1].title, /EP\.993 对话·口播/)
-  assert.match(calls[0][1].prompt, /对话坞/)
+  assert.equal(calls[0][1].prompt, '〔来自工作台对话坞〕\n写第一版')
+  assert.equal(calls[0][1].rawPrompt, true)
+  assert.equal(r1.savedCopyVersion, undefined)
   const r2 = await service.runChatAi(project.slug, { stage: 'script', requirement: '再短一点' })
   assert.equal(r2.text, '回复2')
   assert.equal(calls[1][0], 'send')
   assert.equal(calls[1][1].sessionId, 's-1')
-  assert.match(calls[1][1].text, /再短一点/)
+  assert.equal(calls[1][1].text, '〔来自工作台对话坞〕\n再短一点')
+  assert.equal(r2.savedCopyVersion, undefined)
+  const result = await service.runChatAi(project.slug, { stage: 'script', requirement: '这版可以了，我去看看。' })
+  assert.equal(calls[2][1].text, '〔来自工作台对话坞〕\n这版可以了，我去看看。')
+  assert.equal(result.savedCopyVersion, 'v001')
+  assert.equal(service.getCopy(project.slug).copy.lines[0].text, '这是存好的新版。')
   const saved = JSON.parse(readFileSync(join(service.roots.projectsRoot, project.slug, 'chat', 'dsh-sessions.json'), 'utf8'))
   assert.equal(saved.script.sessionId, 's-1')
+})
+
+test('首次对话坞消息不被 DSH 建会话适配器再加标题', async () => {
+  const controller = {
+    create: async () => ({ sessionId: 's-new' }),
+    rename: async ({ title }) => assert.equal(title, 'EP.993 对话·口播'),
+    prompt: async ({ content }) => {
+      assert.deepEqual(content, [{ type: 'text', text: '〔来自工作台对话坞〕\n这句怎么读？' }])
+      return { accepted: true }
+    },
+  }
+  const result = await createFinalAgent({ get: (key) => key === 'sessionController' ? controller : undefined })
+    .start({ title: 'EP.993 对话·口播', rawPrompt: true, prompt: '〔来自工作台对话坞〕\n这句怎么读？' })
+  assert.equal(result.sessionId, 's-new')
 })
 
 test('countAssistantTexts 只数助手文字', () => {

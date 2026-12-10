@@ -145,7 +145,8 @@ export function createService({ config = {}, logger = console } = {}) {
   let finalAgent = null
 
   // ── 对话坞 ↔ DSH 会话（开哥 12-10）──
-  const CHAT_STAGE_CN = { topic: '选题', script: '口播', storyboard: '分镜', preview: '预览', out: '出片' }
+  const CHAT_STAGE_CN = { topic: '选题', script: '口播', storyboard: '分镜', preview: '预览', produce: '出片' }
+  const CHAT_STAGE_ID = { topic: 'brief', script: 'copy', storyboard: 'storyboard', preview: 'contact-sheet', produce: 'render' }
   const chatSessionFile = (project) => join(project.dir, 'chat', 'dsh-sessions.json')
   const readChatSessions = (project) => {
     try {
@@ -158,8 +159,6 @@ export function createService({ config = {}, logger = console } = {}) {
     mkdirSync(join(project.dir, 'chat'), { recursive: true })
     writeFileSync(chatSessionFile(project), JSON.stringify(map, null, 2))
   }
-  const CHAT_SESSION_INTRO = '这是视频工作台「对话坞」会话。对话坞转发的轮次会带上画布当前稿（refs / 选题卡）和开哥这句要求，这些轮次只用文字回复：不要调用工具、不要读写文件、不要运行命令；需要改稿按格式输出 ```vwb-patch 或 ```vwb-card，由工作台给开哥采用。用画布随本轮发来的当前稿，不要假定以前的版本已采用。'
-  const SCRIPT_SESSION_INTRO = '开哥若直接在本 DSH 口播会话里发消息（不是对话坞转发），按系统提示的口播会话规则讨论；仅在开哥明确要求保存时存一版。'
   async function runChatTurnInSession(project, prompt, route, signal, onSession) {
     const sessions = readChatSessions(project)
     let entry = sessions[prompt.stage]
@@ -168,19 +167,18 @@ export function createService({ config = {}, logger = console } = {}) {
       const snap = await finalAgent.snapshot(sessionId).catch(() => null)
       if (!snap?.exists) sessionId = null
     }
-    const turn = [prompt.rules ? `【本轮格式】\n${prompt.rules}` : '', prompt.context, `要求：${prompt.requirement}`, '（本条只用文字回复，不调工具。）'].filter(Boolean).join('\n\n')
+    const turn = `〔来自工作台对话坞〕\n${prompt.requirement}`
     let before = 0
     if (!sessionId) {
       const label = String(project.data.episode ?? project.slug)
       const title = `${label} 对话·${CHAT_STAGE_CN[prompt.stage] ?? prompt.stage}`
-      const first = [CHAT_SESSION_INTRO, prompt.stage === 'script' ? SCRIPT_SESSION_INTRO : '', prompt.skill, turn].filter(Boolean).join('\n\n---\n\n')
       const rememberSession = (id) => {
         if (sessions[prompt.stage]?.sessionId === id) return
         const current = readChatSessions(project)
         sessions[prompt.stage] = current[prompt.stage] = { sessionId: id, title, createdAt: new Date().toISOString() }
         writeChatSessions(project, current)
       }
-      const started = await finalAgent.start({ title, prompt: first, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {}, onCreated: rememberSession })
+      const started = await finalAgent.start({ title, prompt: turn, rawPrompt: true, cwd: project.dir, workspaceRoot: roots.projectsRoot, route: route ?? {}, onCreated: rememberSession })
       sessionId = started.sessionId
       rememberSession(sessionId)
       onSession?.(sessionId)
@@ -1250,6 +1248,7 @@ export function createService({ config = {}, logger = console } = {}) {
       // 开哥 12-10：「DSH 里已经有完整的对话功能…复用 DSH 完整功能，以后装不同 skill 也通用」
       // 有会话接口就走真 DSH 会话（每项目每阶段一个，进「视频工作台」分组）；没有才退回直连模型。
       const useSession = Boolean(finalAgent?.available?.() && typeof finalAgent.send === 'function' && typeof finalAgent.snapshot === 'function') && process.env.VWB_CHAT_DIRECT !== '1'
+      const existingCopyVersions = useSession && prompt.stage === 'script' ? new Set(core.listVersionIds(project, 'copy')) : null
       const viaSession = () => runChatTurnInSession(project, prompt, route, controller.signal, (id) => {
         const run = requestId ? chatRuns.get(requestId) : null
         if (run) run.sessionId = id
@@ -1271,7 +1270,13 @@ export function createService({ config = {}, logger = console } = {}) {
       }
       const text = ensureModelText(result, status.provider ?? '')
       chatDiag('chat-ai-text', { chars: text.length, hasPatch: text.includes('vwb-patch'), head: text.slice(0, 160) })
-      return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null }
+      let savedCopyVersion
+      if (existingCopyVersions) {
+        const copy = core.Project.load(project.dir).stage('copy')
+        const saved = copy.versions?.find(({ id }) => id === copy.version && !existingCopyVersions.has(id))
+        if (saved?.note?.startsWith('DSH 会话改稿')) savedCopyVersion = saved.id
+      }
+      return { stage: prompt.stage, selected: prompt.selected, text, model: result?.model ?? null, provider: result?.provider ?? null, effort: result?.effort ?? null, ...(savedCopyVersion ? { savedCopyVersion } : {}) }
     },
 
     listProjects() {
@@ -1511,19 +1516,23 @@ export function createService({ config = {}, logger = console } = {}) {
       return { copy: copyDoc(project), versions: core.listCopyVersions(project) }
     },
 
-    /** 用持久的 script 会话映射找项目，绝不用浏览器当前选择或模型提供的 slug。 */
-    scriptSessionDraft(sessionId, title) {
+    /** 用持久会话映射找项目及 core 阶段，绝不用浏览器当前选择或模型提供的 slug。 */
+    stageSessionDraft(sessionId, title) {
       if (!sessionId || !existsSync(roots.projectsRoot)) return null
       let match = null
       for (const entry of readdirSync(roots.projectsRoot, { withFileTypes: true })) {
         if (!entry.isDirectory() || !core.isValidSlug(entry.name)) continue
-        const stored = readChatSessions({ dir: projectDirOf(entry.name) }).script
-        if (stored?.sessionId !== sessionId || stored.title !== title) continue
-        const project = resolveProject(entry.name)
-        if (title !== `${project.data.episode} 对话·口播`) continue
-        if (match) return null // 重复映射不猜写入目标
-        const versionDir = core.currentVersionDir(project, 'copy')
-        match = { slug: project.slug, dir: project.dir, version: project.stage('copy').version ?? null, file: versionDir ? join(versionDir, 'lines', 'zh.json') : null }
+        const sessions = readChatSessions({ dir: projectDirOf(entry.name) })
+        for (const [stage, stageId] of Object.entries(CHAT_STAGE_ID)) {
+          const stored = sessions[stage]
+          if (stored?.sessionId !== sessionId || stored.title !== title) continue
+          const project = resolveProject(entry.name)
+          const prefix = `${project.data.episode} 对话·`
+          if (title !== `${prefix}${CHAT_STAGE_CN[stage]}` && title !== `${prefix}${stage}`) continue
+          if (match) return null // 重复映射不猜写入目标
+          const versionDir = stageId === 'copy' ? core.currentVersionDir(project, stageId) : null
+          match = { slug: project.slug, dir: project.dir, stageId, version: project.stage(stageId).version ?? null, file: versionDir ? join(versionDir, 'lines', 'zh.json') : null }
+        }
       }
       return match
     },
