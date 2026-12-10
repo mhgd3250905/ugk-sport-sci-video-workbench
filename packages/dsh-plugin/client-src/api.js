@@ -4383,7 +4383,7 @@ export async function selectVideoTemplate(slug, templateId, { confirm = false } 
 }
 
 /** POST templates/generate { description, refImage?, previousId? } → { draft, fixes, trialKeys, message } */
-export async function generateVideoTemplate(slug, { description = '', refImage = '', previousId = null } = {}) {
+export async function generateVideoTemplate(slug, { description = '', refImage = '', previousId = null, baseTemplateId = null } = {}) {
   if (isMockMode()) {
     return offline(() => {
       const rt = mockTplRuntime()
@@ -4393,7 +4393,17 @@ export async function generateVideoTemplate(slug, { description = '', refImage =
       return { draft, fixes: ['字幕强调色（yellow #FFE45C）对比度够，没改', '英文字体 mono 在可用字体里'].slice(0, previousId ? 0 : 1), trialKeys: ['hook', 'ex1', 'dose'], fonts: MOCK_TPL_FONTS, message: '生成好了。' }
     })
   }
-  return request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: 'POST', body: { description, refImage, previousId }, timeoutMs: 180000 })
+  const first = await request(`/projects/${encodeURIComponent(slug)}/templates/generate`, { method: 'POST', body: { description, refImage, previousId, baseTemplateId }, timeoutMs: 180000 })
+  if (!first?.pending) return first
+  // 走「对话·模板」会话：轮询任务直到出草稿（最多 20 分钟）
+  const deadline = Date.now() + 20 * 60e3
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 2500))
+    const job = await request(`/projects/${encodeURIComponent(slug)}/templates/job`, { method: 'POST', body: { jobId: first.jobId }, timeoutMs: 30000 })
+    if (job.state === 'done') return { ...job, sessionTitle: first.sessionTitle }
+    if (job.state === 'error') throw new Error(`「${first.sessionTitle}」没给出可用模板：${job.error}`)
+  }
+  throw new Error(`「${first.sessionTitle}」20 分钟没出结果，去会话里看看`)
 }
 
 /** POST templates/trial { key, draftId | templateId } → { key, frameRel, error? } */

@@ -84,6 +84,7 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
   const [busy, setBusy] = useState('')
   const [confirmFor, setConfirmFor] = useState(null)
   const [mode, setMode] = useState(startCreate ? 'create' : 'list')
+  const [base, setBase] = useState(null)
   const [rerender, setRerender] = useState(null)
 
   useEffect(() => {
@@ -140,12 +141,17 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
     return (
       <AiTemplateCreator
         slug={slug}
+        base={base}
         fonts={view?.fonts}
         pushToast={pushToast}
-        onBack={() => setMode('list')}
+        onBack={() => {
+          setBase(null)
+          setMode('list')
+        }}
         onClose={onClose}
         onSaved={(next) => {
           apply(next)
+          setBase(null)
           setMode('list')
         }}
       />
@@ -214,6 +220,18 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
                   >
                     {current ? '本期在用' : busy === 'select:' + tpl.id ? '切换中…' : '选用'}
                   </button>
+                  <button
+                    type="button"
+                    className="vwb-btn vwb-btn--xs vwb-btn--ghost"
+                    disabled={Boolean(busy)}
+                    title="在这个模板基础上让 AI 改，存为新模板，原版不动"
+                    onClick={() => {
+                      setBase(tpl)
+                      setMode('create')
+                    }}
+                  >
+                    让 AI 改
+                  </button>
                 </div>
               </article>
             )
@@ -232,7 +250,7 @@ export function TemplateLibraryModal({ slug, initial = null, onClose, onChanged,
 }
 
 /** AI 新建：一句话 → 草稿 + 3 张试帧 → 再改 / 存入并选用 / 放弃。 */
-function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast }) {
+function AiTemplateCreator({ slug, base = null, fonts, onBack, onClose, onSaved, pushToast }) {
   const [text, setText] = useState('')
   const [refImage, setRefImage] = useState('')
   const [draft, setDraft] = useState(null)
@@ -260,7 +278,7 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
     if (!description) return
     setBusy('gen')
     try {
-      const result = await api.generateVideoTemplate(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null })
+      const result = await api.generateVideoTemplate(slug, { description, refImage: refImage.trim(), previousId: draft?.draftId ?? null, baseTemplateId: draft ? null : base?.id ?? null })
       setDraft(result.draft)
       setFixes(result.fixes ?? [])
       setText('')
@@ -298,8 +316,16 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
   const style = draft?.style
   return (
     <Modal
-      title="AI 新建模板"
-      description={draft ? '看看试帧，满意就存进模板库；不满意再说一句怎么改。' : '一句话说想要什么感觉，比如「暖色复古胶片，字幕用宋体」。'}
+      title={base ? `让 AI 改「${base.name}」` : 'AI 新建模板'}
+      description={
+        busy === 'gen'
+          ? '已交给本期「对话·模板」会话在做，可以在会话里继续跟它说；做好自动出 3 张试帧。'
+          : draft
+            ? '看看试帧，满意就存进模板库（另存新模板，不覆盖原版）；不满意再说一句怎么改。'
+            : base
+              ? '说一句想怎么改，比如「字幕换宋体，背景暖一点」。改完另存新模板，原版不动。'
+              : '一句话说想要什么感觉，比如「暖色复古胶片，字幕用宋体」。'
+      }
       onClose={onClose}
       busy={Boolean(busy)}
       footer={
@@ -318,7 +344,7 @@ function AiTemplateCreator({ slug, fonts, onBack, onClose, onSaved, pushToast })
               返回模板库
             </button>
             <button type="button" className="vwb-btn vwb-btn--sm vwb-btn--primary" disabled={!text.trim() || Boolean(busy)} onClick={generate}>
-              {busy === 'gen' ? '生成中…' : '生成'}
+              {busy === 'gen' ? '会话在做…' : '生成'}
             </button>
           </>
         )
