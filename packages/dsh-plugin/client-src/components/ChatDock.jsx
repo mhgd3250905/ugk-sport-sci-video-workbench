@@ -10,8 +10,8 @@
  *    用户消息与 AI 回复都 `POST /chat/message` 落盘（AI 回复的 meta 带 vwb-card / vwb-patch 原始块）；
  *  - AI 回复：普通文本原样渲染；```vwb-card 渲染选题卡（「定题」按钮 = 人点 approve）；
  *    ```vwb-patch 渲染 PatchDiffCard，并**先走 chat/preview 服务端校验**再给按钮；
- *  - 页面兜底：无论 AI 是「调了工具」还是只在正文里贴代码块，这里都从文本里抽 ```vwb-patch
- *    再送服务端预览——客户端不自己判定补丁对不对；
+ *  - 普通回复从文本里抽 ```vwb-patch 再送服务端预览；只有 Host 确认口播已存成新版时，
+ *    才显示纯文本并刷新画布（不再把同一轮当补丁采用）；
  *  - 补丁「采用」成功：立即标「已采用」；刷新后从 history 的 kind:'patch-adopted' 恢复该状态；
  *  - 历史加载失败不崩：消息区给原因 + 「重试」；
  *  - AI 回复里的关卡动作一律忽略，关卡按钮只有画布/阶段条上的人点按钮。
@@ -567,6 +567,7 @@ export default function ChatDock({
   onClearSelected,
   pushToast,
   onApplied,
+  onSavedCopy,
   onGateChanged,
   onAdvanceStage,
   topicCanvas = null,
@@ -853,9 +854,12 @@ export default function ChatDock({
         focusFields: focusFields.length ? focusFields : undefined,
         editedFields: editedFields.length ? editedFields : undefined,
       })
+      const savedCopyVersion = stageKey === 'script' && typeof result?.savedCopyVersion === 'string'
+        ? result.savedCopyVersion.trim()
+        : ''
       const raw = String(result?.text ?? '')
       // 补丁块记住发送时的选中快照：采用时原样带给 /chat/apply（服务端再校验一次）。
-      const blocks = parseBlocks(raw).map((block) => {
+      const blocks = (savedCopyVersion ? [{ type: 'text', text: raw }] : parseBlocks(raw)).map((block) => {
         if (block.type === 'patch') return { ...block, selected: snapshot }
         if (block.type === 'card' && currentCard && block.value && !block.error) {
           const merged = focusFields.length ? mergeTopicCard(currentCard, block.value, focusFields) : block.value
@@ -880,7 +884,7 @@ export default function ChatDock({
         usage: result?.usage ?? null,
         model: result?.model ?? '',
       })
-      // AI 回复落盘：meta 带 vwb-card / vwb-patch 原始块，刷新后能还原卡片与补丁。
+      // AI 回复落盘：meta 记录渲染块，重读历史时存稿轮仍显示纯文本。
       persistMessage(stageKey, {
         role: 'assistant',
         text: raw,
@@ -893,6 +897,10 @@ export default function ChatDock({
           blocks: serializeBlocks(blocks),
         },
       })
+      if (savedCopyVersion) {
+        onSavedCopy?.()
+        return
+      }
       blocks.forEach((block, index) => {
         // 页面兜底：AI 只在正文里贴 ```vwb-patch 时，这里抽出来先送服务端 preview。
         if (block.type === 'patch') previewPatch(stageKey, aiId, index, block, snapshot)
@@ -917,7 +925,7 @@ export default function ChatDock({
       if (runRef.current?.aiId === aiId) runRef.current = null
       setBusy(false)
     }
-  }, [messagesByStage, topicCanvas, onAdoptTopic,
+  }, [messagesByStage, topicCanvas, onAdoptTopic, onSavedCopy,
     action,
     busy,
     historyLoading,

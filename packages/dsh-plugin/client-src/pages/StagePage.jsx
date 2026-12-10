@@ -11,7 +11,7 @@
  *  - 出片页复用 RearProgress（P4 占位）；成片确认页展示成片路径 + 「成片通过」（人点 approve）。
  *  - 版本：口播从 GET /copy 重读版本列表；切换版本沿用 POST /versions。
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../api.js'
 import Icon from '../components/Icons.jsx'
 import StageBar, { GateAction } from '../components/StageBar.jsx'
@@ -1040,6 +1040,15 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const selectionTimer = useRef(0)
   const activeUiStage = useRef('script')
   const stageLoadSeq = useRef(0)
+  const activeSlug = useRef(null)
+  // 换项目或离开页面时，不再接收旧对话触发的刷新，也使正在读盘的结果失效。
+  useLayoutEffect(() => {
+    activeSlug.current = slug
+    return () => {
+      activeSlug.current = null
+      ++stageLoadSeq.current
+    }
+  }, [slug])
 
   const stageDef = STAGE_BY_KEY[uiStage] ?? UI_STAGES[1]
   const chatStage = stageDef.chat
@@ -1291,7 +1300,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
 
   const loadStageData = useCallback(
     async (nextUi, options = {}) => {
-      if (!slug || nextUi !== activeUiStage.current) return
+      if (!slug || slug !== activeSlug.current || nextUi !== activeUiStage.current) return
       const loadSeq = ++stageLoadSeq.current
       const def = STAGE_BY_KEY[nextUi] ?? UI_STAGES[1]
       if (options.silent) setRefreshing(true)
@@ -1574,6 +1583,11 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
   const refresh = useCallback(
     (options = {}) => loadStageData(uiStage, { silent: true, keepSelection: true, ...options }),
     [loadStageData, uiStage],
+  )
+
+  const refreshSavedCopy = useCallback(
+    () => loadStageData('script', { silent: true, keepSelection: true, reportVersionError: true }),
+    [loadStageData],
   )
 
   const reloadVersions = useCallback(() => {
@@ -2275,6 +2289,7 @@ export default function StagePage({ slug, pushToast, onNavigate, onProjectUpdate
           pushToast={pushToast}
           focusToken={focusToken}
           runRequest={runRequest}
+          onSavedCopy={refreshSavedCopy}
           onApplied={() => {
             refresh({ clearSelection: true })
             if (uiStage !== 'script') reloadVersions()

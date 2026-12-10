@@ -120,7 +120,7 @@ export function createFinalAgent(ctx, options = {}) {
       return Boolean(sc && typeof sc.create === 'function' && typeof sc.prompt === 'function')
     },
     /** route / workspaceTitle / renameWorkspace 可按次覆盖（派给 PoseHub 用自己的模型和分组，且不改已有分组名）。 */
-    async start({ title, prompt, cwd, workspaceRoot, route: routeOverride, workspaceTitle, renameWorkspace = true, onCreated }) {
+    async start({ title, prompt, cwd, workspaceRoot, route: routeOverride, workspaceTitle, renameWorkspace = true, onCreated, rawPrompt = false }) {
       const sc = get(ctx, 'sessionController')
       if (!sc) throw new Error('DSH 没有 sessionController 服务')
       const groupTitle = workspaceTitle || FINAL_WORKSPACE_TITLE
@@ -147,7 +147,7 @@ export function createFinalAgent(ctx, options = {}) {
       // Publish the workbench mapping before submitting the first prompt: the Agent can assemble immediately.
       onCreated?.(sessionId)
       const controller = new AbortController()
-      const text = title ? `【${title}】\n${prompt}` : prompt
+      const text = title && !rawPrompt ? `【${title}】\n${prompt}` : prompt
       const accepted = await sc.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text }], clientTimeZone: 'Asia/Shanghai' }, controller.signal)
       if (accepted && accepted.accepted === false) throw new Error('DSH 没接受这条消息')
       return { sessionId, url: null, group: workspaceId ? groupTitle : null }
