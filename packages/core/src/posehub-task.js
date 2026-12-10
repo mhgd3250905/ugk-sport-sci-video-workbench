@@ -45,7 +45,7 @@ export function renderPoseHubTask(list, o) {
     '',
     '## 铁规矩：PoseHub 已有的东西一点都不能改坏',
     `1. 仓库在 \`${o.poseHubDir}\`，别的 AI 也在里面干活。先 \`git status\` 看清现状；**不要**在当前分支上改，**不要** stash / reset / checkout / clean 掉任何未提交的改动。`,
-    `2. 用独立工作树干活：\`git worktree add "${o.worktree}" -b ${o.branch} main\`（main 不存在就用当前 HEAD），之后所有操作都在这个工作树里。`,
+    `2. 用独立工作树干活：\`git -C "${o.poseHubDir}" worktree add "${o.worktree}" -b ${o.branch} main\`（main 不存在就用当前 HEAD），之后所有操作都在这个工作树里。会话开在 \`${o.groupDir}\`（素材专用目录，不在 PoseHub 仓库里），PoseHub 只按绝对路径读。`,
     '3. 已有文件一个都不改、不删、不改名（动作数据、catalog、模型、贴图、脚本、发布配置都算）。现有脚本需要改才能用时，复制一份到下面的新目录再改。',
     `4. 新增的东西（导出/渲染脚本、参数、新动作草稿、中间产物清单）只放在工作树的 \`${o.saveRel}/\` 下，在分支 \`${o.branch}\` 提交并推到 origin 同名分支保存。大文件（mp4、帧序列）不要提交进 git，只在交付说明里写路径。`,
     '5. 不合并 main，不打 tag，不发 Release，不上传 R2/服务器，不切 dev/beta/stable 指针，不改 catalog。',
@@ -75,10 +75,11 @@ export function createPoseHubTask(project, list, { poseHubDir, now = new Date() 
   const branch = `video/${tag}-${id}`
   const saveRel = `video-assets/${tag}`
   const parent = String(poseHubDir).replace(/[\\/]+$/, '')
-  const worktree = `${parent}-video/${tag}-${id}`
-  const text = renderPoseHubTask(list, { poseHubDir, branch, saveRel, worktree, taskDir: dir, id })
+  const groupDir = `${parent}-video`
+  const worktree = `${groupDir}/${tag}-${id}`
+  const text = renderPoseHubTask(list, { poseHubDir, branch, saveRel, worktree, groupDir, taskDir: dir, id })
   writeText(join(dir, POSEHUB_TASK_FILE), text)
-  const record = { id, keys: list.shots.map((s) => s.key), branch, saveRel, worktree, poseHubDir, createdAt: now.toISOString(), agent: null }
+  const record = { id, keys: list.shots.map((s) => s.key), branch, saveRel, worktree, groupDir, poseHubDir, createdAt: now.toISOString(), agent: null }
   writeJson(join(dir, 'task.json'), record)
   return { ...record, dir, file: join(dir, POSEHUB_TASK_FILE), text }
 }

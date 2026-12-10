@@ -620,7 +620,10 @@ export function createService({ config = {}, logger = console } = {}) {
         `完整任务书：${made.file}。先完整读任务书（尤其「铁规矩」：PoseHub 已有的东西一点都不能改，新增的只放分支 ${made.branch} 的 ${made.saveRel}/），再开工。`,
       ].join('\n')
       try {
-        const started = await finalAgent.start({ title, prompt, cwd: poseHubDir, workspaceRoot: poseHubDir, workspaceTitle: 'PoseHub 素材', renameWorkspace: false, route })
+        // 自己的分组（开哥 12-10 14:15）：不复用开哥建的「3D-Pose-Hub」分组，用 PoseHub 旁边的素材目录 <PoseHub>-video 建「PoseHub 素材」分组
+        const groupDir = made.groupDir || poseHubDir + '-video'
+        mkdirSync(groupDir, { recursive: true })
+        const started = await finalAgent.start({ title, prompt, cwd: groupDir, workspaceRoot: groupDir, workspaceTitle: 'PoseHub 素材', renameWorkspace: true, route })
         core.updatePoseHubTask(project, made.id, { agent: { sessionId: started?.sessionId ?? null, title, group: started?.group ?? null, route, startedAt: new Date().toISOString() } })
       } catch (error) {
         core.updatePoseHubTask(project, made.id, { agent: { error: String(error?.message ?? error).slice(0, 300) } })
